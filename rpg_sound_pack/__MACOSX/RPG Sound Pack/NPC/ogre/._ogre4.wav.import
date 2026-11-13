@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://lnpdei341l51"
+path="res://.godot/imported/._ogre4.wav-b4fd916b4283c7743b37272a4f8c3a7b.sample"
+
+[deps]
+
+source_file="res://rpg_sound_pack/__MACOSX/RPG Sound Pack/NPC/ogre/._ogre4.wav"
+dest_files=["res://.godot/imported/._ogre4.wav-b4fd916b4283c7743b37272a4f8c3a7b.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

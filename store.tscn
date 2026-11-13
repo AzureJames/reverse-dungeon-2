@@ -1,0 +1,68 @@
+[gd_scene format=3 uid="uid://bwumlqgdhrd0e"]
+
+[ext_resource type="Texture2D" uid="uid://dtspo04a34ea0" path="res://icon.svg" id="1_c176v"]
+
+[node name="Store" type="Node2D" unique_id=1512017812]
+
+[node name="Control" type="Control" parent="." unique_id=721197844]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="NinePatchRect" type="NinePatchRect" parent="Control" unique_id=1883507615]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Control/NinePatchRect" unique_id=2000365385]
+layout_mode = 0
+offset_right = 289.0
+offset_bottom = 299.0
+
+[node name="RichTextLabel" type="RichTextLabel" parent="Control/NinePatchRect/VBoxContainer" unique_id=1668019219]
+layout_mode = 2
+text = "Traps"
+fit_content = true
+
+[node name="ItemList" type="ItemList" parent="Control/NinePatchRect/VBoxContainer" unique_id=1469203239]
+layout_mode = 2
+auto_width = true
+auto_height = true
+item_count = 3
+item_0/text = "not avail."
+item_0/icon = ExtResource("1_c176v")
+item_1/text = "item2, desdc, price"
+item_1/icon = ExtResource("1_c176v")
+item_2/text = "not avail."
+item_2/disabled = true
+
+[node name="NinePatchRect2" type="NinePatchRect" parent="Control" unique_id=2128115927]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = 545.0
+offset_right = 585.0
+offset_bottom = 40.0
+grow_horizontal = 0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Control/NinePatchRect2" unique_id=898007532]
+layout_mode = 0
+offset_right = 289.0
+offset_bottom = 299.0
+
+[node name="RichTextLabel" type="RichTextLabel" parent="Control/NinePatchRect2/VBoxContainer" unique_id=2131017920]
+layout_mode = 2
+text = "Monsters"
+fit_content = true
+
+[node name="ItemList" type="ItemList" parent="Control/NinePatchRect2/VBoxContainer" unique_id=539191501]
+layout_mode = 2
+auto_width = true
+auto_height = true
+item_count = 2
+item_0/text = "item1, desdc, price"
+item_0/icon = ExtResource("1_c176v")
+item_1/text = "item2, desdc, price"
+item_1/icon = ExtResource("1_c176v")

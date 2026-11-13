@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bnasv3d6cld47"
+path="res://.godot/imported/cloth-heavy.wav-589db1a7acb9c4b01178d91c5f2f9449.sample"
+
+[deps]
+
+source_file="res://rpg_sound_pack/RPG Sound Pack/inventory/cloth-heavy.wav"
+dest_files=["res://.godot/imported/cloth-heavy.wav-589db1a7acb9c4b01178d91c5f2f9449.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

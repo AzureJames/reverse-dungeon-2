@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bafgialg1c1h"
+path="res://.godot/imported/._coin.wav-4b4b8fdc1c2fdc38a5f639c1026dcc22.sample"
+
+[deps]
+
+source_file="res://rpg_sound_pack/__MACOSX/RPG Sound Pack/inventory/._coin.wav"
+dest_files=["res://.godot/imported/._coin.wav-4b4b8fdc1c2fdc38a5f639c1026dcc22.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

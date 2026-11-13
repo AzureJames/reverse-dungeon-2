@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dumg2keb2crfg"
+path="res://.godot/imported/mnstr5.wav-074ff5394a4cfa9b0a0030d067d3c8cc.sample"
+
+[deps]
+
+source_file="res://rpg_sound_pack/RPG Sound Pack/NPC/gutteral beast/mnstr5.wav"
+dest_files=["res://.godot/imported/mnstr5.wav-074ff5394a4cfa9b0a0030d067d3c8cc.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

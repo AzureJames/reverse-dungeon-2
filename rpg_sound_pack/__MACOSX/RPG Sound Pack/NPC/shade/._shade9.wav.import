@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dcxjd6x6dopv1"
+path="res://.godot/imported/._shade9.wav-c2816bc8dffdfb8fd62f4b279fe6951b.sample"
+
+[deps]
+
+source_file="res://rpg_sound_pack/__MACOSX/RPG Sound Pack/NPC/shade/._shade9.wav"
+dest_files=["res://.godot/imported/._shade9.wav-c2816bc8dffdfb8fd62f4b279fe6951b.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

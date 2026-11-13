@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://qqiwp2jlciak"
+path="res://.godot/imported/._sword-unsheathe2.wav-c057a49ec7fde773117c0fbe58604152.sample"
+
+[deps]
+
+source_file="res://rpg_sound_pack/__MACOSX/RPG Sound Pack/battle/._sword-unsheathe2.wav"
+dest_files=["res://.godot/imported/._sword-unsheathe2.wav-c057a49ec7fde773117c0fbe58604152.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
