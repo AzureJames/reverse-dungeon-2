@@ -1,0 +1,525 @@
+class_name RaidSim
+extends RefCounted
+
+## Fixed-step raid simulation: heroes path Entrance -> Hoard, fight the monsters
+## guarding a room, loot, and teleport out (§7 CODE_PLAN.md).
+##
+## Plain RefCounted, stepped at a fixed 30 Hz; never reads real time or RNG.
+## The scene accumulates delta and calls [method step]. Per-tick combat stays
+## local; only the signals below leave the sim.
+
+signal raid_finished(summary: Dictionary)
+signal hero_downed(hero_id: int, room_id: int)
+signal unit_downed(unit_id: int, room_id: int)
+signal ultimate_ready(room_id: int)
+signal ultimate_resolved(room_id: int, band: String, damage: int)
+signal trap_activated(room_id: int, trap_id: String)
+signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
+signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
+
+const TICKS_PER_SECOND: int = 30
+const SECONDS_PER_TICK: float = 1.0 / float(TICKS_PER_SECOND)
+const ARRIVAL_EPSILON: float = 0.01
+## A bat waits this long in a room before choosing its next corridor hop.
+const ROAM_PAUSE_TICKS: int = 30
+## Revealed traps are stepped around locally; this offset keeps heroes off the
+## trap centre without changing the room route.
+const TRAP_DODGE_OFFSET: Vector2 = Vector2(0.0, 14.0)
+
+var graph: DungeonGraph
+var run: DungeonRun
+var loot: LootSystem
+var heroes: Array[HeroState] = []
+var ultimate: RhythmUltimate = null
+var traps: TrapSystem = null
+var tick: int = 0
+var theft_total: int = 0
+var bounty_total: int = 0
+var escaped_total: int = 0
+var kills: int = 0
+var monsters_downed_total: int = 0
+var spawned_total: int = 0
+var input_log: Array[Dictionary] = []
+var last_ultimate: Dictionary = {}
+var last_error: String = ""
+
+var _downed_hero_ids: Dictionary = {}
+var _finished: bool = false
+var _roam_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func _init(
+	p_graph: DungeonGraph,
+	p_run: DungeonRun,
+	p_loot: LootSystem,
+	p_heroes: Array[HeroState]
+) -> void:
+	graph = p_graph
+	run = p_run
+	loot = p_loot
+	heroes = p_heroes
+	traps = TrapSystem.new()
+	traps.trap_activated.connect(_on_trap_activated)
+	traps.trap_triggered.connect(_on_trap_triggered)
+	traps.trap_revealed.connect(_on_trap_revealed)
+	for index in heroes.size():
+		heroes[index].id = index + 1
+
+
+## Places every hero at the entrance and routes it to the Hoard. Returns false
+## when the board has no corridor path, leaving the sim unstarted.
+func start() -> bool:
+	last_error = ""
+	if _finished or graph == null or run == null or loot == null:
+		last_error = "The raid is not ready to start."
+		return false
+	if heroes.is_empty():
+		last_error = "The wave is empty."
+		return false
+	var route: Array[int] = Pathfinder.find_path(
+		graph, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID
+	)
+	if route.is_empty():
+		last_error = "No corridor path from the entrance to the hoard."
+		return false
+	tick = 0
+	theft_total = 0
+	bounty_total = 0
+	escaped_total = 0
+	kills = 0
+	monsters_downed_total = 0
+	spawned_total = heroes.size()
+	input_log.clear()
+	last_ultimate = {}
+	_downed_hero_ids.clear()
+	# Same seed + same inputs => the same bat path; every raid starts with bats
+	# settled in their lairs.
+	_roam_rng.seed = run.run_seed
+	ultimate = RhythmUltimate.new(graph)
+	traps.begin_raid(graph, run.run_seed)
+	traps.set_heroes(heroes)
+	for hero in heroes:
+		hero.route = route.duplicate()
+		hero.route_index = 0
+		hero.room_id = DungeonGraph.ENTRANCE_ID
+		hero.position_px = graph.room_center_px(DungeonGraph.ENTRANCE_ID)
+		hero.state = HeroState.State.ADVANCE
+		hero.theft_gold = 0
+		hero.target_unit_id = 0
+		hero.attack_cooldown_ticks = 0
+		hero.kills = 0
+		hero.hp = hero.max_hp
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if monster == null:
+				continue
+			monster.attack_cooldown_ticks = 0
+			if monster.roams_between_rooms:
+				monster.roam_target_room = -1
+				monster.roam_last_room = -1
+				monster.roam_pause_ticks = 0
+				monster.position_px = graph.room_center_px(monster.room_id)
+	return true
+
+
+func step() -> void:
+	if _finished:
+		return
+	tick += 1
+	_advance_ultimate()
+	for hero in heroes:
+		_step_hero(hero)
+	# Traps resolve between movement and combat (§7.1): detection happens on
+	# entry, then vents/poison tick before the monsters act.
+	traps.set_heroes(heroes)
+	traps.step(tick)
+	_resolve_trap_downs()
+	_monster_phase()
+	_check_finished()
+
+
+func is_finished() -> bool:
+	return _finished
+
+
+func summary() -> Dictionary:
+	return {
+		"tick": tick,
+		"heroes": heroes.size(),
+		"spawned": spawned_total,
+		"escaped": escaped_total,
+		"downed": kills,
+		"theft": theft_total,
+		"bounty": bounty_total,
+		"monsters_downed": monsters_downed_total,
+		"ultimates": 0 if ultimate == null else ultimate.hits,
+		"perfects": 0 if ultimate == null else ultimate.perfects,
+		"ultimate_misses": 0 if ultimate == null else ultimate.misses,
+		"traps_triggered": 0 if traps == null else traps.traps_triggered_total,
+		"trap_damage": 0 if traps == null else traps.trap_damage_total,
+		"traps_revealed": 0 if traps == null else traps.traps_revealed_total,
+	}
+
+
+## Starts the timing meter for a charged room. Applied at the current tick and
+## appended to [member input_log] for deterministic replays.
+func activate_ultimate(room_id: int) -> bool:
+	if ultimate == null:
+		return false
+	if not ultimate.activate(room_id, tick):
+		return false
+	input_log.append({
+		"type": "activate",
+		"tick": tick,
+		"room_id": room_id,
+	})
+	return true
+
+
+## Resolves the active meter and applies the ultimate damage to a hero in that
+## room. Returns the resolution dictionary, or empty when nothing is active.
+func tap_ultimate() -> Dictionary:
+	if ultimate == null:
+		return {}
+	var result: Dictionary = ultimate.tap(tick)
+	if result.is_empty():
+		return {}
+	var room_id: int = int(result["room_id"])
+	var band: String = str(result["band"])
+	var damage: int = int(result["damage"])
+	var hero: HeroState = _hero_target_for_room(room_id)
+	result["hero_id"] = 0 if hero == null else hero.id
+	if hero != null and damage > 0:
+		if hero.take_damage(damage):
+			_down_hero(hero)
+	else:
+		result["damage"] = 0
+		damage = 0
+	input_log.append({
+		"type": "tap",
+		"tick": tick,
+		"room_id": room_id,
+		"band": band,
+		"damage": damage,
+		"hero_id": int(result["hero_id"]),
+	})
+	last_ultimate = result.duplicate(true)
+	ultimate_resolved.emit(room_id, band, damage)
+	return result
+
+
+func _advance_ultimate() -> void:
+	if ultimate == null:
+		return
+	var events: Array[Dictionary] = ultimate.advance(tick)
+	for event in events:
+		var room_id: int = int(event["room_id"])
+		event["hero_id"] = 0
+		input_log.append(event.duplicate(true))
+		last_ultimate = event.duplicate(true)
+		ultimate_resolved.emit(room_id, RhythmUltimate.BAND_MISS, 0)
+
+
+func _step_hero(hero: HeroState) -> void:
+	if not hero.is_active():
+		return
+	if hero.state == HeroState.State.FIGHT:
+		_fight(hero)
+		return
+	if hero.state != HeroState.State.ADVANCE and hero.state != HeroState.State.FLEE:
+		return
+	# A roamer can land in a room after the hero has entered it, so re-check the
+	# current room before moving on. In-transit heroes keep walking; a fight only
+	# starts once they are settled at the room centre.
+	var current_room: RoomState = graph.get_room(hero.room_id)
+	if (
+		current_room != null
+		and current_room.has_living_monsters()
+		and _is_at_room_center(hero, current_room)
+	):
+		_engage(hero)
+		return
+	if hero.route_index + 1 >= hero.route.size():
+		if hero.room_id == DungeonGraph.HOARD_ID:
+			_loot(hero)
+		return
+	var target_id: int = hero.route[hero.route_index + 1]
+	var target: Vector2 = _room_goal_px(target_id)
+	var step_px: float = hero.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
+	hero.position_px = hero.position_px.move_toward(target, step_px)
+	if hero.position_px.distance_to(target) > ARRIVAL_EPSILON:
+		return
+	hero.position_px = target
+	hero.route_index += 1
+	hero.room_id = target_id
+	_on_room_entered(hero)
+
+
+func _on_room_entered(hero: HeroState) -> void:
+	var room: RoomState = graph.get_room(hero.room_id)
+	if room == null:
+		return
+	if traps != null:
+		traps.set_heroes(heroes)
+		traps.on_hero_entered(hero)
+		_resolve_trap_downs()
+		if not hero.is_active():
+			return
+	# A revealed trap never triggers: the hero steps around it locally, inside
+	# the same room, and the graph route is unchanged (§9).
+	if room.trap != null and room.trap.revealed:
+		hero.position_px = _room_goal_px(room.id)
+	if room.has_living_monsters():
+		_engage(hero)
+		if ultimate != null and ultimate.charge(hero.room_id, tick):
+			ultimate_ready.emit(hero.room_id)
+		return
+	if hero.room_id == DungeonGraph.HOARD_ID:
+		_loot(hero)
+
+
+func _room_goal_px(room_id: int) -> Vector2:
+	var goal: Vector2 = graph.room_center_px(room_id)
+	var room: RoomState = graph.get_room(room_id)
+	if room != null and room.trap != null and room.trap.revealed:
+		goal += TRAP_DODGE_OFFSET
+	return goal
+
+
+func _engage(hero: HeroState) -> void:
+	hero.state = HeroState.State.FIGHT
+	hero.target_unit_id = 0
+
+
+func _is_at_room_center(hero: HeroState, room: RoomState) -> bool:
+	return hero.position_px.distance_to(_room_goal_px(room.id)) <= ARRIVAL_EPSILON
+
+
+func _fight(hero: HeroState) -> void:
+	var room: RoomState = graph.get_room(hero.room_id)
+	if room == null:
+		hero.state = HeroState.State.ADVANCE
+		return
+	var target: MonsterState = _monster_by_id(room, hero.target_unit_id)
+	if target == null or not target.is_alive():
+		target = _lowest_hp_monster(room)
+		hero.target_unit_id = 0 if target == null else target.instance_id
+	if target == null:
+		hero.state = HeroState.State.ADVANCE
+		return
+	hero.attack_cooldown_ticks -= 1
+	if hero.attack_cooldown_ticks > 0:
+		return
+	hero.attack_cooldown_ticks = _interval_ticks(hero.attack_interval_s)
+	if not target.take_damage(hero.attack):
+		return
+	monsters_downed_total += 1
+	hero.kills += 1
+	hero.target_unit_id = 0
+	unit_downed.emit(target.instance_id, target.room_id)
+	if not room.has_living_monsters():
+		hero.state = HeroState.State.ADVANCE
+
+
+func _monster_phase() -> void:
+	_move_roamers()
+	_plan_roamers()
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			_step_monster(monster, room)
+
+
+## Advances every bat that is currently in flight. On arrival the instance moves
+## from the source room's array to the target's, so room targeting sees it in
+## exactly one place; the flight itself is untargetable.
+func _move_roamers() -> void:
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters.duplicate():
+			if monster == null or not monster.is_alive() or not monster.is_roaming():
+				continue
+			_step_roamer_flight(monster, room)
+
+
+func _step_roamer_flight(monster: MonsterState, room: RoomState) -> void:
+	var target: RoomState = graph.get_room(monster.roam_target_room)
+	if target == null:
+		monster.roam_target_room = -1
+		return
+	var target_px: Vector2 = graph.room_center_px(target.id)
+	var step_px: float = monster.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
+	monster.position_px = monster.position_px.move_toward(target_px, step_px)
+	if monster.position_px.distance_to(target_px) > ARRIVAL_EPSILON:
+		return
+	room.monsters.erase(monster)
+	monster.room_id = target.id
+	monster.position_px = target_px
+	if not target.monsters.has(monster):
+		target.monsters.append(monster)
+	monster.roam_last_room = room.id
+	monster.roam_target_room = -1
+	monster.roam_pause_ticks = ROAM_PAUSE_TICKS
+
+
+## Settled roamers hold position while a hero shares the room, then pick another
+## corridor-linked unlocked room after a pause. The run seed drives the choice.
+func _plan_roamers() -> void:
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if monster == null or not monster.is_alive():
+				continue
+			if not monster.roams_between_rooms or monster.is_roaming():
+				continue
+			if _hero_target_for_room(room.id) != null:
+				monster.roam_pause_ticks = ROAM_PAUSE_TICKS
+				continue
+			if monster.roam_pause_ticks > 0:
+				monster.roam_pause_ticks -= 1
+				continue
+			var next_room: int = _choose_roam_target(monster)
+			if next_room < 0:
+				continue
+			monster.roam_last_room = room.id
+			monster.roam_target_room = next_room
+
+
+## Picks a random corridor-linked unlocked room, preferring not to reverse the
+## last hop unless the lair is a dead end.
+func _choose_roam_target(monster: MonsterState) -> int:
+	var options: Array[int] = []
+	for neighbor_id in graph.corridor_neighbors(monster.room_id):
+		var room: RoomState = graph.get_room(neighbor_id)
+		if room != null and room.unlocked:
+			options.append(neighbor_id)
+	if options.size() > 1:
+		options.erase(monster.roam_last_room)
+	if options.is_empty():
+		return -1
+	return options[_roam_rng.randi_range(0, options.size() - 1)]
+
+
+func _step_monster(monster: MonsterState, room: RoomState) -> void:
+	if monster == null or not monster.is_alive():
+		return
+	if monster.is_roaming():
+		return
+	var target: HeroState = _hero_target_for_room(room.id)
+	if target == null:
+		monster.attack_cooldown_ticks = 0
+		return
+	monster.attack_cooldown_ticks -= 1
+	if monster.attack_cooldown_ticks > 0:
+		return
+	monster.attack_cooldown_ticks = _interval_ticks(monster.attack_interval_s)
+	if target.take_damage(monster.attack):
+		_down_hero(target)
+
+
+## A downed hero pays `10g x hero level` into the Hoard. Bounty income lands in
+## the same tick as the kill, so it can cover theft from the same raid.
+func _down_hero(hero: HeroState) -> void:
+	if _downed_hero_ids.has(hero.id):
+		return
+	_downed_hero_ids[hero.id] = true
+	hero.hp = 0
+	hero.state = HeroState.State.DOWNED
+	hero.target_unit_id = 0
+	kills += 1
+	bounty_total += loot.pay_bounty(run, hero.level)
+	hero_downed.emit(hero.id, hero.room_id)
+
+
+func _resolve_trap_downs() -> void:
+	if traps == null:
+		return
+	for hero in traps.take_downed_heroes():
+		_down_hero(hero)
+
+
+func _on_trap_activated(room_id: int, trap_id: String) -> void:
+	trap_activated.emit(room_id, trap_id)
+
+
+func _on_trap_triggered(
+	room_id: int, trap_id: String, hero_id: int, damage: int
+) -> void:
+	trap_triggered.emit(room_id, trap_id, hero_id, damage)
+
+
+func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
+	trap_revealed.emit(room_id, trap_id, hero_id)
+
+
+## Loot happens the tick the hero reaches the Hoard, then the hero leaves
+## immediately — there is no return trip (§10, §15 PLAN.md).
+func _loot(hero: HeroState) -> void:
+	if hero.state == HeroState.State.EXIT or hero.state == HeroState.State.DOWNED:
+		return
+	var stolen: int = loot.steal(run, hero.level)
+	hero.theft_gold = stolen
+	theft_total += stolen
+	hero.state = HeroState.State.EXIT
+	escaped_total += 1
+
+
+func _monster_by_id(room: RoomState, unit_id: int) -> MonsterState:
+	if unit_id <= 0:
+		return null
+	for monster in room.monsters:
+		if (
+			monster != null
+			and monster.instance_id == unit_id
+			and monster.is_alive()
+			and not monster.is_roaming()
+		):
+			return monster
+	return null
+
+
+func _lowest_hp_monster(room: RoomState) -> MonsterState:
+	var best: MonsterState = null
+	for monster in room.monsters:
+		if monster == null or not monster.is_alive() or monster.is_roaming():
+			continue
+		if best == null or monster.hp < best.hp:
+			best = monster
+		elif monster.hp == best.hp and monster.instance_id < best.instance_id:
+			best = monster
+	return best
+
+
+func _hero_target_for_room(room_id: int) -> HeroState:
+	var best: HeroState = null
+	for hero in heroes:
+		if hero.room_id != room_id or not hero.is_active():
+			continue
+		if best == null or hero.hp < best.hp:
+			best = hero
+		elif hero.hp == best.hp and hero.id < best.id:
+			best = hero
+	return best
+
+
+func _interval_ticks(seconds: float) -> int:
+	return maxi(1, roundi(seconds * TICKS_PER_SECOND))
+
+
+func _check_finished() -> void:
+	if _finished:
+		return
+	for hero in heroes:
+		if hero.state != HeroState.State.EXIT and hero.state != HeroState.State.DOWNED:
+			return
+	_finished = true
+	raid_finished.emit(summary())

@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "start_gold": 120,
+  "costs": {
+	"corridor": 15,
+	"lock_and_key": 60,
+	"trap_spike_pit": 20,
+	"trap_choke_vent": 20,
+	"trap_boulder": 40,
+	"trap_gas_vent": 35,
+	"trap_silent_maw": 130,
+	"trap_skullsplitter": 100
+  },
+  "trap_rearm": {
+	"silent_maw": 10,
+	"skullsplitter": 15
+  },
+  "bounty_per_hero_level": 10,
+  "theft_per_hero_level": 5,
+  "sell_refund_percent": 50
+}

@@ -12,7 +12,7 @@
 
 You inherit a pathetic hole in the ground with one room and a pile of gold
 (the Hoard — your health bar).
-Adventurers raid it. You build rooms, wire them together with connections, stock them
+Adventurers raid it. You open rooms, wire them together with connections, stock them
 with monsters, traps, and items, and let the dungeon do the killing. Every raid is a
 tower-defense wave you must *architect* — and the building system is the weapon:
 door lockouts, forced loops, and key rooms that make heroes walk your gauntlet twice.
@@ -24,7 +24,7 @@ Die, keep meta-progression, go deeper.
    build-mode (placement, connections) and raid-mode — watching the sim, with
    one active moment: the **rhythm ultimate** (§10). Your gold visibly drains
    as heroes loot the Hoard.
-2. **The graph is the game.** Rooms and their connections form a digraph. Routing
+2. **The graph is the game.** Rooms and their corridors form a graph. Routing
    heroes through it (or trapping them in it) is the core puzzle.
 3. **Every raid is a run.** Short raids (1–3 min), runs of N raids, instant restart.
    Roguelite death = dungeon wiped, not run over.
@@ -49,25 +49,37 @@ Die, keep meta-progression, go deeper.
   connections cost gold (the Hoard).
 - **Raid phase:** heroes spawn at the top-left entrance, pathfind through your
   graph, fight/flee/die, and loot the Hoard as they go.
-- **Store phase:** separate scene, between raids — spend gold on upgrades.
+- **Results phase:** a short read-only recap. It holds for **1 s**, fades to
+  black over **1 s**, then the **store sidebar opens automatically** — there is
+  no Continue prompt.
+- **Store phase:** the same board and the same sidebar, between raids — spend
+  gold on upgrades (corridors, monsters, traps, items, eggs, re-arms).
 - **Run structure:** a run = **20 levels**, with **bosses at 5 / 10 / 15 / 20**.
-  Level 20 is the final boss and wins the run (→ **Rebirth**, §11.1). Fail
-  (Hoard emptied, or a majority breach at level 3+) → roguelite reset with
-  meta-currency carried over.
+  Level 20 is the final boss and wins the run (§11.1). Fail (Hoard emptied, or a
+  majority breach at level 3+) → run over; **Souls** carry over and unlock
+  options, not power.
 
 ## 4. Dungeon Graph & Building
 
 ### 4.1 Rules
 
-- The dungeon is a **directed graph of rooms connected by door tiles**.
-- Every room has **at most 2 monsters OR 1 trap** (hard invariant — never both,
-  never 3 monsters). Enforced in code (`RoomValidator`), not just UI.
-- Connections are one-way or two-way door links between adjacent-or-wired rooms.
+- The dungeon is a **graph of rooms linked by purchased corridors** (§4.3).
+  **Corridors are the only connections — there is no general door.**
+- Every room has **at most 4 monsters OR 1 trap** (hard invariant — never both,
+  never 5 monsters). Enforced in code (`RoomValidator`), not just UI.
+- **The board is 12 rooms, fixed for the whole run.** The room slots already
+  exist; buying the corridor across the **gap between two adjacent rooms**
+  unlocks a sealed endpoint for content placement. Buying a gap between two open
+  rooms adds a **routing shortcut** instead. You do not need to stock it — gold
+  is the limiter, so 6–9 stocked rooms is a normal mid-run board (§4.3, §6.1).
+- **Starting layout:** the **top row + right column** (rooms 0, 1, 2, 5, 8, 11)
+  start **open and connected** as a free L-path from the Entrance to the Hoard.
+  The other six rooms start sealed; one 15g gap purchase opens each (§4.3, §6.1).
 - The **Entrance** always exists and sits at the **top-left room** of the board
   (fixed position). Heroes spawn there.
 - The **Hoard** (the keeper's loot hoard) always exists and must be reachable
-  from the Entrance. Heroes who reach it **steal loot, then teleport/exit-door
-  out instantly** — there is no loot-carrying return trip. Run is lost when the
+  from the Entrance. Heroes who reach it **steal loot, then teleport out
+  instantly** — there is no loot-carrying return trip. Run is lost when the
   hoard is emptied, or (from level 3) when **most of the party breaches**
   your defenses (§6, §10).
 - **One key, one lock (signature mechanic):** the dungeon holds **at most one
@@ -76,11 +88,11 @@ Die, keep meta-progression, go deeper.
   re-walk the inbound gauntlet *before* the Hoard; the backtrack doubles their
   exposure on the way in, and ends the moment they loot (instant escape).
   - **Only a wizard can pick the lock** — and only with a **~25% chance per
-    attempt**. Every other archetype is hard-blocked and must fetch the key.
-    (The wizard is the glass cannon, so the party pays a body for the shortcut.)
+	attempt**. Every other archetype is hard-blocked and must fetch the key.
+	(The wizard is the glass cannon, so the party pays a body for the shortcut.)
   - **Locks regenerate after every raid:** a picked or key-opened lock is
-    re-locked at the start of the next build phase. The one key/lock budget
-    therefore resets each level — you never permanently "use up" the mechanic.
+	re-locked at the start of the next build phase. The one key/lock budget
+	therefore resets each level — you never permanently "use up" the mechanic.
 
 ### 4.2 Room types
 
@@ -88,8 +100,8 @@ Die, keep meta-progression, go deeper.
 |--------------|----------------------------------------|-------|
 | Entrance     | nothing (fixed)                   | Top-left room; heroes spawn here. |
 | Hoard        | keeper's loot (fixed)             | Heroes steal from it; empty = run lost. |
-| Corridor     | 0 contents (traversal only)       | Purchased link; see §4.3. |
-| Monster room | ≤2 monsters                       | Standard combat room. An **incubating egg occupies one monster slot**. |
+| Corridor     | 0 contents (traversal only)       | Purchased gap between adjacent rooms; opens a sealed endpoint or adds a routing shortcut (§4.3). |
+| Monster room | ≤4 monsters                       | Standard combat room. An **incubating egg occupies one monster slot**. |
 | Trap room    | exactly 1 trap                    | Silent until triggered. |
 | Key room     | 1 key (+ optionally 1 monster)    | Max 1 key/lock per dungeon. |
 
@@ -101,17 +113,30 @@ This table is the **monster/trap cap** and nothing else. Items (§8) are
 
 - **Corridors are pure traversal:** heroes pass through them; nothing can be
   placed in them (no monsters, traps, or items — see §4.2 Corridor row).
-  They are the connective tissue, not content. (DECIDED §15)
-- **Corridors are purchased:** a corridor link is a purchasable connection at
-  **one fixed price (15g)**. Corridors have a **single fixed length and cost** —
-  no scaling for length or straightness. One clean gold sink, one predictable
-  number to plan around. This is the main early-game gold sink.
-- Reinforced door: pricier, +HP (heroes must break it).
-- One-way doors: allowed but the graph validator warns if the dungeon becomes
-  **hero-trap-forever** (unwinnable); the game must stay beatable — heroes that
-  truly cannot progress "give up" and retreat, awarding partial loot but flagging
-  a soft-lock warning to the player.
-- Max graph size grows with run depth (start 6 rooms → 12 by level 5).
+  Corridors are **two-way** (the key backtrack needs the return trip), and they
+  are the connective tissue, not content. (DECIDED §15)
+- **Corridors are purchased by edge:** a corridor link is bought in the **gap
+  between two specific adjacent rooms** at **one fixed price (15g)**. At least
+  one endpoint must already be open, so every purchase grows from the reachable
+  board. Corridors have a **single fixed length and cost** — no scaling for
+  length or straightness. One clean gold sink, one predictable number to plan
+  around. This is the main early-game gold sink.
+- **Corridors unlock rooms:** buying a gap with one sealed endpoint opens that
+  room for content placement. The room slot itself is already on the board —
+  there is no separate room purchase. Buying a gap between two **already open**
+  rooms adds a **routing shortcut** (a loop), which is how the Labyrinth
+  archetype gets its branching routes. The starting top-row/right-column L is
+  pre-connected for free; only further gaps cost gold. Layout order is
+  therefore a spend order: pay for the route, then pay for the monsters or trap
+  that hold it.
+- **Board cap is 12 rooms, fixed** (no depth growth): the 4×3 board is the whole
+  board for all 20 levels. The cap is **not** the constraint — gold is. With
+  monster/trap/upgrade prices doing the limiting, 12 rooms is comfortably more
+  than a run can fill (§6.1, §17).
+- **Validator invariants** (one `RoomValidator`): the Hoard is reachable from the
+  Entrance, and the Key Room is reachable **without crossing the one lock**.
+  There is no soft-lock state to warn about — with no general doors and a fixed
+  board, the graph can't be walled off.
 - **Two build identities (graph archetypes):** **The Gauntlet** — a long linear
   path that maximizes exposure and makes the key-backtrack charge every room
   twice; **The Labyrinth** — branching routes that split the party for easier
@@ -127,66 +152,102 @@ one healer (same rule for heroes, §10).
 
 | ID | Name        | Role        | HP | ATK | Speed | Atk Spd (s) | Trait                                   | Cost |
 |----|-------------|-------------|----|-----|-------|-------------|-----------------------------------------|------|
-| m1 | Slime       | growth      | 20 |  3  | slow  | 1.2 | If it survives a level (day) alone in its room, splits into 2 | 15 |
-| m2 | Bat         | harasser    | 10 |  2  | fast  | 0.7 | Ignores room borders, flies             | 20   |
-| m3 | Skeleton    | tank        | 30 |  5  | med   | 1.0 | Revives once if room not cleared        | 30   |
+| m1 | Slime       | growth      | 25 |  3  | slow  | 1.2 | If it survives a level (day) alone in its room, splits into 2 | 15 |
+| m2 | Bat         | harasser    | 12 |  2  | fast  | 0.7 | Flies a random path through unlocked rooms | 20   |
+| m3 | Skeleton    | tank        | 30 |  5  | med   | 1.0 | Revives once if room not cleared        | 35   |
 | m4 | Goblin      | harasser    | 25 |  2  | fast  | 0.7 | Fast, low-ATK harasser (was a gold-thief) | 25   |
-| m5 | Spider      | controller  | 18 |  3  | med   | 1.0 | Webs hero: slow in this room            | 25   |
-| m6 | Zombie      | tank        | 40 |  4  | slow  | 1.2 | Grapples: hero can't retreat            | 35   |
-| m7 | Wraith      | glass cannon| 22 |  6  | fast  | 0.7 | Phase: 50% dodge (evasive, high damage) | 45   |
-| m8 | Golem       | tank        | 70 |  8  | slow  | 1.2 | Blocks the room's exit until killed     | 60   |
-| m9 | Mimic       | trap        | 35 |  7  | med   | 1.0 | Disguises as a **trap chest** (§8)      | 50   |
-| m10| Dragon whelp| artillery   | 50 | 10 | med   | 1.0 | Room-scale burn, unlocks via egg only   | —    |
-| m11| Shaman      | healer      | 25 |  2  | med   | 1.0 | Heals all monsters in its room 3 HP/s   | 55   |
-| m12| Imp         | glass cannon| 12 | 10 | fast  | 0.7 | Ranged; hits from the back row          | 40   |
+| m5 | Spider      | controller  | 18 |  3  | med   | 1.0 | Webs hero: slow in this room            | 30   |
+| m6 | Zombie      | tank        | 40 |  4  | slow  | 1.2 | Grapples: hero can't retreat            | 45   |
+| m7 | Wraith      | glass cannon| 22 |  6  | fast  | 0.7 | Phase: 50% dodge (evasive, high damage) | 55   |
+| m8 | Golem       | tank        | 70 |  8  | slow  | 1.2 | Blocks the room's exit until killed     | 110  |
+| m9 | Mimic       | trap        | 35 |  7  | med   | 1.0 | Disguises as a **trap chest** (§8)      | 75   |
+| m10| Dragon whelp| artillery   | 50 | 10 | med   | 1.0 | Room-scale burn, unlocks via egg only   | 150* |
+| m11| Shaman      | healer      | 25 |  2  | med   | 1.0 | Heals all monsters in its room 3 HP/s   | 90   |
+| m12| Imp         | glass cannon| 12 | 10 | fast  | 0.7 | Ranged; hits from the back row          | 65   |
+
+\* Dragon whelp is **egg-only**: its 150g is the value used for egg pricing
+(§7), never a direct store purchase.
 
 `Atk Spd (s)` mirrors the hero table: **slow = 1.2 s, med = 1.0 s, fast =
 0.7 s** (seconds between attacks).
 
-- **Room cap:** ≤2 monsters/room. Two cheap monsters > one expensive one is a
-  valid strategy; the cap creates placement puzzles, not shopping lists.
+- **Room cap:** ≤4 monsters/room. Four slots let cheap bodies stack as chaff and
+  item carriers, so a room's power budget is **gold, not slots** — the price
+  ladder (§6.1) is what retires chaff. *(Raised 2→4 by directive; wave and trap
+  balance have not been re-tuned for four-body rooms — flagged.)*
+- **The price ladder is the progression.** With no levelling (§15), power comes
+  from a bigger body: the roster runs **15g chaff → 150g egg-only elite** (a 10×
+  spread). Cheap bodies stay useful as item carriers and chaff; the expensive
+  tail is the late-run purchase, which is what soaks late bounty income (§6.3)
+  instead of letting the 12-room cap cap your wallet.
+- **Cheap tier must trade (L1–3):** the onboarding window (§6.2) must be
+  winnable with a pair of cheap monsters — L1's cheapest clears are
+  **slime + slime (30g)** and **slime + bat (35g)**. A *single* cheap body loses
+  to a pair of peasants by design: the second body is the purchase.
 - Monsters are **stationary guards** that engage when a hero enters their room.
-  **Bats are the exception:** they are laired in a room but **travel through**
-  adjacent corridors. Nothing is ever *placed* in a corridor (§4.3) — bats
-  merely pass through.
+  **Bats are the exception:** they lair in a room but **fly a random path along
+  corridor links through unlocked rooms** during a raid, pausing to fight in
+  whichever room they occupy. A bat in flight is **not targetable**; once it
+  lands it fights like any room guard. Nothing is ever *placed* in a corridor
+  (§4.3) — bats merely pass through. At RESULTS→STORE every bat **returns to
+  its lair** before slime splits and downed restore, so the board stays legal
+  for BUILD. The path uses a deterministic RNG seeded from `DungeonRun.run_seed`.
 - **Slime growth (day rule):** a *day* = one completed level/raid. If a slime is
   the **only monster in its room** when the level ends, it splits into two
-  slimes during the next build phase (room cap applies). Left alone, a cheap
-  slime pays for itself — but the room remains "occupied" and the split is
-  visible to the player, so it's free value with a planning cost.
-- **Veterans:** generalize the slime idea to every monster — one that survives
-  **3 completed levels** earns a **veteran pip** (+10% HP and a trait upgrade),
-  capped at 2 pips. Attachment and a reason not to sell. Slime growth is the
-  special case that grants a whole extra body instead.
+  slimes **during the next build phase, before downed monsters restore** (room
+  cap applies). A slime that was downed in the raid never splits; a split is
+  free. Left alone, a cheap slime pays for itself — but the room remains
+  "occupied" and the split is visible to the player, so it's free value with a
+  planning cost.
+- **No monster levels.** Monsters never gain XP, ranks, or veteran pips. When a
+  room is maxed out, the upgrade path is **sell the old body (~50% refund, §6)
+  and buy a bigger one** — the roster itself is the progression ladder. This
+  keeps monster identity mechanical (role + trait) instead of a numbers grind,
+  and keeps the Store about *choices*, not maintenance (§15).
+- **No permanent death (recommended — flagged for confirmation):** a monster
+  beaten in a raid is **downed**, not deleted; it is restored at the start of
+  the next build phase. Losing a room should cost you *gold and tempo*, not a
+  re-buy chore every single level. The alternative (perma-death + re-buy) is a
+  gold sink but taxes the player for watching, not for planning. *(Flagged:
+  confirm before implementation — it's a one-line rule either way.)*
 - **Module-ready:** optional combat-module fields (`armor`, `damage_type`,
   `resistances`, `statuses`) attach to this table only when a module is enabled
   (§16.2). The base table is canonical; modules never rewrite it.
 
-## 6. Gold Economy & the Store Scene
+## 6. Gold Economy & the Store Sidebar
 
 - **One gold pool.** The Keeper's Hoard IS your player gold — building and hero
   theft all pull from the same pile. The hoard is your wallet and the heroes'
   prize.
-- **Two scenes, no diegetic shop:** the **Dungeon scene** (build + raids) and a
-  separate **Store scene** where you spend gold between raids to upgrade the
-  dungeon (rooms, corridor links, monsters, traps, items, eggs, re-arms).
+- **One scene, no diegetic shop:** the **Dungeon scene** owns both building and
+  raids, and the right-hand **store sidebar** is where you spend gold between
+  raids to upgrade the dungeon (corridors, monsters, traps, items, eggs,
+  re-arms). The sidebar is tabbed **Monsters / Traps / Items** and stays on the
+  board in both BUILD and STORE; there is **no separate store scene**.
   Heroes never shop in your dungeon.
 - **No mid-raid hero leveling.** Heroes do **not** level up during a raid —
   there is no in-raid gold sink and no "stop them before they level" clock.
   A hero's level is fixed when the wave spawns, and that level is what its
-  kill bounty and stat scaling are based on. (DECIDED §15)
+  kill bounty and stat scaling (§10 scalar) are based on. (DECIDED §15)
 - **Theft (formulaic):** every hero that reaches the Hoard steals
   **`5g × hero level`** from the pile. That is the *only* gold heroes touch —
   there is no carry-slot cap, no percent-of-hoard cap. A level-1 peasant takes
   5g; a level-20 hero takes 100g. The Hoard's pile is the whole prize.
 - **Lose curve:**
-  - **Levels 1–2 (safe):** theft only. The run cannot be lost — the breach
-	rule isn't lethal yet, and 2–3 peasants can't drain a starting pile.
+  - **Levels 1–2 (safe):** theft only. The **breach** rule isn't lethal yet; only
+	an emptied Hoard (the health bar) can end the run, and 2–3 peasants can't
+	drain a starting pile.
   - **Levels 3–20 (lethal):** if **most of the party breaches your defenses**
-	(a majority reaches the Hoard), **you lose the level** — run over,
-	roguelite reset. Partial breaches still cost gold but don't end it.
-  - Escaping heroes **teleport/door to safety instantly** after looting — no
-	return gauntlet to punish the exit.
+	(a majority of the **wave as spawned** reaches the Hoard), **you lose the
+	level** — run over, roguelite reset. Partial breaches still cost gold but
+	don't end it. The denominator is fixed at spawn, so killing heroes never
+	tightens the threshold; exactly 50% is **not** a majority.
+  - Escaping heroes **teleport out instantly** after looting — no return
+	gauntlet to punish the exit.
+  - **Outcome timing:** the loss check runs when the **raid ends**, after all
+	bounty income for that raid — a kill bounty can refill the pile before an
+	empty Hoard is judged. The Hoard-empty rule applies at every level; only
+	the majority-breach rule waits for level 3.
 - **Kill bounties scale linearly:** defeating heroes pays
   `10g × hero level` — e.g. 10/20/50/100/200 per hero at levels 1/2/5/10/20.
   A wave's total is `10g × level × kills`, so a wiped 8-hero level-10 party is
@@ -199,7 +260,7 @@ one healer (same rule for heroes, §10).
 - **No loot recovery:** gold only ever leaves through a hero who reaches the
   Hoard and exits. Killing a hero pays the bounty but **never** returns loot
   already stolen — there is no "killed heroes drop carried gold" mechanic.
-- **Refunds:** selling a room / monster / trap returns **~50%** of its gold, so
+- **Refunds:** selling a monster or trap returns **~50%** of its gold, so
   a 20-level run can pivot when a strategy's counter arrives (§11.2).
 
 ### 6.1 Cost table (`data/economy.json`)
@@ -208,15 +269,14 @@ Single source of truth for prices. Numbers are targets, not final.
 
 | Item | Cost | Notes |
 |------|------|-------|
-| Starting gold | 100g | beginning of a run |
-| Room | 25g | stamp a room template (§4.2) |
-| Corridor link | 15g | fixed price, no length scaling (§4.3) |
-| Reinforced door | +20g | added to a door link; +HP, heroes must break it |
+| Starting gold | **120g** | beginning of a run — buys the §6.2 opening + one growth step |
+| Corridor link | 15g | fixed price, no length scaling (§4.3); one specific gap between adjacent rooms; **the only board purchase — room slots already exist** |
 | Lock + key (pair) | 60g | the one allowed lock + its Key Room |
-| Monster | see §5 | per-monster cost column |
+| Monster | **15–150g** | per-monster column in §5; the wide ladder is the late-game sink (§6.3) |
 | Egg | **~½ of the monster it hatches into** | occupies a **monster slot** while incubating, useless 1–2 raids (§7) |
+| Item | **20–45g per copy** | 1 per monster, no purchase cap (§8) |
 | Trap: Spike pit (t1) | 20g | permanent, single-hero |
-| Trap: Arrow wall (t2) | 30g | permanent, single-hero |
+| Trap: Choke vent (t2) | 20g | permanent, whole-room — the **cheap gas** |
 | Trap: Boulder (t3) | 40g | permanent, single-hero, corridor-facing |
 | Trap: Gas vent (t4) | 35g | permanent, whole-room, less each |
 | Trap re-arm | masterwork: 10g (Silent Maw) / 15g (Skullsplitter) | between raids |
@@ -226,40 +286,128 @@ Single source of truth for prices. Numbers are targets, not final.
 | Trap | Hit |
 |------|-----|
 | Spike pit (t1) | 25 |
-| Arrow wall (t2) | 35 |
+| Choke vent (t2) | 6 / s for 3 s (DoT, whole room) |
 | Boulder (t3) | 45 |
 | Gas vent (t4) | 10 / s for 3 s (DoT, whole room) |
+
+### 6.2 Level 1–3 tuning (onboarding window)
+
+Levels 1–3 are the **onboarding window**: heroes use **base statlines** (no
+level scalar, §10), so threat rises by **composition only** while the player
+learns the graph. The window is tuned against one test: a level must be
+clearable by **one room of ≤4 monsters** (the cheapest clears still use two
+bodies, §5) built from gold already in hand — no traps, no rhythm ultimate, no
+luck. The window's job is to *bank* for L4–L5, not to force spending.
+
+| Level | Party | Party HP / DPS | Cheapest clear (one room) | Clear cost | Pays out | Bank at level start |
+|-------|-------|----------------|---------------------------|-----------|----------|---------------------|
+| 1 | 2 peasants | 40 / 3.3 | slime + slime (30g) or slime + bat (35g) | **30g** | 20g | ~70g |
+| 2 | 3 peasants | 60 / 5.0 | skeleton + slime (the L1 room holds) | **50g** | 60g | ~90g |
+| 3 | **dwarf + peasant** | 85 / 6.7 | skeleton + slime (+ a second room is comfortable) | **50g** | 60g | ~150g |
+
+Bank column = the bank-first line: start 120g − opening (skeleton 35 + slime
+15 = 50g), then the wave is held each level. The starting top-row/right-column
+L is free. ("Clear cost" = gold of the cheapest 2-monster room that **holds**
+the wave — no majority breach, no trap, no ultimate; survivors may be wounded.
+The L3 minimum line lets the dwarf limp through for 15g, which is why the
+~150g bank matters: it stocks the second room that stops him.)
+
+**Budget rules (the window's invariants):**
+
+- **L1 has no wrong first buy:** the two cheapest pairs — 2 slimes (30g) and
+  slime + bat (35g) — both clear it. A single 15g slime does not, and neither
+  does a double-bat swarm (40g): cheap is not free, and bats are harassers,
+  not a wall (§5).
+- **One growth step per level from L2 on:** a 60g payout buys a **45–55g
+  monster**; if you want another room slot, 15g of it buys a corridor and the
+  remaining 35–45g buys the body. L1's 20g buys one cheap body; start gold is
+  120g because the opening *is* the first step (two monsters).
+- **No trap requirement:** every L1–3 wave clears with monsters alone. The L3
+  dwarf's 75% `detect` makes a trap-first opening a wasted 20–40g — the
+  window's one deliberate mistake, telegraphed in §10.
+- **No ultimate requirement:** the rhythm ultimate is upside in the window,
+  never a tax; a passive-defense clear must always exist.
+- **Banking is the point:** the minimum opening holds L1–L2 outright and holds
+  L3 (leaking the dwarf for 15g), so a competent player reaches L4 with
+  **~210g** and a stocked room. That is the budget answer to "can you build by
+  the L5 boss?" — yes, if L1–3 are banked.
+
+**Why these numbers** (targets, not sacred — §15 holds the rules): **start gold
+120g** is the only lever that makes the first growth step affordable before L2;
+slime **25 HP** and bat **12 HP** keep the two cheapest pairs (30g / 35g) able to
+trade with a peasant pair without making either a wall; skeleton **35g** keeps it
+the best early tank rather than the only correct buy; and L1–3 skip the hero
+level scalar (§10) so the window teaches the graph, not the math. Breach
+majority counts the wave **as spawned** (§6, §10), so killing heroes can never
+make the fail state stricter.
+
+L4+ is **out of scope** for this tune: the L4 rarity roll is the first wave that
+can spike (2 peasants + wizard ≈ 17.6 party DPS), and L5's boss must
+out-threaten L3's dwarf rather than undercut it (§10).
+
+### 6.3 Buyable depth vs. income (where late gold goes)
+
+A fixed 12-room board caps *space*, so the buyable pool has to absorb the income
+instead. Three levers do that:
+
+1. **A widened monster ladder.** Prices run **15g → 150g** (10×, §5), so late
+   bounties buy a *bigger body*, not another slime. Elite bodies (Golem 110g,
+   Shaman 90g, Mimic 75g, Imp 65g) are the second half of the run's shopping.
+2. **Repeatable items.** Items cost **20–45g per copy** with **no purchase cap**
+   — one per monster, so a fully stocked board holds up to **40 copies**
+   (10 placeable rooms × 4 monster slots, §8). Item
+   gold scales with roster breadth instead of dead-ending at 4 purchases.
+3. **Recurring masterwork re-arms.** Every masterwork costs 10–15g to re-arm
+   **every raid** (§9). With several masterwork rooms that is a 100g+/raid
+   treadmill that scales with board size and run length.
+
+Rough capacity check: a fully stocked board is ~**3.5–4k one-time** (corridors +
+40 bodies + 40 items), re-arms add ~**1–3k** across 20 levels, and
+eggs/pivots (50% refund tax, §6) absorb the rest of a ~**11k** gross bounty
+ceiling. The point is not to force the player to spend it all — it's that **there
+is always a next upgrade worth buying**, which is what a capped board otherwise
+takes away.
 
 ## 7. Eggs
 
 - **Cheap eggs, delayed power:** an egg costs **~½ the gold of the monster it
   hatches into**, but it is a gamble with a real cost:
-  - it **occupies a monster slot** in a room (respecting the ≤2 cap) while it
-    incubates — a slot you could fill with a working monster now;
+  - it **occupies a monster slot** in a room (respecting the ≤4 cap) while it
+	incubates — a slot you could fill with a working monster now;
   - it is **useless for 1–2 raids** while it incubates.
 - **No egg nests** — eggs are placed directly into a room's monster slot. A
-  room with 2 eggs has no active defenders until they hatch.
+  room full of eggs (up to 4) has no active defenders until they hatch.
 - Incubation progresses **per completed raid**, so buying eggs is a bet on
   surviving long enough to collect. An egg bought on level 1 hatches around
   level 2–3; an egg bought on level 10 hatches by 11–12.
-- Eggs roll from a pool weighted by run depth; deeper waves → better monster
-  pools. One rare egg type per biome/run-seed.
+- Eggs roll from a **single depth-weighted pool**; deeper waves → better monster
+  rolls. Rare eggs are just the deep end of that one pool — there is no separate
+  biome or rare-egg table to track.
 - Hatched monsters are auto-stocked into a "reserve" you drag into rooms
-  (respecting the ≤2 cap). Unhatched eggs **die on dungeon wipe** — the tension.
+  (respecting the ≤4 cap). Unhatched eggs **die on dungeon wipe** — the tension.
 
 ## 8. Items (monster equipment)
 
 Items are **equipped to monsters**, not placed as room loot. **One item per
-monster** (a full room of 2 monsters can hold 2 items). Heroes never pick items
+monster** (a full room of 4 monsters can hold 4 items). Heroes never pick items
 up, and killing the holder drops nothing.
 
-| ID | Item        | Holder effect                              |
-|----|-------------|--------------------------------------------|
-| i1 | Gold pile   | Holder hoards gold: heroes detour toward it |
-| i2 | Heal potion | Holder regenerates over time               |
-| i3 | Hero bait   | Holder gains +taunt radius: heroes prefer this room |
+| ID | Item        | Price | Holder effect                              |
+|----|-------------|-------|--------------------------------------------|
+| i1 | Hero bait   | 20g   | Holder gains +taunt radius: heroes prefer this room |
+| i2 | Whetstone   | 30g   | **+25% ATK**                               |
+| i3 | Quickening charm | 45g | **−20% attack interval** (faster swings) |
+| i4 | Vitality totem | 35g | **+25% max HP**                          |
 
 - Items never count against the monster/trap cap — they ride on a monster.
+- **No purchase cap: copies stack across the roster.** The same item can be
+  bought repeatedly and equipped on different monsters (still max **1 per
+  monster**), so every monster slot is also an item slot — up to **40 item
+  copies** on a fully stocked board. Items are the income sink that grows with
+  your roster, not a one-time shopping list (§6.3).
+- **Hero bait is the routing item**; the other three are the stat items (ATK,
+  attack speed, HP). The old gold-pile lure and heal-potion regen are cut: no
+  item generates gold or sustain, so every item slot is a *defensive* choice.
 - Items are the routing layer: a **baited monster** bends hero pathing without
   blocking it. No item exists without a monster to hold it.
 - **Trap chests are not items.** They are openable props: a hero that reaches
@@ -276,18 +424,21 @@ One per trap-room, silent until triggered. MVP set:
 | ID | Trap       | Target      | Price | Trigger            | Effect                      |
 |----|------------|-------------|-------|--------------------|-----------------------------|
 | t1 | Spike pit  | single-hero | 20g   | step on tile       | flat damage (25)            |
-| t2 | Arrow wall | single-hero | 30g   | step in room       | ranged burst (35)           |
-| t3 | Boulder    | single-hero | 40g   | tripwire at door   | rolls along the corridor (45) |
-| t4 | Gas vent   | **whole room** | 35g | timer while hero inside | DoT (10/s ×3s) + vision fog, **less per hero** |
+| t2 | Choke vent | **whole room** | 20g | while hero in room | cheap DoT (6/s ×3s), **less per hero** |
+| t3 | Boulder    | single-hero | 40g   | tripwire at room threshold | rolls along the corridor (45) |
+| t4 | Gas vent   | **whole room** | 35g | while hero in room | DoT (10/s ×3s) + vision fog, **less per hero** |
 
 Trap chests (§8, e.g. the Poison chest) are an openable-prop variant, not a
 trap-room trap.
 
-- **Two trap families:** **single-hero** traps (t1–t3) hit **one hero** for
-  full value; **whole-room** traps (t4 gas vent) hit **every hero in the room**
-  but for **less damage each**. Single-hero = burst and pick-offs; whole-room =
-  attrition and anti-clumping. This split is the base rule; masterworks extend
-  it below.
+- **Two trap families:** **single-hero** traps (**t1 spike, t3 boulder**) hit
+  **one hero** for full value; **whole-room** traps (**t2 choke vent, t4 gas
+  vent**) hit **every hero in the room** but for **less damage each**.
+  Single-hero = burst and pick-offs; whole-room = attrition and anti-clumping.
+  **Arrow wall is gone** — the choke vent is literally the cheaper gas vent (same
+  shape, 20g vs 35g, 6/s vs 10/s), so the whole-room family is a price ladder
+  instead of a second single-target trap. This split is the base rule;
+  masterworks extend it below.
 
 - **Cheap traps are weak, not consumable.** t1–t4 are **permanent**
   (cooldown-gated, never used up) but individually low-impact — they are
@@ -296,7 +447,7 @@ trap-room trap.
   honest without turning the dungeon into a shopping list of one-shot spikes.
 
 - **Premium tier (masterworks):** exactly **two varieties are always for sale**
-  in the Store scene from the start — one sneaky single-target, one
+  in the store sidebar from the start — one sneaky single-target, one
   double-damage single-target:
 
   | Variant | Flag | Target | Effect | Price | Uses/raid | Re-arm |
@@ -304,7 +455,7 @@ trap-room trap.
   | **Silent Maw** (sneaky) | `stealth+` | single-hero | Undetectable by any `detect` roll; burst = 50% of the hero's max HP | 130g | 2 | 10g |
   | **Skullsplitter** (brute) | `double` | single-hero | Revealable; **2× a base trap hit** on one hero | 100g | 3 | 15g |
 
-  Both are room-defining (one trap room beats two mid monsters when timed).
+  Both are room-defining (one trap room beats a stack of mid monsters when timed).
   `stealth+` is capped at **1 per dungeon** (§16.1); Skullsplitter is uncapped.
   These anchor the "Kill Floor" strategy (§11.2) and cover two anti-hero
   identities: beat detection (sneaky) and delete-one-target (brute). Cheap
@@ -314,8 +465,8 @@ trap-room trap.
   > **Renamed (confirmed):** the former AoE masterwork **"Chain Reactor"** is now
   > the single-target brute **"Skullsplitter"** (`double`, 2× a base trap hit) —
   > per the "change one masterwork trap to 2× damage instead of AoE" directive.
-  > The whole-room role is now carried by the cheap **gas vent (t4)**, not a
-  > masterwork.
+  > The whole-room role is now carried by the cheap **choke vent (t2)** and
+  > **gas vent (t4)** — a price ladder, not a masterwork.
 
 - **Detection is a hero stat, not a global rule** (DECIDED §15): every
   **non-dwarf** archetype has a **1–10% `detect`** chance; the **dwarf** is the
@@ -331,21 +482,33 @@ trap-room trap.
 
 - Heroes pathfind toward the Keeper's Hoard, weighted by: distance, danger
   estimate (visible monsters), gold/item lure weight, locked doors, and
-  revealed traps. On reaching the Hoard they loot it and **teleport/door out
+  revealed traps. On reaching the Hoard they loot it and **teleport out
   instantly** — no exit gauntlet.
+- **Priority pathing (M2 implemented):** A* scores each room it enters as
+  `1 - priority`: monster **-1**, nothing **-0.1**, trap **-0.1**, baited
+  monster **+0.2**. A living baited monster overrides the room's monster
+  penalty — the lure is the routing signal, not the guard. Lower total cost
+  wins; ties go to the lowest room id. Traps keep the empty-room graph weight
+  because avoidance is **local** (§9); the route is chosen at raid start.
 - **Per-hero stats:** HP, ATK, Atk Spd, speed, greed (lure weight multiplier),
   and `detect` (trap detection). See archetype table below.
-- State machine: `approach → fight → loot → exit (teleport/door)`. Wounded
+- State machine: `approach → fight → loot → exit (teleport out)`. Wounded
   heroes may **flee** — a hero that flees before reaching the Hoard steals
   nothing (there is no carried gold to lose; theft happens only at the pile).
   There is **no in-raid level-up step** (levels are fixed at spawn, §6).
+- **Combat (M2):** heroes act **before** monsters each tick. A fighting hero
+  targets the **lowest-HP living monster** in its room (ties → lowest placement
+  id); monsters hit the **lowest-HP hero** in their room. Monsters are
+  stationary guards **except bats, which roam** (§5); a bat in flight cannot be
+  targeted, and a landed bat engages heroes in its new room. A downed monster
+  is restored at full HP in the next build phase (§5).
 - **Kill bounty:** defeating a hero pays `10g × hero level` (see §6) — a flat
   linear payout, so a kill always pays and theft is always worth preventing.
 - Wave composition scales per level; **bosses sit on levels 5, 10, 15, and
   20** — each a named Boss Hero with breaking tools (**room destruction, AoE**).
   Bosses do **not** unlock doors — the lock is answered only by the key, or by
-  a wizard's 25% pick (§4.1). Defeating the level-20 boss wins the run and
-  opens **Rebirth** (§11.1).
+  a wizard's 25% pick (§4.1). Defeating the level-20 boss wins the run
+  (§11.1).
 
 ### Hero archetypes (levels draw from these)
 
@@ -378,38 +541,71 @@ the scripted dwarf + peasant):**
 | Cleric    | 20 |
 | Dwarf     | 10 |
 
-> Levels 1–2 are **peasants only**.
+> Levels 1–2 are **peasants only** (L1 = 2 bodies, L2 = 3 — the level's one rule
+> change). They are base-statline and cannot scale: see the onboarding window,
+> §6.2.
 
 > Detection is **shared party knowledge** — one success reveals the trap to
 > everyone. Non-dwarves are 1–10%; the dwarf is the reliable answer.
 
+**Hero level scaling (stat scalar).** A hero's level multiplies its base
+statline — **HP and ATK only** (atk speed, move speed, and `detect` never
+scale):
+
+`scale(L) = 1.0` at L1–3, then `1 + 0.08 × (L − 3)` from L4 on.
+
+| Level | 1–3 | 4 | 5 | 10 | 15 | 20 |
+|-------|-----|---|---|----|----|----|
+| Scale (HP, ATK) | ×1.00 | ×1.08 | ×1.16 | ×1.56 | ×1.96 | ×2.36 |
+
+Levels 1–3 are the **onboarding window** (§6.2): fully base statlines, so a
+L1 and a L3 peasant hit identically — threat grows by **composition only**.
+A level-20 peasant is ×2.36 (47 HP / 5 ATK); a level-20 dwarf is 153 HP.
+Bosses replace this scalar with the multipliers in the level table below.
+L6+ values are **untuned** — validate in the balance harness (§13).
+
 ### Level scaling (harder every level, 20-level run)
 
-Waves start tiny and ramp slowly. Levels 1–2 are a couple of peasants; level 3
-is a single **dwarf + peasant** pair (the dwarf is guaranteed here — one
-scripted hint that dwarves find traps); from level 4 waves are **2+ heroes** and
-grow. From level 3 the fail state changes from "theft" to "breach with a
-majority".
+Waves start tiny and ramp slowly. Level 1 is **2 peasants**, level 2 is **3**
+(the level's one rule change: +1 body); level 3 is a single **dwarf + peasant**
+pair (the dwarf is guaranteed here — one scripted hint that dwarves find traps);
+from level 4 waves are **2+ heroes** and grow. From level 3 the fail state
+changes from "theft" to "breach with a majority". L1–3 are budgeted level by
+level in §6.2.
 
 | Levels | Party | Composition sketch          | Theft/hero | Notes |
 |--------|-------|------------------------------|-----------|-------|
-| 1–2    | 2–3   | Peasants only                | 5–10g     | run safe — theft only |
-| 3      | 2     | **Dwarf + Peasant**          | 15g       | dwarf **guaranteed** (the one-time trap hint); majority breach = level lost |
+| 1–2    | 2 / 3 | Peasants only                | 5–10g     | run safe — theft only; L2 is the first payday (60g) |
+| 3      | 2     | **Dwarf + Peasant**          | 15g       | dwarf **guaranteed** (the one-time trap hint); lost only if **both** breach |
 | 4      | 3     | + Fighter                    | 20g       | fighters start appearing |
-| **5**  | 3 + **Boss** | Peasant Boss + 2 escorts   | 25g       | boss: 3× base HP |
+| **5**  | 3 + **Boss** | Peasant Boss (3× HP, **2× ATK**) + 2 fighters | 25g | boss must **out-threaten the L3 dwarf**, not undercut it (§6.2) |
 | 6–9    | 3–5   | + Cleric, Wizard             | 30–45g    | cleric 25% AoE heal; wizard joins L6 (AoE + lock-pick) |
 | **10** | 5 + **Boss** | Fighter Boss + 4 escorts   | 50g       | boss phase 2: 2× HP, 2× ATK, AoE melee |
 | 11–14  | 5–6   | full roster                  | 55–70g    | dwarves now **random** (10%) |
 | **15** | 6 + **Boss** | Dwarf Boss + 5 escorts     | 75g       | boss: 4× HP |
 | 16–19  | 6–7   | elite variants               | 80–95g    | elite detect buffs |
-| **20** | 7 + **Final Boss** | Wizard Final Boss + 6 | 100g      | 3× ATK, 3× HP. win → Rebirth unlocked |
+| **20** | 7 + **Final Boss** | Wizard Final Boss + 6 | 100g      | 3× ATK, 3× HP. win → run complete |
 
-- **Breach rule (levels 3+):** if **most of the party** (majority of living
-  heroes) reaches the Hoard and escapes, the level is lost. Fewer than half =
-  partial gold theft only.
-- **Rebirth scaling:** the table assumes Rebirth 0. Each Rebirth adds **+1 hero
-  to every row** (party sizes stack linearly), while bosses and the vault
-  unlocks scale as described in §11.1.
+**Implemented (wave slice):** `HeroState` carries all five archetypes, the
+`×1.08` level scalar, and boss multipliers; `WaveSpawner` scripts L1–L5 with the
+table's onboarding/boss parties (L4's draw is a fixed fighter + two peasants
+until the seeded roll lands) and previews L6–20 from the party sizes above, with
+bosses at 5/10/15/20. The RESULTS→STORE transition advances `run.level` (capped
+at 20) and the store hands back to BUILD, so the first five waves are playable
+in order. Seeded archetype draws, elite variants, and boss room-breaking stay
+with the M7 run loop.
+
+- **Breach rule (levels 3+):** if **most of the party** breaches and escapes,
+  the level is lost. The denominator is the **wave as spawned**, not the
+  survivors — killing a hero must never make the threshold stricter (otherwise
+  killing 1 of 2 turns the last survivor into "the majority"). Exactly 50% is
+  **not** a majority: a 2-hero wave (L3) is only lost if **both** breach; from
+  L4 (3+ heroes) two breaches end the run. Fewer than half = partial gold
+  theft only.
+- **No prestige scaling:** this table is the whole run. There is no Rebirth
+  multiplier — difficulty comes from the **seeded level roll** (§13), not from
+  repeating the run. Whether a post-win difficulty knob belongs in the game at
+  all is an open question (§17).
 - **Dwarf cadence:** guaranteed at L3 only; from L4 on, dwarves are a random
   draw (10%, §10 rarity). So the trap-detection threat is a rare spike, not a
   permanent answer — revealable traps stay viable most levels.
@@ -422,11 +618,20 @@ majority".
 ### Rhythm ultimate (active raid input, once per room)
 
 The raid phase is mostly watching — this is the player's one active moment.
-When a room's **highest-ATK monster** is charged, a **ready signal flashes**
-over that room (once per room, per raid). Pressing **spacebar / clicking** then
-**activates** the ultimate and the **timing meter begins**; tap inside the meter
+When a room's **highest-ATK monster** is charged, a beveled **ULT! button
+flashes gold/white** over that room (once per room, per raid). Pressing
+**spacebar / clicking** then **activates** the ultimate: the **timing bar
+appears**, previews for a beat, then the **sweep begins**; tap during the sweep
 to pick the band. Activation is optional — skipping (or letting the signal
 lapse) is a normal attack — but the window only opens while the signal flashes.
+
+- **Ready → preview → sweep (M2 ship values):** the first hero to enter a room
+  with a living monster opens a **4 s ready window**. Activating shows the bar
+  for a **1 s preview** (taps ignored), then runs a **1 s sweep** with the
+  perfect centre at **0.5 s into the sweep**; a tap resolves the band, while an
+  unused ready window or an un-tapped sweep spends the room (**miss**). The
+  preview and sweep lengths are strong defaults, flagged for playtest tuning
+  (§17).
 
 **Bands (hit-anywhere-in-bar model):**
 
@@ -447,9 +652,9 @@ premium monsters demand precision:
 | Elite | ≥60g | **100 ms** | ±150 ms |
 
 - **One activation per room** per raid; the eligible monster is the one with
-  the highest ATK (ties → highest cost, then seeded roll). Room composition
-  matters: pairing a high-ATK monster with support means only the high-ATK one
-  gets the ultimate.
+  the highest ATK (ties → highest cost, then lowest placement id). Room
+  composition matters: pairing a high-ATK monster with support means only the
+  high-ATK one gets the ultimate.
 - **Damage:** `ATK × 3 × band` → 3.0× / 3.75× / 6.75× a normal hit. Tune the
   base multiplier, not the bands (bands are the readable promise).
 - **Determinism:** timing inputs are recorded as events in the raid log, so
@@ -458,116 +663,44 @@ premium monsters demand precision:
 - 8-bit presentation: the bar is a chunky pixel gauge over the room, visible
   for ~1 s; no pause, no player character — the dungeon still fights itself
   unless you nail the beat.
-- **Streak → overdrive:** each consecutive **perfect** ultimate builds a streak.
-  Filling the streak meter charges one **dungeon-wide overdrive** per level (all
-  rooms ult at once / a free re-arm). Gives the player a reason to engage every
-  room and a comeback lever against a breach spiral.
-
 
 ## 11. Roguelite Meta
 
-- On dungeon wipe: keep **Souls** (meta-currency) = f(rooms built, monsters
-  spawned, heroes killed, levels survived).
-- Spend Souls on permanent unlocks: new monster types, extra egg slot, starting
-  gold, trap re-arm, reinforced entrance door (slows the level's breach clock).
+- When a run ends (wipe or win): keep **Souls** (meta-currency) = f(rooms opened,
+  monsters spawned, heroes killed, levels survived).
+- **Souls unlock options, not power:** new monster types, new trap varieties
+  added to the store pool, an extra egg slot, new starting layouts/themes.
+  Souls never sell flat stats — a fresh run is never weaker because you haven't
+  ground yet. This is the whole meta layer.
 - Run seed visible + shareable (the graph layout is the replay hook).
 
-### 11.1 Rebirth (prestige loop)
+### 11.1 Run end (no prestige)
 
-- **Trigger:** defeat the level-20 final boss → Rebirth becomes available.
-  A run is **20 levels with bosses at 5 / 10 / 15 / 20**; 20 is the win.
-- **On Rebirth:** dungeon, gold, and run progress reset; **Souls and unlocked
-  content carry over**.
-- **Permanent escalation per Rebirth:**
-  - **+2 trap types** unlocked (from the locked vault pool).
-  - **+2 monster types** unlocked (from the locked vault pool).
-  - **+1 extra hero per level** — every wave fields one more body, stacking
-	linearly with each Rebirth.
-- **Effect:** later Rebirths are richer (more build options) but louder (more
-  heroes, more breach pressure) — the difficulty knob scales with the content
-  knob. Content pools live in data (`rebirth_vault`), so adding more unlocks
-  later is a data edit, not a code change.
-- Rebirth count is displayed on the seed card; leaderboard/seed sharing keyed
-  on it.
+- **Win:** defeat the level-20 final boss. A run is **20 levels with bosses at
+  5 / 10 / 15 / 20**; 20 is the win.
+- **Loss:** the Hoard is emptied, or a majority of the spawned wave breaches at
+  level 3+ (§6, §10).
+- **Either way:** the run ends, **Souls are awarded**, and unlocks carry over.
+  There is **no Rebirth**: no second currency, no stacked "new game+" multiplier,
+  no re-locking of content. A finished run is a score plus Souls, not a reset
+  button for a harder copy of the game.
+- Souls are spent in the store sidebar's meta tab (§6). The seed card shows the run seed
+  and whether it was won or lost — the share hook is the layout, not a prestige
+  count.
 
-### 11.2 Strategy meta-loops (drafts)
+**Why cut Rebirth:** it duplicated the 20-level run with a bigger number while
+adding a second progression axis to balance. The roguelite loop already ends in
+a fresh board and a new seed each run; Souls give the long-term pull.
 
-Run-level build strategies. Each is a compounding investment loop with a
-signature counterplay. Drafted for playtest; numbers are targets, not final.
+### 11.2 Strategy meta-loops
 
-**Loop A — "The Kill Floor" (premium traps vs. detectors).**
-The anti-detection strat: expensive traps that specifically beat `detect`.
+Three compounding build identities. Numbers are targets, not final.
 
-- Core buys: the two masterworks — **Silent Maw** (130g, `stealth+`, single
-  target 50% max HP) or **Skullsplitter** (100g, `double`, 2× a base trap hit
-  on one hero), plus cheap permanent traps to soften the approach.
-- The loop: cheap traps (t1–t3) are **permanent** — they chip every wave that
-  walks in, forever, with no re-arm cost. Masterworks sit in the rooms only
-  smart parties reach and finish what the chaff started. A dwarf that detects
-  nothing pushes his party deeper — confidence becomes the weapon.
-- Compounding: place masterworks on the **inbound key-backtrack path** (see
-  Loop B synergy) — one expensive trap charges twice, both passes before loot.
-- Counterplay: a **dwarf** (10% draw from L4; guaranteed only at L3) reveals
-  revealable traps team-wide, so Skullsplitter is the counterable one. **Silent
-  Maw (`stealth+`) cannot be detected** — the only answers are tanking it with
-  the dwarf/HP or routing around it. Swarms spread single-target hits across
-  many bodies; the player must keep re-arming masterworks (10–15g) or they go
-  quiet.
-
-**Loop B — "The Roach Motel" (key/lockout backtracker).**
-One lock, one key: heroes hit the door, walk back through the gauntlet for the
-key, then walk it again inbound. They check in, but they don't get to leave.
-
-- Core buys: the **single** locked door + key room (expensive), plus ghoulish
-  traffic furniture: zombie grapples (no retreat), golem door-blocks, webs to
-  slow the mid-dungeon trip.
-- The loop: every gold spent on *slowdown* pays twice because the key run
-  traverses the same rooms twice — and every expensive trap on that route
-  charges twice. Looted heroes then teleport out, so this build must win on
-  the inbound path: the Hoard must be **past** the lock, not near the exit.
-- Anti-detect twist: detection doesn't help when there is no alternative route
-  — the one key forces the re-walk regardless of what the dwarf knows.
-- Counterplay: no boss unlocks the door, so the only answers are the key (slow,
-  gauntlet-charging) or a **wizard's 25% pick** — and the wizard is a fragile
-  glass cannon the player can delete. With one key allowed, the build must
-  still pivot to raw monsters by level 4 or the lock becomes a speed bump.
-
-**Loop C — "The Hatchery" (egg compounding, detect-immune).**
-Monsters beat detectors by not being traps — `detect` does nothing here.
-
-- Core buys: skip traps almost entirely; flood the graph with cheap eggs early
-  (each ~½ the cost of the monster it hatches), hatch into reserve monsters by
-  level 3, then spend saved gold on quality monsters (mimics, golems).
-- The loop: weakest early (eggs incubating during levels 1–2 are dead gold that
-  also tie up a monster slot if a raid goes badly — unhatched eggs die on
-  wipe), strongest late with a monster roster no wave can "detect" around.
-- Mimic tech: disguise monsters as trap chests — bait that fights back, tuned
-  to punish any loot-first archetype (peasants, greedy pathing).
-- Counterplay: wizard AoE and boss waves; also economic — the player is soft
-  for two levels, and from level 3 breach-majority can end the run.
-
-```yaml
-meta_loops:
-  kill_floor:
-	buys: [silent_maw(stealth+), skullsplitter(double), cheap_trap(permanent)]
-	beats: [peasants, low_hp_archetypes]
-	countered_by: [dwarf_reveals_revealable_traps, tanking_silent_maw, swarm_spread]
-	synergy: "place on inbound key-backtrack path (charges twice)"
-  roach_motel:
-	buys: [locked_door(one_only), key_room, zombie, golem, web]
-	beats: [all_detect_archetypes]     # detection useless: no alt route
-	countered_by: [wizard_lockpick_25pct, level4_pivot]
-  hatchery:
-	buys: [egg(half_monster_cost, xN), mimic, golem]
-	beats: [detect_stat_is_irrelevant_vs_monsters, loot_first_pathing]
-	countered_by: [boss_waves, wizard_aoe, level3_breach_rule]
-locks:
-  max_per_dungeon: 1
-  opener: wizard_only
-  pick_chance_pct: 25
-  regenerate: after_every_raid
-  others: "hard-blocked; must fetch the key and backtrack"
-```
+| Loop | Core buys | Compounding | Counter |
+|------|-----------|-------------|---------|
+| **The Kill Floor** | Silent Maw / Skullsplitter + cheap permanent traps | Masterworks on the inbound key path charge twice per raid | Dwarf reveals `Skullsplitter`; `stealth+` can only be tanked or routed around; swarms spread single-target hits |
+| **The Roach Motel** | one lock + Key Room, zombie grapple, golem block, webs | Slowdown pays twice — the key run re-walks every room | No boss opens doors; wizard's 25% pick; must pivot to raw monsters by L4 |
+| **The Hatchery** | cheap eggs + mimics, golems | `detect` is irrelevant against monsters; strongest late roster | Wizard AoE, boss waves, and the L3 breach rule while the board is soft |
 
 **Counter clock.** Each loop's counter is telegraphed by level, so pivoting is a
 skill rather than a gotcha: guaranteed dwarf + breach-majority (L3), boss
@@ -575,13 +708,14 @@ room-smash (L5), **wizard joins — AoE + the 25% lock-pick** (L6), dwarves beco
 random draws (L4+), elite detect buffs (L16+). No counter is ever "the boss
 unlocks your door."
 
-### 11.3 Rival adventurers (nemesis)
+### 11.3 Hero names
 
-Heroes that **escape** are remembered. An escaped hero is promoted to a named
-**rival** with a portrait and a grudge: it returns 2–5 levels later, +1 level
-and better gear, and prefers the room that hurt it. Rivals reuse the
-deterministic replay data and give long runs a story; killing one for good pays
-a boosted bounty.
+Heroes draw a name from a **per-class name pool** at spawn, so a wave reads as
+"Bryn the Peasant" rather than "peasant #3". Names are cosmetic only: an escaped
+hero carries nothing forward, and a used name **may be reused** by a later
+same-class hero of the same or higher level — same name, new body, no
+continuity. No portraits, no grudges, no returning nemesis. The only persistent
+identity in the game is the dungeon.
 
 ## 12. Addictive-loop checklist (why it sticks)
 
@@ -589,18 +723,17 @@ a boosted bounty.
 - Gold drains from the Hoard in real time as heroes loot it — the watching
   phase stays tense without input, and the per-room **rhythm ultimate** gives
   one skill-expression beat at a time (easy for chaff, 100 ms for elites).
-- **Raid recap ("kill cam"):** after each raid, replay a 10-second deterministic
-  highlight from the input log — biggest hit, breach point, near-miss.
 - Egg timers create scheduled return hooks *within* a session.
 - Graph layouts are shareable/puzzly — screenshot bait.
 - Escalation: each level changes one hero rule; bosses at 5/10/15/20 are
-  milestone spikes, and Rebirth turns a completed run into a stronger next one.
+  milestone spikes, and every run ends in a fresh board, new seed, more Souls.
 
 ## 13. Tech Plan (Godot 4.7)
 
-- **Scenes:** exactly **two real scenes** — the **Dungeon scene** (`dungeon.tscn`,
-  exists: build + raids) and the **Store scene** (`store_scene.tscn`). Raid sim
-  and meta UI are **components/overlays inside those scenes**, not separate
+- **Scenes:** exactly **one real scene** — the **Dungeon scene**
+  (`dungeon.tscn`, exists: build + raids + the store sidebar). The store is an
+  **in-scene sidebar overlay** in BUILD/STORE, not a separate scene. Raid sim
+  and meta UI are **components/overlays inside that scene**, not separate
   scenes (`raid_sim.tscn` / `meta_ui.tscn` are at most sub-scenes).
 - **Data:** all content tables (§5, §8, §9, §10) live in `data/*.tres` (Godot
   Resources) or JSON — data-driven, not hard-coded, so AI/agents can edit
@@ -611,11 +744,11 @@ a boosted bounty.
 - **Determinism:** separate seeded RNG streams per system (`spawn`, `detect`,
   `loot`, `crit`) so tuning one system never invalidates unrelated replays.
 - **Balance harness:** a headless CLI sim runs N seeds × fixed build strategies
-  and reports per-level breach/win rates; the §16.3 acceptance tests run here.
+  and reports per-level breach/win rates; the §16.2 acceptance tests run here.
 - **Persistence:** mid-run save/restore (runs are 25–40 min) + versioned seed
-  cards (`seed + rebirth + module flags`).
-- **Hero budget:** a max-concurrent-hero cap (e.g. 12); Rebirth overflow converts
-  to elite upgrades instead of unbounded bodies.
+  cards (`seed + module flags`).
+- **Hero budget:** a max-concurrent-hero cap (e.g. 12); a wave that would exceed
+  it converts the overflow to elite upgrades instead of unbounded bodies.
 - **Accessibility:** wider-window rhythm mode, input-lag compensation, and
   colorblind-safe ultimate bands (the 100 ms elite window needs an out).
 - **Combat modules:** later systems (armor/pierce, slow, elements, paralysis)
@@ -624,59 +757,122 @@ a boosted bounty.
 - **Tilemap:** `dungeon_tiles.png` with a TileSet resource; creature sheet as
   `SpriteFrames`/AtlasTextures for monsters and heroes.
 - **Sim:** deterministic tick simulation (fixed 30 Hz) so replays and seeds work;
-  hero pathfinding = A* over the room graph, local movement = simple steering.
-  Rhythm-ultimate timing inputs are logged as events (`seed + input log`) so
-  replays remain deterministic.
-- **Invariants enforced in one place** (`RoomValidator`): ≤2 monsters OR 1 trap,
-  hoard reachable, key exists for every lock.
+  hero pathfinding = priority-weighted A* over the room graph (§10), local
+  movement = simple steering. Rhythm-ultimate timing inputs are logged as events
+  (`seed + input log`) so replays remain deterministic.
+- **Invariants enforced in one place** (`RoomValidator`): ≤4 monsters OR 1 trap,
+  board ≤12 rooms, hoard reachable, key room reachable **without crossing the
+  lock**, exactly one key per lock.
 
 ### 13.1 As-built state (decoded from `dungeon.tscn`)
 
 - Two `TileMapLayer`s: main (floors) + `TileMapLayerTop` (wall tops, y-sorted,
   `z_index=2`). Both share one `TileSet` from `dungeon_tiles.png`.
-- Current map = **4×3 grid of 12 identical rooms** (~8×6 tiles each, from the
-  room-template block at atlas `(2,2)–(6,6)`) with doorway gaps
-  (`(2,10)/(4,10)` pairs) between them, surrounded by plain void floor
-  (atlas `(16,3)`).
-- **Top-left room = hero entrance** (heroes spawn there every raid).
-- The sprite at (575, 496) is the **Keeper's loot hoard** (from
-  `roguelikecreatures.png`) — not a hero. Heroes steal from it during raids and
-  teleport out; **hoard empty or level-3+ majority breach = run over**
-  (roguelite wipe).
-- Reusable tile inventory (atlas coords @16px):
-  - **Stairs** (~17–19, 2–4) → Entrance / Hoard markers
-  - **Pit squares** (~20,2 / 22–23, 2–3) → spike pit trap (t1) visual
-  - **Round ring + blue portal** (~17–20, 5–6) → incubating-egg visual (an egg
-	takes a monster slot; there is no separate nest room)
-  - **Chest** (~13, 8–9) → poison chest / mimic disguise
-  - **Torch, campfire, barrels, crates, tables, anvil** (~8–15, 8–14) →
-	room dressing, egg / chest furniture
-  - **Character sprites** (green/red/blue, ~14–16, 10–11) → hero NPCs
-	(dungeon sheet already contains hero art, not just `roguelikecreatures.png`)
-  - **Pillars, fences, small wall chunks** (left/bottom columns) →
-	corridor dressing for purchased corridor links
-- Implication: the room-template approach matches the §4 graph model —
-  building = stamping room templates + buying corridor links between them.
+- Current map = a **4×3 grid of 12 identical rooms** (~8×6 tiles each) — this is
+  already the **fixed 12-room board cap** (§4.1), not a test grid to grow. Gaps
+  between rooms are where purchased corridor links sit; there are no general
+  doors.
+- **Top-left room = hero entrance.** The sprite at (575, 496) is the **Keeper's
+  loot hoard** — not a hero. Heroes steal from it during raids and teleport out;
+  **hoard empty or level-3+ majority breach = run over**.
+- **Starting layout:** the top row + right column (0-1-2-5-8-11) are open and
+  linked for free; the other six rooms need purchased corridors (M0).
+- **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — Hoard plate, phase
+  chip, the tabbed **store sidebar** (**Monsters / Traps / Items**), action
+  buttons, and one short status strip. The sidebar is the one store UI and shows
+  in **BUILD and STORE**; RAID and RESULTS hide it. Its Monsters tab scrolls the
+  full 12-monster roster cheapest-first; Traps lists the four §6.1 prices and
+  Items is an M4 preview (there is no item data file yet). Only the starter trio
+  (Slime/Bat/Skeleton) has hotkeys **1/2/3**; every other card is a click. The
+  egg-only Dragon Whelp card stays visible but locked ("EGG ONLY"). There is no
+  Continue button. The controller feeds it state and reacts to its signals; UI
+  is rectangles and short copy, not a long control-sentence bar.
+- **Results → store:** RESULTS holds for **1 s**, a full-screen overlay fades
+  in over **1 s**, then the store sidebar opens **on the same board** (no scene
+  switch) and the screen fades back in. `GameState` runs the between-raid
+  cleanup on RESULTS→STORE (roamer return, slime split, downed restore, level
+  advance); the sidebar shows the live Hoard, the next level, the three stock
+  tabs, and a BACK TO DUNGEON button that flips to BUILD. Store placements spend
+  gold immediately; corridor purchases stay available too. Item purchases are
+  still M4.
+- **Raid camera:** presentation-only `scripts/ui/camera_rig.gd` on `Camera2D`.
+  BUILD/RESULTS frame the whole board at **1.0×**; during a raid it zooms to
+  **2.5×** (about half the board — roughly 3 columns × 2.5 rows at 1152×648)
+  and smoothly follows the **centroid of living heroes**, clamped to the board.
+  Snaps on phase changes, follows during RAID; the sim never reads camera state,
+  so replays and fixed-step tests stay deterministic.
+- Implication: building = buying the specific 15g corridor gap that opens a
+  room, then filling its slot, and the existing tilemap is the whole playfield.
+  Open-to-open gaps are routing shortcuts. No map growth code, no room-template
+  purchase, no door tiles to author.
 
 ## 14. Milestones
 
 | M | Deliverable                                        | Done when |
 |---|----------------------------------------------------|-----------|
-| 0 | Board + tilemap render, room placement             | rooms stamp from templates (test grid exists: 4×3 rooms) |
+| 0 | Board + tilemap render, starting L, corridor unlocks | 12-room board exists; starting L open; further rooms behind corridors |
 | 1 | Graph + hero pathfind, loot + teleport-out        | a hero walks Entrance→Hoard, loots, teleports out |
-| 2 | Monsters + combat + rhythm ultimate + ≤2-cap validator | slime & skeleton kill a hero; a 225% ultimate lands |
-| 3 | Gold economy (lose curve, linear bounties)        | hoard drains; kill bounties = 10g × hero level |
-| 4 | Traps, items, bait-weighted routing                | gold pile changes a hero's route; traps dodge locally |
+| 2 | Monsters + combat + rhythm ultimate + ≤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a 225% ultimate lands |
+| 3 | ✅ Gold economy (lose curve, linear bounties)     | hoard drains; kill bounties = 10g × hero level; hoard-empty and L3+ majority breach end the run |
+| 4 | Traps, items, bait-weighted routing                | hero bait changes a hero's route; traps dodge locally |
 | 5 | Eggs + incubation + reserves                       | egg hatches between levels |
 | 6 | Single key/lock + inbound backtrack + wizard pick   | hero backtracks to key, re-walks gauntlet, then loots; lock regenerates next raid |
 | 7 | Run structure: 20 levels, bosses 5/10/15/20, Souls meta | full loop, restart in <5 s |
-| 8 | Rebirth + content vault (2 traps + 2 monsters, +1 hero/level), balance, juice | rebirth run completes; "one more run" |
+| 8 | Souls vault (2 traps + 2 monsters), balance, juice   | Souls unlock content; "one more run" |
+
+**M0–M2 are implemented:** `DungeonGraph` models the fixed board and starts
+the top-row/right-column L open, `BuildSystem` sells specific 15g corridor gaps
+(unlocking a sealed endpoint, or adding an open-to-open shortcut), and
+`dungeon.tscn` renders buys via `BuildOverlay` + HUD. M1
+adds `Pathfinder` (deterministic A*), `LootSystem` (`5g × level`), and `RaidSim`
+(30 Hz, Entrance → Hoard → loot → teleport out), played back through
+`RaidView` and Space-to-raid controls. The A* now applies the §10 priority
+weights per room: monsters repel, empty/trap rooms are baseline, and a baited
+monster lures heroes onto its route. M2 adds the 12-row monster roster
+(`data/monsters.json`), room contents behind the ≤4-monster-XOR-1-trap
+validator, stationary monster combat (heroes first; lowest-HP targeting) with
+roaming bats as the one moving exception (run-seeded corridor hops, untargetable
+in flight, lair return at STORE), the rhythm ultimate (4 s ready → 1 s preview
+→ 1 s sweep → 225/125/100 bands), slime splits between raids (before downed
+restore), monster placement (a scrollable 12-card sidebar sorted cheapest-first;
+hotkeys 1/2/3 pick the starters and the egg-only Dragon Whelp card stays
+locked), and `UnitView`. The wave slice adds all five hero archetypes with the
+HP/ATK scalar and boss multipliers, scripts L1–L5 with an L6–20 preview, and
+advances `run.level` at RESULTS→STORE (the phase chip shows the level). RESULTS
+is read-only: it holds for **1 s**, fades for **1 s**, then the store sidebar
+opens **in place on the board** and fades back in — no Continue button, no
+scene switch. The sidebar carries the **Monsters / Traps / Items** tabs, the
+live Hoard, the next level, and a BACK TO DUNGEON button; store placements
+spend gold immediately (item purchases are M4). The HUD is contained in
+`scripts/ui/hud.gd` as compact panels, tabbed stock lists, and one short status
+strip; the store sidebar shows in BUILD and STORE. Acceptance is headless
+(`tests/test_m0*.gd` … `tests/test_m3*.gd`, `tests/test_store_scene.gd`): the
+five-wave parties and boss statlines, slime + skeleton down a peasant, a lone
+slime splits at RESULTS→STORE, a bat roams a seeded path and returns to its
+lair, a perfect skeleton ultimate lands for 34, and results hold/fade into the
+in-place store sidebar before returning to a level-2 build. M3 adds the Hoard
+economy: a downed hero pays `10g × hero level` into the same pile as theft
+(`5g × hero level`), an empty Hoard ends the run at any level, and from level 3
+a **strict majority of the spawned wave** escaping ends the run (exactly 50% is
+not a majority; levels 1–2 stay safe from the breach rule). The loss check runs
+at raid end, so same-raid bounty income counts first; RUN_END hides the sidebar
+and offers only R for a fresh run. **M4 is next.**
 
 ## 15. Design Decisions (locked)
 
 - **Corridors:** pure traversal only — nothing placeable in them. Corridors
   themselves are a purchased resource at **one fixed price (15g)** — no
-  length/straightness scaling.
+  length/straightness scaling. Each purchase is the **gap between two specific
+  adjacent rooms**; at least one endpoint must already be open. Buying a gap
+  with a sealed endpoint **unlocks that room** for content placement, while two
+  open endpoints buy a **routing shortcut**. The room slot itself already
+  exists, so corridors are the **only board purchase**. The **starting layout**
+  is the top row + right column (0-1-2-5-8-11), already open and connected for
+  free; the other six rooms cost one 15g corridor each.
+- **No general doors:** corridors are the only connections. The single **locked
+  door** (§4.1) is the only door in the game; there are no normal, one-way, or
+  reinforced doors. The board is **12 rooms, fixed for the whole run** — gold,
+  not space, limits the build, so 6–9 filled rooms is a normal board.
 - **Locks:** max **one lock + one key** per dungeon. **Only a wizard can pick a
   lock, at ~25% per attempt**; all other archetypes must fetch the key and
   backtrack inbound. **Locks regenerate after every raid** (budget resets each
@@ -686,20 +882,34 @@ a boosted bounty.
   **Detection is shared knowledge** — if one hero detects a trap, the whole
   party knows and avoids it. **Avoidance is local** — a hero steps around the
   trap but still walks the room; `detect` never reroutes the graph.
+- **Hero path priority:** entering a room costs `1 - priority`: monster **-1**,
+  nothing **-0.1**, trap **-0.1**, baited monster **+0.2**. A living baited
+  monster overrides the room's monster penalty — the lure is the routing signal.
+  Lower total wins; ties go to the lowest room id. Traps stay graph-neutral
+  because avoidance is local; the route is chosen at raid start.
 - **Rhythm ultimate:** once per room per raid, the room's **highest-ATK
-  monster** flashes a **ready signal**; spacebar/click **activates** it and
-  starts the **timing meter**. Bands: **225% (perfect) / 125% (good) / 100%
-  (baseline)**. Perfect window: chaff 400 ms, mid 250 ms, elite **100 ms**.
-  Damage = `ATK × 3 × band`; inputs are logged for deterministic replays.
-- **One key/lock max** per dungeon — heroes cannot loop the dungeon forever.
+  monster** flashes a **gold/white ULT! button**; spacebar/click **activates**
+  it, the bar **previews for 1 s**, then the **1 s sweep** starts. Bands:
+  **225% (perfect) / 125% (good) / 100% (baseline)**. Perfect window: chaff
+  400 ms, mid 250 ms, elite **100 ms**. Damage = `ATK × 3 × band`; inputs are
+  logged for deterministic replays.
 - **No trap disarming — avoidance is enough.** Wizards/bosses cannot remove
   traps; `detect` only lets a hero step around a revealed trap in the same
   room. Traps must be answered by routing, chaff, or tanking them.
-- **Looted heroes teleport/door out instantly** — no post-loot backtracking.
+- **Looted heroes teleport out instantly** — no post-loot backtracking.
   Backtracking exists only for the inbound key run.
+- **Results exit is automatic:** after a raid, RESULTS holds for **1 s**, fades
+  to black over **1 s**, then the **store sidebar opens in place** on the same
+  board; there is no Continue button and no scene switch. Between-raid cleanup
+  (roamer return → slime split → downed restore → level advance) runs on
+  RESULTS→STORE.
 - **Lose curve:** levels 1–2 theft only (run safe); levels 3+ a **majority
   breach** loses the level. Hero kill bounties scale **linearly**
   (`10g × hero level`).
+- **Breach denominator:** the majority is counted against the **wave as
+  spawned**, not against survivors — killing heroes never tightens the fail
+  state, and exactly 50% is not a majority (so a 2-hero wave loses only if both
+  breach).
 - **Theft:** a looting hero steals `5g × hero level` from the Hoard. No carry
   cap, no percent cap — the pile is the only thing touched.
 - **No mid-raid leveling:** heroes do not level up during a raid; their level is
@@ -707,26 +917,53 @@ a boosted bounty.
 - **Hero roster:** peasant (weak), fighter (melee balanced), wizard (ranged
   glass cannon, only lock-picker), cleric (25% AoE heal, once per room), dwarf
   (trap-detector tank).
-- **Run length:** 20 levels; **bosses at levels 5 / 10 / 15 / 20**; level-20
-  victory unlocks **Rebirth** — each Rebirth unlocks **+2 traps and +2
-  monsters** from the vault and **+1 hero in every wave** (stacking).
-- **Escalation:** each level changes one hero rule. Waves are tiny early: 2–3
-  peasants (L1–2), a **guaranteed dwarf + peasant** (L3), then 2+ heroes (L4+).
-  From L4 dwarves are a random 10% draw.
+- **Run end:** 20 levels; **bosses at levels 5 / 10 / 15 / 20**; beating level 20
+  completes the run. **No Rebirth / prestige loop** — a finished run awards
+  **Souls**, which unlock **options** (monster types, trap varieties, an egg
+  slot, layouts), never flat power. A fresh run is never weaker for lack of
+  grinding.
+- **Monsters do not level:** no XP, no veteran pips. A maxed room upgrades by
+  **selling (~50% refund) and buying a bigger body** — the roster is the ladder.
+- **Buyable depth:** monster prices span **15–150g**; items cost **20–45g per
+  copy with no purchase cap** (max 1 per monster, so up to 40 copies). Late
+  income always has a home — a bigger body, another item copy, a masterwork +
+  its re-arm, or an egg. The 12-room cap limits *space*, never the wallet
+  (§6.3).
+- **No monster perma-death (recommended, flagged):** a downed monster returns at
+  the next build phase; losing a room costs gold and tempo, not a re-buy chore
+  every level. *(Flagged for confirmation — flip this line if perma-death is
+  wanted.)*
+- **Escalation:** each level changes one hero rule. Waves are tiny early:
+  L1 = **2 peasants**, L2 = **3** peasants, a **guaranteed dwarf + peasant**
+  (L3), then 2+ heroes (L4+). From L4 dwarves are a random 10% draw.
+- **Onboarding window (L1–3):** heroes use **base statlines** — the level stat
+  scalar starts at L4 (§10) — and the window is budgeted in §6.2 (start gold
+  120g). Every L1–3 level must be clearable by monsters alone, with no trap and
+  no ultimate.
 - **Traps:** cheap traps (t1–t4) are weak but **permanent**; only masterworks
-  are consumable (uses/raid + re-arm). Traps split into **single-hero** (t1–t3)
-  and **whole-room, less-per-hero** (t4 gas vent). No disarming.
+  are consumable (uses/raid + re-arm). Two families: **single-hero** (t1 spike,
+  t3 boulder) and **whole-room, less-per-hero** (t2 choke vent = cheap gas, t4
+  gas vent). Arrow wall is cut — it is now the choke vent. No disarming.
 - **Eggs:** cost ~**½ of the monster** they hatch into, hatch in **1–2 raids**,
   and occupy a **monster slot** while incubating (useless while they do). No
   separate nest room.
 - **No loot recovery:** gold leaves only via a hero that reaches the Hoard and
   exits; kills pay bounties only.
-- **Two real scenes:** Dungeon + Store (raid sim / meta UI are overlays).
+- **Souls:** meta-currency earned when a run ends; spends on **unlocks/options
+  only** (monster types, trap varieties, egg slot, layouts) — never flat stats.
+- **One real scene, merged store:** the Dungeon scene is the only scene; the
+  post-raid store is the same right-hand **Monsters / Traps / Items sidebar**
+  used in BUILD, opening in place after RESULTS. Raid sim / meta UI are
+  overlays. *(Reopened from the old "two real scenes" rule by directive; the
+  separate `store.tscn` is removed.)*
 - **Graph archetypes:** The Gauntlet (linear, max exposure) vs. The Labyrinth
   (branching, splits the party).
-- **Rivals:** escaped heroes return as named rivals, stronger, with a grudge.
-- **Items:** monster equipment (1 per monster), not room loot — heroes never
-  pick them up and kills drop nothing.
+- **Hero names:** per-class name pools, cosmetic only. A used name **may be
+  reused** by a later same-class hero. No rivals, no portraits, no grudges, no
+  returning nemesis.
+- **Items:** 4 monster-equipped items (1 per monster), not room loot — **hero
+  bait** (taunt/routing), **+25% ATK**, **−20% attack interval**, **+25% max
+  HP**. Heroes never pick them up and kills drop nothing.
 - **Trap chests:** openable props (e.g. the Poison chest) — heroes **do** open
   these and eat the payload. Distinct from monster equipment. The Mimic
   disguises itself as one.
@@ -735,32 +972,31 @@ a boosted bounty.
 
 ### 16.1 Premium trap audit (current state)
 
-**What the plan currently says:** base traps t1–t4 (spike pit, arrow wall,
-boulder, gas vent) are **permanent** and low-impact; **t4 gas vent is the only
-whole-room trap** (less damage each). Two masterworks always for sale —
-**Silent Maw** (130g, `stealth+`, single target 50% max HP, 2 uses) and
-**Skullsplitter** (100g, `double`, single target 2× a base hit, 3 uses). No
-disarming.
+**What the plan currently says:** base traps t1–t4 (spike pit, choke vent,
+boulder, gas vent) are **permanent** and low-impact; the **choke vent and gas
+vent are the whole-room family** (less damage each, 6/s vs 10/s). Two
+masterworks always for sale — **Silent Maw** (130g, `stealth+`, single target
+50% max HP, 2 uses) and **Skullsplitter** (100g, `double`, single target 2× a
+base hit, 3 uses). No disarming.
 
-**Gaps to close before adding more trap types:**
+**Rules to keep when adding more trap types:**
 
-1. **Numbers are now specified for both varieties** (Silent Maw 130g/2 uses/
-   10g re-arm; Skullsplitter 100g/3 uses/15g re-arm). Keep them room-defining:
-   one trap room must beat two mid monsters when timed.
-2. **`stealth+` is the strongest flag in the game.** Shared detection (§9)
-   makes anti-detect traps more valuable, and nothing counters `stealth+`
-   except chaff-drain. Cap enforced: **max 1 stealth+ trap per dungeon** (2 at
-   Rebirth 2+).
-3. **Two varieties now cover two identities** — sneaky single-target (beats
-   detection) and brute single-target (delete one hero fast). Later premium
-   variants should add *different* identities: elemental, armor-ignoring,
-   status (slow/stun), zone control. The whole-room role is already served by
-   the cheap **gas vent (t4)**, so masterworks can stay single-target.
-4. **Room-cap asymmetry** (1 trap vs 2 monsters) means traps should be
-   *burstier*, not grindier — cooldown-based DoT traps (gas vent) are the
-   exception and should be the cheapest whole-room archetype.
-5. **Boulder is the only corridor-facing trap** — keep it; it's the exception
-   that makes corridors matter without placing content there.
+1. **Numbers are fixed for both masterworks** (Silent Maw 130g/2 uses/10g
+   re-arm; Skullsplitter 100g/3 uses/15g re-arm). Keep them room-defining: one
+   trap room must beat a stack of mid monsters when timed.
+2. **`stealth+` is the strongest flag in the game.** Shared detection (§9) makes
+   it the only trap a dwarf cannot answer. Cap enforced: **max 1 stealth+ trap
+   per dungeon**.
+3. **Masterworks stay single-target.** The whole-room role is the cheap
+   **choke vent (t2) → gas vent (t4)** price ladder, so new premiums add
+   *different* identities (elemental, armor-ignoring, status, zone control), not
+   another AoE.
+4. **Room-cap asymmetry** (1 trap vs up to 4 monsters) means traps are
+   *burstier*, not grindier; cooldown DoT vents are the cheap whole-room
+   archetype. Trap burst is now measured against a four-body stack — flagged
+   for a balance pass.
+5. **Boulder is the only corridor-facing trap** — keep it; it makes corridors
+   matter without placing content in them.
 
 ### 16.2 Combat module contract (opt-in, data-driven)
 
@@ -789,67 +1025,62 @@ base game (M0–M8) runs with all modules disabled. A module:
 resist_stat }`. Statuses tick in fixed order at 30 Hz. Slow, burn/poison, and
 stun are all payloads; no bespoke code per effect.
 
-### 16.3 Module specs
+**Module specs (compressed):**
 
-**`armor_pierce` — flat armor, keyword pierce**
-- `armor`: 0–15, flat reduction, min 1 damage per hit.
-- `pierce`: keyword (not a stat) on 2–3 units/traps (Imp, boss, one trap);
-  ignores armor entirely. **AP is deliberately not a stat** — attack power is
-  already ATK, and armor penetration as a keyword avoids a second scaling
-  number on every unit.
-- Integration: monster table (§5), hero table (§10), trap table (§9).
-- Acceptance: armored Golem takes chip damage from peasants; Imp's pierce
-  ignores it. Player can read both on the unit card.
+- **`armor_pierce`** — `armor` 0–15 flat reduction, min 1 damage; `pierce` is a
+  **keyword** (not a stat) on 2–3 units/traps and ignores armor entirely.
+- **`slow`** — `slow_pct` 20–40%, `slow_ms` 2000–3000, refresh up to a 40% cap;
+  affects move + attack speed; never removes control.
+- **`elements`** — `damage_type` ∈ {physical, fire, frost, poison}; resistances
+  weak 1.5× / normal 1× / resistant 0.5×; **no immunities**.
+- **`paralysis`** — `stun_ms` 500–1500, `stun_icd_ms` ~8000, diminishing
+  returns, **bosses immune**, one premium source max.
 
-**`slow` — first status module, safest CC**
-- `slow_pct` 20–40%, `slow_ms` 2000–3000; stacks refresh up to a 40% cap;
-  affects move + attack speed; visible snowflake/clock icon.
-- Integration: Spider web (m5), gas vent (t4), future frost traps. Works on
-  heroes and monsters symmetrically.
-- Acceptance: slow never removes control — a slowed hero still acts; sim
-  remains deterministic.
-
-**`elements` — four tags, resistance model**
-- `damage_type` ∈ {physical, fire, frost, poison};
-- `resistances` per unit: weak (1.5×) / normal (1×) / resistant (0.5×), no
-  immunities;
-- Retrofit: dragon whelp = fire, gas vent = poison, wraith = frost.
-- Integration: monster/hero/trap tables + enemy cards show one icon;
-  wave composition telegraphs element before the raid.
-- Acceptance: a fire-heavy roster visibly struggles vs. frost-resistant
-  waves; the UI explains it without tooltip archaeology.
-
-**`paralysis` — last, tightly capped**
-- `stun_ms` 500–1500, `stun_icd_ms` ~8000, diminishing returns on repeats,
-  bosses immune, only one premium trap/boss mechanic may apply it.
-- Integration: status engine only; never a baseline monster attack.
-- Acceptance: no perma-lock possible in a 30 s sim; stun is a punctuation
-  mark, not a strategy.
+Each module ships with its own acceptance test: armored golem still takes chip
+damage, a slowed hero still acts, a fire roster visibly struggles vs frost, and
+no perma-lock is possible in a 30 s sim.
 
 **Balance warnings**
-- Armor + healer in a 2-slot room can become unkillable; cap armor stacking and
+- Armor + healer in a full 4-slot room can become unkillable; cap armor stacking and
   keep heals short/flat (Shaman 3 HP/s already).
 - Elements multiply the balance surface (4 tags × 17+ units). Keep resistances
   coarse and data-driven; don't do immunity charts.
 - Any CC needs a **resistance stat** on heroes/monsters before it ships, or the
   rhythm ultimate becomes the only counterplay.
-- Do not add these until the core 20-level loop + Rebirth is proven (M8+).
-  Each module roughly doubles playtest combinations; that's why each is
-  independently toggleable.
+- Do not add these until the core 20-level loop is proven (M8+). Each module
+  roughly doubles playtest combinations; that's why each is independently
+  toggleable.
 
 ---
 
 ## 17. Open Questions
 
-- Balance: is `5g × hero level` the right theft constant, and do the tiny early
-  waves (2–3 peasants) + linear bounties give enough income to build a real
-  dungeon by the L5 boss?
+- Balance: is `5g × hero level` the right theft constant? **L1–3 is now
+  budgeted in §6.2** (a banked window reaches L4 with ~210g), so what remains
+  open is **L4–20**: does the income curve still fund a real dungeon by the L5
+  boss and through the L10 spike? Needs the harness (§13).
+- Hero level scalar: is `1 + 0.08 × (L − 3)` (HP/ATK, from L4) the right ramp,
+  or does it make late waves either trivial or a wall? L6+ values are untuned.
 - Is one key/lock enough mid-run exposure by level 4, now that the only
   shortcuts are the key or a wizard's 25% pick (and locks regenerate each raid)?
 - Rhythm ultimate: is once per room **per raid** the right reset (current), or
-  should a room recharge it once per level so long runs keep the beat?
-- Rebirth vault: how many total trap/monster types should exist for N rebirths,
-  and does +1 hero/wave need a cap before runs become unwinnable?
+  should a room recharge it once per level so long runs keep the beat? M2 ships
+  a **4 s ready window**, a **1 s preview** (bar visible, taps ignored), and a
+  **1 s sweep** (centre at 0.5 s) — playtest all three lengths alongside the
+  reset rule.
+- **Buyable depth:** §6.3 answers the fixed-board surplus (15–150g monster
+  ladder, repeatable 20–45g items, recurring masterwork re-arms). Still to
+  validate in the harness (§13): does ~11k gross actually convert into a
+  ~2–2.5k board + re-arms without the player sitting on idle gold late? If not,
+  widen the elite tail further rather than raise bounties.
+- **Free starting L vs. start gold:** the top row + right column are now free,
+  so the §6.2 opening is 50g and L1 banks ~70g. Is 120g too loose? Try 95–105g
+  in the harness before touching monster prices.
+- **Monster perma-death:** confirm the recommendation (downed monsters restore
+  at the next build phase, no re-buy). If perma-death is wanted, it's a
+  deliberate gold sink and an attachment risk — decide before coding the Store.
+- **Post-win difficulty:** with Rebirth cut, does the game need any voluntary
+  difficulty knob for repeat players, or is the seeded level roll enough?
 
 ---
 
@@ -860,154 +1091,170 @@ game: reverse-dungeon-2
 engine: godot-4.7-gl-compatibility
 perspective: topdown-8bit
 player_character: false
+
 core_invariants:
-  - "room.contents: monsters<=2 XOR traps==1 (items equip to monsters, 1 per monster; an incubating egg uses a monster slot)"
-  - "graph.hoard must be reachable from graph.entrance (top-left room)"
-  - "at most 1 locked door + 1 key room per dungeon; every lock has a key"
-  - "raid is winnable by heroes (soft-lock -> hero retreat + player warning)"
-  - "heroes that loot the hoard teleport/door out instantly (no post-loot backtrack)"
-  - "trap avoidance is local (step around trap, same room); never graph rerouting"
-  - "lose: hoard emptied, OR level>=3 and majority of party breaches"
-phases: [build, raid, results, store_scene]
+  - "room.contents: monsters<=4 XOR traps==1 (items equip to monsters, 1 per monster; an incubating egg uses a monster slot)"
+  - "board: 12 rooms, fixed for the whole run; top row + right column start open/connected, other rooms via corridors"
+  - "links are purchased corridors only; the single locked door is the only door"
+  - "hoard reachable from entrance (top-left); key room reachable without crossing the lock"
+  - "at most 1 locked door + 1 key room per dungeon"
+  - "looted heroes teleport out instantly (no post-loot backtrack)"
+  - "trap avoidance is local (step around, same room); never graph rerouting"
+  - "lose: hoard emptied OR level>=3 and majority of the spawned wave breaches (50% is not a majority)"
+
+phases: [build, raid, results, store]
+
 economy:
-  single_pool: "hoard == player gold (build costs and theft drain the same pile)"
-  hero_leveling: false   # heroes do NOT level up mid-raid; level fixed at spawn
-  theft: "5g * hero level per looting hero (no carry cap, no percent cap)"
-  lose_curve: "levels 1-2 theft only (run safe); levels 3-20 majority breach = level lost"
-  kill_bounty: "10g * hero level per hero; wave total = 10g * level * kills (linear)"
-  loot_recovery: none   # gold leaves only via a hero that reaches the hoard and exits
-  refunds: "sell room/monster/trap -> ~50% gold back"
-  diegetic_store: false  # store is a separate scene, heroes never shop
+  single_pool: "hoard == player gold"
+  hero_leveling: false
+  theft: "5g * hero level per looting hero"
+  breach_denominator: spawned_wave
+  kill_bounty: "10g * hero level (linear)"
+  loss_check: "at raid end; hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 (50% is not a majority)"
+  loot_recovery: none
+  refunds: "sell -> ~50%"
+  diegetic_store: false
   costs:
-	start_gold: 100
-	room: 25
-	corridor: 15            # fixed; no length/straightness scaling
-	reinforced_door: "+20 over a normal door link"
-	lock_and_key: 60        # the one allowed lock + its key room
-	egg: "~half the cost of the monster it hatches into; uses a monster slot"
-	traps: {spike_pit: 20, arrow_wall: 30, boulder: 40, gas_vent: 35}
-	trap_rearm: {silent_maw: 10, skullsplitter: 15}
-  trap_hits: {spike_pit: 25, arrow_wall: 35, boulder: 45, gas_vent: "10/s x3s (whole room)"}
+    start_gold: 120
+    corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
+    lock_and_key: 60
+    egg: "~half the monster it hatches into"
+    monsters: "15-150 (see monsters.prices)"
+    items: "20-45 per copy; no purchase cap"
+    traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
+    trap_rearm: {silent_maw: 10, skullsplitter: 15}
+  buyable_depth: "widened monster ladder + repeatable items + recurring re-arms absorb late bounty income; board size limits space, not spend"
+
 run:
-  levels_per_run: 20
+  levels: 20
+  level_advance: "RESULTS->STORE advances run.level, capped at 20; STORE->BUILD resumes building"
+  results_exit: "RESULTS holds 1s -> 1s fade -> store sidebar opens in place on the same board; no continue button"
   bosses_on: [5, 10, 15, 20]
-  on_fail: "hoard emptied or majority breach -> keep souls -> restart"
-rebirth:
-  trigger: "defeat level-20 final boss"
-  per_rebirth: {unlock_traps: 2, unlock_monsters: 2, extra_heroes_per_wave: 1}
-  carries_over: [souls, unlocked_content]
-  resets: [dungeon, gold, run_progress]
+  onboarding_levels: [1, 2, 3]   # base hero stats; threat by composition only
+  on_end: "win at L20 or lose (hoard empty / majority breach); award Souls; no Rebirth"
+
+souls:
+  earned_on: run_end
+  spends_on: "unlocks/options only (monster types, trap varieties, egg slot, layouts)"
+  sells_power: false
+
+doors:
+  general_doors: false
+  links: corridors
+  locked_door_max: 1
+  opener: wizard_only
+  pick_chance_pct: 25
+  regenerate: after_every_raid
+  bosses_unlock: false
+
+items:   # 1 per monster, monster-equipped, not room loot; repeatable copies
+  hero_bait: {price: 20, effect: "taunt radius; heroes prefer this room"}
+  scythe: {price: 30, effect: "+25% ATK"}
+  speed_charm: {price: 45, effect: "-20% attack interval"}
+  forged_armor: {price: 35, effect: "+25% max HP"}
+  purchase_cap: none   # max 1 per monster -> up to 40 copies on a stocked board
+
+monsters:
+  leveling: false
+  perma_death: false   # downed -> restored next build phase (flagged for confirmation)
+  room_cap: 4          # monsters per room; traps still take the room's only trap slot
+  price_range: [15, 150]   # 10x ladder; top is egg-only
+  prices: {slime: 15, bat: 20, skeleton: 35, goblin: 25, spider: 30, zombie: 45, wraith: 55, golem: 110, mimic: 75, dragon_whelp: 150, shaman: 90, imp: 65}
+  roster: [slime, bat, skeleton, goblin, spider, zombie, wraith, golem, mimic, dragon_whelp, shaman, imp]
+  roles: {tank: [golem, zombie, skeleton], glass_cannon: [wraith, imp], healer: [shaman]}
+  slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->STORE, before downed restore; downed slimes never split"
+  upgrade_path: "sell (~50%) + buy a bigger body"
+
+combat:
+  order: "heroes before monsters"
+  targeting: "lowest HP, then lowest instance id"
+  monsters_stationary: "all except bats"
+  bat_roaming: "random corridor-linked unlocked room per pause; untargetable in flight; lair return at RESULTS->STORE before split/restore; RNG seed = run_seed"
+  downed_restore: next_build_phase
+
+traps:
+  cheap_permanent: [t1_spike_pit, t2_choke_vent, t3_boulder, t4_gas_vent]
+  single_hero: [t1_spike_pit, t3_boulder]
+  whole_room_less_each: [t2_choke_vent, t4_gas_vent]
+  hits: {t1: 25, t2: "6/s x3s", t3: 45, t4: "10/s x3s"}
+  masterworks:
+	silent_maw: {flag: "stealth+", price: 130, uses: 2, rearm: 10, effect: "50% max HP, single hero"}
+	skullsplitter: {flag: double, price: 100, uses: 3, rearm: 15, effect: "2x base trap hit, single hero"}
+  stealth_plus_cap: 1
+  disarming: false
+  trap_chests: "openable props (poison chest); Mimic disguises as one"
+
 heroes:
   roster: [peasant, fighter, wizard, cleric, dwarf]
-  roles: {tank: dwarf, glass_cannon: wizard, healer: cleric, bruiser: fighter, fodder: peasant}
-  stats:   # hp, atk, atk_spd_s, detect_pct
-	peasant: {hp: 20, atk: 2, atk_spd_s: 1.2, detect_pct: 1}
-	fighter: {hp: 45, atk: 5, atk_spd_s: 1.0, detect_pct: 3}
-	wizard:  {hp: 18, atk: 10, atk_spd_s: 0.7, detect_pct: 10}   # only lock-picker (25%)
-	cleric:  {hp: 30, atk: 5, atk_spd_s: 0.7, detect_pct: 4, heal: "25% max HP AoE, once per room"}
-	dwarf:   {hp: 65, atk: 4, atk_spd_s: 0.8, detect_pct: 75}
-  rarity_pct: {peasant: 20, fighter: 30, wizard: 20, cleric: 20, dwarf: 10}
-  dwarf_cadence: "guaranteed at L3 only; random 10% draw from L4+"
-  levels_1_2: peasants_only
   level_up_mid_raid: false
-monsters:
-  roster: [slime, bat, skeleton, goblin, spider, zombie, wraith, golem, mimic, dragon_whelp, shaman, imp]
-  roles:
-	tank: [golem, zombie, skeleton]
-	glass_cannon: [wraith, imp]
-	healer: [shaman]
-  slime_rule: "if sole monster in room at end of a level (day), splits into 2 at next build (cap applies)"
-  atk_spd_s: {slow: 1.2, med: 1.0, fast: 0.7}   # mirrors hero table; per-monster column in §5
-  goblin: "fast, low-ATK harasser (former gold-thief trait removed)"
-detection:
-  non_dwarf_pct: [1, 10]     # inclusive range across archetypes
-  dwarf_pct: 75              # dedicated detector
-  shared_knowledge: true     # one detection reveals to whole party
-  avoidance: "local (same room); never graph rerouting"
-  undetectable: ["stealth+ masterworks"]
+  level_scaling: "x1.0 at L1-3; x(1+0.08*(L-3)) from L4"
+  waves: "L1 2 peasants; L2 3 peasants; L3 dwarf+peasant; L4 3 incl fighter; L5 peasant boss+2 fighters; L6-20 scripted preview by party size"
+  boss_scaling: "replace level scalar: L5 3x HP/2x ATK; L10 2x/2x; L15 4x HP; L20 3x/3x"
+  detection: "non-dwarf 1-10%, dwarf 75%; shared party knowledge; local avoidance"
+  path_priorities: {monster: -1.0, nothing: -0.1, trap: -0.1, baited_monster: 0.2}
+  path_rule: "enter-room cost = 1 - priority; living baited monster overrides monster; lower total wins; ties lowest room id; route chosen at raid start"
+  names: "per-class pool, cosmetic only; names may be reused by same-class heroes"
+  wizard_lockpick_pct: 25
+
 rhythm_ultimate:
-  trigger: "ready signal flashes on room's highest-ATK monster; spacebar/click activates; timing meter then runs; once per room per raid"
+  trigger: "first hero entry into a room with a living monster; highest-ATK monster (ties: cost, then placement id)"
+  reset: room_per_raid
+  ready_window_s: 4
+  preview_s: 1        # bar visible; taps ignored
+  sweep_s: 1          # perfect centre at 0.5 s into the sweep; a lapse is a miss
   bands_pct: {perfect: 225, good: 125, baseline: 100}
   perfect_window_ms: {chaff: 400, mid: 250, elite: 100}
-  good_band_ms: {chaff: 400, mid: 250, elite: 150}
-  damage_formula: "ATK * 3 * band"
-  miss: "standard attack only"
-  determinism: "timing inputs logged (seed + input log)"
-masterworks:
-  varieties_for_sale: [silent_maw_sneaky, skullsplitter_brute]
-  silent_maw: {flag: stealth+, target: single_hero, price: 130, uses_per_raid: 2, rearm: 10, effect: "single target 50% max HP"}
-  skullsplitter: {flag: double, target: single_hero, price: 100, uses_per_raid: 3, rearm: 15, effect: "2x a base trap hit on one hero"}
-  renamed_from: chain_reactor   # was AoE; now single-target 2x damage
-  stealth_plus_cap_per_dungeon: 1
-traps:
-  cheap: "t1-t4 permanent, cooldown-gated, low impact (weak, not consumable)"
-  prices: {t1_spike_pit: 20, t2_arrow_wall: 30, t3_boulder: 40, t4_gas_vent: 35}
-  families:
-	single_hero: [t1_spike_pit, t2_arrow_wall, t3_boulder]
-	whole_room_less_each: [t4_gas_vent]
-  trap_chests: "openable props (poison chest) heroes DO open; not monster equipment; Mimic disguises as one"
-  masterworks: "limited uses per raid, re-armed between raids"
-scenes: [dungeon, store]   # exactly two real scenes; raid sim + meta UI are overlays
+  damage: "ATK * 3 * band (rounded)"
+  determinism: "inputs logged (seed + input log)"
+
+board:
+  room_cap: 12
+  rooms_exist: true      # slots are already on the map; only corridors are bought
+  corridor_purchase: "specific gap between adjacent rooms; >=1 endpoint open; sealed endpoint unlocks, open-to-open = routing shortcut"
+  starting_layout: "top row + right column open/connected (0-1-2-5-8-11)"
+  target_filled: "6-9"
+  limiter: gold
+
 architecture:
-  rng_streams: [spawn, detect, loot, crit]   # independent seeded streams
-  balance_harness: "headless CLI: N seeds x fixed strategies -> per-level breach/win rates"
-  persistence: "mid-run save/restore + versioned seed cards (seed + rebirth + module flags)"
-  hero_budget_cap: 12   # rebirth overflow -> elite upgrades
-  data_schema_versioned: true
-  accessibility: "wide-window rhythm mode, input-lag compensation, colorblind-safe bands"
-graph_archetypes:
-  gauntlet: "long linear; max exposure; key-backtrack charges twice"
-  labyrinth: "branching; splits party for easier kills; more routes to hoard"
-counter_clock: {guaranteed_dwarf: 3, breach_majority: 3, dwarves_random_from: 4, boss_room_smash: 5, wizard_aoe_and_lockpick_25pct: 6, elite_detect: 16}
-monsters_veterans: "survive 3 levels -> veteran pip (+10% HP + trait), max 2"
-rivals: "escaped heroes return as named rivals 2-5 levels later, +1 level, grudge; boosted bounty on permakill"
-streak_overdrive: "consecutive perfect ults charge one dungeon-wide overdrive per level"
-future_systems:
-  modules_off_by_default: true
+  scenes: [dungeon]
+  hud: "one contained script (scripts/ui/hud.gd): rectangle panels, tabbed store sidebar (Monsters/Traps/Items; 12-card roster sorted by cost, egg-only locked), action buttons, short copy; sidebar shown in BUILD and STORE, hidden during raids/results; post-raid store opens in place"
+  camera: "presentation-only; build/results/store 1.0x full board; raid 2.5x follows living-hero centroid, clamped to board"
+  rng_streams: [spawn, detect, loot, crit, roam]
+  balance_harness: "headless CLI: N seeds x strategies -> breach/win rates"
+  persistence: "mid-run save + seed cards (seed + module flags)"
+  hero_budget_cap: 12
+  tick_rate_hz: 30
+
+future_modules:   # off by default, M8+
   contract: "data/combat/<id>.json + combat.modules.<id> flag + one sim hook"
-  modules:
-	status_engine: {depends: [], hook: status_apply, priority: 0}
-	armor_pierce: {depends: [], hook: damage_calc, priority: 1}
-	slow: {depends: [status_engine], hook: speed_calc, priority: 2}
-	elements: {depends: [armor_pierce], hook: damage_calc, priority: 3}
-	paralysis: {depends: [status_engine], hook: status_apply, priority: 4}
-  status_schema: {id: string, duration_ms: int, stack_rule: [refresh, stack, immune], tick_ms: int, icon: string, resist_stat: string}
-  armor: "flat reduction 0-15, min 1 damage"
-  ap: "not a stat; use pierce keyword on 2-3 units/traps"
-  elements: [physical, fire, frost, poison]  # resistance tags: weak/normal/resistant
-  paralysis: "0.5-1.5s, 8s ICD, diminishing, bosses immune"
-  earliest_milestone: M8
-tick_rate_hz: 30
-sim: deterministic, seed-driven
+  modules: [status_engine, armor_pierce, slow, elements, paralysis]
+
 art:
-  tiles: dungeon_tiles.png   # 23x24 tiles @16px; room templates, stairs, pit,
-							 # portal, chest, furniture, hero sprites (see 13.1)
-  creatures: roguelikecreatures.png  # 8x9 sprites @16px
-  credit: "@JoeCreates (see credit.txt)"
-content_tables: [monsters(12+rebirth_pool), traps(4 + 2 masterworks + rebirth_pool), items(3, monster-equipped), heroes(5), eggs(pool, ~half monster cost, uses a monster slot)]
+  tiles: dungeon_tiles.png
+  creatures: roguelikecreatures.png
+  credit: "@JoeCreates (credit.txt)"
+
 decisions:
-  - "role coverage mandatory: >=1 tank, >=1 glass cannon, >=1 healer per side"
-  - "slime: splits after surviving a level alone in its room"
-  - "corridors: traversal only, purchased connections at one fixed price (15g); no length scaling"
-  - "trap detection: per-hero chance (non-dwarf 1-10%, dwarf 75%); shared party knowledge; local avoidance only"
-  - "no trap disarming — avoiding a revealed trap is the only counter"
-  - "locks: max 1 lock+key; only a wizard can pick (25%); locks regenerate after every raid; no boss door-unlock; inbound backtrack only (pre-loot)"
-  - "rhythm ultimate: once per room, highest-ATK monster, 225/125/100% bands, 100ms elite perfect window"
-  - "each level changes one hero rule (escalation: 2-3 peasants L1-2, guaranteed dwarf+peasant L3, 2+ heroes L4+, dwarves random 10% from L4)"
-  - "heroes do NOT level up mid-raid; level is fixed at spawn"
-  - "kill rewards scale linearly with level: 10g x hero level"
-  - "theft: each looting hero steals 5g x hero level from the hoard; no carry cap"
-  - "traps: single-hero (t1-t3) vs whole-room-less-each (t4); prices 20/30/40/35g; masterworks: Silent Maw (stealth+, single) and Skullsplitter (double, single, 2x base hit)"
-  - "trap chests are openable props (poison chest) heroes open; not monster equipment"
-  - "eggs cost ~half the monster they hatch into; hatch in 1-2 raids; occupy a monster slot while useless (no nest room)"
-  - "late combat systems are opt-in modules; base game ships with all off"
-  - "cheap traps are weak but permanent; only masterworks are consumable (uses + re-arm)"
-  - "two real scenes: Dungeon + Store (raid sim / meta UI are overlays)"
-  - "ult flow: ready signal -> spacebar/click activates -> timing meter; eligible = highest-ATK monster"
-  - "no loot recovery; heroes steal only at the hoard and exit immediately"
-  - "escaped heroes become named rivals (nemesis), returning stronger"
-  - "graph archetypes: Gauntlet (linear) vs Labyrinth (branching)"
-  - "items are monster equipment (1 per monster), not room loot"
-  - "20 levels; bosses on 5/10/15/20; rebirth = +2 traps, +2 monsters, +1 hero/wave"
-milestone_count: 9  # M0..M8, see §14
+  - "no general doors; corridors only; bought per specific gap between adjacent rooms (>=1 open endpoint); board cap 12 fixed"
+  - "rooms already exist on the 12-room board; corridors are the only board purchase; sealed endpoint unlocks, open-to-open gap = routing shortcut"
+  - "starting layout: top row + right column (0-1-2-5-8-11) open/connected; other rooms via corridors"
+  - "locks: max 1 lock+key; wizard-only 25% pick; regenerate each raid"
+  - "monsters do not level; sell + buy bigger; no perma-death (flagged)"
+  - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
+  - "buyable depth: monster prices 15-150g + repeatable items (20-45g, no cap) + re-arms absorb late income"
+  - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"
+  - "items: hero bait + ATK/attack-speed/HP"
+  - "hero path priorities: monster -1, nothing -0.1, trap -0.1, baited monster +0.2; living bait overrides monster; ties lowest room id"
+  - "no Rebirth; Souls unlock options only"
+  - "hero names reused by same-class heroes; no rivals"
+  - "kill bounty 10g x hero level; theft 5g x hero level; breach = spawned wave"
+  - "loss check at raid end: hoard empty at any level, strict majority breach only at level 3+; same-raid bounties count first"
+  - "onboarding L1-3: base stats, start 120g"
+  - "waves: 20-level table; RESULTS->STORE advances level; bosses at 5/10/15/20 replace the level scalar"
+  - "results exit: 1s hold -> 1s fade -> store sidebar opens in place on the same board and fades back in; no continue button"
+  - "between-raid cleanup on RESULTS->STORE: roamer return, slime split, downed restore, level advance"
+  - "merged store: one real scene (dungeon); the post-raid store is the same tabbed Monsters/Traps/Items sidebar used in BUILD; store.tscn removed"
+
+nice to have:
+  - chaotic ai pathfinding within rooms so the game is less on rails. Try adding if game works well with current navigation.
 ```

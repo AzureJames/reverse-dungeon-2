@@ -1,0 +1,218 @@
+class_name DungeonGraph
+extends RefCounted
+
+## The fixed 12-room board decoded from `dungeon.tscn` (§13.1 PLAN.md).
+##
+## Rooms sit in a 3-column x 4-row lattice. The void gaps between them are
+## where purchased corridors sit; every room is orthogonally adjacent to its
+## lattice neighbours. Room ids are `row * COLUMNS + column`, sorted left to
+## right, top to bottom: 0 is the Entrance, 11 is the Hoard. The starting
+## layout opens the top row + right column as a free L-path from Entrance to
+## Hoard; the other six rooms wait for purchased corridors.
+
+const TILE_SIZE: int = 16
+const COLUMNS: int = 3
+const ROWS: int = 4
+const ROOM_SIZE: Vector2i = Vector2i(9, 6)
+const ROOM_ORIGIN: Vector2i = Vector2i(7, 8)
+const ROOM_STEP: Vector2i = Vector2i(11, 7)
+const ROOM_COUNT: int = COLUMNS * ROWS
+const ENTRANCE_ID: int = 0
+const HOARD_ID: int = 11
+const INVALID_EDGE: Vector2i = Vector2i(-1, -1)
+
+## Starting layout: top row (0-1-2) + right column (2-5-8-11), already open
+## and linked for free. The L-path runs Entrance -> Hoard.
+const STARTING_ROOM_IDS: Array[int] = [0, 1, 2, 5, 8, 11]
+const STARTING_CORRIDORS: Array[Vector2i] = [
+	Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 5), Vector2i(5, 8), Vector2i(8, 11)
+]
+
+## Room id -> [RoomState].
+var rooms: Dictionary = {}
+
+## Links (starting L + purchased), stored as sorted (low id, high id) pairs.
+var corridors: Array[Vector2i] = []
+
+
+func _init() -> void:
+	for row in ROWS:
+		for column in COLUMNS:
+			var id: int = row * COLUMNS + column
+			var kind: int = RoomState.Kind.NORMAL
+			if id == ENTRANCE_ID:
+				kind = RoomState.Kind.ENTRANCE
+			elif id == HOARD_ID:
+				kind = RoomState.Kind.HOARD
+			var offset: Vector2i = Vector2i(column, row) * ROOM_STEP
+			var tile_rect := Rect2i(ROOM_ORIGIN + offset, ROOM_SIZE)
+			var room := RoomState.new(id, Vector2i(column, row), tile_rect, kind)
+			rooms[id] = room
+	# Room slots exist from the start; the starting L is open + connected.
+	for room_id in STARTING_ROOM_IDS:
+		var starting_room: RoomState = get_room(room_id)
+		if starting_room == null:
+			push_error("DungeonGraph: starting room %d is missing." % room_id)
+			continue
+		starting_room.unlocked = true
+	for edge in STARTING_CORRIDORS:
+		add_corridor(edge.x, edge.y)
+
+
+func get_room(room_id: int) -> RoomState:
+	var room: Variant = rooms.get(room_id, null)
+	if room is RoomState:
+		return room
+	return null
+
+
+func room_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for key in rooms.keys():
+		ids.append(int(key))
+	ids.sort()
+	return ids
+
+
+## Orthogonal lattice neighbours, sorted by room id.
+func neighbors(room_id: int) -> Array[int]:
+	var result: Array[int] = []
+	var room: RoomState = get_room(room_id)
+	if room == null:
+		return result
+	var directions: Array[Vector2i] = [
+		Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT
+	]
+	for direction in directions:
+		var cell: Vector2i = room.cell + direction
+		if cell.x < 0 or cell.x >= COLUMNS or cell.y < 0 or cell.y >= ROWS:
+			continue
+		result.append(cell.y * COLUMNS + cell.x)
+	result.sort()
+	return result
+
+
+func are_adjacent(a: int, b: int) -> bool:
+	return neighbors(a).has(b)
+
+
+func unlocked_neighbors(room_id: int) -> Array[int]:
+	var result: Array[int] = []
+	for neighbor_id in neighbors(room_id):
+		var room: RoomState = get_room(neighbor_id)
+		if room != null and room.unlocked:
+			result.append(neighbor_id)
+	return result
+
+
+func has_corridor(a: int, b: int) -> bool:
+	return corridors.has(_edge(a, b))
+
+
+## Adds a purchasable link. Returns false when that link already exists.
+func add_corridor(a: int, b: int) -> bool:
+	var edge: Vector2i = _edge(a, b)
+	if corridors.has(edge):
+		return false
+	corridors.append(edge)
+	return true
+
+
+func corridor_count() -> int:
+	return corridors.size()
+
+
+## Rooms linked to [param room_id] by an existing corridor, sorted by room id.
+func corridor_neighbors(room_id: int) -> Array[int]:
+	var result: Array[int] = []
+	for edge in corridors:
+		if edge.x == room_id:
+			result.append(edge.y)
+		elif edge.y == room_id:
+			result.append(edge.x)
+	result.sort()
+	return result
+
+
+## The wall gap between two adjacent rooms, in tiles. Used for corridor
+## purchase hover; empty when the rooms are not orthogonal lattice neighbours.
+func edge_rect(room_a: int, room_b: int) -> Rect2i:
+	var a: RoomState = get_room(room_a)
+	var b: RoomState = get_room(room_b)
+	if a == null or b == null or not are_adjacent(room_a, room_b):
+		return Rect2i()
+	if a.cell.y == b.cell.y:
+		var x0: int = mini(a.rect.end.x, b.rect.end.x)
+		var x1: int = maxi(a.rect.position.x, b.rect.position.x)
+		return Rect2i(Vector2i(x0, a.rect.position.y), Vector2i(x1 - x0, a.rect.size.y))
+	var y0: int = mini(a.rect.end.y, b.rect.end.y)
+	var y1: int = maxi(a.rect.position.y, b.rect.position.y)
+	return Rect2i(Vector2i(a.rect.position.x, y0), Vector2i(a.rect.size.x, y1 - y0))
+
+
+func edge_rect_px(room_a: int, room_b: int) -> Rect2:
+	var rect: Rect2i = edge_rect(room_a, room_b)
+	return Rect2(Vector2(rect.position) * TILE_SIZE, Vector2(rect.size) * TILE_SIZE)
+
+
+## The adjacent-room pair whose shared gap contains [param tile], or
+## [constant INVALID_EDGE]. Room tiles return invalid; callers check rooms first.
+func edge_at_tile(tile: Vector2i) -> Vector2i:
+	for room_id in room_ids():
+		for neighbor_id in neighbors(room_id):
+			if neighbor_id < room_id:
+				continue
+			if edge_rect(room_id, neighbor_id).has_point(tile):
+				return _edge(room_id, neighbor_id)
+	return INVALID_EDGE
+
+
+## True when the two rooms sit side by side (the gap runs vertically).
+func edge_is_horizontal(room_a: int, room_b: int) -> bool:
+	var a: RoomState = get_room(room_a)
+	var b: RoomState = get_room(room_b)
+	if a == null or b == null:
+		return false
+	return a.cell.y == b.cell.y
+
+
+## True when the corridor graph forms a path between two rooms.
+func is_reachable(from_id: int, to_id: int) -> bool:
+	if from_id == to_id:
+		return true
+	var seen: Dictionary = {from_id: true}
+	var frontier: Array[int] = [from_id]
+	while not frontier.is_empty():
+		var current: int = frontier.pop_back()
+		for next_id in corridor_neighbors(current):
+			if next_id == to_id:
+				return true
+			if seen.has(next_id):
+				continue
+			seen[next_id] = true
+			frontier.append(next_id)
+	return false
+
+
+## Room id containing [param tile], or -1 when the tile is wall or corridor.
+func room_at_tile(tile: Vector2i) -> int:
+	for room_id in room_ids():
+		var room: RoomState = get_room(room_id)
+		if room != null and room.rect.has_point(tile):
+			return room_id
+	return -1
+
+
+func room_rect_px(room_id: int) -> Rect2:
+	var room: RoomState = get_room(room_id)
+	if room == null:
+		return Rect2()
+	return Rect2(Vector2(room.rect.position) * TILE_SIZE, Vector2(room.rect.size) * TILE_SIZE)
+
+
+func room_center_px(room_id: int) -> Vector2:
+	return room_rect_px(room_id).get_center()
+
+
+func _edge(a: int, b: int) -> Vector2i:
+	return Vector2i(mini(a, b), maxi(a, b))

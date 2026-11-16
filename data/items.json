@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "items": [
+	{
+	  "id": "hero_bait",
+	  "name": "Hero Bait",
+	  "price": 20,
+	  "effect": "hero_bait",
+	  "value": 0.0,
+	  "trait": "Holder gains taunt: heroes prefer its room (+0.2 routing priority)"
+	},
+	{
+	  "id": "whetstone",
+	  "name": "Whetstone",
+	  "price": 30,
+	  "effect": "attack_mult",
+	  "value": 1.25,
+	  "trait": "+25% ATK"
+	},
+	{
+	  "id": "quickening_charm",
+	  "name": "Quickening Charm",
+	  "price": 45,
+	  "effect": "attack_interval_mult",
+	  "value": 0.8,
+	  "trait": "-20% attack interval"
+	},
+	{
+	  "id": "vitality_totem",
+	  "name": "Vitality Totem",
+	  "price": 35,
+	  "effect": "max_hp_mult",
+	  "value": 1.25,
+	  "trait": "+25% max HP"
+	}
+  ]
+}

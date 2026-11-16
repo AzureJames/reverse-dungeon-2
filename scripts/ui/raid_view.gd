@@ -1,0 +1,372 @@
+class_name RaidView
+extends Node2D
+
+## Raid overlay: hero tokens and routes, monster combat feedback, the ultimate
+## ready signal and timing meter, and the end-of-raid theft marker. Reads
+## GameState directly; dungeon_controller advances the sim and requests redraws.
+## BuildOverlay owns rooms/corridors, UnitView owns monster tokens.
+
+const HERO_RADIUS: float = 5.0
+const HERO_COLOR: Color = Color(0.88, 0.95, 1.0, 1.0)
+const HERO_OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.9)
+const DOWNED_COLOR: Color = Color(0.5, 0.5, 0.55, 0.9)
+const PATH_COLOR: Color = Color(0.55, 0.85, 1.0, 0.55)
+const LOOT_COLOR: Color = Color(1.0, 0.82, 0.25, 1.0)
+const HP_BACK: Color = Color(0.02, 0.03, 0.05, 0.9)
+const HP_GOOD: Color = Color(0.35, 0.9, 0.45, 1.0)
+const HP_HURT: Color = Color(0.95, 0.72, 0.2, 1.0)
+const HP_LOW: Color = Color(0.95, 0.28, 0.22, 1.0)
+const LABEL_SIZE: int = 9
+const HP_WIDTH: float = 15.0
+const HP_HEIGHT: float = 3.0
+
+const READY_COLOR: Color = Color(1.0, 0.9, 0.3, 1.0)
+const METER_BACK: Color = Color(0.03, 0.04, 0.06, 0.92)
+const METER_GOOD: Color = Color(0.95, 0.6, 0.15, 0.9)
+const METER_PERFECT: Color = Color(0.25, 0.95, 1.0, 0.95)
+const METER_EDGE: Color = Color(1.0, 1.0, 1.0, 0.9)
+const METER_MARKER: Color = Color(1.0, 1.0, 1.0, 1.0)
+const METER_WIDTH: float = 96.0
+const METER_HEIGHT: float = 10.0
+
+const BUTTON_FONT = preload("res://MedievalSharp-Regular.ttf")
+const BUTTON_WIDTH: float = 54.0
+const BUTTON_HEIGHT: float = 20.0
+const BUTTON_EDGE: Color = Color(0.04, 0.03, 0.02, 0.98)
+const BUTTON_FILL: Color = Color(0.16, 0.12, 0.05, 0.97)
+const BUTTON_FILL_DARK: Color = Color(0.07, 0.05, 0.02, 0.97)
+const READY_WHITE: Color = Color(1.0, 1.0, 1.0, 1.0)
+
+
+func _draw() -> void:
+	if GameState.phase != GameState.Phase.RAID and GameState.phase != GameState.Phase.RESULTS:
+		return
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return
+	for hero in raid.heroes:
+		if hero.state == HeroState.State.EXIT:
+			continue
+		var visual_position: Vector2 = _hero_visual_position(hero)
+		if hero.state == HeroState.State.DOWNED:
+			_draw_downed_hero(visual_position)
+			continue
+		_draw_route(hero, visual_position)
+		_draw_hero(hero, visual_position)
+	_draw_traps(raid)
+	_draw_ultimate(raid)
+	if GameState.phase == GameState.Phase.RESULTS:
+		_draw_theft_marker()
+
+
+func _hero_visual_position(hero: HeroState) -> Vector2:
+	var index: int = maxi(0, hero.id - 1)
+	var column: int = index % 2
+	var row: int = floori(float(index) / 2.0)
+	return hero.position_px + Vector2((float(column) - 0.5) * 10.0, float(row) * 9.0)
+
+
+func _draw_route(hero: HeroState, start: Vector2) -> void:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	var points := PackedVector2Array()
+	points.append(start)
+	for index in range(hero.route_index + 1, hero.route.size()):
+		points.append(graph.room_center_px(hero.route[index]))
+	if points.size() > 1:
+		draw_polyline(points, PATH_COLOR, 2.0, true)
+
+
+func _draw_hero(hero: HeroState, position: Vector2) -> void:
+	draw_circle(position, HERO_RADIUS + 1.5, HERO_OUTLINE)
+	draw_circle(position, HERO_RADIUS, HERO_COLOR)
+	draw_string(
+		ThemeDB.fallback_font,
+		position + Vector2(HERO_RADIUS + 4.0, -HERO_RADIUS),
+		hero.display_name,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		LABEL_SIZE,
+		Color(1.0, 1.0, 1.0, 0.9)
+	)
+	_draw_hp_bar(position, hero)
+
+
+func _draw_hp_bar(position: Vector2, hero: HeroState) -> void:
+	if hero.max_hp <= 0:
+		return
+	var ratio: float = clampf(float(hero.hp) / float(hero.max_hp), 0.0, 1.0)
+	var top_left := position + Vector2(-HP_WIDTH * 0.5, -HERO_RADIUS - 8.0)
+	draw_rect(Rect2(top_left, Vector2(HP_WIDTH, HP_HEIGHT)), HP_BACK, true)
+	if ratio <= 0.0:
+		return
+	var fill_color: Color = HP_GOOD
+	if ratio <= 0.3:
+		fill_color = HP_LOW
+	elif ratio <= 0.6:
+		fill_color = HP_HURT
+	draw_rect(Rect2(top_left, Vector2(HP_WIDTH * ratio, HP_HEIGHT)), fill_color, true)
+
+
+func _draw_downed_hero(position: Vector2) -> void:
+	draw_line(position + Vector2(-4.0, -4.0), position + Vector2(4.0, 4.0), DOWNED_COLOR, 2.0)
+	draw_line(position + Vector2(4.0, -4.0), position + Vector2(-4.0, 4.0), DOWNED_COLOR, 2.0)
+
+
+## Active vents tint their whole room (gas gets a thicker fog), and the last
+## trap hit floats above the room for a moment.
+func _draw_traps(raid: RaidSim) -> void:
+	if raid.traps == null or GameState.graph == null:
+		return
+	for room_id in raid.traps.active_room_ids():
+		var room: RoomState = GameState.graph.get_room(room_id)
+		if room == null or room.trap == null:
+			continue
+		var fog: bool = room.trap.def.fog
+		var rect: Rect2 = GameState.graph.room_rect_px(room_id).grow(-1.0)
+		draw_rect(rect, Color(0.55, 0.80, 0.35, 0.22) if fog else Color(0.6, 0.72, 0.58, 0.14), true)
+		if fog:
+			draw_rect(rect, Color(0.7, 0.9, 0.5, 0.45), false, 1.0)
+	var event: Dictionary = raid.traps.last_event
+	if event.get("type", "") != "hit":
+		return
+	var event_tick: int = int(event.get("tick", -1))
+	if event_tick < 0 or raid.tick - event_tick > 45:
+		return
+	var trap_id: String = str(event.get("trap_id", ""))
+	var damage: int = int(event.get("damage", 0))
+	var position: Vector2 = GameState.graph.room_center_px(int(event.get("room_id", -1)))
+	draw_string(
+		ThemeDB.fallback_font,
+		position + Vector2(-28.0, -48.0),
+		"%s -%d" % [trap_id.replace("_", " ").to_upper(), damage],
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		11,
+		Color(0.95, 0.4, 0.3, 1.0)
+	)
+
+
+func _draw_ultimate(raid: RaidSim) -> void:
+	if raid.ultimate == null:
+		return
+	if GameState.phase == GameState.Phase.RAID:
+		for room_id in raid.ultimate.ready_rooms():
+			_draw_ready_signal(room_id, raid.tick)
+		var active_room: int = raid.ultimate.active_room()
+		if active_room >= 0:
+			_draw_timing_meter(active_room, raid.ultimate, raid.tick)
+	_draw_last_ultimate(raid)
+
+
+func _draw_ready_signal(room_id: int, now: int) -> void:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	var rect: Rect2 = graph.room_rect_px(room_id)
+	# Pulse between the dungeon's gold and white so a charged room is unmissable.
+	var flash: float = 0.5 + 0.5 * sin(float(now) * 0.45)
+	var pulse_color: Color = READY_COLOR.lerp(READY_WHITE, flash)
+	var room_edge := Color(pulse_color.r, pulse_color.g, pulse_color.b, 0.30 + 0.50 * flash)
+	draw_rect(rect.grow(-2.0), room_edge, false, 2.0)
+	_draw_ultimate_button(rect, pulse_color, flash)
+
+
+## Beveled, textured button that reads as the ultimate affordance. The room
+## click/Space handler stays unchanged; this is the visual for that affordance.
+func _draw_ultimate_button(room_rect: Rect2, glow: Color, flash: float) -> void:
+	var button := Rect2(
+		Vector2(
+			room_rect.get_center().x - BUTTON_WIDTH * 0.5,
+			room_rect.end.y - BUTTON_HEIGHT - 6.0
+		),
+		Vector2(BUTTON_WIDTH, BUTTON_HEIGHT)
+	)
+	_draw_button_face(button, glow, flash)
+	_draw_button_bevel(button, glow, flash)
+	_draw_button_label(button, glow)
+
+
+func _draw_button_face(button: Rect2, glow: Color, flash: float) -> void:
+	# Outer pulse halo.
+	draw_rect(
+		button.grow(1.0 + 2.0 * flash),
+		Color(glow.r, glow.g, glow.b, 0.18 + 0.38 * flash),
+		false,
+		2.0
+	)
+	# Drop shadow and recessed face.
+	draw_rect(
+		Rect2(button.position + Vector2(2.0, 2.0), button.size),
+		Color(0.0, 0.0, 0.0, 0.60),
+		true
+	)
+	draw_rect(button, BUTTON_FILL_DARK, true)
+	var top_half := Rect2(
+		button.position + Vector2(2.0, 2.0),
+		Vector2(button.size.x - 4.0, button.size.y * 0.5 - 2.0)
+	)
+	draw_rect(top_half, BUTTON_FILL, true)
+	# The face itself pulses gold -> white so the whole button reads as charged.
+	draw_rect(
+		Rect2(button.position + Vector2(2.0, 2.0), button.size - Vector2(4.0, 4.0)),
+		Color(glow.r, glow.g, glow.b, 0.14 + 0.36 * flash),
+		true
+	)
+	# Faint horizontal grain gives the flat rect a forged texture.
+	for index in 3:
+		var line_y: float = button.position.y + button.size.y * (0.34 + 0.18 * float(index))
+		draw_line(
+			Vector2(button.position.x + 4.0, line_y),
+			Vector2(button.end.x - 4.0, line_y),
+			Color(1.0, 0.9, 0.6, 0.07),
+			1.0
+		)
+
+
+func _draw_button_bevel(button: Rect2, glow: Color, flash: float) -> void:
+	# Dark frame, lit top/left, shaded bottom/right.
+	draw_rect(button, BUTTON_EDGE, false, 1.0)
+	var highlight := Color(glow.r, glow.g, glow.b, 0.45 + 0.45 * flash)
+	var top_left: Vector2 = button.position + Vector2(1.0, 1.0)
+	var top_right: Vector2 = Vector2(button.end.x - 1.0, button.position.y + 1.0)
+	var bottom_left: Vector2 = Vector2(button.position.x + 1.0, button.end.y - 1.0)
+	var bottom_right: Vector2 = button.end - Vector2(1.0, 1.0)
+	draw_line(top_left, top_right, highlight, 1.0)
+	draw_line(top_left, bottom_left, highlight, 1.0)
+	draw_line(bottom_left, bottom_right, BUTTON_EDGE, 1.0)
+	draw_line(top_right, bottom_right, BUTTON_EDGE, 1.0)
+	# Corner rivets catch the same pulse.
+	var rivet_color := Color(glow.r, glow.g, glow.b, 0.45 + 0.55 * flash)
+	for offset in [
+		Vector2(4.0, 4.0),
+		Vector2(button.size.x - 4.0, 4.0),
+		Vector2(4.0, button.size.y - 4.0),
+		Vector2(button.size.x - 4.0, button.size.y - 4.0),
+	]:
+		draw_circle(button.position + offset, 1.3, rivet_color)
+
+
+func _draw_button_label(button: Rect2, glow: Color) -> void:
+	var label: String = "ULT"
+	var font_size: int = 13
+	var label_size: Vector2 = BUTTON_FONT.get_string_size(
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
+	)
+	var baseline: float = button.get_center().y + (
+		BUTTON_FONT.get_ascent(font_size) - BUTTON_FONT.get_descent(font_size)
+	) * 0.5
+	var text_position := Vector2(button.get_center().x - label_size.x * 0.5, baseline)
+	draw_string_outline(
+		BUTTON_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		font_size, 3, Color(0.02, 0.01, 0.0, 0.95)
+	)
+	draw_string(
+		BUTTON_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		font_size, glow
+	)
+
+
+func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	var info: Dictionary = ultimate.room_info(room_id)
+	if info.is_empty():
+		return
+	var center: Vector2 = graph.room_center_px(room_id) + Vector2(0.0, -44.0)
+	var left: float = center.x - METER_WIDTH * 0.5
+	var top: float = center.y - METER_HEIGHT * 0.5
+	var ticks_to_px: float = METER_WIDTH / float(RhythmUltimate.METER_TICKS)
+	var perfect_half: float = float(int(info["perfect_half"])) * ticks_to_px
+	var good_half: float = float(int(info["good_half"])) * ticks_to_px
+	var bar := Rect2(Vector2(left, top), Vector2(METER_WIDTH, METER_HEIGHT))
+	draw_rect(bar, METER_BACK, true)
+	draw_rect(Rect2(
+		Vector2(center.x - good_half, top), Vector2(good_half * 2.0, METER_HEIGHT)
+	), METER_GOOD, true)
+	draw_rect(Rect2(
+		Vector2(center.x - perfect_half, top), Vector2(perfect_half * 2.0, METER_HEIGHT)
+	), METER_PERFECT, true)
+	draw_rect(bar, METER_EDGE, false, 1.0)
+	var marker_x: float = left + ultimate.meter_progress(now) * METER_WIDTH
+	draw_line(
+		Vector2(marker_x, top - 3.0),
+		Vector2(marker_x, top + METER_HEIGHT + 3.0),
+		METER_MARKER,
+		2.0
+	)
+	var previewing: bool = ultimate.is_previewing()
+	var label: String = "READY" if previewing else "TAP/SPACE"
+	var label_size: Vector2 = ThemeDB.fallback_font.get_string_size(
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10
+	)
+	draw_string(
+		ThemeDB.fallback_font,
+		Vector2(center.x - label_size.x * 0.5, top - 6.0),
+		label,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		10,
+		READY_COLOR if previewing else METER_EDGE
+	)
+
+
+func _draw_last_ultimate(raid: RaidSim) -> void:
+	if raid.last_ultimate.is_empty():
+		return
+	var event: Dictionary = raid.last_ultimate
+	var event_tick: int = int(event.get("tick", -1))
+	if event_tick < 0 or raid.tick - event_tick > 45:
+		return
+	var room_id: int = int(event.get("room_id", -1))
+	if room_id < 0:
+		return
+	var band: String = str(event.get("band", ""))
+	var damage: int = int(event.get("damage", 0))
+	var text: String = ""
+	var color: Color = METER_EDGE
+	match band:
+		RhythmUltimate.BAND_PERFECT:
+			text = "PERFECT %ddmg" % damage
+			color = METER_PERFECT
+		RhythmUltimate.BAND_GOOD:
+			text = "GOOD %ddmg" % damage
+			color = METER_GOOD
+		RhythmUltimate.BAND_BASELINE:
+			text = "HIT %ddmg" % damage
+			color = READY_COLOR
+		_:
+			text = "MISS"
+			color = DOWNED_COLOR
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	var position: Vector2 = graph.room_center_px(room_id) + Vector2(-26.0, -60.0)
+	draw_string(
+		ThemeDB.fallback_font,
+		position,
+		text,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		12,
+		color
+	)
+
+
+func _draw_theft_marker() -> void:
+	var theft: int = int(GameState.last_raid_summary.get("theft", 0))
+	if theft <= 0:
+		return
+	var hoard_position: Vector2 = GameState.graph.room_center_px(DungeonGraph.HOARD_ID)
+	draw_circle(hoard_position, 7.0, LOOT_COLOR)
+	draw_string(
+		ThemeDB.fallback_font,
+		hoard_position + Vector2(-24.0, -12.0),
+		"-%dg stolen" % theft,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		11,
+		LOOT_COLOR
+	)

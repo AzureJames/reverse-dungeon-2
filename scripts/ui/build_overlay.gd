@@ -1,0 +1,145 @@
+class_name BuildOverlay
+extends Node2D
+
+## M0 build affordances drawn above the tilemap: room ownership tints (BUILD
+## only), purchased corridor links, purchasable corridor gaps, and the hovered
+## room/edge outlines. Reads GameState directly; the controller only requests
+## redraws and sets [member hovered_room] / [member hovered_edge].
+
+const ROOM_LABEL_SIZE: int = 12
+const STATE_LABEL_SIZE: int = 10
+const CORRIDOR_COLOR: Color = Color(0.86, 0.66, 0.32, 0.14)
+const OFFER_UNLOCK_COLOR: Color = Color(0.86, 0.66, 0.32, 0.38)
+const OFFER_SHORTCUT_COLOR: Color = Color(0.48, 0.76, 1.0, 0.34)
+const OFFER_HOVER_COLOR: Color = Color(1.0, 0.94, 0.62, 0.98)
+
+var hovered_room: int = -1
+var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
+
+
+func _draw() -> void:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	# Room fills are a BUILD affordance. Hide the tint during raids so combat
+	# reads against the raw tilemap, then restore it when the build phase returns.
+	var show_room_fills: bool = GameState.phase == GameState.Phase.BUILD
+	_draw_corridors(graph)
+	if show_room_fills:
+		_draw_corridor_offers(graph)
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		var rect: Rect2 = graph.room_rect_px(room_id)
+		if show_room_fills:
+			draw_rect(rect, _room_fill(room), true)
+		draw_rect(rect, Color(0.0, 0.0, 0.0, 0.55), false, 1.0)
+		if room_id == hovered_room:
+			draw_rect(rect, Color(1.0, 1.0, 1.0, 0.95), false, 2.0)
+		_draw_room_labels(rect, room)
+
+
+func _draw_corridors(graph: DungeonGraph) -> void:
+	for edge in graph.corridors:
+		var from: Vector2 = graph.room_center_px(edge.x)
+		var to: Vector2 = graph.room_center_px(edge.y)
+		draw_line(from, to, CORRIDOR_COLOR, 8.0, true)
+
+
+## Faint marks in every legal purchase gap. Gold buys an unlock (one endpoint
+## sealed); blue is an open-to-open routing shortcut. The hovered gap is bright.
+func _draw_corridor_offers(graph: DungeonGraph) -> void:
+	for room_id in graph.room_ids():
+		for neighbor_id in graph.neighbors(room_id):
+			if neighbor_id < room_id:
+				continue
+			if not RoomValidator.corridor_error(graph, room_id, neighbor_id).is_empty():
+				continue
+			var both_open: bool = (
+				graph.get_room(room_id).unlocked and graph.get_room(neighbor_id).unlocked
+			)
+			var color: Color = OFFER_SHORTCUT_COLOR if both_open else OFFER_UNLOCK_COLOR
+			var width: float = 15.0
+			if Vector2i(room_id, neighbor_id) == hovered_edge:
+				color = OFFER_HOVER_COLOR
+				width = 7.0
+			_draw_gap_segment(graph, room_id, neighbor_id, color, width)
+
+
+func _draw_gap_segment(
+	graph: DungeonGraph, room_a: int, room_b: int, color: Color, width: float
+) -> void:
+	var gap: Rect2 = graph.edge_rect_px(room_a, room_b)
+	if gap.size == Vector2.ZERO:
+		return
+	var center: Vector2 = gap.get_center()
+	if graph.edge_is_horizontal(room_a, room_b):
+		draw_line(
+			Vector2(gap.position.x - 2.0, center.y),
+			Vector2(gap.end.x + 2.0, center.y),
+			color, width, true
+		)
+	else:
+		draw_line(
+			Vector2(center.x, gap.position.y - 2.0),
+			Vector2(center.x, gap.end.y + 2.0),
+			color, width, true
+		)
+
+
+func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
+	var font: Font = ThemeDB.fallback_font
+	var name_text: String = room.display_name()
+	var state_text: String = _state_text(room)
+	var name_size: Vector2 = font.get_string_size(
+		name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, ROOM_LABEL_SIZE
+	)
+	var state_size: Vector2 = font.get_string_size(
+		state_text, HORIZONTAL_ALIGNMENT_LEFT, -1, STATE_LABEL_SIZE
+	)
+	var center: Vector2 = rect.get_center()
+	var name_baseline: float = rect.position.y + 14.0
+	var name_position := Vector2(center.x - name_size.x * 0.5, name_baseline)
+	var state_position := Vector2(
+		center.x - state_size.x * 0.5, name_baseline + STATE_LABEL_SIZE + 3.0
+	)
+	draw_string(
+		font, name_position, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		ROOM_LABEL_SIZE, _name_color(room)
+	)
+	draw_string(
+		font, state_position, state_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		STATE_LABEL_SIZE, Color(0.92, 0.92, 0.92, 0.86)
+	)
+
+
+func _state_text(room: RoomState) -> String:
+	if room.kind == RoomState.Kind.ENTRANCE:
+		return "spawn"
+	if room.kind == RoomState.Kind.HOARD:
+		return "loot" if room.unlocked else "sealed"
+	if not room.unlocked:
+		return "corridor %dg" % DataDB.get_cost("corridor")
+	var content: String = room.content_label()
+	return "open" if content.is_empty() else content
+
+
+func _room_fill(room: RoomState) -> Color:
+	if room.kind == RoomState.Kind.ENTRANCE:
+		return Color(0.25, 0.5, 0.95, 0.14)
+	if room.kind == RoomState.Kind.HOARD:
+		return Color(1.0, 0.78, 0.2, 0.14)
+	if not room.unlocked:
+		return Color(0.01, 0.02, 0.04, 0.48)
+	return Color(0.3, 0.8, 0.45, 0.14)
+
+
+func _name_color(room: RoomState) -> Color:
+	if room.kind == RoomState.Kind.ENTRANCE:
+		return Color(0.75, 0.88, 1.0, 1.0)
+	if room.kind == RoomState.Kind.HOARD:
+		return Color(1.0, 0.9, 0.55, 1.0)
+	if not room.unlocked:
+		return Color(0.66, 0.68, 0.72, 0.9)
+	return Color(1.0, 1.0, 1.0, 0.95)

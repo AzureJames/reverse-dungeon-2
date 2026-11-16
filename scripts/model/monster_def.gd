@@ -1,0 +1,44 @@
+class_name MonsterDef
+extends RefCounted
+
+## Immutable monster roster row (§5 PLAN.md), parsed once by [DataDB].
+##
+## The base table is canonical: later combat modules may add optional fields,
+## but they never rewrite these values (§16.2 PLAN.md).
+
+var id: String = ""
+var display_name: String = ""
+var role: String = ""
+var max_hp: int = 0
+var attack: int = 0
+var speed: String = ""
+var attack_interval_s: float = 1.0
+var trait_text: String = ""
+var cost: int = 0
+var egg_only: bool = false
+var regen: float = 0.0
+
+## Slime-style growth: at the next build phase, a living instance that was
+## alone in its room splits into a second copy (free, room cap permitting).
+var splits_when_alone: bool = false
+
+## Bat-style roaming: the instance leaves its lair during a raid and flies a
+## random path through corridor-linked unlocked rooms (§5 PLAN.md).
+var roams_between_rooms: bool = false
+
+
+static func from_dict(data: Dictionary) -> MonsterDef:
+	var monster := MonsterDef.new()
+	monster.id = str(data.get("id", ""))
+	monster.display_name = str(data.get("name", ""))
+	monster.role = str(data.get("role", ""))
+	monster.max_hp = int(data.get("hp", 0))
+	monster.attack = int(data.get("attack", 0))
+	monster.speed = str(data.get("speed", ""))
+	monster.attack_interval_s = float(data.get("attack_interval", 1.0))
+	monster.trait_text = str(data.get("trait", ""))
+	monster.cost = int(data.get("cost", 0))
+	monster.egg_only = bool(data.get("egg_only", false))
+	monster.splits_when_alone = bool(data.get("splits_when_alone", false))
+	monster.roams_between_rooms = bool(data.get("roams_between_rooms", false))
+	return monster

@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "monsters": [
+	{
+	  "id": "slime",
+	  "name": "Slime",
+	  "role": "growth",
+	  "hp": 25,
+	  "attack": 3,
+	  "speed": "slow",
+	  "attack_interval": 1.2,
+	  "trait": "If it survives a level alone in its room, splits into 2",
+	  "cost": 15,
+	  "splits_when_alone": true,
+	  "regen": 0.5
+	},
+	{
+	  "id": "bat",
+	  "name": "Bat",
+	  "role": "harasser",
+	  "hp": 12,
+	  "attack": 2,
+	  "speed": "fast",
+	  "attack_interval": 0.7,
+	  "trait": "Flies a random path through unlocked rooms",
+	  "cost": 20,
+	  "roams_between_rooms": true,
+	  "regen": 0.0
+	},
+	{
+	  "id": "skeleton",
+	  "name": "Skeleton",
+	  "role": "tank",
+	  "hp": 30,
+	  "attack": 5,
+	  "speed": "med",
+	  "attack_interval": 1.0,
+	  "trait": "Revives once if room not cleared",
+	  "cost": 35,
+	  "regen": 1.0
+	},
+	{
+	  "id": "goblin",
+	  "name": "Goblin",
+	  "role": "harasser",
+	  "hp": 25,
+	  "attack": 2,
+	  "speed": "fast",
+	  "attack_interval": 0.7,
+	  "trait": "Fast, low-ATK harasser",
+	  "cost": 25,
+	  "regen": 0.5
+	},
+	{
+	  "id": "spider",
+	  "name": "Spider",
+	  "role": "controller",
+	  "hp": 18,
+	  "attack": 3,
+	  "speed": "med",
+	  "attack_interval": 1.0,
+	  "trait": "Webs a hero: slow in this room",
+	  "cost": 30,
+	  "regen": 0.5
+	},
+	{
+	  "id": "zombie",
+	  "name": "Zombie",
+	  "role": "tank",
+	  "hp": 40,
+	  "attack": 4,
+	  "speed": "slow",
+	  "attack_interval": 1.2,
+	  "trait": "Grapples: a hero cannot retreat",
+	  "cost": 45,
+	  "regen": 2.0
+	},
+	{
+	  "id": "wraith",
+	  "name": "Wraith",
+	  "role": "glass_cannon",
+	  "hp": 22,
+	  "attack": 6,
+	  "speed": "fast",
+	  "attack_interval": 0.7,
+	  "trait": "Phases: 50% dodge",
+	  "cost": 55,
+	  "regen": 0.5
+	},
+	{
+	  "id": "golem",
+	  "name": "Golem",
+	  "role": "tank",
+	  "hp": 70,
+	  "attack": 8,
+	  "speed": "slow",
+	  "attack_interval": 1.2,
+	  "trait": "Blocks the room exit until killed",
+	  "cost": 110,
+	  "regen": 0.5
+	},
+	{
+	  "id": "mimic",
+	  "name": "Mimic",
+	  "role": "trap",
+	  "hp": 35,
+	  "attack": 7,
+	  "speed": "med",
+	  "attack_interval": 1.0,
+	  "trait": "Disguises as a trap chest and lures",
+	  "cost": 75,
+	  "regen": 0.5
+	},
+	{
+	  "id": "dragon_whelp",
+	  "name": "Dragon Whelp",
+	  "role": "artillery",
+	  "hp": 50,
+	  "attack": 10,
+	  "speed": "med",
+	  "attack_interval": 1.0,
+	  "trait": "Room-scale burn; egg-only",
+	  "cost": 150,
+	  "egg_only": true,
+	  "regen": 1.0
+	},
+	{
+	  "id": "shaman",
+	  "name": "Shaman",
+	  "role": "healer",
+	  "hp": 25,
+	  "attack": 2,
+	  "speed": "med",
+	  "attack_interval": 1.0,
+	  "trait": "Heals all monsters in its room 3 HP/s",
+	  "cost": 90,
+	  "regen": 0.5
+	},
+	{
+	  "id": "imp",
+	  "name": "Imp",
+	  "role": "glass_cannon",
+	  "hp": 12,
+	  "attack": 10,
+	  "speed": "fast",
+	  "attack_interval": 0.7,
+	  "trait": "Ranged; hits from the back row",
+	  "cost": 65,
+	  "regen": 0.5
+	}
+  ]
+}

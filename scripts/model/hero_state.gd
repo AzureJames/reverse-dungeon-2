@@ -1,0 +1,153 @@
+class_name HeroState
+extends RefCounted
+
+## One hero instance in a raid. The base §10 archetype statline lives in
+## [constant ARCHETYPES]; level scaling is applied at spawn (HP and ATK only),
+## never mid-raid. Bosses replace the level scalar with the multipliers named in
+## the §10 level table.
+
+enum State { SPAWN, ADVANCE, FIGHT, FLEE, FETCH_KEY, LOOT, EXIT, DOWNED }
+
+const MAX_LEVEL: int = 20
+## L1-3 are the onboarding window: base stats, no level scalar (§6.2).
+const ONBOARDING_LAST_LEVEL: int = 3
+const SCALE_PER_LEVEL: float = 0.08
+
+const PEASANT: String = "h1"
+const FIGHTER: String = "h2"
+const WIZARD: String = "h3"
+const CLERIC: String = "h4"
+const DWARF: String = "h5"
+
+## §10 base statlines, keyed by def id. `attack_interval` is seconds between
+## attacks, `speed` is tiles/second, and `detect` is a probability.
+const ARCHETYPES: Dictionary = {
+	"h1": {
+		"name": "Peasant", "role": "fodder", "hp": 20, "attack": 2,
+		"attack_interval": 1.2, "speed": 3.0, "greed": 1.0, "detect": 0.01,
+	},
+	"h2": {
+		"name": "Fighter", "role": "bruiser", "hp": 45, "attack": 5,
+		"attack_interval": 1.0, "speed": 3.0, "greed": 1.0, "detect": 0.03,
+	},
+	"h3": {
+		"name": "Wizard", "role": "glass_cannon", "hp": 18, "attack": 10,
+		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.10,
+	},
+	"h4": {
+		"name": "Cleric", "role": "healer", "hp": 30, "attack": 5,
+		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.04,
+	},
+	"h5": {
+		"name": "Dwarf", "role": "tank", "hp": 65, "attack": 4,
+		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.75,
+	},
+}
+
+var id: int = 0
+var def_id: String = ""
+var display_name: String = ""
+var role: String = ""
+var level: int = 1
+var max_hp: int = 0
+var hp: int = 0
+var attack: int = 0
+var attack_interval_s: float = 1.0
+var speed_tiles: float = 3.0
+var greed: float = 1.0
+var detect: float = 0.0
+var is_boss: bool = false
+
+## Current room and room-by-room route (Entrance -> Hoard for M1/M2).
+var room_id: int = -1
+var route: Array[int] = []
+var route_index: int = 0
+var position_px: Vector2 = Vector2.ZERO
+var state: int = State.SPAWN
+
+## Combat state owned by [RaidSim]. Target ids refer to monster instances.
+var target_unit_id: int = 0
+var attack_cooldown_ticks: int = 0
+var kills: int = 0
+
+## Gold this hero took from the Hoard when it looted.
+var theft_gold: int = 0
+
+
+## Level-1 peasant statline. Kept as the small test helper used across the
+## headless suites; [method archetype] is the general factory.
+static func peasant(p_level: int = 1) -> HeroState:
+	return archetype(PEASANT, p_level)
+
+
+## Builds one hero from its §10 base statline. [param p_level] applies the
+## onboarding scalar to HP and ATK; attack speed, move speed, and detect never
+## scale (§10).
+static func archetype(def_id: String, p_level: int = 1) -> HeroState:
+	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
+	var stats: Dictionary = ARCHETYPES.get(def_id, {})
+	if stats.is_empty():
+		push_error("HeroState: unknown archetype '%s'." % def_id)
+		def_id = PEASANT
+		stats = ARCHETYPES[PEASANT]
+	var scale: float = scale_for(clamped_level)
+	var hero := HeroState.new()
+	hero.def_id = def_id
+	hero.display_name = str(stats["name"])
+	hero.role = str(stats["role"])
+	hero.level = clamped_level
+	hero.max_hp = maxi(1, roundi(float(stats["hp"]) * scale))
+	hero.hp = hero.max_hp
+	hero.attack = maxi(1, roundi(float(stats["attack"]) * scale))
+	hero.attack_interval_s = float(stats["attack_interval"])
+	hero.speed_tiles = float(stats["speed"])
+	hero.greed = float(stats["greed"])
+	hero.detect = float(stats["detect"])
+	return hero
+
+
+## Builds a named boss from an archetype. Bosses use the base statline times
+## their table multipliers instead of the level scalar (§10); `p_level` still
+## drives theft and bounty.
+static func boss(
+	def_id: String,
+	p_level: int,
+	hp_multiplier: float,
+	attack_multiplier: float,
+	title: String = ""
+) -> HeroState:
+	var hero := archetype(def_id, 1)
+	hero.level = clampi(p_level, 1, MAX_LEVEL)
+	hero.is_boss = true
+	hero.display_name = title if not title.is_empty() else "%s Boss" % hero.display_name
+	hero.max_hp = maxi(1, roundi(float(hero.max_hp) * hp_multiplier))
+	hero.hp = hero.max_hp
+	hero.attack = maxi(1, roundi(float(hero.attack) * attack_multiplier))
+	return hero
+
+
+## HP/ATK multiplier for a level: 1.0 through L3, then +8% per level from L4.
+static func scale_for(p_level: int) -> float:
+	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
+	if clamped_level <= ONBOARDING_LAST_LEVEL:
+		return 1.0
+	return 1.0 + SCALE_PER_LEVEL * float(clamped_level - ONBOARDING_LAST_LEVEL)
+
+
+func is_alive() -> bool:
+	return state != State.DOWNED and hp > 0
+
+
+func is_active() -> bool:
+	return state != State.EXIT and state != State.DOWNED
+
+
+## Applies damage and returns true when this hit downs the hero.
+func take_damage(amount: int) -> bool:
+	if not is_alive() or amount <= 0:
+		return false
+	hp = maxi(0, hp - amount)
+	if hp > 0:
+		return false
+	state = State.DOWNED
+	return true

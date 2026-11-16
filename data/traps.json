@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "traps": [
+	{
+	  "id": "spike_pit",
+	  "name": "Spike Pit",
+	  "target": "single",
+	  "trigger": "step",
+	  "damage": 25,
+	  "cooldown": 1.5,
+	  "tier": "cheap",
+	  "trait": "Flat damage to the hero that steps in"
+	},
+	{
+	  "id": "choke_vent",
+	  "name": "Choke Vent",
+	  "target": "room",
+	  "trigger": "presence",
+	  "dot_per_second": 6,
+	  "duration": 3.0,
+	  "cooldown": 3.0,
+	  "tier": "cheap",
+	  "trait": "Cheap whole-room damage over time"
+	},
+	{
+	  "id": "boulder",
+	  "name": "Boulder",
+	  "target": "single",
+	  "trigger": "threshold",
+	  "damage": 45,
+	  "cooldown": 3.0,
+	  "tier": "cheap",
+	  "trait": "Rolls along the corridor at the room threshold"
+	},
+	{
+	  "id": "gas_vent",
+	  "name": "Gas Vent",
+	  "target": "room",
+	  "trigger": "presence",
+	  "dot_per_second": 10,
+	  "duration": 3.0,
+	  "cooldown": 3.0,
+	  "fog": true,
+	  "tier": "cheap",
+	  "trait": "Whole-room damage over time and vision fog"
+	},
+	{
+	  "id": "silent_maw",
+	  "name": "Silent Maw",
+	  "target": "single",
+	  "trigger": "step",
+	  "damage_percent": 0.5,
+	  "cooldown": 1.0,
+	  "uses_per_raid": 2,
+	  "undetectable": true,
+	  "tier": "masterwork",
+	  "trait": "Undetectable burst for 50% of the hero's max HP"
+	},
+	{
+	  "id": "skullsplitter",
+	  "name": "Skullsplitter",
+	  "target": "single",
+	  "trigger": "threshold",
+	  "damage": 50,
+	  "cooldown": 2.0,
+	  "uses_per_raid": 3,
+	  "double": true,
+	  "tier": "masterwork",
+	  "trait": "Revealable double-damage hit on one hero"
+	}
+  ]
+}

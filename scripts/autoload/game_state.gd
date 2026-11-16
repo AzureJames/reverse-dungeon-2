@@ -1,0 +1,229 @@
+extends Node
+
+## Owns the one active run: phase, gold, board graph, build system, and the
+## current raid. Only this node writes [member phase]; systems mutate the run
+## and graph and report through their own signals, which are forwarded to
+## [EventBus]. (Phase table: §4.1 CODE_PLAN.md.)
+
+enum Phase { BOOT, BUILD, RAID, RESULTS, STORE, RUN_END }
+
+var phase: int = Phase.BOOT
+var run: DungeonRun = null
+var graph: DungeonGraph = null
+var build: BuildSystem = null
+var raid: RaidSim = null
+var last_raid_summary: Dictionary = {}
+## Rooms where a lone slime split on the last RESULTS -> BUILD transition.
+var last_split_rooms: Array[int] = []
+## True after a lost raid; [member end_reason] is "hoard_empty" or "breach".
+var run_over: bool = false
+var end_reason: String = ""
+var last_error: String = ""
+
+
+func _ready() -> void:
+	new_run()
+
+
+## Starts a fresh run on the fixed 12-room board. Replaces the previous one.
+func new_run(run_seed: int = 0) -> void:
+	run = DungeonRun.new(run_seed, _start_gold())
+	graph = DungeonGraph.new()
+	build = BuildSystem.new(
+		graph,
+		run,
+		DataDB.get_costs(),
+		DataDB.get_monster_defs(),
+		DataDB.get_trap_defs(),
+		DataDB.get_item_defs(),
+		DataDB.get_rearm_costs()
+	)
+	raid = null
+	last_raid_summary = {}
+	last_split_rooms.clear()
+	run_over = false
+	end_reason = ""
+	last_error = ""
+	run.gold_changed.connect(_on_gold_changed)
+	build.room_unlocked.connect(_on_room_unlocked)
+	build.corridor_bought.connect(_on_corridor_bought)
+	build.purchase_made.connect(_on_purchase_made)
+	_set_phase(Phase.BUILD)
+	EventBus.hoard_changed.emit(run.gold)
+
+
+## Leaves BUILD for a raid. The party comes from [WaveSpawner] for the run's
+## current level. Returns false with [member last_error] when the board or data
+## are not ready.
+func start_raid() -> bool:
+	last_error = ""
+	if phase != Phase.BUILD:
+		last_error = "A raid can only start during the build phase."
+		return false
+	var board_errors: PackedStringArray = RoomValidator.board_errors(graph)
+	if not board_errors.is_empty():
+		last_error = board_errors[0]
+		return false
+	var theft_per_level: int = DataDB.get_theft_per_hero_level()
+	if theft_per_level < 0:
+		push_error("GameState: economy data has no theft_per_hero_level.")
+		last_error = "Theft data is missing from economy.json."
+		return false
+	var bounty_per_level: int = DataDB.get_bounty_per_hero_level()
+	if bounty_per_level < 0:
+		push_error("GameState: economy data has no bounty_per_hero_level.")
+		last_error = "Bounty data is missing from economy.json."
+		return false
+	var heroes: Array[HeroState] = WaveSpawner.spawn_for_level(run.level)
+	raid = RaidSim.new(
+		graph, run, LootSystem.new(theft_per_level, bounty_per_level), heroes
+	)
+	raid.raid_finished.connect(_on_raid_finished)
+	raid.hero_downed.connect(_on_hero_downed)
+	raid.unit_downed.connect(_on_unit_downed)
+	raid.ultimate_ready.connect(_on_ultimate_ready)
+	raid.ultimate_resolved.connect(_on_ultimate_resolved)
+	raid.trap_activated.connect(_on_trap_activated)
+	raid.trap_triggered.connect(_on_trap_triggered)
+	raid.trap_revealed.connect(_on_trap_revealed)
+	if not raid.start():
+		last_error = raid.last_error
+		raid = null
+		return false
+	last_raid_summary = {}
+	last_split_rooms.clear()
+	_set_phase(Phase.RAID)
+	EventBus.wave_spawned.emit(heroes.size())
+	return true
+
+
+## RESULTS -> STORE. Growth traits run before downed monsters are restored, so
+## only a slime that survived the raid can split (§5). Roamers go home first so
+## the returned room layout is legal for the next BUILD. The run advances here,
+## so the store and the following build both describe the next raid.
+func enter_store() -> bool:
+	if phase != Phase.RESULTS:
+		return false
+	last_split_rooms.clear()
+	if build != null:
+		build.return_roamers()
+		last_split_rooms = build.split_slimes()
+	_restore_monsters()
+	run.advance_level()
+	raid = null
+	_set_phase(Phase.STORE)
+	return true
+
+
+## STORE -> BUILD. The store sidebar calls this when shopping is done; the next
+## build phase then prepares the already-advanced level's wave.
+func leave_store() -> bool:
+	if phase != Phase.STORE:
+		return false
+	_set_phase(Phase.BUILD)
+	return true
+
+
+func _restore_monsters() -> void:
+	if graph == null:
+		return
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room != null:
+			room.restore_monsters()
+
+
+func _start_gold() -> int:
+	var start_gold: int = DataDB.get_start_gold()
+	if start_gold < 0:
+		push_error("GameState: economy data did not load; starting with 0 gold.")
+		return 0
+	return start_gold
+
+
+func _set_phase(next_phase: int) -> void:
+	if next_phase == phase:
+		return
+	var previous_phase: int = phase
+	phase = next_phase
+	EventBus.phase_changed.emit(previous_phase, next_phase)
+
+
+func _on_gold_changed(gold: int) -> void:
+	EventBus.hoard_changed.emit(gold)
+
+
+func _on_room_unlocked(room_id: int) -> void:
+	EventBus.room_unlocked.emit(room_id)
+
+
+func _on_corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int) -> void:
+	EventBus.corridor_bought.emit(room_a, room_b, unlocked_room, cost)
+
+
+func _on_purchase_made(kind: String, room_id: int, cost: int) -> void:
+	EventBus.purchase_made.emit(kind, room_id, cost)
+
+
+func _on_hero_downed(hero_id: int, room_id: int) -> void:
+	EventBus.hero_downed.emit(hero_id, room_id)
+
+
+func _on_unit_downed(unit_id: int, room_id: int) -> void:
+	EventBus.unit_downed.emit(unit_id, room_id)
+
+
+func _on_ultimate_ready(room_id: int) -> void:
+	EventBus.ultimate_ready.emit(room_id)
+
+
+func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
+	EventBus.ultimate_resolved.emit(room_id, band, damage)
+
+
+func _on_trap_activated(room_id: int, trap_id: String) -> void:
+	EventBus.trap_activated.emit(room_id, trap_id)
+
+
+func _on_trap_triggered(
+	room_id: int, trap_id: String, hero_id: int, damage: int
+) -> void:
+	EventBus.trap_triggered.emit(room_id, trap_id, hero_id, damage)
+
+
+func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
+	EventBus.trap_revealed.emit(room_id, trap_id, hero_id)
+
+
+func _on_raid_finished(summary: Dictionary) -> void:
+	if phase != Phase.RAID:
+		return
+	last_raid_summary = summary.duplicate(true)
+	var reason: String = _run_end_reason(last_raid_summary)
+	if reason != "":
+		run_over = true
+		end_reason = reason
+		_set_phase(Phase.RUN_END)
+		EventBus.raid_ended.emit(last_raid_summary)
+		EventBus.run_ended.emit(reason, last_raid_summary)
+		return
+	_set_phase(Phase.RESULTS)
+	EventBus.raid_ended.emit(last_raid_summary)
+
+
+## The Hoard is the health bar, so an empty pile ends the run at any level.
+## From level 3, a strict majority of the spawned wave escaping also ends it.
+## Checked once the raid finishes, so bounty income from the same raid can
+## refill the pile first. Exactly 50% is not a majority.
+func _run_end_reason(summary: Dictionary) -> String:
+	if run == null:
+		return ""
+	if run.gold <= 0:
+		return "hoard_empty"
+	if run.level < 3:
+		return ""
+	var spawned: int = int(summary.get("spawned", 0))
+	var escaped: int = int(summary.get("escaped", 0))
+	if spawned > 0 and escaped * 2 > spawned:
+		return "breach"
+	return ""

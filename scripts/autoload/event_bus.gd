@@ -1,0 +1,21 @@
+extends Node
+
+## Cross-system facts only (§4.2 CODE_PLAN.md). Per-tick combat details stay
+## local to the systems that produce them; this bus is for state changes the
+## UI and later systems need to observe.
+
+signal phase_changed(from_phase: int, to_phase: int)
+signal hoard_changed(gold: int)
+signal room_unlocked(room_id: int)
+signal corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int)
+signal purchase_made(kind: String, room_id: int, cost: int)
+signal wave_spawned(count: int)
+signal hero_downed(hero_id: int, room_id: int)
+signal unit_downed(unit_id: int, room_id: int)
+signal ultimate_ready(room_id: int)
+signal ultimate_resolved(room_id: int, band: String, damage: int)
+signal trap_activated(room_id: int, trap_id: String)
+signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
+signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
+signal raid_ended(summary: Dictionary)
+signal run_ended(reason: String, summary: Dictionary)

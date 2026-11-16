@@ -1,0 +1,676 @@
+extends Node2D
+
+## Build-mode controller (M0/M2) plus fixed-step raid playback (M1/M2). Clicks
+## buy specific room-to-room corridor gaps or place monsters in BUILD; Space
+## starts a raid or activates/taps the rhythm ultimate during a raid. R resets
+## the run. RESULTS pauses for one second, fades to black for one second, and
+## then opens the store automatically — there is no Continue prompt. The
+## overlays draw state, the HUD owns on-screen copy, and this script owns input,
+## sim stepping, and the end-of-raid transition.
+
+const NEW_RUN_KEY: int = KEY_R
+const RAID_KEY: int = KEY_SPACE
+const SIM_STEP_SECONDS: float = 1.0 / float(RaidSim.TICKS_PER_SECOND)
+const MAX_STEPS_PER_FRAME: int = 8
+const MAX_FRAME_DELTA: float = 0.25
+const RESULTS_HOLD_SECONDS: float = 1.0
+const RESULTS_FADE_SECONDS: float = 1.0
+## Fade back in after the results fade reaches black and the store sidebar opens.
+const STORE_REVEAL_SECONDS: float = 0.4
+const MONSTER_HOTKEYS: Dictionary = {
+	KEY_1: "slime",
+	KEY_2: "bat",
+	KEY_3: "skeleton",
+}
+
+@onready var overlay: BuildOverlay = $BuildOverlay
+@onready var unit_view: UnitView = $UnitView
+@onready var raid_view: RaidView = $RaidView
+@onready var hud = $UI/HUD
+@onready var fade_rect: ColorRect = $FadeLayer/Fade
+
+var hovered_room: int = -1
+var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
+var selected_kind: String = HUD.SELECT_MONSTER
+var selected_monster_id: String = "slime"
+var selected_trap_id: String = ""
+var selected_item_id: String = ""
+var _sim_accumulator: float = 0.0
+var _results_exiting: bool = false
+var _results_elapsed: float = 0.0
+var _store_opened: bool = false
+var _store_reveal_elapsed: float = 0.0
+
+
+func _ready() -> void:
+	EventBus.hoard_changed.connect(_on_hoard_changed)
+	EventBus.room_unlocked.connect(_on_room_changed)
+	EventBus.corridor_bought.connect(_on_corridor_bought)
+	EventBus.phase_changed.connect(_on_phase_changed)
+	EventBus.raid_ended.connect(_on_raid_ended)
+	EventBus.hero_downed.connect(_on_hero_downed)
+	EventBus.unit_downed.connect(_on_unit_downed)
+	EventBus.ultimate_ready.connect(_on_ultimate_ready)
+	EventBus.ultimate_resolved.connect(_on_ultimate_resolved)
+	EventBus.trap_activated.connect(_on_trap_activated)
+	EventBus.trap_triggered.connect(_on_trap_triggered)
+	EventBus.trap_revealed.connect(_on_trap_revealed)
+	hud.monster_pressed.connect(_select_monster)
+	hud.trap_pressed.connect(_select_trap)
+	hud.item_pressed.connect(_select_item)
+	hud.action_pressed.connect(_handle_space)
+	hud.new_run_pressed.connect(_start_new_run)
+	hud.set_selected_monster(selected_monster_id)
+	_reset_results_exit()
+	_refresh()
+	_set_status("Place monsters/traps, build room connections")
+
+
+func _process(delta: float) -> void:
+	# The results hold/fade and the store reveal are presentation-only; they run
+	# across the RESULTS -> STORE change on the same scene.
+	if _results_exiting:
+		_sim_accumulator = 0.0
+		_advance_results_exit(delta)
+		return
+	if GameState.phase != GameState.Phase.RAID:
+		_sim_accumulator = 0.0
+		return
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return
+	_sim_accumulator += minf(delta, MAX_FRAME_DELTA)
+	var steps: int = 0
+	while _sim_accumulator >= SIM_STEP_SECONDS and steps < MAX_STEPS_PER_FRAME:
+		if raid.is_finished() or GameState.phase != GameState.Phase.RAID:
+			break
+		raid.step()
+		_sim_accumulator -= SIM_STEP_SECONDS
+		steps += 1
+	raid_view.queue_redraw()
+	unit_view.queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_update_hover()
+		return
+	if event is InputEventMouseButton:
+		var mouse_event: InputEventMouseButton = event
+		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			_handle_click()
+		return
+	if event is InputEventKey:
+		var key_event: InputEventKey = event
+		if not key_event.pressed or key_event.echo:
+			return
+		if MONSTER_HOTKEYS.has(key_event.keycode):
+			_select_monster(str(MONSTER_HOTKEYS[key_event.keycode]))
+		elif key_event.keycode == RAID_KEY:
+			_handle_space()
+		elif key_event.keycode == KEY_ESCAPE and GameState.phase == GameState.Phase.STORE:
+			_leave_store()
+		elif key_event.keycode == NEW_RUN_KEY:
+			_start_new_run()
+
+
+## Space: BUILD -> start raid, RAID -> ultimate, STORE -> back to build. RESULTS
+## is read-only and opens the store sidebar automatically; Space cannot skip the
+## transition.
+func _handle_space() -> void:
+	if GameState.phase == GameState.Phase.BUILD:
+		if GameState.start_raid():
+			_sim_accumulator = 0.0
+			raid_view.queue_redraw()
+			unit_view.queue_redraw()
+			var heroes: Array[HeroState] = [] if GameState.raid == null else GameState.raid.heroes
+			_set_status("Level %d raid — %s." % [
+				GameState.run.level, _party_text(heroes)
+			])
+		else:
+			_set_status(GameState.last_error)
+		return
+	if GameState.phase == GameState.Phase.STORE:
+		_leave_store()
+		return
+	if GameState.phase == GameState.Phase.RESULTS:
+		return
+	if GameState.phase == GameState.Phase.RAID:
+		_handle_raid_space()
+		return
+	if GameState.phase == GameState.Phase.RUN_END:
+		_set_status("Run over — press R for a new run.")
+		return
+	_set_status("Not available.")
+
+
+func _handle_click() -> void:
+	if GameState.phase == GameState.Phase.RAID:
+		_handle_raid_click()
+		return
+	if GameState.phase == GameState.Phase.RESULTS:
+		return
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+		_set_status("Build phase only.")
+		return
+	if hovered_edge != DungeonGraph.INVALID_EDGE:
+		if not GameState.build.buy_corridor(hovered_edge.x, hovered_edge.y):
+			_set_status(GameState.build.last_error)
+		return
+	if hovered_room < 0:
+		_set_status("Click a room or the gap between rooms.")
+		return
+	var room: RoomState = GameState.graph.get_room(hovered_room)
+	if room == null:
+		_set_status("No room there.")
+		return
+	if not room.unlocked:
+		_set_status("Sealed — click the gap beside it for a 15g corridor.")
+		return
+	match selected_kind:
+		HUD.SELECT_TRAP:
+			_place_or_rearm_trap(room)
+		HUD.SELECT_ITEM:
+			_equip_selected_item(room)
+		_:
+			_place_selected_monster(room)
+
+
+func _place_selected_monster(room: RoomState) -> void:
+	var def: MonsterDef = DataDB.get_monster_def(selected_monster_id)
+	var display_name: String = selected_monster_id if def == null else def.display_name
+	if not GameState.build.place_monster(room.id, selected_monster_id):
+		_set_status(GameState.build.last_error)
+		return
+	var cost: int = 0 if def == null else def.cost
+	_set_status("%s placed in %s (%dg)." % [display_name, room.display_name(), cost])
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+
+
+## Placing a spent masterwork card on its own room re-arms it instead of
+## stacking a second trap (one trap per room).
+func _place_or_rearm_trap(room: RoomState) -> void:
+	var def: TrapDef = DataDB.get_trap_def(selected_trap_id)
+	var trap_name: String = selected_trap_id if def == null else def.display_name
+	if room.trap != null and room.trap.def_id == selected_trap_id:
+		if room.trap.is_limited() and room.trap.uses_left < room.trap.def.uses_per_raid:
+			if not GameState.build.rearm_trap(room.id):
+				_set_status(GameState.build.last_error)
+				return
+			_set_status("%s re-armed in %s." % [trap_name, room.display_name()])
+			overlay.queue_redraw()
+			unit_view.queue_redraw()
+			return
+		_set_status("%s is already armed in %s." % [trap_name, room.display_name()])
+		return
+	if not GameState.build.place_trap(room.id, selected_trap_id):
+		_set_status(GameState.build.last_error)
+		return
+	var cost: int = DataDB.get_trap_price(selected_trap_id)
+	_set_status("%s placed in %s (%dg)." % [trap_name, room.display_name(), cost])
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+
+
+## Equips the selected item on the first monster in the room that has no item.
+func _equip_selected_item(room: RoomState) -> void:
+	if room.monsters.is_empty():
+		_set_status("%s has no monster to equip." % room.display_name())
+		return
+	var target: MonsterState = null
+	for monster in room.monsters:
+		if monster != null and monster.item_id.is_empty():
+			target = monster
+			break
+	if target == null:
+		_set_status("Every monster in %s already holds an item." % room.display_name())
+		return
+	var def: ItemDef = DataDB.get_item_def(selected_item_id)
+	var item_name: String = selected_item_id if def == null else def.display_name
+	if not GameState.build.buy_item(target.instance_id, selected_item_id):
+		_set_status(GameState.build.last_error)
+		return
+	var cost: int = 0 if def == null else def.price
+	_set_status("%s equipped on %s (%dg)." % [
+		item_name, target.display_name, cost
+	])
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+
+
+# --- End-of-raid transition -------------------------------------------------
+
+
+## Results are read-only for one second, then a one-second fade covers the
+## RESULTS -> STORE hand-off. The store is the same sidebar on the same board,
+## so once the fade reaches black the phase flips in place and the screen fades
+## back in. Manual stepping keeps the timing deterministic in headless checks.
+func _advance_results_exit(delta: float) -> void:
+	if not _results_exiting:
+		return
+	if _store_opened:
+		_store_reveal_elapsed += maxf(delta, 0.0)
+		var reveal: float = clampf(_store_reveal_elapsed / STORE_REVEAL_SECONDS, 0.0, 1.0)
+		_set_fade_alpha(1.0 - reveal)
+		if reveal >= 1.0:
+			_results_exiting = false
+		return
+	_results_elapsed += maxf(delta, 0.0)
+	if _results_elapsed < RESULTS_HOLD_SECONDS:
+		return
+	var progress: float = clampf(
+		(_results_elapsed - RESULTS_HOLD_SECONDS) / RESULTS_FADE_SECONDS, 0.0, 1.0
+	)
+	_set_fade_alpha(progress)
+	if progress >= 1.0:
+		_store_opened = true
+		_store_reveal_elapsed = 0.0
+		_open_store()
+
+
+func _begin_results_exit() -> void:
+	_results_exiting = true
+	_results_elapsed = 0.0
+	_store_opened = false
+	_store_reveal_elapsed = 0.0
+	_set_fade_alpha(0.0)
+
+
+func _reset_results_exit() -> void:
+	_results_exiting = false
+	_results_elapsed = 0.0
+	_store_opened = false
+	_store_reveal_elapsed = 0.0
+	_set_fade_alpha(0.0)
+
+
+## RESULTS -> STORE in place: the map stays loaded and the merged sidebar opens.
+func _open_store() -> void:
+	if not GameState.enter_store():
+		_reset_results_exit()
+		_set_status("The store could not open.")
+		return
+	select_stock(HUD.SELECT_MONSTER, "slime")
+	hud.select_tab(HUD.TAB_MONSTERS)
+	_refresh()
+
+
+## STORE -> BUILD. The sidebar is the same widget; only the button label and
+## the store-only level line change.
+func _leave_store() -> void:
+	if not GameState.leave_store():
+		return
+	select_stock(HUD.SELECT_MONSTER, "slime")
+	hud.select_tab(HUD.TAB_MONSTERS)
+	_set_status("Build — level %d. Place guards, then START RAID." % GameState.run.level)
+
+
+## Resets the sidebar selection without running a purchase. Used after tab /
+## phase resets so no stale trap or item card stays highlighted.
+func select_stock(kind: String, stock_id: String) -> void:
+	selected_kind = kind
+	selected_trap_id = "" if kind != HUD.SELECT_TRAP else stock_id
+	selected_item_id = "" if kind != HUD.SELECT_ITEM else stock_id
+	selected_monster_id = "" if kind != HUD.SELECT_MONSTER else stock_id
+	if kind == HUD.SELECT_TRAP:
+		hud.set_selected_trap(stock_id)
+	elif kind == HUD.SELECT_ITEM:
+		hud.set_selected_item(stock_id)
+	else:
+		hud.set_selected_monster(stock_id)
+
+
+func _set_fade_alpha(alpha: float) -> void:
+	if fade_rect == null:
+		return
+	var color: Color = fade_rect.color
+	color.a = clampf(alpha, 0.0, 1.0)
+	fade_rect.color = color
+	fade_rect.visible = color.a > 0.0
+
+
+func _handle_raid_space() -> void:
+	var raid: RaidSim = GameState.raid
+	if raid == null or raid.ultimate == null:
+		return
+	if raid.ultimate.active_room() >= 0:
+		_tap_ultimate()
+		return
+	var ready_room: int = raid.ultimate.ready_room()
+	if ready_room >= 0:
+		_activate_ultimate(ready_room)
+		return
+	_set_status("No ULT ready.")
+
+
+func _handle_raid_click() -> void:
+	var raid: RaidSim = GameState.raid
+	if raid == null or raid.ultimate == null:
+		return
+	if raid.ultimate.active_room() >= 0:
+		_tap_ultimate()
+		return
+	if hovered_room >= 0 and raid.ultimate.is_ready(hovered_room):
+		_activate_ultimate(hovered_room)
+		return
+	_set_status("No ULT ready.")
+
+
+func _activate_ultimate(room_id: int) -> void:
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return
+	if raid.activate_ultimate(room_id):
+		_set_status("ULT charging — watch the bar.")
+		raid_view.queue_redraw()
+	else:
+		_set_status("No ULT there.")
+
+
+func _tap_ultimate() -> void:
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return
+	if raid.ultimate.is_previewing():
+		_set_status("Wait for the marker.")
+		return
+	if raid.tap_ultimate().is_empty():
+		_set_status("The meter is not running.")
+		return
+	raid_view.queue_redraw()
+
+
+func _select_monster(def_id: String) -> void:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+		_set_status("Build phase only.")
+		return
+	var def: MonsterDef = DataDB.get_monster_def(def_id)
+	if def == null:
+		_set_status("Unknown monster.")
+		return
+	if def.egg_only:
+		_set_status("%s is egg-only." % def.display_name)
+		return
+	selected_kind = HUD.SELECT_MONSTER
+	selected_monster_id = def_id
+	selected_trap_id = ""
+	selected_item_id = ""
+	hud.set_selected_monster(selected_monster_id)
+	_set_status("%s — %dg. Click a room." % [def.display_name, def.cost])
+
+
+func _select_trap(trap_id: String) -> void:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.STORE:
+		_set_status("Build phase only.")
+		return
+	var def: TrapDef = DataDB.get_trap_def(trap_id)
+	if def == null:
+		_set_status("Unknown trap.")
+		return
+	selected_kind = HUD.SELECT_TRAP
+	selected_trap_id = trap_id
+	selected_monster_id = ""
+	selected_item_id = ""
+	hud.set_selected_trap(trap_id)
+	_set_status("%s — %dg. Click an empty room." % [
+		def.display_name, DataDB.get_trap_price(trap_id)
+	])
+
+
+func _select_item(item_id: String) -> void:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.STORE:
+		_set_status("Build phase only.")
+		return
+	var def: ItemDef = DataDB.get_item_def(item_id)
+	if def == null:
+		_set_status("Unknown item.")
+		return
+	selected_kind = HUD.SELECT_ITEM
+	selected_item_id = item_id
+	selected_monster_id = ""
+	selected_trap_id = ""
+	hud.set_selected_item(item_id)
+	_set_status("%s — %dg. Click a room to equip a monster." % [
+		def.display_name, def.price
+	])
+
+
+func _start_new_run() -> void:
+	_sim_accumulator = 0.0
+	GameState.new_run()
+	select_stock(HUD.SELECT_MONSTER, "slime")
+	hud.select_tab(HUD.TAB_MONSTERS)
+	hovered_room = -1
+	hovered_edge = DungeonGraph.INVALID_EDGE
+	overlay.hovered_room = -1
+	overlay.hovered_edge = DungeonGraph.INVALID_EDGE
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+	raid_view.queue_redraw()
+	_set_status("New run — %dg." % GameState.run.gold)
+
+
+func _update_hover() -> void:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	var mouse: Vector2 = get_global_mouse_position()
+	var tile := Vector2i(
+		floori(mouse.x / DungeonGraph.TILE_SIZE),
+		floori(mouse.y / DungeonGraph.TILE_SIZE)
+	)
+	var room_id: int = graph.room_at_tile(tile)
+	var edge: Vector2i = DungeonGraph.INVALID_EDGE
+	if room_id < 0:
+		edge = graph.edge_at_tile(tile)
+	if room_id == hovered_room and edge == hovered_edge:
+		return
+	hovered_room = room_id
+	hovered_edge = edge
+	overlay.hovered_room = room_id
+	overlay.hovered_edge = edge
+	overlay.queue_redraw()
+
+
+func _refresh() -> void:
+	if GameState.run == null:
+		return
+	hud.set_hoard(GameState.run.gold)
+	hud.set_phase(GameState.phase, GameState.run.level)
+	hud.set_help(_help_text())
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+	raid_view.queue_redraw()
+
+
+func _help_text() -> String: #usually unnecc.
+	if GameState.phase == GameState.Phase.RAID:
+		return " " #tidier
+	if GameState.phase == GameState.Phase.RESULTS:
+		return " "
+	if GameState.phase == GameState.Phase.STORE:
+		return " "
+	if GameState.phase == GameState.Phase.BUILD:
+		return " "
+	if GameState.phase == GameState.Phase.RUN_END:
+		return "Run over — press R for a fresh run"
+	return "New run ready"
+
+
+func _set_status(message: String) -> void:
+	hud.set_status(message)
+
+
+func _room_name(room_id: int) -> String:
+	var room: RoomState = GameState.graph.get_room(room_id) if GameState.graph != null else null
+	return "that room" if room == null else room.display_name()
+
+
+func _summary_text(summary: Dictionary) -> String:
+	var theft: int = int(summary.get("theft", 0))
+	var bounty: int = int(summary.get("bounty", 0))
+	var escaped: int = int(summary.get("escaped", 0))
+	var downed: int = int(summary.get("downed", 0))
+	var monsters_downed: int = int(summary.get("monsters_downed", 0))
+	var parts := PackedStringArray()
+	if downed > 0:
+		var kill_text: String = "%d %s downed" % [
+			downed, _plural(downed, "hero", "heroes")
+		]
+		if bounty > 0:
+			kill_text += " (+%dg)" % bounty
+		parts.append(kill_text)
+	if escaped > 0:
+		parts.append("%d %s looted %dg" % [
+			escaped, _plural(escaped, "hero", "heroes"), theft
+		])
+	if parts.is_empty():
+		parts.append("no hero reached the hoard")
+	var text: String = "Raid over — %s." % ", ".join(parts)
+	if monsters_downed > 0:
+		text += " %d %s down." % [
+			monsters_downed, _plural(monsters_downed, "guard", "guards")
+		]
+	var trap_damage: int = int(summary.get("trap_damage", 0))
+	if trap_damage > 0:
+		text += " Traps dealt %d." % trap_damage
+	return text
+
+
+## Run-over line for a lost raid. The reason lives in GameState so the HUD and
+## the tests read the same rule that ended the run.
+func _run_over_text(summary: Dictionary) -> String:
+	var escaped: int = int(summary.get("escaped", 0))
+	var spawned: int = int(summary.get("spawned", 0))
+	if GameState.end_reason == "hoard_empty":
+		return "Run over — the hoard is empty. Press R for a new run."
+	if GameState.end_reason == "breach":
+		return "Run over — %d of %d heroes breached. Press R for a new run." % [
+			escaped, spawned
+		]
+	return "Run over. Press R for a new run."
+
+
+func _plural(count: int, singular: String, plural: String) -> String:
+	return singular if count == 1 else plural
+
+
+## Compact party line for the status strip: "3× peasant" / "dwarf + peasant".
+func _party_text(heroes: Array[HeroState]) -> String:
+	var order: Array[String] = []
+	var counts: Dictionary = {}
+	for hero in heroes:
+		var hero_name: String = hero.display_name.to_lower()
+		if not counts.has(hero_name):
+			order.append(hero_name)
+			counts[hero_name] = 0
+		counts[hero_name] = int(counts[hero_name]) + 1
+	var parts := PackedStringArray()
+	for hero_name in order:
+		var count: int = int(counts[hero_name])
+		parts.append(hero_name if count == 1 else "%d× %s" % [count, hero_name])
+	return " + ".join(parts) if not parts.is_empty() else "no heroes"
+
+
+func _on_hoard_changed(_gold: int) -> void:
+	_refresh()
+
+
+func _on_room_changed(_room_id: int) -> void:
+	_refresh()
+
+
+func _on_phase_changed(_from_phase: int, to_phase: int) -> void:
+	if (
+		to_phase == GameState.Phase.BUILD
+		or to_phase == GameState.Phase.RAID
+		or to_phase == GameState.Phase.RUN_END
+	):
+		_reset_results_exit()
+	_refresh()
+
+
+func _on_corridor_bought(
+	room_a: int, room_b: int, unlocked_room: int, cost: int
+) -> void:
+	var link: String = "%s–%s" % [_room_name(room_a), _room_name(room_b)]
+	if unlocked_room >= 0:
+		_set_status("Corridor %s — %dg (%s open)." % [
+			link, cost, _room_name(unlocked_room)
+		])
+	else:
+		_set_status("Corridor %s — %dg shortcut." % [link, cost])
+	_refresh()
+
+
+func _on_raid_ended(summary: Dictionary) -> void:
+	if GameState.phase == GameState.Phase.RUN_END:
+		_reset_results_exit()
+		_set_status(_run_over_text(summary))
+		_refresh()
+		return
+	_set_status(_summary_text(summary))
+	_begin_results_exit()
+	_refresh()
+
+
+func _on_hero_downed(_hero_id: int, room_id: int) -> void:
+	_set_status("Hero down — %s." % _room_name(room_id))
+
+
+func _on_unit_downed(_unit_id: int, room_id: int) -> void:
+	_set_status("Monster down — %s." % _room_name(room_id))
+
+
+func _on_ultimate_ready(room_id: int) -> void:
+	_set_status("ULT ready — %s!" % _room_name(room_id))
+
+
+func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
+	var room_name: String = _room_name(room_id)
+	match band:
+		RhythmUltimate.BAND_PERFECT:
+			_set_status("PERFECT! %s — %dg (225%%)." % [room_name, damage])
+		RhythmUltimate.BAND_GOOD:
+			_set_status("Good — %s, %dg (125%%)." % [room_name, damage])
+		RhythmUltimate.BAND_BASELINE:
+			_set_status("Hit — %s, %dg (100%%)." % [room_name, damage])
+		_:
+			_set_status("ULT lapsed in %s." % room_name)
+
+
+func _on_trap_activated(room_id: int, trap_id: String) -> void:
+	_set_status("%s fires — %s." % [_trap_name(trap_id), _room_name(room_id)])
+	unit_view.queue_redraw()
+	raid_view.queue_redraw()
+
+
+func _on_trap_triggered(
+	room_id: int, trap_id: String, hero_id: int, damage: int
+) -> void:
+	_set_status("%s hits %s for %dg — %s." % [
+		_trap_name(trap_id), _hero_name(hero_id), damage, _room_name(room_id)
+	])
+	raid_view.queue_redraw()
+
+
+func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
+	_set_status("%s spots a %s in %s — avoided." % [
+		_hero_name(hero_id), _trap_name(trap_id), _room_name(room_id)
+	])
+	raid_view.queue_redraw()
+
+
+func _trap_name(trap_id: String) -> String:
+	var def: TrapDef = DataDB.get_trap_def(trap_id)
+	return trap_id.capitalize() if def == null else def.display_name
+
+
+func _hero_name(hero_id: int) -> String:
+	if GameState.raid == null:
+		return "a hero"
+	for hero in GameState.raid.heroes:
+		if hero.id == hero_id:
+			return hero.display_name
+	return "a hero"
