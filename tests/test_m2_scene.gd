@@ -64,6 +64,9 @@ func _run() -> void:
 	_check(data.get_monster_def("slime").cost == 15, "slime costs 15g")
 	_check(data.get_monster_def("skeleton").cost == 35, "skeleton costs 35g")
 	_check(data.get_monster_def("dragon_whelp").egg_only, "dragon whelp is egg-only")
+	_check(data.get_monster_def("slime").regen == 0.5, "slime regenerates 0.5 HP/s")
+	_check(data.get_monster_def("zombie").regen == 2.0, "zombie regenerates 2 HP/s")
+	_check(data.get_monster_def("bat").regen == 0.0, "bat does not regenerate")
 
 	_check(state.phase == state.Phase.BUILD, "the scene starts in build")
 	_check(state.run.gold == 120, "the run starts with 120g")
@@ -92,7 +95,7 @@ func _run() -> void:
 	controller._select_monster("dragon_whelp")
 	_check("egg-only" in status_label.text, "the HUD refuses direct egg-only selection")
 	_check(controller.selected_monster_id == "slime", "the egg-only refusal keeps the selection")
-	_check("Click an open room" in help_label.text, "help explains placement")
+	_check(help_label.text.strip_edges().is_empty(), "the help bar stays quiet in build")
 	_check(hud.action_button.text == "START RAID", "the action button starts a raid")
 
 	controller.hovered_room = 1
@@ -168,7 +171,7 @@ func _run() -> void:
 	_check("downed" in status_label.text, "the results line reports the kill")
 	_check("+20g" in status_label.text, "the results line reports the bounty")
 	_check("Space" not in help_label.text, "results offer no continue prompt")
-	_check("store" in help_label.text.to_lower(), "results explain the automatic store")
+	_check(help_label.text.strip_edges().is_empty(), "the results help stays quiet")
 	_check(not hud.action_button.is_visible_in_tree(), "results hide the action button")
 	_check(hud.action_button.text != "CONTINUE", "the continue label is gone")
 
@@ -191,7 +194,7 @@ func _run() -> void:
 
 	_check(state.leave_store(), "the store returns to build")
 	_check(state.phase == state.Phase.BUILD, "the store hand-off reaches build")
-	_check("Click an open room" in help_label.text, "the build help returns")
+	_check(help_label.text.strip_edges().is_empty(), "the build help returns")
 
 	controller.hovered_room = 5
 	hud.monster_buttons["goblin"].pressed.emit()
@@ -221,7 +224,7 @@ func _run() -> void:
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(state.graph.get_room(5).monsters.size() == 4, "a fifth placement is rejected")
-	_check("already holds 4 monsters" in status_label.text, "the HUD explains the cap")
+	_check("already holds 4 monster slots" in status_label.text, "the HUD explains the cap")
 	_check(state.run.gold == 30, "the rejected fifth placement costs nothing")
 
 	scene.queue_free()
@@ -230,7 +233,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M2 scene checks passed (roster, placement, combat, ultimate, slime split, restore, bat placement).")
+		print("M2 scene checks passed (roster, regen values, placement, combat, ultimate, slime split, restore, bat placement).")
 		quit(0)
 	else:
 		push_error("M2 scene checks failed: %d" % _failures)

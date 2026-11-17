@@ -121,7 +121,7 @@ func _defs() -> Dictionary:
 	defs["skeleton"] = MonsterDefScript.from_dict({
 		"id": "skeleton", "name": "Skeleton", "role": "tank", "hp": 30,
 		"attack": 5, "speed": "med", "attack_interval": 1.0,
-		"trait": "revives", "cost": 35,
+		"trait": "revives", "cost": 35, "regen": 1.0,
 	})
 	return defs
 

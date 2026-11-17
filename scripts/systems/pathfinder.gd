@@ -28,7 +28,12 @@ const STEP_COST: int = 10
 const MIN_STEP_COST: int = STEP_COST - PRIORITY_BAITED_MONSTER
 
 
-static func find_path(graph: DungeonGraph, from_id: int, to_id: int) -> Array[int]:
+static func find_path(
+	graph: DungeonGraph,
+	from_id: int,
+	to_id: int,
+	blocked_edge: Vector2i = DungeonGraph.INVALID_EDGE
+) -> Array[int]:
 	if graph == null:
 		return NO_PATH.duplicate()
 	var start: RoomState = graph.get_room(from_id)
@@ -49,6 +54,10 @@ static func find_path(graph: DungeonGraph, from_id: int, to_id: int) -> Array[in
 			return _reconstruct(came_from, current)
 		var current_g: int = int(g_score.get(current, 0))
 		for next_id in graph.corridor_neighbors(current):
+			if blocked_edge != DungeonGraph.INVALID_EDGE:
+				var pair := Vector2i(mini(current, next_id), maxi(current, next_id))
+				if pair == blocked_edge:
+					continue
 			var next_room: RoomState = graph.get_room(next_id)
 			if next_room == null:
 				continue

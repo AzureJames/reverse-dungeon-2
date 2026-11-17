@@ -7,8 +7,10 @@ extends RefCounted
 ## reaches this one. The starting L (top row + right column) is pre-connected;
 ## the Entrance is always open, and the Hoard is open as part of that L.
 ##
-## Contents are exactly one of: up to four monsters, or one trap. The Entrance
-## and Hoard are fixed rooms and hold no placeable content (§4.2).
+## Contents are exactly one of: up to four monster slots, or one trap. An
+## incubating egg uses one monster slot, so rooms can mix guards and eggs up to
+## the same four-slot cap. The Entrance and Hoard are fixed rooms and hold no
+## placeable content (§4.2).
 
 enum Kind { NORMAL, ENTRANCE, HOARD }
 
@@ -18,8 +20,12 @@ var rect: Rect2i
 var kind: int
 var unlocked: bool = false
 
-## Monster instances in placement order (max 4; an egg also uses a slot later).
+## Monster instances in placement order (max 4 total slots).
 var monsters: Array[MonsterState] = []
+
+## Incubating eggs in placement order. Each egg uses one of the same four
+## monster slots as [member monsters].
+var eggs: Array[EggState] = []
 
 ## Trap instance when this is a trap room. Null means no trap.
 var trap: TrapState = null
@@ -72,8 +78,13 @@ func has_trap() -> bool:
 	return trap != null
 
 
+## Monster slots in use. Guards and incubating eggs share the room's four slots.
+func content_slot_count() -> int:
+	return monsters.size() + eggs.size()
+
+
 func is_content_empty() -> bool:
-	return monsters.is_empty() and not has_trap()
+	return monsters.is_empty() and eggs.is_empty() and not has_trap()
 
 
 ## Highest ATK living monster (ties: highest cost, then lowest instance id).
@@ -98,27 +109,31 @@ func ultimate_monster() -> MonsterState:
 	return best
 
 
-## Player-facing content summary for the build overlay. Repeated monsters
-## collapse to a count ("Slime ×3") so a full four-body room still fits.
+## Player-facing content summary for the build overlay. Repeated monsters (and
+## eggs) collapse to a count ("Slime ×3") so a full four-slot room still fits.
 func content_label() -> String:
 	if has_trap():
 		return trap.display_name()
-	if monsters.is_empty():
+	var names: Array[String] = []
+	for monster in monsters:
+		if monster != null:
+			names.append(monster.display_name)
+	for egg in eggs:
+		if egg != null:
+			names.append(egg.display_name())
+	if names.is_empty():
 		return ""
 	var order: Array[String] = []
 	var counts: Dictionary = {}
-	for monster in monsters:
-		if monster == null:
-			continue
-		var monster_name: String = monster.display_name
-		if not counts.has(monster_name):
-			order.append(monster_name)
-			counts[monster_name] = 0
-		counts[monster_name] = int(counts[monster_name]) + 1
+	for content_name in names:
+		if not counts.has(content_name):
+			order.append(content_name)
+			counts[content_name] = 0
+		counts[content_name] = int(counts[content_name]) + 1
 	var parts := PackedStringArray()
-	for monster_name in order:
-		var count: int = int(counts[monster_name])
-		parts.append(monster_name if count == 1 else "%s ×%d" % [monster_name, count])
+	for content_name in order:
+		var count: int = int(counts[content_name])
+		parts.append(content_name if count == 1 else "%s ×%d" % [content_name, count])
 	return " + ".join(parts)
 
 

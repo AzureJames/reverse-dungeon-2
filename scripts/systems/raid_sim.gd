@@ -16,10 +16,16 @@ signal ultimate_resolved(room_id: int, band: String, damage: int)
 signal trap_activated(room_id: int, trap_id: String)
 signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
+signal lock_blocked(hero_id: int, room_id: int)
+signal lock_picked(hero_id: int, room_id: int)
+signal key_retrieved(hero_id: int, room_id: int)
 
 const TICKS_PER_SECOND: int = 30
 const SECONDS_PER_TICK: float = 1.0 / float(TICKS_PER_SECOND)
 const ARRIVAL_EPSILON: float = 0.01
+## Wizard lock-pick chance per encounter (§4.1). Every other archetype must
+## fetch the key.
+const LOCK_PICK_PERCENT: int = 25
 ## A bat waits this long in a room before choosing its next corridor hop.
 const ROAM_PAUSE_TICKS: int = 30
 ## Revealed traps are stepped around locally; this offset keeps heroes off the
@@ -38,7 +44,11 @@ var bounty_total: int = 0
 var escaped_total: int = 0
 var kills: int = 0
 var monsters_downed_total: int = 0
+var monster_regen_total: int = 0
 var spawned_total: int = 0
+var lock_blocks_total: int = 0
+var lock_picks_total: int = 0
+var keys_fetched_total: int = 0
 var input_log: Array[Dictionary] = []
 var last_ultimate: Dictionary = {}
 var last_error: String = ""
@@ -46,6 +56,7 @@ var last_error: String = ""
 var _downed_hero_ids: Dictionary = {}
 var _finished: bool = false
 var _roam_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _lock_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _init(
@@ -88,13 +99,20 @@ func start() -> bool:
 	escaped_total = 0
 	kills = 0
 	monsters_downed_total = 0
+	monster_regen_total = 0
+	lock_blocks_total = 0
+	lock_picks_total = 0
+	keys_fetched_total = 0
 	spawned_total = heroes.size()
 	input_log.clear()
 	last_ultimate = {}
 	_downed_hero_ids.clear()
-	# Same seed + same inputs => the same bat path; every raid starts with bats
-	# settled in their lairs.
+	# Same seed + same inputs => the same bat path and the same lock-pick rolls.
+	# Every raid starts with bats in their lairs and the lock re-locked.
 	_roam_rng.seed = run.run_seed
+	_lock_rng.seed = (run.run_seed * 2654435761) ^ 0x10C4
+	if graph != null:
+		graph.reset_lock()
 	ultimate = RhythmUltimate.new(graph)
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
@@ -109,6 +127,8 @@ func start() -> bool:
 		hero.attack_cooldown_ticks = 0
 		hero.kills = 0
 		hero.hp = hero.max_hp
+		hero.fetching_key = false
+		hero.lock_attempts = 0
 	for room_id in graph.room_ids():
 		var room: RoomState = graph.get_room(room_id)
 		if room == null:
@@ -116,7 +136,7 @@ func start() -> bool:
 		for monster in room.monsters:
 			if monster == null:
 				continue
-			monster.attack_cooldown_ticks = 0
+			monster.begin_raid()
 			if monster.roams_between_rooms:
 				monster.roam_target_room = -1
 				monster.roam_last_room = -1
@@ -137,6 +157,7 @@ func step() -> void:
 	traps.set_heroes(heroes)
 	traps.step(tick)
 	_resolve_trap_downs()
+	_regen_phase()
 	_monster_phase()
 	_check_finished()
 
@@ -155,12 +176,16 @@ func summary() -> Dictionary:
 		"theft": theft_total,
 		"bounty": bounty_total,
 		"monsters_downed": monsters_downed_total,
+		"monster_regen": monster_regen_total,
 		"ultimates": 0 if ultimate == null else ultimate.hits,
 		"perfects": 0 if ultimate == null else ultimate.perfects,
 		"ultimate_misses": 0 if ultimate == null else ultimate.misses,
 		"traps_triggered": 0 if traps == null else traps.traps_triggered_total,
 		"trap_damage": 0 if traps == null else traps.trap_damage_total,
 		"traps_revealed": 0 if traps == null else traps.traps_revealed_total,
+		"lock_blocks": lock_blocks_total,
+		"lock_picks": lock_picks_total,
+		"keys_fetched": keys_fetched_total,
 	}
 
 
@@ -229,24 +254,47 @@ func _step_hero(hero: HeroState) -> void:
 	if hero.state == HeroState.State.FIGHT:
 		_fight(hero)
 		return
-	if hero.state != HeroState.State.ADVANCE and hero.state != HeroState.State.FLEE:
+	# Another hero picked the lock or fetched the key while this one was already
+	# backtracking: turn around and head for the Hoard again.
+	if hero.state == HeroState.State.FETCH_KEY and graph.lock_open:
+		_resume_advance(hero)
+	if (
+		hero.state != HeroState.State.ADVANCE
+		and hero.state != HeroState.State.FLEE
+		and hero.state != HeroState.State.FETCH_KEY
+	):
 		return
 	# A roamer can land in a room after the hero has entered it, so re-check the
 	# current room before moving on. In-transit heroes keep walking; a fight only
 	# starts once they are settled at the room centre.
 	var current_room: RoomState = graph.get_room(hero.room_id)
-	if (
-		current_room != null
-		and current_room.has_living_monsters()
-		and _is_at_room_center(hero, current_room)
-	):
-		_engage(hero)
-		return
+	if current_room != null:
+		if (
+			current_room.has_living_monsters()
+			and _is_at_room_center(hero, current_room)
+		):
+			_engage(hero)
+			return
+		# The key is picked up only after the hero deliberately backtracks here.
+		if (
+			hero.state == HeroState.State.FETCH_KEY
+			and hero.room_id == graph.key_room_id
+			and _is_at_room_center(hero, current_room)
+		):
+			_retrieve_key(hero)
+			return
 	if hero.route_index + 1 >= hero.route.size():
 		if hero.room_id == DungeonGraph.HOARD_ID:
 			_loot(hero)
 		return
 	var target_id: int = hero.route[hero.route_index + 1]
+	if (
+		graph.has_lock()
+		and not graph.lock_open
+		and graph.is_lock_edge(hero.room_id, target_id)
+	):
+		_encounter_lock(hero)
+		return
 	var target: Vector2 = _room_goal_px(target_id)
 	var step_px: float = hero.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
 	hero.position_px = hero.position_px.move_toward(target, step_px)
@@ -256,6 +304,63 @@ func _step_hero(hero: HeroState) -> void:
 	hero.route_index += 1
 	hero.room_id = target_id
 	_on_room_entered(hero)
+
+
+## The hero is at the last room before the locked door. Wizards roll their 25%
+## pick once; a success opens the door for the raid. Everyone else — and a wizard
+## who fails — walks back to the Key Room and then re-runs the gauntlet. Bosses
+## never pick, even when their base archetype is a wizard (§15).
+func _encounter_lock(hero: HeroState) -> void:
+	lock_blocks_total += 1
+	lock_blocked.emit(hero.id, hero.room_id)
+	if hero.def_id == HeroState.WIZARD and not hero.is_boss:
+		hero.lock_attempts += 1
+		if _lock_rng.randi_range(1, 100) <= LOCK_PICK_PERCENT:
+			graph.lock_open = true
+			lock_picks_total += 1
+			lock_picked.emit(hero.id, hero.room_id)
+			return
+	var key_route: Array[int] = Pathfinder.find_path(
+		graph, hero.room_id, graph.key_room_id, graph.lock_edge
+	)
+	if key_route.is_empty():
+		push_error("RaidSim: the Key Room is unreachable from room %d." % hero.room_id)
+		graph.lock_open = true
+		return
+	hero.fetching_key = true
+	hero.state = HeroState.State.FETCH_KEY
+	hero.route = key_route
+	hero.route_index = 0
+	if hero.room_id == graph.key_room_id:
+		_retrieve_key(hero)
+
+
+## Picks up the key and turns the hero back toward the Hoard. The lock opens for
+## the whole party, so other backtrackers resume on their next step.
+func _retrieve_key(hero: HeroState) -> void:
+	if not graph.has_lock() or hero.room_id != graph.key_room_id:
+		return
+	hero.fetching_key = false
+	graph.lock_open = true
+	keys_fetched_total += 1
+	key_retrieved.emit(hero.id, hero.room_id)
+	_resume_advance(hero)
+	# The key room is not the Hoard, so a valid board always has a route from
+	# here once the door is open.
+	if hero.route.size() <= 1:
+		push_error("RaidSim: the Hoard is unreachable from the Key Room.")
+
+
+## Recomputes a route to the Hoard from the hero's current room. The lock is
+## treated as passable because the caller only runs after it has opened.
+func _resume_advance(hero: HeroState) -> void:
+	var hoard_route: Array[int] = Pathfinder.find_path(
+		graph, hero.room_id, DungeonGraph.HOARD_ID
+	)
+	hero.fetching_key = false
+	hero.state = HeroState.State.ADVANCE
+	hero.route = hoard_route
+	hero.route_index = 0
 
 
 func _on_room_entered(hero: HeroState) -> void:
@@ -276,6 +381,9 @@ func _on_room_entered(hero: HeroState) -> void:
 		_engage(hero)
 		if ultimate != null and ultimate.charge(hero.room_id, tick):
 			ultimate_ready.emit(hero.room_id)
+		return
+	if hero.state == HeroState.State.FETCH_KEY and hero.room_id == graph.key_room_id:
+		_retrieve_key(hero)
 		return
 	if hero.room_id == DungeonGraph.HOARD_ID:
 		_loot(hero)
@@ -301,14 +409,14 @@ func _is_at_room_center(hero: HeroState, room: RoomState) -> bool:
 func _fight(hero: HeroState) -> void:
 	var room: RoomState = graph.get_room(hero.room_id)
 	if room == null:
-		hero.state = HeroState.State.ADVANCE
+		_post_fight_state(hero)
 		return
 	var target: MonsterState = _monster_by_id(room, hero.target_unit_id)
 	if target == null or not target.is_alive():
 		target = _lowest_hp_monster(room)
 		hero.target_unit_id = 0 if target == null else target.instance_id
 	if target == null:
-		hero.state = HeroState.State.ADVANCE
+		_post_fight_state(hero)
 		return
 	hero.attack_cooldown_ticks -= 1
 	if hero.attack_cooldown_ticks > 0:
@@ -321,7 +429,32 @@ func _fight(hero: HeroState) -> void:
 	hero.target_unit_id = 0
 	unit_downed.emit(target.instance_id, target.room_id)
 	if not room.has_living_monsters():
-		hero.state = HeroState.State.ADVANCE
+		_post_fight_state(hero)
+
+
+## After combat, a key-fetcher resumes the backtrack instead of walking to the
+## Hoard as if the lock had never blocked it.
+func _post_fight_state(hero: HeroState) -> void:
+	hero.state = (
+		HeroState.State.FETCH_KEY if hero.fetching_key else HeroState.State.ADVANCE
+	)
+
+
+## Passive self-heal (§5): once per second, every living monster regains its
+## roster regen, capped at max HP. Fractional HP carries inside MonsterState.
+func _regen_phase() -> void:
+	if tick % TICKS_PER_SECOND != 0:
+		return
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if monster == null:
+				continue
+			var healed: int = monster.apply_regen_second()
+			if healed > 0:
+				monster_regen_total += healed
 
 
 func _monster_phase() -> void:

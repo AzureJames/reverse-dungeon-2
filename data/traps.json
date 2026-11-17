@@ -9,7 +9,7 @@
 	  "damage": 25,
 	  "cooldown": 1.5,
 	  "tier": "cheap",
-	  "trait": "Flat damage to the hero that steps in"
+	  "trait": "Flat damage to 1 target"
 	},
 	{
 	  "id": "choke_vent",
@@ -20,7 +20,7 @@
 	  "duration": 3.0,
 	  "cooldown": 3.0,
 	  "tier": "cheap",
-	  "trait": "Cheap whole-room damage over time"
+	  "trait": "Whole-room dmg over time"
 	},
 	{
 	  "id": "boulder",
@@ -30,7 +30,7 @@
 	  "damage": 45,
 	  "cooldown": 3.0,
 	  "tier": "cheap",
-	  "trait": "Rolls along the corridor at the room threshold"
+	  "trait": "Rolls through corridor at room edge"
 	},
 	{
 	  "id": "gas_vent",
@@ -42,7 +42,7 @@
 	  "cooldown": 3.0,
 	  "fog": true,
 	  "tier": "cheap",
-	  "trait": "Whole-room damage over time and vision fog"
+	  "trait": "Whole-room damage over time + fog"
 	},
 	{
 	  "id": "silent_maw",
@@ -54,7 +54,7 @@
 	  "uses_per_raid": 2,
 	  "undetectable": true,
 	  "tier": "masterwork",
-	  "trait": "Undetectable burst for 50% of the hero's max HP"
+	  "trait": "Undetectable burst, 50% of max HP"
 	},
 	{
 	  "id": "skullsplitter",
@@ -66,7 +66,7 @@
 	  "uses_per_raid": 3,
 	  "double": true,
 	  "tier": "masterwork",
-	  "trait": "Revealable double-damage hit on one hero"
+	  "trait": "Double-damage hit on one hero"
 	}
   ]
 }

@@ -14,7 +14,7 @@ const SIM_STEP_SECONDS: float = 1.0 / float(RaidSim.TICKS_PER_SECOND)
 const MAX_STEPS_PER_FRAME: int = 8
 const MAX_FRAME_DELTA: float = 0.25
 const RESULTS_HOLD_SECONDS: float = 1.0
-const RESULTS_FADE_SECONDS: float = 1.0
+const RESULTS_FADE_SECONDS: float = 2.0
 ## Fade back in after the results fade reaches black and the store sidebar opens.
 const STORE_REVEAL_SECONDS: float = 0.4
 const MONSTER_HOTKEYS: Dictionary = {
@@ -35,6 +35,8 @@ var selected_kind: String = HUD.SELECT_MONSTER
 var selected_monster_id: String = "slime"
 var selected_trap_id: String = ""
 var selected_item_id: String = ""
+var selected_egg_id: String = ""
+var selected_reserve_id: int = -1
 var _sim_accumulator: float = 0.0
 var _results_exiting: bool = false
 var _results_elapsed: float = 0.0
@@ -46,6 +48,7 @@ func _ready() -> void:
 	EventBus.hoard_changed.connect(_on_hoard_changed)
 	EventBus.room_unlocked.connect(_on_room_changed)
 	EventBus.corridor_bought.connect(_on_corridor_bought)
+	EventBus.lock_placed.connect(_on_lock_placed)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.raid_ended.connect(_on_raid_ended)
 	EventBus.hero_downed.connect(_on_hero_downed)
@@ -55,9 +58,15 @@ func _ready() -> void:
 	EventBus.trap_activated.connect(_on_trap_activated)
 	EventBus.trap_triggered.connect(_on_trap_triggered)
 	EventBus.trap_revealed.connect(_on_trap_revealed)
+	EventBus.lock_blocked.connect(_on_lock_blocked)
+	EventBus.lock_picked.connect(_on_lock_picked)
+	EventBus.key_retrieved.connect(_on_key_retrieved)
 	hud.monster_pressed.connect(_select_monster)
 	hud.trap_pressed.connect(_select_trap)
 	hud.item_pressed.connect(_select_item)
+	hud.egg_pressed.connect(_select_egg)
+	hud.reserve_pressed.connect(_select_reserve)
+	hud.lock_pressed.connect(_select_lock)
 	hud.action_pressed.connect(_handle_space)
 	hud.new_run_pressed.connect(_start_new_run)
 	hud.set_selected_monster(selected_monster_id)
@@ -154,6 +163,9 @@ func _handle_click() -> void:
 		_set_status("Build phase only.")
 		return
 	if hovered_edge != DungeonGraph.INVALID_EDGE:
+		if selected_kind == HUD.SELECT_LOCK:
+			_place_lock(hovered_edge)
+			return
 		if not GameState.build.buy_corridor(hovered_edge.x, hovered_edge.y):
 			_set_status(GameState.build.last_error)
 		return
@@ -172,6 +184,10 @@ func _handle_click() -> void:
 			_place_or_rearm_trap(room)
 		HUD.SELECT_ITEM:
 			_equip_selected_item(room)
+		HUD.SELECT_EGG:
+			_place_selected_egg(room)
+		HUD.SELECT_RESERVE:
+			_place_selected_reserve(room)
 		_:
 			_place_selected_monster(room)
 
@@ -184,8 +200,38 @@ func _place_selected_monster(room: RoomState) -> void:
 		return
 	var cost: int = 0 if def == null else def.cost
 	_set_status("%s placed in %s (%dg)." % [display_name, room.display_name(), cost])
-	overlay.queue_redraw()
-	unit_view.queue_redraw()
+	_refresh()
+
+
+## Buys the one depth-weighted egg offer into a monster slot (§7). The egg is
+## inert until it survives its incubation raids.
+func _place_selected_egg(room: RoomState) -> void:
+	var def: EggDef = DataDB.get_egg_def(selected_egg_id)
+	var egg_name: String = selected_egg_id if def == null else def.display_name
+	if not GameState.build.place_egg(room.id, selected_egg_id):
+		_set_status(GameState.build.last_error)
+		return
+	var cost: int = 0 if def == null else def.price
+	_set_status("%s placed in %s (%dg) — hatches in %s." % [
+		egg_name, room.display_name(), cost, "0 raids" if def == null else def.raids_text()
+	])
+	_refresh()
+
+
+## Deploys a hatched reserve monster for free into a room with a free slot.
+func _place_selected_reserve(room: RoomState) -> void:
+	var monster: MonsterState = GameState.build.find_reserve(selected_reserve_id)
+	if monster == null:
+		_set_status("That monster is no longer in the reserve.")
+		select_stock(HUD.SELECT_MONSTER, "slime")
+		return
+	var monster_name: String = monster.display_name
+	if not GameState.build.place_reserve(selected_reserve_id, room.id):
+		_set_status(GameState.build.last_error)
+		return
+	select_stock(HUD.SELECT_MONSTER, "slime")
+	_set_status("%s deployed to %s from the reserve." % [monster_name, room.display_name()])
+	_refresh()
 
 
 ## Placing a spent masterwork card on its own room re-arms it instead of
@@ -214,6 +260,14 @@ func _place_or_rearm_trap(room: RoomState) -> void:
 
 
 ## Equips the selected item on the first monster in the room that has no item.
+## Buys the one lock + key pair onto an already-built corridor. The validator
+## picks the Key Room, so a failed purchase leaves the card armed.
+func _place_lock(edge: Vector2i) -> void:
+	if not GameState.build.buy_lock(edge.x, edge.y):
+		_set_status(GameState.build.last_error)
+		return
+
+
 func _equip_selected_item(room: RoomState) -> void:
 	if room.monsters.is_empty():
 		_set_status("%s has no monster to equip." % room.display_name())
@@ -313,10 +367,16 @@ func select_stock(kind: String, stock_id: String) -> void:
 	selected_trap_id = "" if kind != HUD.SELECT_TRAP else stock_id
 	selected_item_id = "" if kind != HUD.SELECT_ITEM else stock_id
 	selected_monster_id = "" if kind != HUD.SELECT_MONSTER else stock_id
-	if kind == HUD.SELECT_TRAP:
+	selected_egg_id = "" if kind != HUD.SELECT_EGG else stock_id
+	selected_reserve_id = -1 if kind != HUD.SELECT_RESERVE else selected_reserve_id
+	if kind == HUD.SELECT_LOCK:
+		hud.set_selected_lock()
+	elif kind == HUD.SELECT_TRAP:
 		hud.set_selected_trap(stock_id)
 	elif kind == HUD.SELECT_ITEM:
 		hud.set_selected_item(stock_id)
+	elif kind == HUD.SELECT_EGG:
+		hud.set_selected_egg(stock_id)
 	else:
 		hud.set_selected_monster(stock_id)
 
@@ -396,12 +456,14 @@ func _select_monster(def_id: String) -> void:
 	selected_monster_id = def_id
 	selected_trap_id = ""
 	selected_item_id = ""
+	selected_egg_id = ""
+	selected_reserve_id = -1
 	hud.set_selected_monster(selected_monster_id)
 	_set_status("%s — %dg. Click a room." % [def.display_name, def.cost])
 
 
 func _select_trap(trap_id: String) -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.STORE:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
 		_set_status("Build phase only.")
 		return
 	var def: TrapDef = DataDB.get_trap_def(trap_id)
@@ -412,6 +474,8 @@ func _select_trap(trap_id: String) -> void:
 	selected_trap_id = trap_id
 	selected_monster_id = ""
 	selected_item_id = ""
+	selected_egg_id = ""
+	selected_reserve_id = -1
 	hud.set_selected_trap(trap_id)
 	_set_status("%s — %dg. Click an empty room." % [
 		def.display_name, DataDB.get_trap_price(trap_id)
@@ -419,7 +483,7 @@ func _select_trap(trap_id: String) -> void:
 
 
 func _select_item(item_id: String) -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.STORE:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
 		_set_status("Build phase only.")
 		return
 	var def: ItemDef = DataDB.get_item_def(item_id)
@@ -430,10 +494,74 @@ func _select_item(item_id: String) -> void:
 	selected_item_id = item_id
 	selected_monster_id = ""
 	selected_trap_id = ""
+	selected_egg_id = ""
+	selected_reserve_id = -1
 	hud.set_selected_item(item_id)
 	_set_status("%s — %dg. Click a room to equip a monster." % [
 		def.display_name, def.price
 	])
+
+
+## The one offer card is a repeatable purchase: selecting it again just re-arms
+## the same selection, so a player can buy several eggs while the level holds.
+func _select_egg(egg_id: String) -> void:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+		_set_status("Build phase only.")
+		return
+	var def: EggDef = DataDB.get_egg_def(egg_id)
+	if def == null:
+		_set_status("Unknown egg.")
+		return
+	selected_kind = HUD.SELECT_EGG
+	selected_egg_id = egg_id
+	selected_monster_id = ""
+	selected_trap_id = ""
+	selected_item_id = ""
+	selected_reserve_id = -1
+	hud.set_selected_egg(egg_id)
+	_set_status("%s — %dg. Click a room with a free monster slot." % [
+		def.display_name, def.price
+	])
+
+
+## Arms the one lock + key card. The next click must land on a built corridor
+## gap; the Key Room is chosen by RoomValidator when the pair is bought.
+func _select_lock() -> void:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+		_set_status("Build phase only.")
+		return
+	if GameState.graph == null:
+		_set_status("The board is not ready.")
+		return
+	if GameState.graph.has_lock():
+		_set_status("The dungeon already has its one lock.")
+		return
+	selected_kind = HUD.SELECT_LOCK
+	selected_monster_id = ""
+	selected_trap_id = ""
+	selected_item_id = ""
+	selected_egg_id = ""
+	selected_reserve_id = -1
+	hud.set_selected_lock()
+	_set_status("Lock + key — %dg. Click a built corridor gap." % DataDB.get_cost("lock_and_key"))
+
+
+func _select_reserve(monster_id: int) -> void:
+	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+		_set_status("Build phase only.")
+		return
+	var monster: MonsterState = GameState.build.find_reserve(monster_id)
+	if monster == null:
+		_set_status("That monster is no longer in the reserve.")
+		return
+	selected_kind = HUD.SELECT_RESERVE
+	selected_reserve_id = monster_id
+	selected_monster_id = ""
+	selected_trap_id = ""
+	selected_item_id = ""
+	selected_egg_id = ""
+	hud.set_selected_reserve(monster_id)
+	_set_status("%s is ready — click a room with a free monster slot." % monster.display_name)
 
 
 func _start_new_run() -> void:
@@ -476,9 +604,25 @@ func _update_hover() -> void:
 func _refresh() -> void:
 	if GameState.run == null:
 		return
+	if (
+		selected_kind == HUD.SELECT_RESERVE
+		and GameState.build != null
+		and GameState.build.find_reserve(selected_reserve_id) == null
+	):
+		select_stock(HUD.SELECT_MONSTER, "slime")
+	var lock_placed: bool = GameState.graph != null and GameState.graph.has_lock()
+	if selected_kind == HUD.SELECT_LOCK and lock_placed:
+		select_stock(HUD.SELECT_MONSTER, "slime")
+	hud.set_lock_placed(lock_placed)
 	hud.set_hoard(GameState.run.gold)
 	hud.set_phase(GameState.phase, GameState.run.level)
 	hud.set_help(_help_text())
+	if GameState.build != null:
+		hud.set_egg_offer(GameState.build.refresh_egg_offer())
+		hud.set_egg_status(
+			GameState.build.incubating_count(), GameState.build.reserve.size()
+		)
+		hud.set_reserve(GameState.build.reserve)
 	overlay.queue_redraw()
 	unit_view.queue_redraw()
 	raid_view.queue_redraw()
@@ -535,6 +679,15 @@ func _summary_text(summary: Dictionary) -> String:
 	var trap_damage: int = int(summary.get("trap_damage", 0))
 	if trap_damage > 0:
 		text += " Traps dealt %d." % trap_damage
+	var picks: int = int(summary.get("lock_picks", 0))
+	var keys: int = int(summary.get("keys_fetched", 0))
+	if picks > 0 or keys > 0:
+		var opened := PackedStringArray()
+		if picks > 0:
+			opened.append("%d %s" % [picks, _plural(picks, "pick", "picks")])
+		if keys > 0:
+			opened.append("%d %s" % [keys, _plural(keys, "key run", "key runs")])
+		text += " Lock opened (%s)." % ", ".join(opened)
 	return text
 
 
@@ -604,6 +757,15 @@ func _on_corridor_bought(
 	_refresh()
 
 
+func _on_lock_placed(
+	room_a: int, room_b: int, key_room_id: int, cost: int
+) -> void:
+	_set_status("Lock + key — %s–%s sealed (%dg). Key waits in %s." % [
+		_room_name(room_a), _room_name(room_b), cost, _room_name(key_room_id)
+	])
+	_refresh()
+
+
 func _on_raid_ended(summary: Dictionary) -> void:
 	if GameState.phase == GameState.Phase.RUN_END:
 		_reset_results_exit()
@@ -638,6 +800,24 @@ func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 			_set_status("Hit — %s, %dg (100%%)." % [room_name, damage])
 		_:
 			_set_status("ULT lapsed in %s." % room_name)
+
+
+func _on_lock_blocked(hero_id: int, _room_id: int) -> void:
+	var hero_name: String = _hero_name(hero_id)
+	if GameState.graph != null and GameState.graph.lock_open:
+		return
+	_set_status("%s hits the locked door — backtracking for the key." % hero_name)
+	raid_view.queue_redraw()
+
+
+func _on_lock_picked(hero_id: int, _room_id: int) -> void:
+	_set_status("%s picks the lock — the door is open!" % _hero_name(hero_id))
+	raid_view.queue_redraw()
+
+
+func _on_key_retrieved(hero_id: int, _room_id: int) -> void:
+	_set_status("%s grabs the key — the door is open!" % _hero_name(hero_id))
+	raid_view.queue_redraw()
 
 
 func _on_trap_activated(room_id: int, trap_id: String) -> void:

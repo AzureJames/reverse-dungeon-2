@@ -53,7 +53,7 @@ func _run() -> void:
 		_finish()
 		return
 	_check(
-		camera != null and is_equal_approx(camera.zoom.x, 1.0),
+		camera != null and is_equal_approx(camera.zoom.x, 1.2),
 		"build camera frames the whole board"
 	)
 	_check(
@@ -84,7 +84,7 @@ func _run() -> void:
 	_check(hud.action_button.disabled, "the action button locks during a raid")
 	_check(sidebar != null and not sidebar.is_visible_in_tree(), "the store sidebar hides during a raid")
 	_check(
-		camera != null and is_equal_approx(camera.zoom.x, 2.5),
+		camera != null and is_equal_approx(camera.zoom.x, 2.0),
 		"raid camera zooms in to about half the board"
 	)
 	_check(
@@ -123,7 +123,7 @@ func _run() -> void:
 	_check(guard < 2000, "the raid ends")
 	_check(state.phase == state.Phase.RESULTS, "the raid ends in results")
 	_check(
-		camera != null and is_equal_approx(camera.zoom.x, 1.0),
+		camera != null and is_equal_approx(camera.zoom.x, 1.2),
 		"results camera zooms back out"
 	)
 	_check(state.run.gold == 110, "both peasants steal 5g each")
@@ -131,7 +131,7 @@ func _run() -> void:
 	_check(int(state.last_raid_summary.get("theft", -1)) == 10, "the summary records the theft")
 	_check("looted 10g" in status_label.text, "the status reports the theft")
 	_check("Space" not in help_label.text, "the help bar has no continue prompt")
-	_check("store" in help_label.text.to_lower(), "the help bar explains the automatic store")
+	_check(help_label.text.strip_edges().is_empty(), "the results help stays quiet")
 	_check(sidebar != null and not sidebar.is_visible_in_tree(), "the store sidebar stays hidden for results")
 	_check(not hud.action_button.is_visible_in_tree(), "results have no action/continue button")
 	_check(hud.action_button.text != "CONTINUE", "the continue label is gone")
@@ -155,7 +155,7 @@ func _run() -> void:
 	_check(state.leave_store(), "the store returns to build")
 	_check(state.phase == state.Phase.BUILD, "the store hand-off reaches build")
 	_check(hud.phase_label.text == "BUILD · 2", "the phase chip shows the new level")
-	_check("Click an open room" in help_label.text, "the help bar returns to build mode")
+	_check(help_label.text.strip_edges().is_empty(), "the build help returns")
 	_check(sidebar != null and sidebar.is_visible_in_tree(), "the store sidebar is visible in build")
 
 	controller._handle_space()

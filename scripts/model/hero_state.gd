@@ -64,6 +64,11 @@ var route: Array[int] = []
 var route_index: int = 0
 var position_px: Vector2 = Vector2.ZERO
 var state: int = State.SPAWN
+## True while the hero is walking back to the Key Room; [method RaidSim._fight]
+## returns to FETCH_KEY after clearing a room instead of ADVANCE.
+var fetching_key: bool = false
+## Number of times this hero has tried the lock (wizards only, §4.1).
+var lock_attempts: int = 0
 
 ## Combat state owned by [RaidSim]. Target ids refer to monster instances.
 var target_unit_id: int = 0

@@ -12,6 +12,10 @@ const CORRIDOR_COLOR: Color = Color(0.86, 0.66, 0.32, 0.14)
 const OFFER_UNLOCK_COLOR: Color = Color(0.86, 0.66, 0.32, 0.38)
 const OFFER_SHORTCUT_COLOR: Color = Color(0.48, 0.76, 1.0, 0.34)
 const OFFER_HOVER_COLOR: Color = Color(1.0, 0.94, 0.62, 0.98)
+const LOCK_CLOSED_COLOR: Color = Color(0.96, 0.34, 0.26, 1.0)
+const LOCK_OPEN_COLOR: Color = Color(1.0, 0.84, 0.34, 0.95)
+const KEY_COLOR: Color = Color(1.0, 0.86, 0.36, 1.0)
+const LOCK_SHADOW: Color = Color(0.02, 0.02, 0.03, 0.62)
 
 var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
@@ -25,6 +29,7 @@ func _draw() -> void:
 	# reads against the raw tilemap, then restore it when the build phase returns.
 	var show_room_fills: bool = GameState.phase == GameState.Phase.BUILD
 	_draw_corridors(graph)
+	_draw_lock(graph)
 	if show_room_fills:
 		_draw_corridor_offers(graph)
 	for room_id in graph.room_ids():
@@ -35,6 +40,9 @@ func _draw() -> void:
 		if show_room_fills:
 			draw_rect(rect, _room_fill(room), true)
 		draw_rect(rect, Color(0.0, 0.0, 0.0, 0.55), false, 1.0)
+		if graph.is_key_room(room_id):
+			draw_rect(rect, Color(KEY_COLOR, 0.55), false, 1.5)
+			_draw_key_marker(rect)
 		if room_id == hovered_room:
 			draw_rect(rect, Color(1.0, 1.0, 1.0, 0.95), false, 2.0)
 		_draw_room_labels(rect, room)
@@ -45,6 +53,57 @@ func _draw_corridors(graph: DungeonGraph) -> void:
 		var from: Vector2 = graph.room_center_px(edge.x)
 		var to: Vector2 = graph.room_center_px(edge.y)
 		draw_line(from, to, CORRIDOR_COLOR, 8.0, true)
+
+
+## The one locked door: a gate bar across the corridor gap plus a padlock. Red
+## while the raid must pick or fetch the key; gold once the door is open.
+func _draw_lock(graph: DungeonGraph) -> void:
+	if not graph.has_lock():
+		return
+	var edge: Vector2i = graph.lock_edge
+	var gap: Rect2 = graph.edge_rect_px(edge.x, edge.y)
+	if gap.size == Vector2.ZERO:
+		return
+	var center: Vector2 = gap.get_center()
+	var color: Color = LOCK_OPEN_COLOR if graph.lock_open else LOCK_CLOSED_COLOR
+	if graph.edge_is_horizontal(edge.x, edge.y):
+		draw_line(
+			Vector2(center.x, gap.position.y),
+			Vector2(center.x, gap.end.y),
+			color, 3.0, true
+		)
+	else:
+		draw_line(
+			Vector2(gap.position.x, center.y),
+			Vector2(gap.end.x, center.y),
+			color, 3.0, true
+		)
+	_draw_padlock(center, color, graph.lock_open)
+
+
+func _draw_padlock(center: Vector2, color: Color, open: bool) -> void:
+	draw_circle(center, 8.0, LOCK_SHADOW)
+	var body := Rect2(center - Vector2(4.0, 1.0), Vector2(8.0, 6.0))
+	draw_rect(body, Color(0.05, 0.04, 0.03, 0.95), true)
+	draw_rect(body, color, false, 1.5)
+	var shackle_center: Vector2 = center + Vector2(0.0, -4.0)
+	if open:
+		shackle_center.x += 2.5
+	draw_arc(shackle_center, 3.0, PI, TAU, 8, color, 1.5, true)
+	draw_circle(center + Vector2(0.0, 2.0), 1.0, color)
+
+
+## The Key Room marker: a small gold key in the room's bottom-right corner.
+func _draw_key_marker(rect: Rect2) -> void:
+	var position := Vector2(rect.end.x - 13.0, rect.end.y - 9.0)
+	draw_circle(position, 6.0, LOCK_SHADOW)
+	draw_arc(position + Vector2(-2.0, 0.0), 3.0, 0.0, TAU, 12, KEY_COLOR, 1.6, true)
+	draw_line(
+		position + Vector2(1.0, 0.0), position + Vector2(7.0, 0.0), KEY_COLOR, 1.6, true
+	)
+	draw_line(
+		position + Vector2(5.0, 0.0), position + Vector2(5.0, 4.0), KEY_COLOR, 1.6, true
+	)
 
 
 ## Faint marks in every legal purchase gap. Gold buys an unlock (one endpoint
@@ -115,14 +174,19 @@ func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
 
 
 func _state_text(room: RoomState) -> String:
+	var text: String
 	if room.kind == RoomState.Kind.ENTRANCE:
-		return "spawn"
-	if room.kind == RoomState.Kind.HOARD:
-		return "loot" if room.unlocked else "sealed"
-	if not room.unlocked:
-		return "corridor %dg" % DataDB.get_cost("corridor")
-	var content: String = room.content_label()
-	return "open" if content.is_empty() else content
+		text = "spawn"
+	elif room.kind == RoomState.Kind.HOARD:
+		text = "loot" if room.unlocked else "sealed"
+	elif not room.unlocked:
+		text = "corridor %dg" % DataDB.get_cost("corridor")
+	else:
+		var content: String = room.content_label()
+		text = "open" if content.is_empty() else content
+	if GameState.graph != null and GameState.graph.is_key_room(room.id):
+		text += " · key"
+	return text
 
 
 func _room_fill(room: RoomState) -> Color:

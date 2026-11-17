@@ -6,6 +6,13 @@ entries *require* the credit below, the CC0 entries ask for it but do not.
 
 ## Art
 
+https://opengameart.org/content/tower-defense-prototyping-assets-4-monsters-some-tiles-a-background-image
+
+https://opengameart.org/content/flying-dragon-rework
+
+add: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+add: https://opengameart.org/content/four-characters-my-lpc-entries
+
 **Isometric 64x64 Outside Tileset** - Yar - CC-BY 3.0
 https://opengameart.org/content/isometric-64x64-outside-tileset
 `content/iso-64x64-outside.png` - the town ground and the walk-out lane.

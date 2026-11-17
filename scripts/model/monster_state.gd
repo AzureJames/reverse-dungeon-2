@@ -33,6 +33,12 @@ var home_room_id: int = -1
 var speed: String = "med"
 var speed_tiles: float = 3.0
 var room_id: int = -1
+## Passive self-heal in HP/second (§5). The raid sim applies one second's worth
+## on each 30-tick boundary; thousandths carry across seconds so 0.5 HP/s heals
+## 1 HP every two seconds.
+var regen: float = 1.0
+var regen_milli_per_second: int = 0
+var regen_milli_accumulator: int = 0
 var item_id: String = ""
 ## Effect id copied from [ItemDef] so routing can read the bait flag without a
 ## data lookup. Empty when no item is equipped.
@@ -69,6 +75,8 @@ func _init(def: MonsterDef, p_room_id: int, p_instance_id: int) -> void:
 	roams_between_rooms = def.roams_between_rooms
 	speed = def.speed
 	speed_tiles = float(SPEED_TILES.get(speed, 3.0))
+	regen = maxf(0.0, def.regen)
+	regen_milli_per_second = roundi(regen * 1000.0)
 
 
 func is_alive() -> bool:
@@ -115,11 +123,39 @@ func take_damage(amount: int) -> bool:
 	return true
 
 
+## Applies one second of passive regeneration and returns the HP restored.
+## Fractional regen is banked in thousandths; a full-health or downed monster
+## never heals. Called by [RaidSim] once per second.
+func apply_regen_second() -> int:
+	if not is_alive() or max_hp <= 0 or regen_milli_per_second <= 0:
+		return 0
+	if hp >= max_hp:
+		regen_milli_accumulator = 0
+		return 0
+	regen_milli_accumulator += regen_milli_per_second
+	var whole_hp: int = floori(float(regen_milli_accumulator) / 1000.0)
+	if whole_hp <= 0:
+		return 0
+	regen_milli_accumulator -= whole_hp * 1000
+	var before: int = hp
+	hp = mini(max_hp, hp + whole_hp)
+	if hp >= max_hp:
+		regen_milli_accumulator = 0
+	return hp - before
+
+
+## Clears the fractional bank when a raid starts.
+func begin_raid() -> void:
+	attack_cooldown_ticks = 0
+	regen_milli_accumulator = 0
+
+
 ## Restores a downed monster at the start of the next build phase (§5).
 func restore() -> void:
 	state = State.ALIVE
 	hp = max_hp
 	attack_cooldown_ticks = 0
+	regen_milli_accumulator = 0
 	roam_target_room = -1
 	roam_last_room = -1
 	roam_pause_ticks = 0

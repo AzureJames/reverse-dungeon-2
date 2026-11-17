@@ -15,6 +15,8 @@ var raid: RaidSim = null
 var last_raid_summary: Dictionary = {}
 ## Rooms where a lone slime split on the last RESULTS -> BUILD transition.
 var last_split_rooms: Array[int] = []
+## Monsters that hatched out of eggs on the last RESULTS -> STORE transition.
+var last_hatched: Array[String] = []
 ## True after a lost raid; [member end_reason] is "hoard_empty" or "breach".
 var run_over: bool = false
 var end_reason: String = ""
@@ -36,18 +38,22 @@ func new_run(run_seed: int = 0) -> void:
 		DataDB.get_monster_defs(),
 		DataDB.get_trap_defs(),
 		DataDB.get_item_defs(),
-		DataDB.get_rearm_costs()
+		DataDB.get_rearm_costs(),
+		DataDB.get_egg_defs()
 	)
 	raid = null
 	last_raid_summary = {}
 	last_split_rooms.clear()
+	last_hatched.clear()
 	run_over = false
 	end_reason = ""
 	last_error = ""
 	run.gold_changed.connect(_on_gold_changed)
 	build.room_unlocked.connect(_on_room_unlocked)
 	build.corridor_bought.connect(_on_corridor_bought)
+	build.lock_placed.connect(_on_lock_placed)
 	build.purchase_made.connect(_on_purchase_made)
+	build.refresh_egg_offer()
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
 
@@ -86,12 +92,16 @@ func start_raid() -> bool:
 	raid.trap_activated.connect(_on_trap_activated)
 	raid.trap_triggered.connect(_on_trap_triggered)
 	raid.trap_revealed.connect(_on_trap_revealed)
+	raid.lock_blocked.connect(_on_lock_blocked)
+	raid.lock_picked.connect(_on_lock_picked)
+	raid.key_retrieved.connect(_on_key_retrieved)
 	if not raid.start():
 		last_error = raid.last_error
 		raid = null
 		return false
 	last_raid_summary = {}
 	last_split_rooms.clear()
+	last_hatched.clear()
 	_set_phase(Phase.RAID)
 	EventBus.wave_spawned.emit(heroes.size())
 	return true
@@ -99,17 +109,26 @@ func start_raid() -> bool:
 
 ## RESULTS -> STORE. Growth traits run before downed monsters are restored, so
 ## only a slime that survived the raid can split (§5). Roamers go home first so
-## the returned room layout is legal for the next BUILD. The run advances here,
-## so the store and the following build both describe the next raid.
+## the returned room layout is legal for the next BUILD. Eggs count one
+## completed raid here; hatched monsters move to the reserve. The run advances
+## here, so the store and the following build both describe the next raid, and
+## a fresh depth-weighted egg offer rolls for that new level.
 func enter_store() -> bool:
 	if phase != Phase.RESULTS:
 		return false
+	# The locked door regenerates as the post-raid shop opens (§4.1).
+	if graph != null:
+		graph.reset_lock()
 	last_split_rooms.clear()
+	last_hatched.clear()
 	if build != null:
 		build.return_roamers()
 		last_split_rooms = build.split_slimes()
+		last_hatched = build.advance_eggs()
 	_restore_monsters()
 	run.advance_level()
+	if build != null:
+		build.refresh_egg_offer()
 	raid = null
 	_set_phase(Phase.STORE)
 	return true
@@ -161,6 +180,10 @@ func _on_corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int
 	EventBus.corridor_bought.emit(room_a, room_b, unlocked_room, cost)
 
 
+func _on_lock_placed(room_a: int, room_b: int, key_room_id: int, cost: int) -> void:
+	EventBus.lock_placed.emit(room_a, room_b, key_room_id, cost)
+
+
 func _on_purchase_made(kind: String, room_id: int, cost: int) -> void:
 	EventBus.purchase_made.emit(kind, room_id, cost)
 
@@ -195,6 +218,18 @@ func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 	EventBus.trap_revealed.emit(room_id, trap_id, hero_id)
 
 
+func _on_lock_blocked(hero_id: int, room_id: int) -> void:
+	EventBus.lock_blocked.emit(hero_id, room_id)
+
+
+func _on_lock_picked(hero_id: int, room_id: int) -> void:
+	EventBus.lock_picked.emit(hero_id, room_id)
+
+
+func _on_key_retrieved(hero_id: int, room_id: int) -> void:
+	EventBus.key_retrieved.emit(hero_id, room_id)
+
+
 func _on_raid_finished(summary: Dictionary) -> void:
 	if phase != Phase.RAID:
 		return
@@ -224,6 +259,6 @@ func _run_end_reason(summary: Dictionary) -> String:
 		return ""
 	var spawned: int = int(summary.get("spawned", 0))
 	var escaped: int = int(summary.get("escaped", 0))
-	if spawned > 0 and escaped * 2 > spawned:
-		return "breach"
+#	if spawned > 0 and escaped * 2 > spawned:
+#		return "breach"
 	return ""

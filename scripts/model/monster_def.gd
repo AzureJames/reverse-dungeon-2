@@ -41,4 +41,5 @@ static func from_dict(data: Dictionary) -> MonsterDef:
 	monster.egg_only = bool(data.get("egg_only", false))
 	monster.splits_when_alone = bool(data.get("splits_when_alone", false))
 	monster.roams_between_rooms = bool(data.get("roams_between_rooms", false))
+	monster.regen = float(data.get("regen", 1.0))
 	return monster

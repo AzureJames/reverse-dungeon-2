@@ -55,9 +55,7 @@ func _run() -> void:
 	_check(gold_label.text == "120g", "HUD shows the hoard")
 	_check(phase_label.text == "BUILD · 1", "the phase chip shows build and the level")
 	_check(hud.monster_buttons.size() == 12, "the sidebar lists the full roster")
-	_check("15g" in help_label.text, "help shows the corridor price")
-	_check("gap" in help_label.text, "help explains gap purchases")
-	_check(not ("25g" in help_label.text), "help has no room price")
+	_check(help_label.text.strip_edges().is_empty(), "the help bar stays quiet in build")
 
 	controller.hovered_room = -1
 	controller.hovered_edge = Vector2i(0, 3)

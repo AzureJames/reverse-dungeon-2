@@ -21,6 +21,12 @@ const TRAP_ARMED: Color = Color(0.92, 0.34, 0.22, 1.0)
 const TRAP_SPENT: Color = Color(0.42, 0.42, 0.46, 0.9)
 const TRAP_REVEALED: Color = Color(0.35, 0.92, 0.95, 1.0)
 const ITEM_GOLD: Color = Color(1.0, 0.84, 0.32, 1.0)
+const EGG_SHELL: Color = Color(0.94, 0.89, 0.74, 1.0)
+const EGG_SPECK: Color = Color(0.55, 0.45, 0.3, 0.9)
+const EGG_PIP: Color = Color(0.2, 0.16, 0.12, 0.95)
+const EGG_READY: Color = Color(1.0, 0.84, 0.32, 1.0)
+const EGG_RADIUS_X: float = 5.0
+const EGG_RADIUS_Y: float = 7.0
 
 
 func _draw() -> void:
@@ -31,15 +37,16 @@ func _draw() -> void:
 		var room: RoomState = graph.get_room(room_id)
 		if room == null:
 			continue
-		if not room.monsters.is_empty():
-			_draw_room_monsters(graph, room)
+		if not room.monsters.is_empty() or not room.eggs.is_empty():
+			_draw_room_contents(graph, room)
 		if room.trap != null:
 			_draw_trap(graph, room)
 
 
-func _draw_room_monsters(graph: DungeonGraph, room: RoomState) -> void:
-	# A bat in flight is drawn at its interpolated point; settled monsters share
-	# the room's token layout so a landed roamer never hides a guard.
+func _draw_room_contents(graph: DungeonGraph, room: RoomState) -> void:
+	# A bat in flight is drawn at its interpolated point; settled monsters and
+	# incubating eggs share the room's token layout, so guards and eggs never
+	# overlap and a landed roamer never hides a guard.
 	var settled: Array[MonsterState] = []
 	for monster in room.monsters:
 		if monster == null:
@@ -51,14 +58,58 @@ func _draw_room_monsters(graph: DungeonGraph, room: RoomState) -> void:
 			_draw_monster(flight_position + Vector2(0.0, TOKEN_OFFSET_Y), monster)
 		else:
 			settled.append(monster)
-	var count: int = settled.size()
+	var slots: Array = []
+	for monster in settled:
+		slots.append(monster)
+	for egg in room.eggs:
+		if egg != null:
+			slots.append(egg)
+	var count: int = slots.size()
 	var center: Vector2 = graph.room_center_px(room.id) + Vector2(0.0, TOKEN_OFFSET_Y)
 	for index in count:
-		var monster: MonsterState = settled[index]
 		var x_offset: float = 0.0
 		if count > 1:
 			x_offset = (float(index) - float(count - 1) * 0.5) * TOKEN_GAP * 2.0
-		_draw_monster(center + Vector2(x_offset, 0.0), monster)
+		var position: Vector2 = center + Vector2(x_offset, 0.0)
+		var slot: Variant = slots[index]
+		if slot is MonsterState:
+			_draw_monster(position, slot)
+		else:
+			_draw_egg(position, slot)
+
+
+## One inert egg: a cream oval speckled in the hatch monster's colour, with one
+## dark pip per completed raid still required. A gold ring means it hatches at
+## the next RESULTS -> STORE transition.
+func _draw_egg(position: Vector2, egg: EggState) -> void:
+	var outline := _ellipse_points(position, EGG_RADIUS_X + 1.4, EGG_RADIUS_Y + 1.4, 18)
+	draw_colored_polygon(outline, OUTLINE)
+	var shell := _ellipse_points(position, EGG_RADIUS_X, EGG_RADIUS_Y, 18)
+	draw_colored_polygon(shell, EGG_SHELL)
+	var speck_color: Color = _monster_color(egg.monster_id())
+	speck_color.a = 0.9
+	draw_circle(position + Vector2(-1.3, -2.2), 1.2, speck_color)
+	draw_circle(position + Vector2(1.6, 0.4), 1.0, speck_color)
+	draw_circle(position + Vector2(-0.6, 2.4), 0.9, speck_color)
+	var pips: int = egg.raids_left
+	if pips <= 0:
+		var ring := _ellipse_points(position, EGG_RADIUS_X + 2.6, EGG_RADIUS_Y + 2.6, 18)
+		ring.append(ring[0])
+		draw_polyline(ring, EGG_READY, 1.2, true)
+		return
+	var start_x: float = -float(pips - 1) * 1.8
+	for index in pips:
+		draw_circle(position + Vector2(start_x + float(index) * 3.6, EGG_RADIUS_Y + 3.0), 1.1, EGG_PIP)
+
+
+func _ellipse_points(
+	center: Vector2, radius_x: float, radius_y: float, segments: int
+) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for index in segments:
+		var angle: float = TAU * float(index) / float(segments)
+		points.append(center + Vector2(cos(angle) * radius_x, sin(angle) * radius_y))
+	return points
 
 
 func _draw_monster(position: Vector2, monster: MonsterState) -> void:

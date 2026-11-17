@@ -2,8 +2,8 @@ extends SceneTree
 
 ## Headless merged-store check: RESULTS holds for 1 s, fades for 1 s, then the
 ## store sidebar opens on the same dungeon board (no scene switch). The sidebar
-## carries the Monsters/Traps/Items tabs, spending works by placing on the map
-## in STORE, and BACK TO DUNGEON returns to BUILD at the advanced level.
+## carries the Monsters/Traps/Items/Eggs tabs, spending works by placing on the
+## map in STORE, and BACK TO DUNGEON returns to BUILD at the advanced level.
 ## Run: godot --headless --path . --script res://tests/test_store_scene.gd
 
 var _failures: int = 0
@@ -62,7 +62,7 @@ func _run() -> void:
 	_check("Raid over" in status_label.text, "the results line is visible")
 	_check("CONTINUE" not in hud.action_button.text, "the results HUD has no continue label")
 	_check(not hud.action_button.is_visible_in_tree(), "the results HUD hides the action button")
-	_check("store" in help_label.text.to_lower(), "the results help points at the store")
+	_check(help_label.text.strip_edges().is_empty(), "the results help stays quiet")
 
 	var fade: ColorRect = controller.get("fade_rect")
 	_check(fade != null, "the dungeon has a fade overlay")
@@ -87,37 +87,47 @@ func _run() -> void:
 	var monster_list: VBoxContainer = hud.monster_buttons["slime"].get_parent()
 	var trap_list: VBoxContainer = hud.trap_list
 	var items_list: VBoxContainer = hud.items_list
+	var egg_list: VBoxContainer = hud.egg_list
 	var store_level: Label = hud.store_level_label
-	_check(tab_buttons.size() == 3, "the store sidebar has three tabs")
+	_check(tab_buttons.size() == 4, "the store sidebar has four tabs")
 	var monsters_tab: Button = tab_buttons.get("monsters")
 	var traps_tab: Button = tab_buttons.get("traps")
 	var items_tab: Button = tab_buttons.get("items")
+	var eggs_tab: Button = tab_buttons.get("eggs")
 	_check(monsters_tab != null and monsters_tab.text == "MONSTERS", "the monsters tab is labelled")
 	_check(traps_tab != null and traps_tab.text == "TRAPS", "the traps tab is labelled")
 	_check(items_tab != null and items_tab.text == "ITEMS", "the items tab is labelled")
+	_check(eggs_tab != null and eggs_tab.text == "EGGS", "the eggs tab is labelled")
 	_check(hud.gold_label.text == "110g", "the sidebar header shows the live Hoard")
 	_check(store_level != null and "LEVEL 2" in store_level.text, "the sidebar names the next raid level")
 	_check(hud.action_button.text == "BACK TO DUNGEON", "the store action returns to the dungeon")
 	_check(monster_list != null and monster_list.get_child_count() == 12, "the roster lists all 12 monsters")
-	_check(trap_list != null and trap_list.get_child_count() == 5, "the traps tab lists four prices and a note")
-	_check(items_list != null and items_list.get_child_count() >= 2, "the items tab carries preview copy")
+	_check(trap_list != null and hud.trap_buttons.size() == 6, "the traps tab lists the full trap stock")
+	_check(trap_list != null and hud.lock_button != null and hud.lock_button.get_parent() == trap_list, "the traps tab carries the lock card")
+	_check(items_list != null and items_list.get_child_count() == 4, "the items tab lists the full item stock")
+	_check(egg_list != null and hud.egg_offer_card != null, "the eggs tab carries the level offer")
 	_check(monster_list != null and monster_list.is_visible_in_tree(), "monsters are the default tab")
 	_check(trap_list != null and not trap_list.is_visible_in_tree(), "the traps list starts hidden")
 	_check(items_list != null and not items_list.is_visible_in_tree(), "the items list starts hidden")
+	_check(egg_list != null and not egg_list.is_visible_in_tree(), "the eggs list starts hidden")
 
 	if traps_tab != null:
 		traps_tab.pressed.emit()
 		_check(trap_list != null and trap_list.is_visible_in_tree(), "the traps tab shows traps")
 		_check(monster_list != null and not monster_list.is_visible_in_tree(), "the monsters list hides")
-		var spike_row: Node = trap_list.get_node_or_null("trap_spike_pitRow")
-		_check(spike_row != null, "the traps tab lists the spike pit")
-		if spike_row != null:
-			var spike_price: Label = spike_row.get_node_or_null("Price")
-			_check(spike_price != null and spike_price.text == "20g", "the spike pit row shows 20g")
+		var spike_card: Button = hud.trap_buttons.get("spike_pit", null)
+		_check(spike_card != null, "the traps tab lists the spike pit")
+		if spike_card != null:
+			var spike_price: Label = spike_card.get_node_or_null("Price")
+			_check(spike_price != null and spike_price.text == "20g", "the spike pit card shows 20g")
 	if items_tab != null:
 		items_tab.pressed.emit()
-		_check(items_list != null and items_list.is_visible_in_tree(), "the items tab shows the M4 preview")
+		_check(items_list != null and items_list.is_visible_in_tree(), "the items tab shows the item stock")
 		_check(trap_list != null and not trap_list.is_visible_in_tree(), "the traps list hides again")
+	if eggs_tab != null:
+		eggs_tab.pressed.emit()
+		_check(egg_list != null and egg_list.is_visible_in_tree(), "the eggs tab shows the offer")
+		_check(items_list != null and not items_list.is_visible_in_tree(), "the items list hides again")
 	if monsters_tab != null:
 		monsters_tab.pressed.emit()
 		_check(monster_list != null and monster_list.is_visible_in_tree(), "the monsters tab returns")
@@ -135,7 +145,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.BUILD, "BACK TO DUNGEON returns to build")
 	_check(hud.action_button.text == "START RAID", "the action button becomes the raid starter")
 	_check(not store_level.is_visible_in_tree(), "the store level line hides in build")
-	_check("Click an open room" in help_label.text, "the build help returns")
+	_check(help_label.text.strip_edges().is_empty(), "the build help returns")
 	_check(sidebar != null and sidebar.is_visible_in_tree(), "the sidebar stays in build")
 	_check(state.run.level == 2, "the build phase keeps the advanced level")
 

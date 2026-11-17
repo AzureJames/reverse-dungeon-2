@@ -7,11 +7,12 @@ extends Node
 ## mutate the source data. Every problem is reported with the file and key.
 
 const SCHEMA_VERSION: int = 1
-const FILES: PackedStringArray = ["economy", "monsters", "traps", "items"]
+const FILES: PackedStringArray = ["economy", "monsters", "traps", "items", "eggs"]
 const REQUIRED_COSTS: PackedStringArray = ["corridor", "lock_and_key"]
 const MONSTER_FIELDS: PackedStringArray = [
 	"id", "name", "role", "hp", "attack", "speed", "attack_interval",
 	"trait", "cost", "egg_only", "splits_when_alone", "roams_between_rooms",
+	"regen",
 ]
 const MONSTER_SPEEDS: PackedStringArray = ["slow", "med", "fast"]
 const REQUIRED_MONSTER_ROLES: PackedStringArray = ["tank", "glass_cannon", "healer"]
@@ -32,11 +33,15 @@ const ITEM_EFFECTS: PackedStringArray = [
 	ItemDef.EFFECT_HERO_BAIT, ItemDef.EFFECT_ATTACK_MULT,
 	ItemDef.EFFECT_INTERVAL_MULT, ItemDef.EFFECT_MAX_HP_MULT,
 ]
+const EGG_FIELDS: PackedStringArray = [
+	"monster", "min_level", "weight", "incubation_raids",
+]
 
 var _tables: Dictionary = {}
 var _monster_defs: Dictionary = {}
 var _trap_defs: Dictionary = {}
 var _item_defs: Dictionary = {}
+var _egg_defs: Dictionary = {}
 var _errors: PackedStringArray = []
 
 
@@ -50,6 +55,7 @@ func _reload() -> void:
 	_monster_defs.clear()
 	_trap_defs.clear()
 	_item_defs.clear()
+	_egg_defs.clear()
 	_errors.clear()
 	for file_name in FILES:
 		_load_table(file_name)
@@ -91,12 +97,19 @@ func _validate_table(table_name: String, table: Dictionary) -> void:
 		_validate_traps(table)
 	elif table_name == "items":
 		_validate_items(table)
+	elif table_name == "eggs":
+		_validate_eggs(table)
 
 
 func _validate_economy(table: Dictionary) -> void:
 	_require_number(table, "start_gold", "economy")
 	_require_number(table, "theft_per_hero_level", "economy")
 	_require_number(table, "bounty_per_hero_level", "economy")
+	_require_number(table, "egg_price_percent", "economy")
+	if _is_number(table.get("egg_price_percent", null)):
+		var egg_percent: int = int(table["egg_price_percent"])
+		if egg_percent <= 0 or egg_percent > 100:
+			_errors.append("DataDB: economy.egg_price_percent must be 1-100")
 	var costs: Variant = table.get("costs", null)
 	if costs is not Dictionary:
 		_errors.append("DataDB: economy.costs must be an object")
@@ -175,6 +188,13 @@ func _validate_monster_entry(entry: Dictionary, where: String) -> bool:
 	if entry.has("roams_between_rooms") and typeof(entry["roams_between_rooms"]) != TYPE_BOOL:
 		_errors.append("DataDB: %s.roams_between_rooms must be a boolean" % where)
 		valid = false
+	if entry.has("regen"):
+		if not _is_number(entry["regen"]):
+			_errors.append("DataDB: %s.regen must be a number" % where)
+			valid = false
+		elif float(entry["regen"]) < 0.0:
+			_errors.append("DataDB: %s.regen must not be negative" % where)
+			valid = false
 	var speed: String = str(entry.get("speed", ""))
 	if not speed.is_empty() and not MONSTER_SPEEDS.has(speed):
 		_errors.append("DataDB: %s.speed must be slow, med, or fast" % where)
@@ -335,6 +355,79 @@ func _validate_item_entry(entry: Dictionary, where: String) -> bool:
 	return valid
 
 
+## Builds typed [EggDef]s from the single depth-weighted pool (§7). Prices are
+## `economy.egg_price_percent` of the hatch monster's roster cost, rounded to
+## the nearest gold with a 1g floor. Cheap rows enter the pool early and hatch
+## after one raid; deep rows gate on `min_level` and take two.
+func _validate_eggs(table: Dictionary) -> void:
+	var entries: Variant = table.get("pool", null)
+	if entries is not Array:
+		_errors.append("DataDB: eggs.pool must be an array")
+		return
+	if (entries as Array).is_empty():
+		_errors.append("DataDB: eggs.pool must not be empty")
+		return
+	var economy: Dictionary = _table("economy")
+	var price_percent: int = int(economy.get("egg_price_percent", 50))
+	var seen_monsters: Dictionary = {}
+	for index in (entries as Array).size():
+		var raw: Variant = entries[index]
+		var where: String = "eggs.pool[%d]" % index
+		if raw is not Dictionary:
+			_errors.append("DataDB: %s must be an object" % where)
+			continue
+		var entry: Dictionary = raw
+		if not _validate_egg_entry(entry, where):
+			continue
+		var monster_id: String = str(entry.get("monster", ""))
+		if seen_monsters.has(monster_id):
+			_errors.append("DataDB: %s repeats monster '%s'" % [where, monster_id])
+			continue
+		seen_monsters[monster_id] = true
+		var monster: MonsterDef = _monster_defs.get(monster_id, null)
+		if monster == null:
+			_errors.append("DataDB: %s.monster '%s' is not in the roster" % [where, monster_id])
+			continue
+		var price: int = maxi(
+			1, roundi(float(monster.cost) * float(price_percent) / 100.0)
+		)
+		var egg: EggDef = EggDef.from_dict(entry, monster, price)
+		_egg_defs[egg.id] = egg
+	if _egg_defs.is_empty():
+		_errors.append("DataDB: eggs.pool has no valid rows")
+
+
+func _validate_egg_entry(entry: Dictionary, where: String) -> bool:
+	var valid: bool = true
+	for key in entry.keys():
+		if not EGG_FIELDS.has(str(key)):
+			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
+			valid = false
+	var monster_id: Variant = entry.get("monster", null)
+	if typeof(monster_id) != TYPE_STRING or str(monster_id).strip_edges().is_empty():
+		_errors.append("DataDB: %s.monster must be a non-empty string" % where)
+		valid = false
+	if not _is_number(entry.get("min_level", null)):
+		_errors.append("DataDB: %s.min_level must be a number" % where)
+		valid = false
+	elif int(entry["min_level"]) < 1 or int(entry["min_level"]) > DungeonRun.MAX_LEVEL:
+		_errors.append("DataDB: %s.min_level must be 1-%d" % [where, DungeonRun.MAX_LEVEL])
+		valid = false
+	if not _is_number(entry.get("weight", null)):
+		_errors.append("DataDB: %s.weight must be a number" % where)
+		valid = false
+	elif int(entry["weight"]) <= 0:
+		_errors.append("DataDB: %s.weight must be positive" % where)
+		valid = false
+	if not _is_number(entry.get("incubation_raids", null)):
+		_errors.append("DataDB: %s.incubation_raids must be a number" % where)
+		valid = false
+	elif int(entry["incubation_raids"]) < 1 or int(entry["incubation_raids"]) > 2:
+		_errors.append("DataDB: %s.incubation_raids must be 1 or 2" % where)
+		valid = false
+	return valid
+
+
 ## Every trap row needs a `trap_<id>` purchase price in economy.json.
 func _validate_trap_costs() -> void:
 	if _trap_defs.is_empty() or _tables.is_empty():
@@ -485,3 +578,23 @@ func get_item_def(item_id: String) -> ItemDef:
 	if def is ItemDef:
 		return def
 	return null
+
+
+## Egg-pool definitions keyed by egg id (`<monster>_egg`). Returns a copy; the
+## defs themselves are immutable.
+func get_egg_defs() -> Dictionary:
+	return _egg_defs.duplicate()
+
+
+## One egg definition, or null when the id is not in the pool.
+func get_egg_def(egg_id: String) -> EggDef:
+	var def: Variant = _egg_defs.get(egg_id, null)
+	if def is EggDef:
+		return def
+	return null
+
+
+## The share of the hatch monster's roster cost charged for an egg (§7).
+func get_egg_price_percent() -> int:
+	var economy: Dictionary = _table("economy")
+	return int(economy.get("egg_price_percent", -1))

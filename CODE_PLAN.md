@@ -5,24 +5,34 @@
 > Numbers live in `PLAN.md`; this doc names files, systems, data shapes, and
 > build order.
 
-Status: **M3 implemented — economy, bounties, run-ending rules, and the merged
-in-place store.** The fixed 12-room board starts with the top row + right column
-open and connected, further rooms are corridor-gated, and the contained HUD
-(`scripts/ui/hud.gd`) plus headless checks exist. M1 adds deterministic A* room
-routing, Hoard theft, instant teleport-out, and raid playback. M2 adds the
-monster roster, room content caps, stationary combat with roaming bats, the
-rhythm ultimate, build-mode monster placement, `UnitView`, the 2.5x
-party-follow raid camera, and priority-weighted hero routing. The wave slice
-adds all five hero archetypes, L1-L5 scripted parties (plus an L6-20 preview),
-bosses at 5/10/15/20, and RESULTS→STORE level advancement. M3 adds the Hoard
-economy: linear `10g x hero level` kill bounties paid into the same pile as
-theft, an empty-Hoard loss at any level, and a level-3+ strict-majority breach
-loss over the spawned wave, both checked at raid end. RESULTS now holds for
-1 s, fades for 1 s, and opens the merged store sidebar **in place on the same
-board**; there is no Continue button and no scene switch. The right-hand sidebar
-carries the Monsters/Traps/Items tabs, the live Hoard, the next level, and a
-BACK TO DUNGEON button; store placement spends gold immediately (item purchases
-remain M4). The milestones below remain the build order; M4 is next.
+Status: **M6 implemented — key/lock backtrack + wizard pick.** The fixed 12-room board
+starts with the top row + right column open and connected, further rooms are
+corridor-gated, and the contained HUD (`scripts/ui/hud.gd`) plus headless checks
+exist. M1 adds deterministic A* room routing, Hoard theft, instant teleport-out,
+and raid playback. M2 adds the monster roster, room content caps, stationary
+combat with passive per-second monster regen and roaming bats, the rhythm
+ultimate, build-mode monster placement, `UnitView`, the 2.5x party-follow raid
+camera, and priority-weighted hero routing. The wave slice adds all five hero
+archetypes, L1-L5 scripted parties (plus an L6-20 preview), bosses at 5/10/15/20,
+and RESULTS→STORE level advancement. M3 adds the Hoard economy: linear
+`10g x hero level` kill bounties paid into the same pile as theft, an empty-Hoard
+loss at any level, and a level-3+ strict-majority breach loss over the spawned
+wave, both checked at raid end. RESULTS holds for 1 s, fades for 1 s, and opens
+the merged store sidebar **in place on the same board**; there is no Continue
+button and no scene switch. The right-hand sidebar carries the
+Monsters/Traps/Items/Eggs tabs, the live Hoard, the next level, and a BACK TO
+DUNGEON button. M4 adds the six-trap stock, the four-item shop, local trap
+avoidance, and bait-weighted routing. M5 adds `data/eggs.json`, one deterministic
+depth-weighted egg offer per level in the EGGS tab, eggs sharing the four monster
+slots, incubation counted at RESULTS→STORE, and a free-deploy reserve of hatched
+monsters; a lost run never hatches its eggs. M6 adds the one 60g lock + Key Room
+pair: the lock must sit on an already-built corridor, the Key Room is auto-chosen
+on the entrance side (the eligible room nearest the Entrance — farthest from the
+lock — holding the key plus at most one monster slot and no trap), wizards roll a
+seeded 25% pick, everyone else
+backtracks for the key with the locked edge blocked in A*, and the door
+regenerates at the next raid. The milestones below remain the build order;
+**M7 is next.**
 
 ---
 
@@ -48,12 +58,12 @@ These come straight from `PLAN.md` and are enforced in code, not in review:
 
 ## 2. Target project tree
 
-**M3 reality:** the one scene stays at the repo root (`dungeon.tscn`, per
-§14.4). Only `data/{economy,monsters}.json`, the three
-autoloads, `model/{monster_def,monster_state,room_state,dungeon_graph,dungeon_run,hero_state}`,
-`systems/{room_validator,build_system,pathfinder,loot_system,rhythm_ultimate,wave_spawner,raid_sim}`,
-`ui/{dungeon_controller,hud,build_overlay,unit_view,raid_view}`, and
-`tests/test_m0*.gd` … `tests/test_m3*.gd` plus `tests/test_store_scene.gd` exist
+**M6 reality:** the one scene stays at the repo root (`dungeon.tscn`, per
+§14.4). Only `data/{economy,monsters,traps,items,eggs}.json`, the three
+autoloads, `model/{monster_def,monster_state,room_state,dungeon_graph,dungeon_run,hero_state,trap_def,trap_state,item_def,egg_def,egg_state}`,
+`systems/{room_validator,build_system,pathfinder,loot_system,trap_system,rhythm_ultimate,wave_spawner,raid_sim}`,
+`ui/{dungeon_controller,hud,build_overlay,camera_rig,unit_view,raid_view}`, and
+`tests/test_m0*.gd` … `tests/test_m6*.gd` plus `tests/test_store_scene.gd` exist
 so far; the rest below is still target. The `scenes/components/*.tscn` entries
 are not built — the contained `hud.gd` covers the results/raid-HUD/meter roles
 today, and `results_panel.tscn` may never be needed.
@@ -88,10 +98,13 @@ res://
 │   ├── model/
 │   │   ├── monster_def.gd    # immutable §5 roster row
 │   │   ├── monster_state.gd  # placed monster: hp, room, cooldowns
-│   │   ├── room_state.gd
+│   │   ├── room_state.gd     # monsters + eggs + one trap
 │   │   ├── hero_state.gd     # hero instance + combat fields
 │   │   ├── dungeon_graph.gd
-│   │   └── dungeon_run.gd    # gold/hoard, level, souls, stats, input log
+│   │   ├── dungeon_run.gd    # gold/hoard, level, souls, stats, input log
+│   │   ├── trap_def.gd / trap_state.gd
+│   │   ├── item_def.gd
+│   │   └── egg_def.gd / egg_state.gd  # egg pool row + incubating instance
 │   ├── systems/
 │   │   ├── build_system.gd
 │   │   ├── economy.gd        # prices, refunds, buyable depth
@@ -121,6 +134,9 @@ res://
 	├── test_m0.gd / test_m0_scene.gd
 	├── test_m1.gd / test_m1_scene.gd
 	├── test_m2.gd / test_m2_scene.gd
+	├── test_m3.gd / test_m3_scene.gd
+	├── test_m5.gd / test_m5_scene.gd
+	├── test_store_scene.gd
 	└── test_{invariants,economy,breach,determinism}.gd   # target
 ```
 
@@ -148,7 +164,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 │	└── HUD (Control)              ← hud.gd owns every widget below
 │		├── Hoard plate          ← caption + "120g"
 │		├── Phase chip           ← BUILD / RAID / RESULTS / STORE
-│		├── Sidebar              ← merged store: Monsters/Traps/Items tabs, roster, BACK TO DUNGEON (BUILD + STORE)
+│		├── Sidebar              ← merged store: Monsters/Traps/Items/Eggs tabs, roster, BACK TO DUNGEON (BUILD + STORE)
 │		├── Status strip         ← one short last-event line
 │		└── help_label           ← one short contextual hint
 └── FadeLayer (CanvasLayer, layer=100)
@@ -157,19 +173,21 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 
 Later milestones add `Rooms`, `RaidHUD`, and `ResultsPanel`; the tilemap stays
 untouched, `BuildOverlay` draws build state (room tints only during BUILD, so
-raids read against the raw tilemap), `UnitView` draws monsters, and `RaidView`
-draws heroes, the flashing ultimate button, and the timing meter.
-`hud.gd` keeps UI layout and copy in one contained script: compact rectangles,
-a tabbed **store sidebar** (Monsters/Traps/Items; full roster sorted cheapest
-first, starter hotkeys 1/2/3, egg-only card locked), and clickable actions
-instead of a long control-sentence bar. The sidebar is the one store UI and
-shows in BUILD and STORE; RAID and RESULTS hide it. There is no CONTINUE button.
+raids read against the raw tilemap), `UnitView` draws monsters and incubating
+eggs, and `RaidView` draws heroes, the flashing ultimate button, and the timing
+meter. `hud.gd` keeps UI layout and copy in one contained script: compact
+rectangles, a tabbed **store sidebar** (Monsters/Traps/Items/Eggs; full roster
+sorted cheapest first, starter hotkeys 1/2/3, egg-only card locked), and
+clickable actions instead of a long control-sentence bar. The sidebar is the one
+store UI and shows in BUILD and STORE; RAID and RESULTS hide it. There is no
+CONTINUE button.
 
 RESULTS is read-only for 1 s, then the `FadeLayer` covers the board over 1 s.
 When the fade reaches full black, `dungeon_controller._open_store()` calls
 `GameState.enter_store()` **in place** (no scene switch) and fades back in with
 the store sidebar open. `enter_store()` runs the between-raid cleanup in order:
-roamer return, slime splits, downed restore, level advance (`RESULTS→STORE`).
+roamer return, slime splits, egg hatch, downed restore, level advance
+(`RESULTS→STORE`).
 
 `camera_rig.gd` is presentation-only: BUILD/RESULTS/STORE frame the full board
 at 1.0x, while RAID zooms to 2.5x (about half the board) and smoothly follows
@@ -185,19 +203,23 @@ phase hand-off and `hud.gd` owns the widgets:
 ```
 Sidebar (Panel)
 └── Body (VBox)
-	├── StoreTabs        ← MONSTERS / TRAPS / ITEMS inline buttons
+	├── StoreTabs        ← MONSTERS / TRAPS / ITEMS / EGGS inline buttons
 	├── StoreLevelLabel  ← "NEXT RAID · LEVEL N" (STORE only)
 	├── CardScroll        ← Monsters tab: all 12 defs, cheapest-first, egg-only marked
-	├── TrapScroll        ← Traps tab: four economy prices + "arrives in M4" note
-	├── ItemsScroll       ← Items tab: M4 preview (four item names, no data table yet)
+	├── TrapScroll        ← Traps tab: six trap cards (four cheap + two masterworks)
+	├── ItemsScroll       ← Items tab: four item cards
+	├── EggScroll         ← Eggs tab: one offer card + incubation/reserve line + reserve cards
 	├── HelpLabel
 	└── ActionButton      ← START RAID (BUILD) / BACK TO DUNGEON (STORE)
 ```
 
 Exactly one stock list is visible at a time. STORE placements call the same
-`BuildSystem.place_monster()` path as BUILD, so spending works on the map; trap
-and item purchases remain M4. Future target: **Eggs** and **Meta** tabs plus a
-confirm bar, with `GameState.leave_store()` still handing control back to BUILD.
+`BuildSystem.place_monster()` / `place_egg()` / `place_reserve()` paths as BUILD,
+so spending works on the map. The Eggs tab shows one deterministic offer per
+level (repeatable while the level holds) and the reserve of already-hatched
+monsters; clicking a reserve card then a room deploys it for free. Future
+target: a **Meta** tab plus a confirm bar, with `GameState.leave_store()` still
+handing control back to BUILD.
 
 Rule: scenes stay **thin**. `hud.gd` owns its widget layout and short copy;
 `dungeon_controller.gd` translates input into `BuildSystem` / `Economy` calls
@@ -230,14 +252,17 @@ advance); `leave_store()` only flips STORE→BUILD.
 
 `EventBus` carries only cross-system facts, never per-tick chatter:
 
-`room_unlocked`, `purchase_made`, `purchase_refunded`,
+`room_unlocked`, `purchase_made`, `purchase_refunded`, `lock_placed`,
 `hoard_changed`, `wave_spawned`, `hero_downed`, `unit_downed`,
-`trap_triggered`, `raid_ended`, `run_ended`, `phase_changed`.
+`trap_triggered`, `lock_blocked`, `lock_picked`, `key_retrieved`, `raid_ended`,
+`run_ended`, `phase_changed`.
 
 M0 ships the subset it needs (`phase_changed`, `hoard_changed`, `room_unlocked`,
 `purchase_made`); M1 adds `wave_spawned` and `raid_ended`; M2 adds
 `hero_downed`, `unit_downed`, `ultimate_ready`, and `ultimate_resolved`; M3
-adds `run_ended(reason, summary)`. The rest join with their systems.
+adds `run_ended(reason, summary)`; M4 adds the trap signals; M5 adds egg/reserve
+purchases; M6 adds `lock_placed`, `lock_blocked`, `lock_picked`, and
+`key_retrieved`. The rest join with their systems.
 
 Per-unit damage numbers are local to `combat_system` / HUD, not bus events.
 
@@ -274,37 +299,60 @@ M0 shapes (later fields join with their systems):
 - `DungeonGraph`: `rooms: Dictionary[int, RoomState]`, `corridors:
   Array[Vector2i]` (sorted low/high id pairs). Entrance/Hoard ids are constants
   (`0`, `11`); M0 seeds `STARTING_ROOM_IDS` (0,1,2,5,8,11) and
-  `STARTING_CORRIDORS` (the L path 0-1-2-5-8-11). Later: one optional
-  `lock_edge`, one `key_room_id`.
+  `STARTING_CORRIDORS` (the L path 0-1-2-5-8-11). M6 adds `lock_edge`,
+  `key_room_id`, and the per-raid `lock_open` flag. The lock edge is always an
+  existing corridor; the Key Room is the eligible unlocked non-fixed room
+  nearest the Entrance on the entrance side (fewest hops, tie lowest id), i.e.
+  farthest from the lock, so the key run re-walks the gauntlet.
+  `set_lock`/`reset_lock`/`clear_lock` own the pair; `reset_lock` runs at every
+  raid start and at RESULTS→STORE.
 - `RoomState`: `id`, `cell`, `rect`, `kind` (NORMAL/ENTRANCE/HOARD),
   `unlocked`. Room slots exist from the start; a corridor only flips
-  `unlocked`. M2 contents: `monsters: Array[MonsterState]` (≤4) **or**
-  `trap_id` (≤1), never both; `is_key_room` in M6.
+  `unlocked`. M2 contents: `monsters: Array[MonsterState]` **or** `trap_id`
+  (≤1), never both; M5 adds `eggs: Array[EggState]` sharing the same four monster
+  slots (`content_slot_count() = monsters.size() + eggs.size()`). M6 marks the
+  Key Room via `DungeonGraph.is_key_room()`; it holds at most one monster slot
+  and no trap.
 - `HeroState`: `id`, `def_id`, `display_name`, `role`, `is_boss`, `level`, base
   combat stats, `room_id`, `route: Array[int]`, `route_index`, `position_px`,
-  `state`, `target_unit_id`, `attack_cooldown_ticks`, `kills`, `theft_gold`.
+  `state`, `target_unit_id`, `attack_cooldown_ticks`, `kills`, `theft_gold`,
+  `fetching_key`, and `lock_attempts`. `fetching_key` keeps combat returns on
+  the `FETCH_KEY` leg; `lock_attempts` counts wizard rolls.
   `HeroState.archetype(id, level)` builds any of the five §10 rows and applies
   the HP/ATK scalar; `HeroState.boss()` swaps the scalar for the level-table
   multipliers. `HeroState.peasant(level)` stays the small test helper.
-  `MonsterState.item_id` carries `hero_bait` for routing until the M4 item
-  system lands.
+  `MonsterState.item_id` carries the equipped item (M4: `hero_bait` reroutes,
+  `scythe`/`speed_charm`/`forged_armor` buff the holder).
 - `WaveSpawner`: deterministic L1-L20 party table. L1-L5 are the scripted
   onboarding/boss waves; L6-L20 preview the §10 party sizes until the M7 run
   loop adds seeded archetype draws and elite variants. M7 also moves this table
   into `data/waves.json`.
 - `MonsterDef` / `MonsterState` (M2): the immutable roster row and the placed
   instance (`instance_id`, `def_id`, `hp`, `room_id`, `attack_cooldown_ticks`,
-  `state`, `splits_when_alone`). Monsters are stationary except bats: a roamer
-  carries `roams_between_rooms`, `home_room_id`, `speed_tiles`, `position_px`,
+  `state`, `splits_when_alone`). The roster's `regen` (HP/s) is applied once per
+  second by `MonsterState.apply_regen_second()`; thousandths carry between
+  seconds so 0.5 HP/s heals 1 HP every two seconds, and healing caps at
+  `max_hp`. Monsters are stationary except bats: a roamer carries
+  `roams_between_rooms`, `home_room_id`, `speed_tiles`, `position_px`,
   `roam_target_room`, `roam_last_room`, and `roam_pause_ticks`. Downed instances
   stay in the room and `restore()` at the next build phase.
   `BuildSystem.split_slimes()` runs at RESULTS→STORE **after**
   `return_roamers()` and **before** `restore()`, adding one free slime to a room
   that held exactly one living slime.
+- `EggDef` / `EggState` (M5): the immutable egg-pool row (`id` =
+  `<monster>_egg`, `monster_id`, `price`, `incubation_raids`, `min_level`,
+  `weight`) and the placed instance (`instance_id`, `def`, `room_id`,
+  `raids_left`). `BuildSystem.advance_eggs()` runs at RESULTS→STORE **after**
+  `split_slimes()` and **before** `restore()`: each egg counts one completed
+  raid; a ready egg leaves its room and its hatch joins `BuildSystem.reserve`.
+  A lost run never reaches this path, so its eggs never hatch.
 - `RaidSim` (M2): `graph`, `run`, `loot`, `heroes`, `ultimate`, `tick`,
   `theft_total`, `escaped_total`, `kills`, `monsters_downed_total`,
-  `input_log`, `last_ultimate`, and `summary()`; emits `raid_finished(summary)`
-  once when every hero is `EXIT` or `DOWNED`.
+  `monster_regen_total`, `lock_blocks_total`, `lock_picks_total`,
+  `keys_fetched_total`, `input_log`, `last_ultimate`, and `summary()`; emits
+  `raid_finished(summary)` once when every hero is `EXIT` or `DOWNED`. The lock
+  counters and block/pick/key signals join in M6; the pick RNG is seeded from
+  `run_seed`.
 
 Refunds use the purchase ledger (`purchase_made` entries) so “sell” returns a
 consistent ~50% even after price changes.
@@ -313,7 +361,9 @@ consistent ~50% even after price changes.
 
 `DataValidator` checks: every referenced id exists, role coverage (≥1 tank,
 glass cannon, healer per side), price/stat fields present, wave references
-valid, and every `schema_version` matches. Fail fast with the file + key.
+valid, and every `schema_version` matches. Egg rows name a roster monster, gate
+`min_level` 1–20, use a positive weight, and incubate 1–2 raids; egg prices are
+derived from the roster (50%, rounded, 1g floor). Fail fast with the file + key.
 
 ---
 
@@ -321,16 +371,23 @@ valid, and every `schema_version` matches. Fail fast with the file + key.
 
 `BuildSystem` is the only writer of graph/room state during `BUILD`.
 
-API (M0 ships `buy_corridor`; M2 adds `place_monster`; the rest are later). All
-return `bool`: player-facing failures set `last_error` for the HUD, while
-missing data is a `push_error` (a bug, not a player answer).
+API (M0 ships `buy_corridor`; M2 adds `place_monster`; M4 adds traps/items;
+M5 adds eggs/reserve; M6 adds `buy_lock`). All return `bool`: player-facing
+failures set `last_error` for the HUD, while missing data is a `push_error`
+(a bug, not a player answer).
 
 ```
 buy_corridor(room_a, room_b) -> bool # buys that gap; opens a sealed endpoint or adds a shortcut
+buy_lock(room_a, room_b) -> bool     # 60g pair on an existing corridor; auto-picks the Key Room
 place_monster(room_id, def_id, item_id = -1) -> bool
 place_trap(room_id, trap_id) -> bool
 buy_item(monster_id, item_id) -> bool
 place_egg(room_id, egg_def_id) -> bool
+place_reserve(monster_id, room_id) -> bool  # free; slot cap / trap XOR only
+refresh_egg_offer() -> EggDef        # deterministic from run_seed + level; no-op within a level
+advance_eggs() -> Array[String]      # RESULTS->STORE; returns hatch names
+incubating_count() -> int
+find_reserve(monster_id) -> MonsterState
 sell(thing_id) -> bool             # ~50% refund, via purchase ledger
 return_roamers() -> void           # bats go home at RESULTS->STORE
 start_raid() -> bool               # GameState: validate board, build raid, flip phase
@@ -340,12 +397,14 @@ start_raid() -> bool               # GameState: validate board, build raid, flip
 `BuildSystem` stays the only writer of graph/room state during `BUILD`.
 
 `RoomValidator` (M0: `corridor_error(graph, room_a, room_b)`, `board_errors`;
-later a full `validate(run)`) is called before every purchase and before
-`start_raid`. `corridor_error` checks that the gap is an orthogonal lattice
-edge, is not already linked, and has at least one open endpoint. It enforces:
-room content XOR, ≤4 monsters, egg uses a slot,
-board ≤12 rooms, Hoard reachable, Key Room reachable without crossing the lock,
-exactly one key per lock, and no placement in a corridor.
+M6 adds `lock_error` and `key_room_for_lock`) is called before every purchase
+and before `start_raid`. `corridor_error` checks that the gap is an orthogonal
+lattice edge, is not already linked, and has at least one open endpoint.
+`lock_error` requires an existing corridor, no prior lock, and a legal Key Room
+on the entrance side. The validator enforces: room content XOR, ≤4 monster
+slots (monsters + eggs), Key Room ≤1 monster slot and no trap, board ≤12 rooms,
+Hoard reachable, Key Room reachable without crossing the lock, exactly one key
+per lock, and no placement in a corridor.
 
 ---
 
@@ -358,13 +417,18 @@ exactly one key per lock, and no placement in a corridor.
 `sim.step()` the right number of times. System order per tick is fixed:
 
 1. expire ultimate ready/meter windows (a lapse = miss)
-2. hero FSM + movement
-3. combat: heroes attack; roamers move/settle, then monsters attack
-4. loot resolution
-5. teleport-out / finish check
+2. hero FSM + movement + hero attacks
+3. traps detect/trigger, then passive monster regen on each 30-tick boundary
+4. roamers move/settle, then monsters attack
+5. loot resolution
+6. teleport-out / finish check
 
-Detection and traps slot between movement and combat in M4. Changing the order
-is a design change, not a refactor. **M2 implements this order.** Ultimate
+Detection and traps slot between hero actions and the monster phase since M4.
+Changing the order is a design change, not a refactor. **M2–M6 implement this
+order.** When a hero is about to cross the locked corridor, the hero step
+resolves the lock first: a non-boss wizard rolls the seeded 25% pick; a success
+opens the door for the raid, otherwise the hero switches to `FETCH_KEY`, and A*
+re-routes to the Key Room with the locked edge blocked. Ultimate
 activation/tap calls are applied immediately between ticks (not queued) and are
 logged with their tick for replay. The one moving monster is the bat: it picks a
 random corridor-linked unlocked room after a pause, flies there at `speed_tiles`,
@@ -374,12 +438,16 @@ is untargetable in flight, and fights once settled. Its RNG is seeded from
 ### 7.2 Hero FSM
 
 `SPAWN → ADVANCE → (FIGHT | FLEE) → FETCH_KEY? → ADVANCE → LOOT → EXIT`,
-with `DOWNED` as terminal. `FETCH_KEY` exists only when the hero hit the lock
-and is not a wizard. `LOOT` subtracts `5g × level` from the Hoard, then queues
-`EXIT` (instant teleport out — no return gauntlet). M1 implemented
-`SPAWN → ADVANCE → LOOT/EXIT`; **M2 adds `FIGHT`** (a hero stops on entering a
-room with a living monster) and `DOWNED`. A settled hero re-checks its room
-each tick, so it also engages a bat that lands there mid-raid.
+with `DOWNED` as terminal. `FETCH_KEY` exists when the hero hit a closed lock
+and did not pick it — every non-wizard, plus a wizard whose 25% roll failed.
+The backtrack route avoids the locked edge; after the key opens the door
+party-wide, other `FETCH_KEY` heroes resume `ADVANCE`. A picked or keyed door
+stays open for the rest of the raid and re-locks at the next one. `LOOT`
+subtracts `5g × level` from the Hoard, then queues `EXIT` (instant teleport out
+— no return gauntlet). M1 implemented `SPAWN → ADVANCE → LOOT/EXIT`; **M2 adds
+`FIGHT`** (a hero stops on entering a room with a living monster) and `DOWNED`;
+M6 adds the lock leg. A settled hero re-checks its room each tick, so it also
+engages a bat that lands there mid-raid.
 
 ### 7.3 Pathfinding
 
@@ -390,12 +458,14 @@ monster **+0.2**. A living baited monster overrides the room's monster penalty,
 so the lure is the routing signal; lower total cost wins, ties go to the lowest
 room id, and the route is chosen at raid start. Traps share the empty-room
 graph weight because a detected trap adds a local avoidance offset **within the
-same room** - it never reroutes the graph. Bats may cross corridor cells;
-nothing is ever placed there. M1 ships the room-level A* (`pathfinder.gd`) with
-deterministic lowest-id tie-breaks; in-room steering and trap avoidance follow
-in M4. M2 moves bats by a seeded random hop between corridor-linked unlocked
-rooms (avoiding an immediate backtrack when another option exists); a bat is
-untargetable in flight and returns to its lair at RESULTS→STORE.
+same room** - it never reroutes the graph. M6 adds an optional `blocked_edge`
+argument: the key run passes the locked edge, so the backtrack cannot tunnel
+through the door. Bats may cross corridor cells; nothing is ever placed there.
+M1 ships the room-level A* (`pathfinder.gd`) with deterministic lowest-id
+tie-breaks; M4 adds the in-room trap avoidance. M2 moves bats by a seeded random
+hop between corridor-linked unlocked rooms (avoiding an immediate backtrack when
+another option exists); a bat is untargetable in flight and returns to its lair
+at RESULTS→STORE.
 
 ### 7.4 Breach and end
 
@@ -415,7 +485,7 @@ tap are appended to `input_log` as `{type, tick, room_id, band, damage}`; an
 expired ready window or sweep appends a miss event. Replays feed the same log
 back in.
 
-### 7.6 Current slice (M2 + M3)
+### 7.6 Current slice (M2–M6)
 
 `GameState.start_raid()` runs `RoomValidator.board_errors`, builds the level
 wave from `WaveSpawner` (L1 = two peasants through L5 = peasant boss + two
@@ -428,18 +498,22 @@ STORE→BUILD returns to placement at the new level. `RaidSim` resolves monster
 fights (heroes first) and the rhythm ultimate; `RoomValidator` enforces the
 room-content XOR/cap. `raid_ended` carries `{tick, heroes, spawned, escaped,
 downed, theft, bounty, monsters_downed, ultimates, perfects,
-ultimate_misses}`. `GameState._run_end_reason()` checks the loss rules once the
-raid finishes: `gold <= 0` is `hoard_empty` at any level, and from level 3
-`escaped * 2 > spawned` is `breach`; otherwise the raid goes to RESULTS. A loss
-sets `run_over`/`end_reason`, enters `RUN_END`, and emits `run_ended`. There is
-no trap or lock logic yet.
+ultimate_misses, lock_blocks, lock_picks, keys_fetched}`. `GameState._run_end_reason()`
+checks the loss rules once the raid finishes: `gold <= 0` is `hoard_empty` at any
+level, and from level 3 `escaped * 2 > spawned` is `breach`; otherwise the raid
+goes to RESULTS. A loss sets `run_over`/`end_reason`, enters `RUN_END`, and emits
+`run_ended`. Traps and items are live (M4). M6 adds the one lock pair: the
+purchase validates the corridor, the Key Room, and the budget in `BuildSystem`;
+`RaidSim` re-locks the door at `start()`, resolves a non-boss wizard's seeded 25%
+pick on the door step, and routes everyone else to the Key Room with the locked
+edge blocked before resuming the inbound gauntlet.
 
 ---
 
 ## 8. Determinism & RNG
 
 - One `RandomNumberGenerator` per stream: `spawn`, `detect`, `loot`, `crit`,
-  `ai`. Seeds derive as `hash(run_seed, stream_name, level, index)`.
+  `roam`, `lock`. Seeds derive as `hash(run_seed, stream_name, level, index)`.
 - No `randi()` / `randf()` / `Time` anywhere in sim code.
 - Iteration over rooms/units is by sorted id, never dictionary insertion order.
 - Replay payload = `{schema_version, seed, module_flags, input_log}`.
@@ -492,9 +566,11 @@ violations.
 | Milestone | the “done when” column in `PLAN.md` §14, one acceptance per M |
 | M0 (shipped) | `tests/test_m0.gd` (board, starting L, corridor unlocks, gating, gold) + `tests/test_m0_scene.gd` (HUD, clicks, new run) |
 | M1 (shipped) | `tests/test_m1.gd` (A* + tie-break, theft cap, raid determinism, teleport-out) + `tests/test_m1_scene.gd` (Space start, HUD, results hold/fade, no Continue, store hand-off, reset) |
-| M2 (shipped) | `tests/test_m2.gd` (roster/windows, placement + XOR/cap, priority routing + bait override, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, 225% ultimate with 1 s preview, lapse + determinism) + `tests/test_m2_scene.gd` (data load, full 12-card roster, egg-only lock, placement HUD, combat, perfect ultimate, results→store slime split/restore, roaming bat placement) |
-| Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 1 s fade, in-place store sidebar with no scene switch, reveal, live Hoard/level, Monsters/Traps/Items tabs, store placement spending, BACK TO DUNGEON to level-2 build, next raid starts) |
+| M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, 225% ultimate with 1 s preview, lapse + determinism) + `tests/test_m2_scene.gd` (data load + regen values, full 12-card roster, egg-only lock, placement HUD, combat, perfect ultimate, results→store slime split/restore, roaming bat placement) |
+| Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 1 s fade, in-place store sidebar with no scene switch, reveal, live Hoard/level, Monsters/Traps/Items/Eggs tabs, store placement spending, BACK TO DUNGEON to level-2 build, next raid starts) |
 | M3 (shipped) | `tests/test_m3.gd` (bounty math, combat bounty, escape pays nothing, deterministic bounty) + `tests/test_m3_scene.gd` (hoard-empty loss at L1, level-2 majority breach is safe, level-3 majority breach loses, RUN_END blocks the store, R restart) |
+| M5 (shipped) | `tests/test_m5.gd` (egg pool + prices + depth gate, deterministic offer, slot sharing/XOR/cap, incubation timing, reserve deploy, no hatch on loss) + `tests/test_m5_scene.gd` (EGGS tab offer + repeat purchases, hatch at RESULTS→STORE, reserve card deploy, offer refresh per level, loss keeps eggs, R reset) |
+| M6 (shipped) | `tests/test_m6.gd` (lock state helpers, 60g pair on a built corridor, entrance-side Key Room farthest from the lock, Key Room cap, blocked-edge A*, board errors, peasant backtrack, seeded wizard pick/miss, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in the Traps tab, corridor gating, status feed, Key Room cap, RESULTS→STORE re-lock, R reset) |
 
 Tests run headless; no test may depend on real time, audio, or render order.
 
@@ -508,6 +584,10 @@ godot --headless --path . --script res://tests/test_m2_scene.gd
 godot --headless --path . --script res://tests/test_m3.gd
 godot --headless --path . --script res://tests/test_m3_scene.gd
 godot --headless --path . --script res://tests/test_store_scene.gd
+godot --headless --path . --script res://tests/test_m5.gd
+godot --headless --path . --script res://tests/test_m5_scene.gd
+godot --headless --path . --script res://tests/test_m6.gd
+godot --headless --path . --script res://tests/test_m6_scene.gd
 ```
 
 ---
@@ -520,9 +600,9 @@ godot --headless --path . --script res://tests/test_store_scene.gd
 | 1 | ✅ Graph, A*, loot + teleport out (`tests/test_m1*.gd`) | `dungeon_graph`, `pathfinder`, `loot_system`, `raid_sim` |
 | 2 | ✅ Monsters, combat, ultimate, validator (`tests/test_m2*.gd`); wave slice: five archetypes + L1-L5 parties (`tests/test_m1*.gd`) | `monster_def`, `monster_state`, `room_state`, `raid_sim`, `rhythm_ultimate`, `wave_spawner`, `hero_state`, `unit_view` |
 | 3 | ✅ Economy, lose curve, bounties (`tests/test_m3*.gd`) | `economy`, `loot_system`, `game_state`, `raid_sim` |
-| 4 | Traps, items, bait routing | `trap_system`, `detect_system`, `items` data |
-| 5 | Eggs, incubation, reserve | `eggs` data, `build_system` |
-| 6 | Key/lock backtrack + wizard pick | `dungeon_graph`, `pathfinder`, `trap_system` |
+| 4 | ✅ Traps, items, bait routing | `trap_system`, `detect_system`, `items` data |
+| 5 | ✅ Eggs, incubation, reserve (`tests/test_m5*.gd`) | `eggs` data, `egg_def`, `egg_state`, `build_system`, `hud`, `unit_view` |
+| 6 | ✅ Key/lock backtrack + wizard pick (`tests/test_m6*.gd`) | `dungeon_graph`, `room_validator`, `build_system`, `pathfinder`, `hero_state`, `raid_sim`, `hud`, `build_overlay` |
 | 7 | Run loop, bosses, Souls | `game_state`, `wave_spawner`, `souls`, `hud` (store tabs) |
 | 8 | Souls vault, balance, juice | `souls`, harness, polish |
 
@@ -557,6 +637,12 @@ godot --headless --path . --script res://tests/test_store_scene.gd
    64px isometric. Confirm before wiring visuals.
 4. ~~**Scene file names**~~ — settled: one root scene, `dungeon.tscn`; the
    store was merged into its sidebar by directive, and `store.tscn` is gone.
+5. **Key Room auto-selection** — the user dictated "one Key Room" but not how it
+   is chosen. M6 picks the **eligible unlocked non-fixed room nearest the
+   Entrance** on the entrance side (fewest corridor hops, ties lowest id), which
+   is farthest from the lock and therefore maximizes the backtrack. Flagged for
+   confirmation; changing the rule only touches
+   `RoomValidator.key_room_for_lock()`.
 
 ---
 

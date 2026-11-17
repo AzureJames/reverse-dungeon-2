@@ -8,18 +8,24 @@ extends RefCounted
 ## false; missing data is a push_error because it is a bug.
 
 const KIND_CORRIDOR: String = "corridor"
+const KIND_LOCK: String = "lock"
 const KIND_MONSTER: String = "monster"
 const KIND_TRAP: String = "trap"
 const KIND_ITEM: String = "item"
 const KIND_REARM: String = "rearm"
+const KIND_EGG: String = "egg"
 
 signal room_unlocked(room_id: int)
 signal corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int)
+signal lock_placed(room_a: int, room_b: int, key_room_id: int, cost: int)
 signal purchase_made(kind: String, room_id: int, cost: int)
 signal monster_placed(room_id: int, def_id: String)
 signal trap_placed(room_id: int, trap_id: String)
 signal trap_rearmed(room_id: int, trap_id: String)
 signal item_equipped(monster_id: int, item_id: String)
+signal egg_placed(room_id: int, egg_id: String)
+signal egg_hatched(monster_id: int, def_id: String)
+signal reserve_placed(monster_id: int, room_id: int)
 
 var graph: DungeonGraph
 var run: DungeonRun
@@ -27,10 +33,19 @@ var costs: Dictionary
 var monster_defs: Dictionary
 var trap_defs: Dictionary
 var item_defs: Dictionary
+var egg_defs: Dictionary
 var rearm_costs: Dictionary
 var last_error: String = ""
 
+## The one deterministic egg offer for the run's current level (§7). Refreshed
+## at a new run and after each RESULTS->STORE level advance.
+var egg_offer: EggDef = null
+var egg_offer_level: int = -1
+## Hatched monsters wait here until the player clicks a room to deploy them.
+var reserve: Array[MonsterState] = []
+
 var _next_monster_id: int = 1
+var _next_egg_id: int = 1
 
 
 func _init(
@@ -40,7 +55,8 @@ func _init(
 	p_monster_defs: Dictionary = {},
 	p_trap_defs: Dictionary = {},
 	p_item_defs: Dictionary = {},
-	p_rearm_costs: Dictionary = {}
+	p_rearm_costs: Dictionary = {},
+	p_egg_defs: Dictionary = {}
 ) -> void:
 	graph = p_graph
 	run = p_run
@@ -48,6 +64,7 @@ func _init(
 	monster_defs = p_monster_defs.duplicate()
 	trap_defs = p_trap_defs.duplicate()
 	item_defs = p_item_defs.duplicate()
+	egg_defs = p_egg_defs.duplicate()
 	rearm_costs = p_rearm_costs.duplicate(true)
 
 
@@ -94,6 +111,39 @@ func buy_corridor(room_a: int, room_b: int) -> bool:
 	return true
 
 
+## Buys the run's one lock + Key Room pair (§4.1). The lock must sit on an
+## existing corridor; the Key Room is the eligible entrance-side room nearest
+## the Entrance (farthest from the lock), so the key run backtracks through the
+## gauntlet.
+func buy_lock(room_a: int, room_b: int) -> bool:
+	last_error = ""
+	var validation_error: String = RoomValidator.lock_error(graph, room_a, room_b)
+	if not validation_error.is_empty():
+		last_error = validation_error
+		return false
+	var key_room_id: int = RoomValidator.key_room_for_lock(graph, room_a, room_b)
+	if key_room_id < 0:
+		last_error = RoomValidator.MESSAGE_NO_KEY_ROOM
+		return false
+	var cost: int = _cost("lock_and_key")
+	if cost < 0:
+		last_error = "Lock + key price is missing from economy data."
+		return false
+	if not run.can_afford(cost):
+		last_error = "Need %dg for the lock + key; the hoard has %dg." % [cost, run.gold]
+		return false
+	if not run.spend(cost):
+		last_error = "The hoard cannot cover the %dg lock + key." % cost
+		return false
+	if not graph.set_lock(room_a, room_b, key_room_id):
+		run.earn(cost)
+		last_error = "The lock could not be placed there."
+		return false
+	purchase_made.emit(KIND_LOCK, room_a, cost)
+	lock_placed.emit(room_a, room_b, key_room_id, cost)
+	return true
+
+
 ## Places one monster in an unlocked, non-fixed room with a free monster slot.
 ## The roster row supplies the price and statline (§5 PLAN.md).
 func place_monster(room_id: int, def_id: String) -> bool:
@@ -128,6 +178,132 @@ func place_monster(room_id: int, def_id: String) -> bool:
 	purchase_made.emit(KIND_MONSTER, room_id, def.cost)
 	monster_placed.emit(room_id, def.id)
 	return true
+
+
+## Buys an incubating egg into one of the room's monster slots (§7). The egg
+## does nothing until it has survived its incubation raids; the hatch happens at
+## RESULTS->STORE, not here.
+func place_egg(room_id: int, egg_id: String) -> bool:
+	last_error = ""
+	var validation_error: String = RoomValidator.content_error(
+		graph, room_id, RoomValidator.CONTENT_EGG
+	)
+	if not validation_error.is_empty():
+		last_error = validation_error
+		return false
+	var def: EggDef = egg_defs.get(egg_id, null) as EggDef
+	if def == null:
+		push_error("BuildSystem: eggs.json has no '%s'." % egg_id)
+		last_error = "That egg is not in the pool."
+		return false
+	if not def.is_offered_at(run.level):
+		last_error = "%s is not available at level %d." % [def.display_name, run.level]
+		return false
+	if not run.can_afford(def.price):
+		last_error = "Need %dg for a %s; the hoard has %dg." % [
+			def.price, def.display_name, run.gold
+		]
+		return false
+	if not run.spend(def.price):
+		last_error = "The hoard cannot cover the %dg %s." % [def.price, def.display_name]
+		return false
+	var room: RoomState = graph.get_room(room_id)
+	var egg := EggState.new(def, room_id, _next_egg_id)
+	_next_egg_id += 1
+	room.eggs.append(egg)
+	purchase_made.emit(KIND_EGG, room_id, def.price)
+	egg_placed.emit(room_id, def.id)
+	return true
+
+
+## Deploys one reserve monster for free. The monster was already paid for by the
+## egg; only the room's slot cap and trap XOR can refuse it.
+func place_reserve(monster_id: int, room_id: int) -> bool:
+	last_error = ""
+	var index: int = _reserve_index(monster_id)
+	if index < 0:
+		last_error = "That monster is no longer in the reserve."
+		return false
+	var validation_error: String = RoomValidator.content_error(
+		graph, room_id, RoomValidator.CONTENT_MONSTER
+	)
+	if not validation_error.is_empty():
+		last_error = validation_error
+		return false
+	var monster: MonsterState = reserve[index]
+	var room: RoomState = graph.get_room(room_id)
+	reserve.remove_at(index)
+	monster.room_id = room.id
+	monster.home_room_id = room.id
+	monster.position_px = graph.room_center_px(room.id)
+	monster.roam_target_room = -1
+	monster.roam_last_room = -1
+	monster.roam_pause_ticks = 0
+	room.monsters.append(monster)
+	reserve_placed.emit(monster.instance_id, room.id)
+	return true
+
+
+## One deterministic depth-weighted offer for the current run level. The same
+## seed + level always rolls the same row; refresh is a no-op within a level so
+## the offer survives the BUILD -> RAID -> STORE lap.
+func refresh_egg_offer() -> EggDef:
+	if run == null:
+		egg_offer = null
+		egg_offer_level = -1
+		return null
+	if egg_offer != null and egg_offer_level == run.level:
+		return egg_offer
+	egg_offer = _roll_egg_offer()
+	egg_offer_level = run.level
+	return egg_offer
+
+
+## Hatches every egg whose incubation completed this raid. Returns the display
+## names of the monsters added to the reserve.
+func advance_eggs() -> Array[String]:
+	var hatched: Array[String] = []
+	if graph == null:
+		return hatched
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for egg in room.eggs.duplicate():
+			if egg == null or not egg.advance_raid():
+				continue
+			room.eggs.erase(egg)
+			var monster_def: MonsterDef = monster_defs.get(egg.monster_id(), null) as MonsterDef
+			if monster_def == null:
+				push_error("BuildSystem: egg '%s' names unknown monster '%s'." % [
+					egg.display_name(), egg.monster_id()
+				])
+				continue
+			var monster := MonsterState.new(monster_def, -1, _next_monster_id)
+			_next_monster_id += 1
+			monster.position_px = Vector2.ZERO
+			reserve.append(monster)
+			hatched.append(monster.display_name)
+			egg_hatched.emit(monster.instance_id, monster_def.id)
+	return hatched
+
+
+## Total eggs still incubating in rooms. The HUD shows this beside the offer.
+func incubating_count() -> int:
+	var count: int = 0
+	if graph == null:
+		return count
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room != null:
+			count += room.eggs.size()
+	return count
+
+
+## Finds a reserve monster by instance id, or null.
+func find_reserve(monster_id: int) -> MonsterState:
+	var index: int = _reserve_index(monster_id)
+	return null if index < 0 else reserve[index]
 
 
 ## Places one trap in an unlocked, non-fixed room with no other content. The
@@ -245,7 +421,7 @@ func split_slimes() -> Array[int]:
 		var parent: MonsterState = room.monsters[0]
 		if parent == null or not parent.is_alive() or not parent.splits_when_alone:
 			continue
-		if room.monsters.size() >= RoomValidator.MONSTER_CAP:
+		if room.content_slot_count() >= RoomValidator.MONSTER_CAP:
 			continue
 		var def: MonsterDef = monster_defs.get(parent.def_id, null) as MonsterDef
 		if def == null:
@@ -291,6 +467,41 @@ func _cost(cost_id: String) -> int:
 		push_error("BuildSystem: economy data has no '%s' cost." % cost_id)
 		return -1
 	return int(costs[cost_id])
+
+
+## Rolls the current level's offer from eligible rows. Ids are sorted so the
+## weighted walk is stable regardless of dictionary insertion order.
+func _roll_egg_offer() -> EggDef:
+	var egg_ids: Array[String] = []
+	for egg_id in egg_defs:
+		egg_ids.append(str(egg_id))
+	egg_ids.sort()
+	var eligible: Array[EggDef] = []
+	var total_weight: int = 0
+	for egg_id in egg_ids:
+		var def: EggDef = egg_defs[egg_id] as EggDef
+		if def == null or not def.is_offered_at(run.level):
+			continue
+		eligible.append(def)
+		total_weight += maxi(def.weight, 1)
+	if eligible.is_empty() or total_weight <= 0:
+		return null
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (run.run_seed * 73856093) ^ (run.level * 19349663) ^ 0x5EED
+	var roll: int = rng.randi_range(1, total_weight)
+	for def in eligible:
+		roll -= maxi(def.weight, 1)
+		if roll <= 0:
+			return def
+	return eligible[eligible.size() - 1]
+
+
+func _reserve_index(monster_id: int) -> int:
+	for index in reserve.size():
+		var monster: MonsterState = reserve[index]
+		if monster != null and monster.instance_id == monster_id:
+			return index
+	return -1
 
 
 func _rearm_cost(trap_id: String) -> int:

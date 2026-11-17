@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_roster_and_windows()
 	_test_placement_and_caps()
 	_test_priority_pathfinding()
+	_test_monster_regen()
 	_test_combat_kills_hero()
 	_test_hero_can_clear_a_bat()
 	_test_bat_roaming()
@@ -35,7 +36,7 @@ func _initialize() -> void:
 	_test_perfect_ultimate()
 	_test_ultimate_lapse_and_determinism()
 	if _failures == 0:
-		print("M2 logic checks passed (monsters, caps, priority routing, combat, roaming bats, slime split, 225% ultimate).")
+		print("M2 logic checks passed (monsters, regen, caps, priority routing, combat, roaming bats, slime split, 225% ultimate).")
 		quit(0)
 	else:
 		push_error("M2 logic checks failed: %d" % _failures)
@@ -49,6 +50,8 @@ func _test_roster_and_windows() -> void:
 	var skeleton: MonsterDef = defs["skeleton"]
 	_check(slime.max_hp == 25 and slime.attack == 3 and slime.cost == 15, "slime statline")
 	_check(skeleton.max_hp == 30 and skeleton.attack == 5 and skeleton.cost == 35, "skeleton statline")
+	_check(slime.regen == 0.5 and skeleton.regen == 1.0, "roster rows carry regen per second")
+	_check(defs["bat"].regen == 0.0, "a bat does not regenerate")
 	_check(RhythmUltimateScript.damage_for(3, RhythmUltimateScript.BAND_PERFECT) == 20, "slime perfect hits for 20")
 	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_PERFECT) == 34, "skeleton perfect hits for 34")
 	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_GOOD) == 19, "good band is 125%")
@@ -82,7 +85,7 @@ func _test_placement_and_caps() -> void:
 	_check(graph.get_room(1).content_label() == "Slime ×3 + Skeleton", "the label collapses repeats")
 	_check(not build.place_monster(1, "bat"), "a fifth monster is rejected")
 	_check(run.gold == 40, "the rejected fifth monster costs nothing")
-	_check("already holds 4 monsters" in build.last_error, "the cap is explained")
+	_check("already holds 4 monster slots" in build.last_error, "the cap is explained")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "placed content passes the board check")
 	_check(not build.place_monster(2, "dragon_whelp"), "egg-only monsters cannot be bought directly")
 
@@ -182,6 +185,51 @@ func _test_priority_pathfinding() -> void:
 		PathfinderScript.find_path(graph, 0, 11) == direct,
 		"trap avoidance stays local instead of rerouting the graph"
 	)
+
+
+func _test_monster_regen() -> void:
+	var slime_def: MonsterDef = _defs()["slime"]
+	var slime: MonsterState = MonsterStateScript.new(slime_def, 1, 40)
+	slime.hp = 10
+	_check(slime.apply_regen_second() == 0, "half a point of regen banks instead of rounding up")
+	_check(slime.hp == 10, "the banked half point has not healed yet")
+	_check(slime.apply_regen_second() == 1, "two half-second banks heal one HP")
+	_check(slime.hp == 11, "0.5 HP/s nets one HP after two seconds")
+	slime.hp = slime.max_hp
+	_check(slime.apply_regen_second() == 0, "a full-health monster does not overheal")
+	slime.take_damage(slime.max_hp)
+	_check(slime.apply_regen_second() == 0, "a downed monster does not regenerate")
+	var bat: MonsterState = MonsterStateScript.new(_defs()["bat"], 1, 41)
+	bat.hp = 5
+	_check(bat.apply_regen_second() == 0, "a zero-regen monster never heals")
+
+	# Integration: one second of sim time (30 ticks) applies exactly one tick of
+	# regen. The hero is pinned at the entrance so room 8's guard stays untouched.
+	var graph = DungeonGraphScript.new()
+	var run = DungeonRunScript.new(0, 120)
+	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	_check(build.place_monster(8, "skeleton"), "the regen test places a skeleton in room 8")
+	var skeleton: MonsterState = graph.get_room(8).monsters[0]
+	skeleton.hp = 20
+	var hero = HeroStateScript.peasant(1)
+	hero.speed_tiles = 0.0
+	var heroes: Array[HeroState] = [hero]
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	_check(sim.start(), "the regen raid starts")
+	for _index in RaidSimScript.TICKS_PER_SECOND - 1:
+		sim.step()
+	_check(skeleton.hp == 20, "regen waits for the one-second boundary")
+	sim.step()
+	_check(skeleton.hp == 21, "1 HP/s heals one HP after a full second")
+	_check(int(sim.summary().get("monster_regen", -1)) == 1, "the summary counts regenerated HP")
+	skeleton.hp = skeleton.max_hp - 1
+	for _index in RaidSimScript.TICKS_PER_SECOND:
+		sim.step()
+	_check(skeleton.hp == skeleton.max_hp, "regen caps at max HP")
+	for _index in RaidSimScript.TICKS_PER_SECOND:
+		sim.step()
+	_check(skeleton.hp == skeleton.max_hp, "a full-health guard stays capped")
+	_check(int(sim.summary().get("monster_regen", -1)) == 2, "capped healing is not counted")
 
 
 func _test_combat_kills_hero() -> void:
@@ -530,26 +578,29 @@ func _defs() -> Dictionary:
 		"id": "slime", "name": "Slime", "role": "growth", "hp": 25,
 		"attack": 3, "speed": "slow", "attack_interval": 1.2,
 		"trait": "splits", "cost": 15, "splits_when_alone": true,
+		"regen": 0.5,
 	})
 	defs["bat"] = MonsterDefScript.from_dict({
 		"id": "bat", "name": "Bat", "role": "harasser", "hp": 12,
 		"attack": 2, "speed": "fast", "attack_interval": 0.7,
 		"trait": "flies", "cost": 20, "roams_between_rooms": true,
+		"regen": 0.0,
 	})
 	defs["skeleton"] = MonsterDefScript.from_dict({
 		"id": "skeleton", "name": "Skeleton", "role": "tank", "hp": 30,
 		"attack": 5, "speed": "med", "attack_interval": 1.0,
-		"trait": "revives", "cost": 35,
+		"trait": "revives", "cost": 35, "regen": 1.0,
 	})
 	defs["golem"] = MonsterDefScript.from_dict({
 		"id": "golem", "name": "Golem", "role": "tank", "hp": 70,
 		"attack": 8, "speed": "slow", "attack_interval": 1.2,
-		"trait": "blocks", "cost": 110,
+		"trait": "blocks", "cost": 110, "regen": 0.5,
 	})
 	defs["dragon_whelp"] = MonsterDefScript.from_dict({
 		"id": "dragon_whelp", "name": "Dragon Whelp", "role": "artillery",
 		"hp": 50, "attack": 10, "speed": "med", "attack_interval": 1.0,
 		"trait": "egg-only", "cost": 150, "egg_only": true,
+		"regen": 1.0,
 	})
 	return defs
 
