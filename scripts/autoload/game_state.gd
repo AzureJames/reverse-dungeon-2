@@ -12,6 +12,10 @@ var run: DungeonRun = null
 var graph: DungeonGraph = null
 var build: BuildSystem = null
 var raid: RaidSim = null
+## Per-run opt-in combat modules (§16.2). Rebuilt by [method new_run].
+var combat_modules: CombatModules = null
+## Session-wide Souls unlocks; survives [method new_run] like the Souls total.
+var soul_vault: SoulVault = null
 var last_raid_summary: Dictionary = {}
 ## Rooms where a lone slime split on the last RESULTS -> BUILD transition.
 var last_split_rooms: Array[int] = []
@@ -25,17 +29,30 @@ var end_reason: String = ""
 var last_souls_award: int = 0
 var last_error: String = ""
 
+## Sentinel for [method new_run]: roll a fresh seed instead of replaying one.
+const AUTO_SEED: int = -1
+
+var _run_counter: int = 0
+var _last_generated_seed: int = -1
+
 
 func _ready() -> void:
+	soul_vault = SoulVault.new(DataDB.get_soul_unlocks())
 	new_run()
 
 
 ## Starts a fresh run on the fixed 12-room board. Replaces the previous one.
 ## Souls are meta-currency: they carry across runs started in this session.
-func new_run(run_seed: int = 0) -> void:
+## Pass any non-negative [param run_seed] for a deterministic replay; the default
+## rolls a new seed so each run sees different L6+ draws and seeded events.
+func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
+	var seed_value: int = run_seed
+	if seed_value == AUTO_SEED:
+		seed_value = _generate_run_seed()
 	var carried_souls: int = 0 if run == null else run.souls
-	run = DungeonRun.new(run_seed, _start_gold())
+	run = DungeonRun.new(seed_value, _start_gold())
 	run.souls = carried_souls
+	combat_modules = CombatModules.new(module_flags)
 	graph = DungeonGraph.new()
 	build = BuildSystem.new(
 		graph,
@@ -45,7 +62,8 @@ func new_run(run_seed: int = 0) -> void:
 		DataDB.get_trap_defs(),
 		DataDB.get_item_defs(),
 		DataDB.get_rearm_costs(),
-		DataDB.get_egg_defs()
+		DataDB.get_egg_defs(),
+		soul_vault
 	)
 	raid = null
 	last_raid_summary = {}
@@ -65,6 +83,51 @@ func new_run(run_seed: int = 0) -> void:
 	build.refresh_egg_offer()
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
+
+
+## Flips one combat module for the current run only. A new run re-reads config.
+func set_combat_module(module_id: String, enabled: bool) -> bool:
+	last_error = ""
+	if phase == Phase.RAID or phase == Phase.RESULTS:
+		last_error = "Combat modules can only change between raids."
+		return false
+	if combat_modules == null:
+		last_error = "Combat modules are not ready."
+		return false
+	if not combat_modules.set_enabled(module_id, enabled):
+		last_error = combat_modules.last_error
+		return false
+	return true
+
+
+func is_combat_module_enabled(module_id: String) -> bool:
+	return combat_modules != null and combat_modules.is_enabled(module_id)
+
+
+## Spends Souls on a session-wide store option. Existing gold is untouched.
+func buy_soul_unlock(unlock_id: String) -> bool:
+	last_error = ""
+	if phase != Phase.BUILD and phase != Phase.STORE:
+		last_error = "Souls can only be spent between raids."
+		return false
+	if soul_vault == null or run == null:
+		last_error = "The Souls vault is not ready."
+		return false
+	var def: SoulUnlockDef = DataDB.get_soul_unlock(unlock_id)
+	if def == null:
+		last_error = "Unknown Souls unlock."
+		return false
+	if soul_vault.is_unlocked(unlock_id):
+		last_error = "%s is already unlocked." % def.display_name
+		return false
+	if run.souls < def.cost:
+		last_error = "Need %d Souls for %s; the vault holds %d." % [
+			def.cost, def.display_name, run.souls
+		]
+		return false
+	run.souls -= def.cost
+	soul_vault.unlock(unlock_id)
+	return true
 
 
 ## Leaves BUILD for a raid. The party comes from [WaveSpawner] for the run's
@@ -91,7 +154,8 @@ func start_raid() -> bool:
 		return false
 	var heroes: Array[HeroState] = WaveSpawner.spawn_for_level(run.level, run.run_seed)
 	raid = RaidSim.new(
-		graph, run, LootSystem.new(theft_per_level, bounty_per_level), heroes
+		graph, run, LootSystem.new(theft_per_level, bounty_per_level), heroes,
+		combat_modules
 	)
 	raid.raid_finished.connect(_on_raid_finished)
 	raid.hero_downed.connect(_on_hero_downed)
@@ -319,6 +383,24 @@ func _award_souls(reason: String) -> int:
 	)
 	run.souls += award
 	return award
+
+
+## Rolls a positive, non-repeating seed for a default [method new_run] call.
+## The tick keeps runs distinct across restarts; the counter guarantees a new
+## value even when two runs start in the same microsecond (R spam, tests).
+func _generate_run_seed() -> int:
+	_run_counter += 1
+	var candidate: int = (
+		(Time.get_ticks_usec() * 31)
+		^ (_run_counter * 2654435761)
+		^ 0x5EED
+	) & 0x7FFFFFFF
+	if candidate <= 0:
+		candidate = 1
+	if candidate == _last_generated_seed:
+		candidate = 1 if candidate >= 0x7FFFFFFF else candidate + 1
+	_last_generated_seed = candidate
+	return candidate
 
 
 ## Rooms bought beyond the free starting top-row/right-column L.

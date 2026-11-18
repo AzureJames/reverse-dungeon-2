@@ -38,6 +38,8 @@ var loot: LootSystem
 var heroes: Array[HeroState] = []
 var ultimate: RhythmUltimate = null
 var traps: TrapSystem = null
+## Per-run opt-in modules. Null/default construction keeps the base game clean.
+var modules: CombatModules = null
 var tick: int = 0
 var theft_total: int = 0
 var bounty_total: int = 0
@@ -63,13 +65,20 @@ func _init(
 	p_graph: DungeonGraph,
 	p_run: DungeonRun,
 	p_loot: LootSystem,
-	p_heroes: Array[HeroState]
+	p_heroes: Array[HeroState],
+	p_modules: Variant = null
 ) -> void:
 	graph = p_graph
 	run = p_run
 	loot = p_loot
 	heroes = p_heroes
-	traps = TrapSystem.new()
+	if p_modules is CombatModules:
+		modules = p_modules
+	elif p_modules is Dictionary:
+		modules = CombatModules.new(p_modules, false)
+	else:
+		modules = CombatModules.new({}, false)
+	traps = TrapSystem.new(modules)
 	traps.trap_activated.connect(_on_trap_activated)
 	traps.trap_triggered.connect(_on_trap_triggered)
 	traps.trap_revealed.connect(_on_trap_revealed)
@@ -113,6 +122,9 @@ func start() -> bool:
 	_lock_rng.seed = (run.run_seed * 2654435761) ^ 0x10C4
 	if graph != null:
 		graph.reset_lock()
+	# Optional fields are copied onto raid instances here, never onto base defs.
+	if modules != null:
+		modules.attach_to_raid(graph, heroes)
 	ultimate = RhythmUltimate.new(graph)
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
@@ -186,6 +198,7 @@ func summary() -> Dictionary:
 		"lock_blocks": lock_blocks_total,
 		"lock_picks": lock_picks_total,
 		"keys_fetched": keys_fetched_total,
+		"modules": {} if modules == null else modules.snapshot(),
 	}
 
 
@@ -218,7 +231,12 @@ func tap_ultimate() -> Dictionary:
 	var hero: HeroState = _hero_target_for_room(room_id)
 	result["hero_id"] = 0 if hero == null else hero.id
 	if hero != null and damage > 0:
-		if hero.take_damage(damage):
+		var final_damage: int = damage if modules == null else modules.damage_calc(
+			damage, null, hero, "ultimate"
+		)
+		result["damage"] = final_damage
+		damage = final_damage
+		if hero.take_damage(final_damage):
 			_down_hero(hero)
 	else:
 		result["damage"] = 0
@@ -422,7 +440,10 @@ func _fight(hero: HeroState) -> void:
 	if hero.attack_cooldown_ticks > 0:
 		return
 	hero.attack_cooldown_ticks = _interval_ticks(hero.attack_interval_s)
-	if not target.take_damage(hero.attack):
+	var damage: int = hero.attack if modules == null else modules.damage_calc(
+		hero.attack, hero, target, "hero_attack"
+	)
+	if not target.take_damage(damage):
 		return
 	monsters_downed_total += 1
 	hero.kills += 1
@@ -555,7 +576,10 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 	if monster.attack_cooldown_ticks > 0:
 		return
 	monster.attack_cooldown_ticks = _interval_ticks(monster.attack_interval_s)
-	if target.take_damage(monster.attack):
+	var damage: int = monster.attack if modules == null else modules.damage_calc(
+		monster.attack, monster, target, "monster_attack"
+	)
+	if target.take_damage(damage):
 		_down_hero(target)
 
 

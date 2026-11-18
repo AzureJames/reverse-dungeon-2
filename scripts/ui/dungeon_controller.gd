@@ -67,6 +67,8 @@ func _ready() -> void:
 	hud.egg_pressed.connect(_select_egg)
 	hud.reserve_pressed.connect(_select_reserve)
 	hud.lock_pressed.connect(_select_lock)
+	hud.soul_unlock_pressed.connect(_buy_soul_unlock)
+	hud.seed_copy_pressed.connect(_copy_seed)
 	hud.action_pressed.connect(_handle_space)
 	hud.new_run_pressed.connect(_start_new_run)
 	hud.set_selected_monster(selected_monster_id)
@@ -195,6 +197,30 @@ func _handle_click() -> void:
 			_place_selected_reserve(room)
 		_:
 			_place_selected_monster(room)
+
+
+## Buys a session-wide store option with Souls (§11). The vault is meta-only:
+## no gold moves, no stats change, and the unlock survives R/new runs.
+func _buy_soul_unlock(unlock_id: String) -> void:
+	var def: SoulUnlockDef = DataDB.get_soul_unlock(unlock_id)
+	var display_name: String = unlock_id if def == null else def.display_name
+	if not GameState.buy_soul_unlock(unlock_id):
+		_set_status(GameState.last_error)
+		return
+	var tab_name: String = "MONSTERS" if def != null and def.kind == SoulUnlockDef.KIND_MONSTER else "TRAPS"
+	_set_status("%s unlocked — buy it in the %s tab." % [display_name, tab_name])
+	_refresh()
+
+
+## Copies the run seed for sharing; explicit non-negative seeds replay the same
+## L6+ draws and seeded events (§11). Headless runs still get the status line.
+func _copy_seed() -> void:
+	if GameState.run == null:
+		return
+	var seed_value: int = GameState.run.run_seed
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		DisplayServer.clipboard_set(str(seed_value))
+	_set_status("Seed %d copied — share it to replay this run." % seed_value)
 
 
 func _place_selected_monster(room: RoomState) -> void:
@@ -621,6 +647,13 @@ func _refresh() -> void:
 	hud.set_lock_placed(lock_placed)
 	hud.set_hoard(GameState.run.gold)
 	hud.set_souls(GameState.run.souls)
+	hud.set_soul_vault(
+		GameState.soul_vault,
+		GameState.run.souls,
+		GameState.run.run_seed,
+		GameState.end_reason,
+		GameState.last_souls_award
+	)
 	hud.set_phase(
 		GameState.phase, GameState.run.level, GameState.end_reason == "win"
 	)

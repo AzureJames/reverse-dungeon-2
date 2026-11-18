@@ -30,6 +30,11 @@ window/stretch/aspect="expand"
 
 3d/physics_engine="Jolt Physics"
 
+[combat]
+
+; M9 opt-in modules. Flag stays false so the base M0-M8 game is unchanged.
+modules/armor_pierce=false
+
 [rendering]
 
 rendering_device/driver.windows="d3d12"

@@ -7,7 +7,7 @@ extends Node
 ## mutate the source data. Every problem is reported with the file and key.
 
 const SCHEMA_VERSION: int = 1
-const FILES: PackedStringArray = ["economy", "monsters", "traps", "items", "eggs"]
+const FILES: PackedStringArray = ["economy", "monsters", "traps", "items", "eggs", "souls"]
 const REQUIRED_COSTS: PackedStringArray = ["corridor", "lock_and_key"]
 const MONSTER_FIELDS: PackedStringArray = [
 	"id", "name", "role", "hp", "attack", "speed", "attack_interval",
@@ -36,12 +36,25 @@ const ITEM_EFFECTS: PackedStringArray = [
 const EGG_FIELDS: PackedStringArray = [
 	"monster", "min_level", "weight", "incubation_raids",
 ]
+const SOUL_FIELDS: PackedStringArray = [
+	"id", "kind", "ref_id", "name", "cost", "subtitle",
+]
+const SOUL_KINDS: PackedStringArray = [SoulUnlockDef.KIND_MONSTER, SoulUnlockDef.KIND_TRAP]
+## Optional combat modules (§16.2). Data is always validated; whether it applies
+## is decided per run by [CombatModules], never by the base tables.
+const COMBAT_MODULES: PackedStringArray = ["armor_pierce"]
+const COMBAT_MODULE_FIELDS: PackedStringArray = ["schema_version", "id", "hook", "armor", "pierce"]
+const COMBAT_HOOKS: PackedStringArray = ["damage_calc", "speed_calc", "status_apply"]
+const MIN_ARMOR: int = 0
+const MAX_ARMOR: int = 15
 
 var _tables: Dictionary = {}
 var _monster_defs: Dictionary = {}
 var _trap_defs: Dictionary = {}
 var _item_defs: Dictionary = {}
 var _egg_defs: Dictionary = {}
+var _soul_unlock_defs: Dictionary = {}
+var _combat_modules: Dictionary = {}
 var _errors: PackedStringArray = []
 
 
@@ -56,9 +69,13 @@ func _reload() -> void:
 	_trap_defs.clear()
 	_item_defs.clear()
 	_egg_defs.clear()
+	_soul_unlock_defs.clear()
+	_combat_modules.clear()
 	_errors.clear()
 	for file_name in FILES:
 		_load_table(file_name)
+	for module_id in COMBAT_MODULES:
+		_load_combat_module(str(module_id))
 	_validate_trap_costs()
 	for message in _errors:
 		push_error(message)
@@ -88,6 +105,118 @@ func _load_table(table_name: String) -> void:
 	_validate_table(table_name, table)
 
 
+## Optional modules live under data/combat/ and are validated even while off.
+func _load_combat_module(module_id: String) -> void:
+	var path: String = "res://data/combat/%s.json" % module_id
+	if not FileAccess.file_exists(path):
+		_errors.append("DataDB: missing %s" % path)
+		return
+	var text: String = FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		_errors.append("DataDB: %s is empty or unreadable" % path)
+		return
+	var parsed: Variant = JSON.parse_string(text)
+	if parsed is not Dictionary:
+		_errors.append("DataDB: %s is not a JSON object" % path)
+		return
+	var table: Dictionary = parsed
+	var version: Variant = table.get("schema_version", null)
+	if version == null or int(version) != SCHEMA_VERSION:
+		_errors.append("DataDB: %s schema_version is %s, expected %d" % [
+			path, str(version), SCHEMA_VERSION
+		])
+		return
+	for key in table.keys():
+		if not COMBAT_MODULE_FIELDS.has(str(key)):
+			_errors.append("DataDB: %s has unknown key '%s'" % [path, str(key)])
+	var declared_id: String = str(table.get("id", ""))
+	if declared_id != module_id:
+		_errors.append("DataDB: %s id is '%s', expected '%s'" % [path, declared_id, module_id])
+	var hook: String = str(table.get("hook", ""))
+	if not COMBAT_HOOKS.has(hook):
+		_errors.append("DataDB: %s hook must be damage_calc, speed_calc, or status_apply" % path)
+	_combat_modules[module_id] = table.duplicate(true)
+	if module_id == "armor_pierce" and hook != "damage_calc":
+		_errors.append("DataDB: armor_pierce must use the damage_calc hook")
+	_validate_armor_pierce(table)
+
+
+func _validate_armor_pierce(table: Dictionary) -> void:
+	var armor: Variant = table.get("armor", {})
+	var pierce: Variant = table.get("pierce", {})
+	if not (armor is Dictionary):
+		_errors.append("DataDB: armor_pierce.armor must be an object")
+		armor = {}
+	if not (pierce is Dictionary):
+		_errors.append("DataDB: armor_pierce.pierce must be an object")
+		pierce = {}
+	for key in (armor as Dictionary):
+		if not PackedStringArray(["monsters", "heroes"]).has(str(key)):
+			_errors.append("DataDB: armor_pierce.armor has unknown key '%s'" % str(key))
+	for key in (pierce as Dictionary):
+		if not PackedStringArray(["heroes", "monsters", "traps"]).has(str(key)):
+			_errors.append("DataDB: armor_pierce.pierce has unknown key '%s'" % str(key))
+	_validate_armor_map(
+		_section_of(armor as Dictionary, "monsters"),
+		"armor_pierce.armor.monsters",
+		_monster_defs
+	)
+	_validate_armor_map(
+		_section_of(armor as Dictionary, "heroes"),
+		"armor_pierce.armor.heroes",
+		HeroState.ARCHETYPES
+	)
+	_validate_bool_map(
+		_section_of(pierce as Dictionary, "heroes"),
+		"armor_pierce.pierce.heroes",
+		HeroState.ARCHETYPES
+	)
+	_validate_bool_map(
+		_section_of(pierce as Dictionary, "monsters"),
+		"armor_pierce.pierce.monsters",
+		_monster_defs
+	)
+	_validate_bool_map(
+		_section_of(pierce as Dictionary, "traps"),
+		"armor_pierce.pierce.traps",
+		_trap_defs
+	)
+
+
+func _validate_armor_map(values: Dictionary, where: String, known: Dictionary) -> void:
+	for key in values:
+		var id: String = str(key)
+		if not known.has(id):
+			_errors.append("DataDB: %s names unknown id '%s'" % [where, id])
+			continue
+		if not _is_number(values[key]):
+			_errors.append("DataDB: %s.%s must be a number" % [where, id])
+			continue
+		var value: int = int(values[key])
+		if value < MIN_ARMOR or value > MAX_ARMOR:
+			_errors.append("DataDB: %s.%s must be %d-%d" % [
+				where, id, MIN_ARMOR, MAX_ARMOR
+			])
+
+
+func _validate_bool_map(values: Dictionary, where: String, known: Dictionary) -> void:
+	for key in values:
+		var id: String = str(key)
+		if not known.has(id):
+			_errors.append("DataDB: %s names unknown id '%s'" % [where, id])
+			continue
+		if typeof(values[key]) != TYPE_BOOL:
+			_errors.append("DataDB: %s.%s must be a boolean" % [where, id])
+
+
+func _section_of(table: Dictionary, key: String) -> Dictionary:
+	var value: Variant = table.get(key, {})
+	if not (value is Dictionary):
+		_errors.append("DataDB: combat module '%s' must be an object" % key)
+		return {}
+	return value as Dictionary
+
+
 func _validate_table(table_name: String, table: Dictionary) -> void:
 	if table_name == "economy":
 		_validate_economy(table)
@@ -99,6 +228,8 @@ func _validate_table(table_name: String, table: Dictionary) -> void:
 		_validate_items(table)
 	elif table_name == "eggs":
 		_validate_eggs(table)
+	elif table_name == "souls":
+		_validate_souls(table)
 
 
 func _validate_economy(table: Dictionary) -> void:
@@ -428,6 +559,64 @@ func _validate_egg_entry(entry: Dictionary, where: String) -> bool:
 	return valid
 
 
+## Builds the Souls-vault options (§11 PLAN.md). Unlocks point at existing
+## monster/trap rows; they add store choices without changing any statline.
+func _validate_souls(table: Dictionary) -> void:
+	var entries: Variant = table.get("unlocks", null)
+	if entries is not Array:
+		_errors.append("DataDB: souls.unlocks must be an array")
+		return
+	var seen_ids: Dictionary = {}
+	for index in (entries as Array).size():
+		var raw: Variant = entries[index]
+		var where: String = "souls.unlocks[%d]" % index
+		if raw is not Dictionary:
+			_errors.append("DataDB: %s must be an object" % where)
+			continue
+		var entry: Dictionary = raw
+		if not _validate_soul_entry(entry, where):
+			continue
+		var unlock_id: String = str(entry.get("id", ""))
+		if seen_ids.has(unlock_id):
+			_errors.append("DataDB: %s repeats unlock id '%s'" % [where, unlock_id])
+			continue
+		seen_ids[unlock_id] = true
+		var def: SoulUnlockDef = SoulUnlockDef.from_dict(entry)
+		var ref_id: String = def.ref_id
+		if def.kind == SoulUnlockDef.KIND_MONSTER:
+			if not _monster_defs.has(ref_id):
+				_errors.append("DataDB: %s.ref_id '%s' is not a monster" % [where, ref_id])
+				continue
+		elif def.kind == SoulUnlockDef.KIND_TRAP:
+			if not _trap_defs.has(ref_id):
+				_errors.append("DataDB: %s.ref_id '%s' is not a trap" % [where, ref_id])
+				continue
+		_soul_unlock_defs[unlock_id] = def
+
+
+func _validate_soul_entry(entry: Dictionary, where: String) -> bool:
+	var valid: bool = true
+	for key in entry.keys():
+		if not SOUL_FIELDS.has(str(key)):
+			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
+			valid = false
+	for key in ["id", "kind", "ref_id", "name", "subtitle"]:
+		var value: Variant = entry.get(key, null)
+		if typeof(value) != TYPE_STRING or str(value).strip_edges().is_empty():
+			_errors.append("DataDB: %s.%s must be a non-empty string" % [where, key])
+			valid = false
+	if not SOUL_KINDS.has(str(entry.get("kind", ""))):
+		_errors.append("DataDB: %s.kind must be monster or trap" % where)
+		valid = false
+	if not _is_number(entry.get("cost", null)):
+		_errors.append("DataDB: %s.cost must be a number" % where)
+		valid = false
+	elif int(entry["cost"]) <= 0:
+		_errors.append("DataDB: %s.cost must be positive" % where)
+		valid = false
+	return valid
+
+
 ## Every trap row needs a `trap_<id>` purchase price in economy.json.
 func _validate_trap_costs() -> void:
 	if _trap_defs.is_empty() or _tables.is_empty():
@@ -592,6 +781,28 @@ func get_egg_def(egg_id: String) -> EggDef:
 	if def is EggDef:
 		return def
 	return null
+
+
+## Souls-vault options keyed by id. Returns a copy of the dictionary.
+func get_soul_unlocks() -> Dictionary:
+	return _soul_unlock_defs.duplicate()
+
+
+## One Souls-vault option, or null when the id is not in the table.
+func get_soul_unlock(unlock_id: String) -> SoulUnlockDef:
+	var def: Variant = _soul_unlock_defs.get(unlock_id, null)
+	if def is SoulUnlockDef:
+		return def
+	return null
+
+
+## Raw optional-module data. Returns a copy; [CombatModules] decides whether it
+## is attached to a raid. Empty when the module is unknown or failed validation.
+func get_combat_module(module_id: String) -> Dictionary:
+	var data: Variant = _combat_modules.get(module_id, {})
+	if not (data is Dictionary):
+		return {}
+	return (data as Dictionary).duplicate(true)
 
 
 ## The share of the hatch monster's roster cost charged for an egg (§7).

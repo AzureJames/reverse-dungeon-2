@@ -1,7 +1,8 @@
 extends SceneTree
 
-## Headless M7 run-loop check: L20 only wins when the final boss is downed, a
-## failed L20 raid can be retried through the store, victory pays Souls and
+## Headless M7 run-loop check: default runs roll a fresh seed while explicit
+## seeds replay deterministically, L20 only wins when the final boss is downed,
+## a failed L20 raid can be retried through the store, victory pays Souls and
 ## skips the store fade, Souls carry into the next run, and an empty-Hoard loss
 ## pays/carries Souls too.
 ## Run: godot --headless --path . --script res://tests/test_m7_scene.gd
@@ -24,6 +25,12 @@ func _run() -> void:
 		_finish()
 		return
 	state.new_run()
+	var first_seed: int = state.run.run_seed
+	_check(first_seed > 0, "the first run gets a positive seed")
+	state.new_run(12345)
+	_check(state.run.run_seed == 12345, "an explicit seed stays deterministic")
+	state.new_run()
+	_check(state.run.run_seed != first_seed, "each default run rolls a fresh seed")
 
 	var packed: PackedScene = load("res://dungeon.tscn")
 	_check(packed != null, "dungeon.tscn loads")
@@ -116,7 +123,9 @@ func _run() -> void:
 
 	# C: R starts a fresh run and carries the Souls total forward.
 	var total_souls: int = state.run.souls
+	var seed_before_restart: int = state.run.run_seed
 	controller._start_new_run()
+	_check(state.run.run_seed != seed_before_restart, "R rolls a fresh run seed")
 	_check(state.phase == state.Phase.BUILD, "R starts a fresh run after victory")
 	_check(state.run.level == 1 and state.run.gold == 120, "the new run resets level and hoard")
 	_check(state.run.souls == total_souls, "Souls carry into the new run")

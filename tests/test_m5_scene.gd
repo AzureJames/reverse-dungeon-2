@@ -60,7 +60,7 @@ func _run() -> void:
 		return
 
 	var tab_buttons: Dictionary = hud.tab_buttons
-	_check(tab_buttons.size() == 4, "the sidebar has four tabs")
+	_check(tab_buttons.size() == 5, "the sidebar has five tabs")
 	var eggs_tab: Button = tab_buttons.get("eggs", null)
 	_check(eggs_tab != null and eggs_tab.text == "EGGS", "the eggs tab is labelled")
 	_check(not egg_list.is_visible_in_tree(), "the eggs list starts hidden")

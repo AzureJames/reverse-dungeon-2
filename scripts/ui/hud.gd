@@ -12,7 +12,8 @@ extends Control
 ## shopping happens on the board, with no scene switch). Its Monsters tab
 ## scrolls the full roster cheapest-first; each card carries its name and price
 ## (plus a hotkey for the starter trio). Traps, Items, and Eggs are the other
-## stock tabs; the Eggs tab also lists the reserve of hatched monsters.
+## stock tabs; the Eggs tab also lists the reserve of hatched monsters. The
+## SOULS tab is the meta tab: session-wide unlocks plus the shareable seed card.
 
 signal monster_pressed(def_id: String)
 signal trap_pressed(trap_id: String)
@@ -20,6 +21,8 @@ signal item_pressed(item_id: String)
 signal egg_pressed(egg_id: String)
 signal reserve_pressed(monster_id: int)
 signal lock_pressed()
+signal soul_unlock_pressed(unlock_id: String)
+signal seed_copy_pressed()
 signal action_pressed()
 signal new_run_pressed()
 
@@ -33,6 +36,7 @@ const TAB_MONSTERS: String = "monsters"
 const TAB_TRAPS: String = "traps"
 const TAB_ITEMS: String = "items"
 const TAB_EGGS: String = "eggs"
+const TAB_SOULS: String = "souls"
 const SELECT_MONSTER: String = "monster"
 const SELECT_TRAP: String = "trap"
 const SELECT_ITEM: String = "item"
@@ -89,10 +93,17 @@ var egg_list: VBoxContainer
 var reserve_list: VBoxContainer
 var reserve_buttons: Dictionary = {}
 
-## The four merged store tabs, keyed by TAB_* id. [member _tab] is visible.
+## The five merged store tabs, keyed by TAB_* id. [member _tab] is visible.
 var tab_buttons: Dictionary = {}
 var trap_list: VBoxContainer
 var items_list: VBoxContainer
+## Souls vault: one card per unlock plus a seed/outcome readout.
+var soul_buttons: Dictionary = {}
+var soul_list: VBoxContainer
+var soul_status_label: Label
+var seed_card_label: Label
+var last_run_label: Label
+var seed_copy_button: Button
 
 var _selected_kind: String = SELECT_MONSTER
 var _selected_monster_id: String = "slime"
@@ -106,8 +117,13 @@ var _card_scroll: ScrollContainer
 var _trap_scroll: ScrollContainer
 var _items_scroll: ScrollContainer
 var _egg_scroll: ScrollContainer
+var _soul_scroll: ScrollContainer
 var _tab: String = TAB_MONSTERS
+var _soul_vault: SoulVault = null
+var _soul_balance: int = 0
 var _egg_only_ids: Dictionary = {}
+## "kind:ref_id" -> unlock id, so gated stock cards can show their Souls price.
+var _soul_gates: Dictionary = {}
 var _egg_offer_id: String = ""
 var _reserve_signature: String = "<unset>"
 var _sidebar_visible: bool = true
@@ -140,8 +156,32 @@ func set_hoard(gold: int) -> void:
 
 
 func set_souls(souls: int) -> void:
+	_soul_balance = maxi(souls, 0)
 	if souls_label != null:
-		souls_label.text = "SOULS · %d" % maxi(souls, 0)
+		souls_label.text = "SOULS · %d" % _soul_balance
+	_refresh_soul_cards()
+
+
+## Feeds the Souls tab its session unlocks and the run's shareable seed card.
+func set_soul_vault(
+	vault: SoulVault, souls: int, run_seed: int, last_reason: String, last_award: int
+) -> void:
+	_soul_vault = vault
+	_soul_balance = maxi(souls, 0)
+	if soul_status_label != null:
+		soul_status_label.text = "SOULS · %d (spent permanently for this session)" % _soul_balance
+	if seed_card_label != null:
+		seed_card_label.text = "SEED · %d" % maxi(run_seed, 0)
+	if last_run_label != null:
+		var outcome: String = "—"
+		if last_reason == "win":
+			outcome = "WIN"
+		elif last_reason == "hoard_empty":
+			outcome = "LOSS"
+		elif last_reason == "breach":
+			outcome = "LOSS"
+		last_run_label.text = "LAST RUN · %s · +%d Souls" % [outcome, maxi(last_award, 0)]
+	_refresh_soul_cards()
 
 
 func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
@@ -205,6 +245,9 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 			Color(1.0, 1.0, 1.0, 1.0) if not reserve_card.disabled
 			else Color(1.0, 1.0, 1.0, 0.45)
 		)
+	# Re-apply the Souls gates after the generic enable pass above: locked stock
+	# cards stay dim even when the sidebar itself is visible.
+	_refresh_soul_cards()
 	if store_level_label != null:
 		store_level_label.visible = shopping
 		store_level_label.text = "NEXT RAID · LEVEL %d" % maxi(level, 1)
@@ -463,6 +506,7 @@ func _build_sidebar() -> void:
 	_add_tab(tabs, TAB_TRAPS, "TRAPS")
 	_add_tab(tabs, TAB_ITEMS, "ITEMS")
 	_add_tab(tabs, TAB_EGGS, "EGGS")
+	_add_tab(tabs, TAB_SOULS, "SOULS")
 
 	store_level_label = _section_label("NEXT RAID · LEVEL 1")
 	store_level_label.name = "StoreLevelLabel"
@@ -486,6 +530,10 @@ func _build_sidebar() -> void:
 	_egg_scroll = _make_list_scroll(column, "EggScroll")
 	egg_list = _make_list(_egg_scroll, "EggList", 6)
 	_build_egg_rows()
+
+	_soul_scroll = _make_list_scroll(column, "SoulScroll")
+	soul_list = _make_list(_soul_scroll, "SoulList", 6)
+	_build_soul_rows()
 
 	_select_tab(TAB_MONSTERS)
 
@@ -567,6 +615,8 @@ func _select_tab(tab_id: String) -> void:
 		_items_scroll.visible = tab_id == TAB_ITEMS
 	if _egg_scroll != null:
 		_egg_scroll.visible = tab_id == TAB_EGGS
+	if _soul_scroll != null:
+		_soul_scroll.visible = tab_id == TAB_SOULS
 	_style_tabs()
 
 
@@ -655,6 +705,169 @@ func _build_item_rows() -> void:
 		card.pressed.connect(func() -> void: item_pressed.emit(item_id))
 		items_list.add_child(card)
 		item_buttons[item_id] = card
+
+
+## The SOULS tab is options only: it never sells stats. Each card spends Souls
+## on an existing store row and stays owned for the session; the seed card keeps
+## the replay hook visible/shareable.
+func _build_soul_rows() -> void:
+	soul_status_label = _section_label("SOULS · 0 · options only")
+	soul_status_label.name = "SoulStatusLabel"
+	soul_list.add_child(soul_status_label)
+
+	var run_card := Panel.new()
+	run_card.name = "SeedCard"
+	run_card.custom_minimum_size = Vector2(0.0, 58.0)
+	run_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	run_card.add_theme_stylebox_override("panel", _style(CARD_FILL, SOULS, 2))
+	soul_list.add_child(run_card)
+
+	seed_card_label = _small_label_at("SEED · 0", "SeedLabel", 10.0, 6.0, 210.0, 22.0, 15, GOLD)
+	seed_card_label.tooltip_text = "Share this seed to replay L6+ draws and seeded events."
+	run_card.add_child(seed_card_label)
+	last_run_label = _small_label_at(
+		"LAST RUN · — · +0 Souls", "LastRunLabel", 10.0, 31.0, 210.0, 20.0, 11, MUTED
+	)
+	run_card.add_child(last_run_label)
+
+	seed_copy_button = _make_button("COPY", false)
+	seed_copy_button.name = "SeedCopyButton"
+	seed_copy_button.custom_minimum_size = Vector2(48.0, 22.0)
+	seed_copy_button.add_theme_font_size_override("font_size", 10)
+	seed_copy_button.pressed.connect(func() -> void: seed_copy_pressed.emit())
+	run_card.add_child(seed_copy_button)
+	seed_copy_button.position = Vector2(166.0, 18.0)
+
+	var unlock_header := _section_label("UNLOCKS · store options, never flat power")
+	unlock_header.name = "SoulUnlockHeader"
+	soul_list.add_child(unlock_header)
+
+	var defs: Dictionary = DataDB.get_soul_unlocks()
+	var ids: Array[String] = []
+	for unlock_id in defs:
+		ids.append(str(unlock_id))
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var a_def: SoulUnlockDef = defs[a]
+		var b_def: SoulUnlockDef = defs[b]
+		if a_def.cost == b_def.cost:
+			return a < b
+		return a_def.cost < b_def.cost
+	)
+	for unlock_id in ids:
+		var def: SoulUnlockDef = defs[unlock_id]
+		var kind_label: String = "monster" if def.kind == SoulUnlockDef.KIND_MONSTER else "trap"
+		var card: Button = _make_stock_card(
+			unlock_id,
+			def.display_name,
+			"%dS" % def.cost,
+			def.subtitle_text,
+			"Spend %d Souls to add the %s to the %s tab for this session." % [
+				def.cost, def.display_name, kind_label
+			]
+		)
+		card.name = "Soul%sCard" % unlock_id.capitalize()
+		card.pressed.connect(_on_soul_unlock_pressed.bind(unlock_id))
+		soul_list.add_child(card)
+		soul_buttons[unlock_id] = card
+
+
+func _on_soul_unlock_pressed(unlock_id: String) -> void:
+	soul_unlock_pressed.emit(unlock_id)
+
+
+## Keeps the Souls cards, the shareable seed, and the gated store cards in sync.
+## Called from [method set_souls], [method set_soul_vault], and [method set_phase].
+func _refresh_soul_cards() -> void:
+	if soul_list == null:
+		return
+	if soul_status_label != null:
+		soul_status_label.text = "SOULS · %d · options only" % _soul_balance
+	if seed_card_label != null:
+		seed_card_label.tooltip_text = (
+			"Share this seed to replay L6+ draws and seeded events."
+		)
+	_soul_gates.clear()
+	var defs: Dictionary = DataDB.get_soul_unlocks()
+	for unlock_id in defs:
+		var def: SoulUnlockDef = defs[unlock_id]
+		_soul_gates["%s:%s" % [def.kind, def.ref_id]] = unlock_id
+
+	for unlock_id in soul_buttons:
+		var card: Button = soul_buttons[unlock_id]
+		var def: SoulUnlockDef = DataDB.get_soul_unlock(unlock_id)
+		if def == null:
+			continue
+		var owned: bool = _soul_vault != null and _soul_vault.is_unlocked(unlock_id)
+		var affordable: bool = _soul_balance >= def.cost
+		card.disabled = not _sidebar_visible or owned or not affordable
+		card.modulate = (
+			Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
+			else Color(1.0, 1.0, 1.0, 0.45)
+		)
+		var price_label: Label = card.get_node_or_null("Price")
+		if price_label != null:
+			price_label.text = "OWNED" if owned else "%dS" % def.cost
+			price_label.add_theme_color_override(
+				"font_color", MUTED if owned else SOULS
+			)
+		var kind_label: String = "monster" if def.kind == SoulUnlockDef.KIND_MONSTER else "trap"
+		card.tooltip_text = (
+			"%s — %s\n%s" % [
+				def.display_name,
+				"owned for this session" if owned else "%d Souls · %s" % [def.cost, kind_label],
+				def.subtitle_text
+			]
+		)
+
+	for monster_id in monster_buttons:
+		var gate_id: String = str(_soul_gates.get("monster:%s" % str(monster_id), ""))
+		if gate_id.is_empty():
+			continue
+		var monster_card: Button = monster_buttons[monster_id]
+		var monster_def: MonsterDef = DataDB.get_monster_def(str(monster_id))
+		var unlocked: bool = _soul_vault != null and _soul_vault.is_unlocked(gate_id)
+		_apply_gate_to_card(
+			monster_card,
+			not unlocked,
+			"EGG ONLY" if monster_def != null and monster_def.egg_only
+			else "%dg" % (0 if monster_def == null else monster_def.cost),
+			"" if monster_def == null else monster_def.trait_text
+		)
+	for trap_id in trap_buttons:
+		var trap_gate_id: String = str(_soul_gates.get("trap:%s" % str(trap_id), ""))
+		if trap_gate_id.is_empty():
+			continue
+		var trap_card: Button = trap_buttons[trap_id]
+		var trap_def: TrapDef = DataDB.get_trap_def(str(trap_id))
+		var trap_unlocked: bool = _soul_vault != null and _soul_vault.is_unlocked(trap_gate_id)
+		_apply_gate_to_card(
+			trap_card,
+			not trap_unlocked,
+			"%dg" % DataDB.get_trap_price(str(trap_id)),
+			"" if trap_def == null else trap_def.trait_text
+		)
+
+
+## A Souls-locked card stays in the stock list but is dim and cannot be armed.
+func _apply_gate_to_card(
+	card: Button, locked: bool, unlocked_price: String, effect_text: String
+) -> void:
+	card.disabled = locked or not _sidebar_visible
+	card.modulate = (
+		Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
+		else Color(1.0, 1.0, 1.0, 0.45)
+	)
+	var price_label: Label = card.get_node_or_null("Price")
+	if price_label != null:
+		price_label.text = "SOUL LOCK" if locked else unlocked_price
+		price_label.add_theme_color_override("font_color", SOULS if locked else GOLD)
+	if locked:
+		card.tooltip_text = "%s — locked; unlock it in the SOULS tab with Souls." % effect_text
+	else:
+		var name_label: Label = card.get_node_or_null("Name")
+		card.tooltip_text = "%s — %s" % [
+			name_label.text if name_label != null else card.name, effect_text
+		]
 
 
 func _item_effect_line(def: ItemDef) -> String:

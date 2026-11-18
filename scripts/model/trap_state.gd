@@ -24,6 +24,10 @@ var active_ticks: int = 0
 ## Number of times this trap fired across the run (tests/UI).
 var trigger_count: int = 0
 
+## Optional combat-module field (§16.2). False is the base-game default; only
+## an enabled module may attach a pierce keyword to a trap.
+var pierce: bool = false
+
 
 func _init(p_def: TrapDef, p_room_id: int) -> void:
 	def = p_def

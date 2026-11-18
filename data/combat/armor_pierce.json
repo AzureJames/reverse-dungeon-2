@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "id": "armor_pierce",
+  "hook": "damage_calc",
+  "armor": {
+    "monsters": {
+      "golem": 4,
+      "mimic": 3,
+      "zombie": 0
+    },
+    "heroes": {
+      "h2": 2,
+      "h4": 2
+    }
+  },
+  "pierce": {
+    "heroes": {
+      "h3": true
+    },
+    "monsters": {
+      "golem": true
+    },
+    "traps": {
+      "skullsplitter": true
+    }
+  }
+}

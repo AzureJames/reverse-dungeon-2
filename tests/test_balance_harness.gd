@@ -1,0 +1,125 @@
+extends SceneTree
+
+## Headless check for the balance harness CLI helpers: option parsing, strategy
+## expansion, report paths, and the per-level aggregate used for printed rows.
+## Run: godot --headless --path . --script res://tests/test_balance_harness.gd
+
+const Harness = preload("res://scripts/tools/balance_harness.gd")
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	_test_parse_options()
+	_test_strategies()
+	_test_paths()
+	_test_summary()
+	if _failures == 0:
+		print("Balance harness checks passed (options, strategies, aggregation).")
+		quit(0)
+	else:
+		push_error("Balance harness checks failed: %d" % _failures)
+		quit(1)
+
+
+func _test_parse_options() -> void:
+	var args := PackedStringArray()
+	args.append("--headless")
+	args.append("--seeds=3")
+	args.append("--strategy=all")
+	args.append("--out=build/report.json")
+	var parsed: Dictionary = Harness.parse_options(args)
+	_check(bool(parsed.get("ok", false)), "the harness parses its CLI options")
+	var options: Dictionary = parsed.get("options", {})
+	_check(int(options.get("seeds", 0)) == 3, "--seeds sets the seed count")
+	_check(str(options.get("strategy", "")) == "all", "--strategy sets the policy")
+	_check(str(options.get("out", "")) == "build/report.json", "--out sets the JSON path")
+
+	var separate := PackedStringArray()
+	separate.append("--seeds")
+	separate.append("7")
+	separate.append("--strategy")
+	separate.append("traps")
+	var separate_parsed: Dictionary = Harness.parse_options(separate)
+	_check(bool(separate_parsed.get("ok", false)), "separate option values parse")
+	_check(int(separate_parsed["options"].get("seeds", 0)) == 7, "--seeds N sets the count")
+
+	var help: Dictionary = Harness.parse_options(PackedStringArray(["--help"]))
+	_check(bool(help.get("ok", false)) and bool(help.get("help", false)), "--help is accepted")
+	var bad: Dictionary = Harness.parse_options(PackedStringArray(["--seeds=0"]))
+	_check(not bool(bad.get("ok", true)), "zero seeds is rejected")
+	var bad_strategy: Dictionary = Harness.parse_options(PackedStringArray(["--strategy=luck"]))
+	_check(not bool(bad_strategy.get("ok", true)), "an unknown strategy is rejected")
+
+
+func _test_strategies() -> void:
+	_check(Harness.effective_strategies("all") == Harness.STRATEGIES, "all expands to every policy")
+	_check(Harness.effective_strategies("monsters") == ["monsters"], "one policy stays singular")
+	_check(Harness.effective_strategies("nope").is_empty(), "unknown policies expand to nothing")
+
+
+func _test_paths() -> void:
+	_check(
+		Harness.normalize_out_path("build/report.json") == "res://build/report.json",
+		"relative JSON paths land under res://"
+	)
+	_check(
+		Harness.normalize_out_path("res://report.json") == "res://report.json",
+		"res:// paths are left alone"
+	)
+	_check(Harness.normalize_out_path("") == "", "an empty out path stays empty")
+
+
+func _test_summary() -> void:
+	var rows: Array[Dictionary] = [
+		_row("balanced", 1, 120, 100, 7, 0, 2, 2, false, false),
+		_row("balanced", 1, 100, 130, 14, 10, 3, 1, true, false),
+		_row("traps", 1, 120, 140, 0, 20, 2, 0, false, true),
+	]
+	var summary: Dictionary = Harness.summarize_rows(rows)
+	var balanced: Dictionary = summary["by_level"]["balanced|1"]
+	_check(int(balanced["runs"]) == 2, "the level bucket counts both balanced rows")
+	_check(is_equal_approx(float(balanced["theft_avg"]), 10.5), "theft averages across rows")
+	_check(is_equal_approx(float(balanced["breach_rate"]), 0.5), "breach is a reported rate")
+	_check(int(balanced["wins"]) == 0, "breach rows are not wins")
+	var traps: Dictionary = summary["by_level"]["traps|1"]
+	_check(int(traps["wins"]) == 1, "win flags survive aggregation")
+	_check(is_equal_approx(float(traps["gold_end_avg"]), 140.0), "gold curves average")
+	var totals: Dictionary = summary["totals"]
+	_check(int(totals["runs"]) == 3, "totals count every row")
+	_check(int(totals["breaches"]) == 1, "totals count breaches without enforcing the loss")
+
+
+func _row(
+	strategy: String,
+	level: int,
+	gold_start: int,
+	gold_end: int,
+	theft: int,
+	bounty: int,
+	spawned: int,
+	escaped: int,
+	breach: bool,
+	win: bool
+) -> Dictionary:
+	return {
+		"strategy": strategy,
+		"level": level,
+		"gold_start": gold_start,
+		"gold_end": gold_end,
+		"theft": theft,
+		"bounty": bounty,
+		"spawned": spawned,
+		"escaped": escaped,
+		"breach": breach,
+		"kills": 0,
+		"monsters_downed": 0,
+		"ticks": 100,
+		"win": win,
+	}
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		push_error("FAIL: %s" % message)

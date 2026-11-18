@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "unlocks": [
+	{
+	  "id": "unlock_boulder",
+	  "kind": "trap",
+	  "ref_id": "boulder",
+	  "name": "Boulder",
+	  "cost": 8,
+	  "subtitle": "cheap single-target burst · 45 damage"
+	},
+	{
+	  "id": "unlock_gas_vent",
+	  "kind": "trap",
+	  "ref_id": "gas_vent",
+	  "name": "Gas Vent",
+	  "cost": 10,
+	  "subtitle": "cheap room cloud · 10 dmg/s for 3s"
+	},
+	{
+	  "id": "unlock_wraith",
+	  "kind": "monster",
+	  "ref_id": "wraith",
+	  "name": "Wraith",
+	  "cost": 16,
+	  "subtitle": "fast glass cannon · 50% dodge"
+	},
+	{
+	  "id": "unlock_mimic",
+	  "kind": "monster",
+	  "ref_id": "mimic",
+	  "name": "Mimic",
+	  "cost": 18,
+	  "subtitle": "trap-chest lure · mid-cost bruiser"
+	}
+  ]
+}

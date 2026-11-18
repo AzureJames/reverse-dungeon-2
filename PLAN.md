@@ -237,8 +237,8 @@ room heal.
 - **One scene, no diegetic shop:** the **Dungeon scene** owns both building and
   raids, and the right-hand **store sidebar** is where you spend gold between
   raids to upgrade the dungeon (corridors, monsters, traps, items, eggs,
-  re-arms). The sidebar is tabbed **Monsters / Traps / Items / Eggs** and stays
-  on the board in both BUILD and STORE; there is **no separate store scene**.
+  re-arms). The sidebar is tabbed **Monsters / Traps / Items / Eggs / Souls** and
+  stays on the board in both BUILD and STORE; there is **no separate store scene**.
   Heroes never shop in your dungeon.
 - **No mid-raid hero leveling.** Heroes do **not** level up during a raid —
   there is no in-raid gold sink and no "stop them before they level" clock.
@@ -530,7 +530,8 @@ trap-room trap.
 - **Kill bounty:** defeating a hero pays `10g × hero level` (see §6) — a flat
   linear payout, so a kill always pays and theft is always worth preventing.
 - Wave composition scales per level; **bosses sit on levels 5, 10, 15, and
-  20** — each a named Boss Hero with breaking tools (**room destruction, AoE**).
+  20** — each a named Boss Hero using its archetype abilities and stat
+  multipliers. **Room destruction is shelved**; bosses do not smash rooms.
   Bosses do **not** unlock doors — the lock is answered only by the key, or by
   a wizard's 25% pick (§4.1). Defeating the level-20 boss wins the run
   (§11.1).
@@ -623,9 +624,10 @@ non-boss heroes with **+10 percentage points detect** and an "Elite" name prefix
 is in: downing the L20 final boss wins, a failed L20 raid returns to the store
 and can be retried, an empty Hoard still loses, and both a win and a loss pay
 **Souls** that carry into the next run and show in the HUD (the award formula is
-a first pass, flagged §11). The breach rule is **currently disabled** (the code
-keeps it commented); boss room-breaking and a fresh run seed per run stay with
-the rest of the M7 run loop.
+a first pass, flagged §11). Each default run now rolls a **fresh seed**; passing
+an explicit non-negative seed still replays deterministically. The breach rule is
+**currently disabled** (the code keeps it commented). **Boss room-breaking is
+shelved**: bosses keep their archetype abilities and still never unlock doors.
 
 - **Breach rule (levels 3+):** if **most of the party** breaches and escapes,
   the level is lost. The denominator is the **wave as spawned**, not the
@@ -644,9 +646,9 @@ the rest of the M7 run loop.
   permanent answer — revealable traps stay viable most levels.
 - Escalation: L2 focus-fire the weakest guard; **L3 the guaranteed dwarf
   arrives** (trap detection enters the game); L4 fighters add real DPS; **L6
-  wizard joins** (AoE + the only lock-picker); L5 boss smashes rooms, not locks.
-  Bosses at 10/15/20 add one new rule each (adds, room destruction, final
-  escalation).
+  wizard joins** (AoE + the only lock-picker); L5 brings the boss's archetype
+  kit, not a lock bypass (**room-smash shelved**). Bosses at 10/15/20 keep their
+  archetype kits and scaled statlines (adds, AoE, final escalation).
 
 ### Rhythm ultimate (active raid input, once per room)
 
@@ -709,7 +711,17 @@ premium monsters demand precision:
   added to the store pool, an extra egg slot, new starting layouts/themes.
   Souls never sell flat stats — a fresh run is never weaker because you haven't
   ground yet. This is the whole meta layer.
-- Run seed visible + shareable (the graph layout is the replay hook).
+- **First-pass spend tab (in):** the merged sidebar has a **SOULS** tab with one
+  session-wide vault. It reuses four existing store rows rather than authoring
+  new art: **Boulder (8 Souls)**, **Gas Vent (10)**, **Wraith (16)**, and
+  **Mimic (18)**. An unlock adds that row to **direct stock only**; stats, gold
+  prices, and the egg pool are unchanged, and a bought option stays owned across
+  **R/new runs** in the session. Gated rows stay visible as "SOUL LOCK" until
+  bought. **The four rows and their costs are flagged for confirmation** — they
+  were chosen to ship the options-only loop, not derived from a balance pass.
+- Run seed visible + shareable (the graph layout is the replay hook). The SOULS
+  tab's **seed card** shows `SEED · <n>` with a **COPY** button, plus the last
+  run's outcome and Souls award.
 
 ### 11.1 Run end (no prestige)
 
@@ -723,10 +735,11 @@ premium monsters demand precision:
   There is **no Rebirth**: no second currency, no stacked "new game+" multiplier,
   no re-locking of content. A finished run is a score plus Souls, not a reset
   button for a harder copy of the game.
-- Souls are spent in the store sidebar's meta tab (§6). The seed card shows the run seed
-  and whether it was won or lost — the share hook is the layout, not a prestige
-  count. *(The award/carry/HUD readout are in; the Souls spend tab and seed card
-  remain.)*
+- Souls are spent in the store sidebar's **SOULS** tab (§6, §13). The seed card
+  shows the run seed, a COPY button, and whether the last run was won or lost —
+  the share hook is the layout, not a prestige count. *(The award/carry/HUD
+  readout, the spend tab/vault, and the seed card are in; the unlock rows/costs
+  are flagged for confirmation.)*
 
 **Why cut Rebirth:** it duplicated the 20-level run with a bigger number while
 adding a second progression axis to balance. The roguelite loop already ends in
@@ -744,9 +757,9 @@ Three compounding build identities. Numbers are targets, not final.
 
 **Counter clock.** Each loop's counter is telegraphed by level, so pivoting is a
 skill rather than a gotcha: guaranteed dwarf + breach-majority (L3), boss
-room-smash (L5), **wizard joins — AoE + the 25% lock-pick** (L6), dwarves become
-random draws (L4+), elite detect buffs (L16+). No counter is ever "the boss
-unlocks your door."
+archetype kit at L5 (**room-smash shelved**), **wizard joins — AoE + the 25%
+lock-pick** (L6), dwarves become random draws (L4+), elite detect buffs (L16+).
+No counter is ever "the boss unlocks your door."
 
 ### 11.3 Hero names
 
@@ -783,8 +796,12 @@ identity in the game is the dungeon.
   optional fields; the base schema never changes shape.
 - **Determinism:** separate seeded RNG streams per system (`spawn`, `detect`,
   `loot`, `crit`) so tuning one system never invalidates unrelated replays.
-- **Balance harness:** a headless CLI sim runs N seeds × fixed build strategies
-  and reports per-level breach/win rates; the §16.2 acceptance tests run here.
+- **Balance harness (first pass shipped):** a headless CLI sim (`scripts/tools/
+  balance_harness.gd`) runs N seeds × fixed `balanced` / `monsters` / `traps`
+  build policies (`all` runs the three) through the real raid loop and prints
+  per-level win/breach/theft/bounty/gold rows plus a JSON report. Breach is a
+  reported metric only (the loss stays disabled), no ultimate taps are sent,
+  and invariant failures exit non-zero; the §16.2 acceptance tests run here.
 - **Persistence:** mid-run save/restore (runs are 25–40 min) + versioned seed
   cards (`seed + module flags`).
 - **Hero budget:** a max-concurrent-hero cap (e.g. 12); a wave that would exceed
@@ -820,14 +837,17 @@ identity in the game is the dungeon.
   linked for free; the other six rooms need purchased corridors (M0).
 - **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — Hoard plate, Souls
   chip, phase
-  chip, the tabbed **store sidebar** (**Monsters / Traps / Items / Eggs**),
-  action buttons, and one short status strip. The sidebar is the one store UI and
-  shows in **BUILD and STORE**; RAID and RESULTS hide it. Its Monsters tab
+  chip, the tabbed **store sidebar**
+  (**Monsters / Traps / Items / Eggs / Souls**), action buttons, and one short
+  status strip. The sidebar is the one store UI and shows in **BUILD and STORE**;
+  RAID and RESULTS hide it. Its Monsters tab
   scrolls the full 12-monster roster cheapest-first; Traps lists the six §6.1
   trap cards; Items lists the four §8 items; Eggs shows one level offer plus the
-  incubation/reserve state. Only the starter trio
+  incubation/reserve state; Souls holds the session vault cards and the seed
+  card. Only the starter trio
   (Slime/Bat/Skeleton) has hotkeys **1/2/3**; every other card is a click. The
-  egg-only Dragon Whelp card stays visible but locked ("EGG ONLY"). There is no
+  egg-only Dragon Whelp card stays visible but locked ("EGG ONLY"), and
+  Souls-gated direct-stock rows show "SOUL LOCK" until bought. There is no
   Continue button. The controller feeds it state and reacts to its signals; UI
   is rectangles and short copy, not a long control-sentence bar.
 - **Results → store:** RESULTS holds for **1 s**, a full-screen overlay fades
@@ -835,13 +855,14 @@ identity in the game is the dungeon.
   switch) and the screen fades back in. `GameState` runs the between-raid
   cleanup on RESULTS→STORE (roamer return, slime split, egg hatch, downed
   restore, level advance, offer refresh); the sidebar shows the live Hoard, the
-  next level, the four stock tabs, and a BACK TO DUNGEON button that flips to
+  next level, the four stock tabs plus the Souls meta tab, and a BACK TO
+  DUNGEON button that flips to
   BUILD. Store placements spend gold immediately (a reserve deploy is free);
   corridor purchases stay available too.
 - **Raid camera:** presentation-only `scripts/ui/camera_rig.gd` on `Camera2D`.
-  BUILD/RESULTS frame the whole board at **1.0×**; during a raid it zooms to
-  **2.5×** (about half the board — roughly 3 columns × 2.5 rows at 1152×648)
-  and smoothly follows the **centroid of living heroes**, clamped to the board.
+  BUILD/RESULTS frame the whole board at **1.2×**; during a raid it zooms to
+  **2.0×** (about half the board) and smoothly follows the **centroid of living
+  heroes**, clamped to the board.
   Snaps on phase changes, follows during RAID; the sim never reads camera state,
   so replays and fixed-step tests stay deterministic.
 - Implication: building = buying the specific 15g corridor gap that opens a
@@ -860,8 +881,9 @@ identity in the game is the dungeon.
 | 4 | ✅ Traps, items, bait-weighted routing                | hero bait changes a hero's route; traps dodge locally |
 | 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→STORE; the hatched monster deploys free from the reserve |
 | 6 | ✅ Single key/lock + inbound backtrack + wizard pick   | hero backtracks to key, re-walks gauntlet, then loots; lock regenerates next raid |
-| 7 | Run structure: 20 levels, bosses 5/10/15/20, Souls meta | full loop, restart in <5 s |
-| 8 | Souls vault (2 traps + 2 monsters), balance, juice   | Souls unlock content; "one more run" |
+| 7 | ✅ Run structure: 20 levels, bosses 5/10/15/20, Souls meta | full loop, restart in <5 s |
+| 8 | ✅ Headless balance harness; Souls vault (2 traps + 2 monsters), balance, juice | harness sweeps N seeds × fixed policies and reports per-level rows; vault/seed card in; unlock rows/costs, tuning, and juice remain flagged |
+| 9 | ✅ Opt-in combat modules: framework + `armor_pierce` | all modules default off; a config/per-run flag loads `data/combat/<id>.json` through one sim hook; armored Golem still takes chip damage and pierce ignores armor; other modules remain unshipped |
 
 **M0–M6 are implemented:** `DungeonGraph` models the fixed board and starts
 the top-row/right-column L open, `BuildSystem` sells specific 15g corridor gaps
@@ -886,9 +908,9 @@ RESULTS→STORE (the phase chip shows the level). M7 adds the seeded L6–20 rar
 draws and L16–19 elite variants. RESULTS
 is read-only: it holds for **1 s**, fades for **2 s**, then the store sidebar
 opens **in place on the board** and fades back in — no Continue button, no
-scene switch. The sidebar carries the **Monsters / Traps / Items / Eggs** tabs,
-the live Hoard, the next level, and a BACK TO DUNGEON button; store placements
-spend gold immediately. The HUD is contained in
+scene switch. The sidebar carries the **Monsters / Traps / Items / Eggs / Souls**
+tabs, the live Hoard, the next level, and a BACK TO DUNGEON button; store
+placements spend gold immediately. The HUD is contained in
 `scripts/ui/hud.gd` as compact panels, tabbed stock lists, and one short status
 strip; the store sidebar shows in BUILD and STORE. Acceptance is headless
 (`tests/test_m0*.gd` … `tests/test_m6*.gd`, `tests/test_store_scene.gd`): the
@@ -919,8 +941,10 @@ stay scripted), and L16–19 elites add +10 detect to a seeded 25% of non-boss
 heroes (numbers flagged for confirmation). The **L20 win + Souls core** is in:
 a downed final boss wins, an escaped boss leaves level 20 retryable, both wins
 and losses award Souls by the flagged §11 formula, the total carries across
-session runs, and the HUD shows it. Boss room-breaking, the Souls spend tab, and
-a fresh run seed per run remain.
+session runs, and the HUD shows it. Each default run rolls a fresh seed; explicit
+seeds still replay deterministically. Boss room-breaking is **shelved**: bosses
+keep their archetype abilities and still never unlock doors. The Souls spend
+tab and seed card are in (four gated store rows; rows/costs flagged).
 
 ## 15. Design Decisions (locked)
 
@@ -945,7 +969,11 @@ a fresh run seed per run remain.
   Entrance** on the entrance side (fewest corridor hops, ties lowest id), which
   makes the key run re-walk the gauntlet. It holds the key plus **one monster
   slot** and no trap. A picked or keyed lock opens **party-wide for that raid**;
-  bosses never unlock doors — their tools are room destruction and AoE.
+  bosses never unlock doors. **Room destruction is shelved** — bosses use their
+  archetype abilities and stat multipliers only.
+- **Bosses use archetype kits:** at **5 / 10 / 15 / 20** a boss brings its
+  archetype's normal abilities and scaled statline. **Room-breaking is shelved**;
+  bosses do not smash rooms, pick locks, or unlock doors.
 - **Trap detection:** every **non-dwarf** archetype has a **1–10% `detect`**
   chance; the **dwarf** is the dedicated detector (~75%, trap-detector tank).
   **Detection is shared knowledge** — if one hero detects a trap, the whole
@@ -991,8 +1019,9 @@ a fresh run seed per run remain.
   level-20 final boss completes the run (an escaped final boss leaves level 20
   retryable). **No Rebirth / prestige loop** — a finished run awards
   **Souls**, which unlock **options** (monster types, trap varieties, an egg
-  slot, layouts), never flat power. A fresh run is never weaker for lack of
-  grinding.
+  slot, layouts), never flat power. The shipped first pass gates four direct
+  store rows through a session vault (§11); a fresh run keeps its base options
+  and is never weaker for lack of grinding.
 - **Monsters do not level:** no XP, no veteran pips. A maxed room upgrades by
   **selling (~50% refund) and buying a bigger body** — the roster is the ladder.
 - **Buyable depth:** monster prices span **15–150g**; items cost **20–45g per
@@ -1025,13 +1054,21 @@ a fresh run seed per run remain.
 - **No loot recovery:** gold leaves only via a hero that reaches the Hoard and
   exits; kills pay bounties only.
 - **Souls:** meta-currency earned when a run ends (win or loss) by the
-  first-pass `levels cleared + rooms opened + heroes killed + monsters fielded`
-  formula (flagged for tuning); spends on **unlocks/options only** (monster
-  types, trap varieties, egg slot, layouts) — never flat stats. The total
-  carries across session runs and shows in the HUD.
+  first-pass `levels cleared + rooms opened past the starting L + heroes killed
+  + monsters fielded` formula (flagged for tuning); spends on **unlocks/options
+  only** (monster types, trap varieties, egg slot, layouts) — never flat stats.
+  The total
+  carries across session runs and shows in the HUD. The four first-pass vault
+  rows and their costs are flagged (§11).
+- **Combat modules (M9):** every later combat system is opt-in and off by
+  default; `armor_pierce` is the only shipped module. It uses flat armor 0–15
+  with a 1-damage floor and a pierce keyword; confirmed rows are **Golem 4 /
+  Mimic 3 / Zombie 0** monster armor, **Fighter 2 / Cleric 2** hero armor, and
+  pierce on **Wizard, Golem, and Skullsplitter**. Base tables are never rewritten
+  and the other §16.2 modules stay off/unshipped.
 - **One real scene, merged store:** the Dungeon scene is the only scene; the
-  post-raid store is the same right-hand **Monsters / Traps / Items / Eggs
-  sidebar** used in BUILD, opening in place after RESULTS. Raid sim / meta UI are
+  post-raid store is the same right-hand **Monsters / Traps / Items / Eggs /
+  Souls sidebar** used in BUILD, opening in place after RESULTS. Raid sim / meta UI are
   overlays. *(Reopened from the old "two real scenes" rule by directive; the
   separate `store.tscn` is removed.)*
 - **Graph archetypes:** The Gauntlet (linear, max exposure) vs. The Labyrinth
@@ -1088,12 +1125,19 @@ base game (M0–M8) runs with all modules disabled. A module:
   fields (`armor`, `resistances`, `damage_type`, `statuses`).
 - ships with its own acceptance test and can be toggled per-run.
 
+**M9 implementation note:** the framework and **`armor_pierce`** are shipped;
+all other matrix rows remain unshipped and off. `CombatModules` reads
+`combat.modules.<id>` (plus project-section aliases) and `GameState.new_run`
+also accepts explicit per-run flags. Optional fields are attached to raid
+instances at `RaidSim.start()`; base tables and archetypes are never rewritten.
+The confirmed rows below were retuned after the first pass and are no longer flagged.
+
 **Module matrix**
 
 | Module | Depends on | Hook | Optional fields | Priority |
 |--------|-----------|------|-----------------|----------|
 | `status_engine` | — | `status_apply` | `statuses[]` | 0 — foundation |
-| `armor_pierce` | — | `damage_calc` | `armor`, `pierce` | 1 |
+| `armor_pierce` | — | `damage_calc` | `armor`, `pierce` | 1 — shipped M9, off by default |
 | `slow` | `status_engine` | `speed_calc` | `slow_pct`, `slow_ms` | 2 |
 | `elements` | `armor_pierce` | `damage_calc` | `damage_type`, `resistances` | 3 |
 | `paralysis` | `status_engine` | `status_apply` | `stun_ms`, `stun_icd_ms` | 4 |
@@ -1106,7 +1150,11 @@ stun are all payloads; no bespoke code per effect.
 **Module specs (compressed):**
 
 - **`armor_pierce`** — `armor` 0–15 flat reduction, min 1 damage; `pierce` is a
-  **keyword** (not a stat) on 2–3 units/traps and ignores armor entirely.
+  **keyword** (not a stat) on 2–3 units/traps and ignores armor entirely. M9 ships
+  **Golem 4 / Mimic 3 / Zombie 0** monster armor and **Fighter 2 / Cleric 2** hero
+  armor, with pierce on **Wizard, Golem, and Skullsplitter**. These rows were
+  retuned and are **confirmed**. The hook covers hero attacks, monster attacks,
+  trap hits, and the rhythm ultimate.
 - **`slow`** — `slow_pct` 20–40%, `slow_ms` 2000–3000, refresh up to a 40% cap;
   affects move + attack speed; never removes control.
 - **`elements`** — `damage_type` ∈ {physical, fire, frost, poison}; resistances
@@ -1115,8 +1163,9 @@ stun are all payloads; no bespoke code per effect.
   returns, **bosses immune**, one premium source max.
 
 Each module ships with its own acceptance test: armored golem still takes chip
-damage, a slowed hero still acts, a fire roster visibly struggles vs frost, and
-no perma-lock is possible in a 30 s sim.
+damage (`tests/test_m9.gd`, shipped with `armor_pierce`), a slowed hero still
+acts, a fire roster visibly struggles vs frost, and no perma-lock is possible in
+a 30 s sim.
 
 **Balance warnings**
 - Armor + healer in a full 4-slot room can become unkillable; cap armor stacking and
@@ -1161,7 +1210,8 @@ no perma-lock is possible in a 30 s sim.
 - **Souls formula (flagged):** the build's first pass is `levels cleared +
   rooms opened past the starting L + heroes killed + monsters fielded`, with a
   win counting the L20 clear. Is that the right weighting, or should bosses /
-  wins carry a multiplier? Confirm before building the Souls spend tab.
+  wins carry a multiplier? The spend tab is in, so keep this flagged while
+  tuning the formula and the four vault rows/costs (§11).
 - **Post-win difficulty:** with Rebirth cut, does the game need any voluntary
   difficulty knob for repeat players, or is the seeded level roll enough?
 
@@ -1211,9 +1261,11 @@ economy:
 
 run:
   levels: 20
+  seed: "each default new_run() rolls a fresh positive seed; explicit non-negative seeds replay deterministically"
   level_advance: "RESULTS->STORE advances run.level, capped at 20; STORE->BUILD resumes building"
   results_exit: "RESULTS holds 1s -> 2s fade -> store sidebar opens in place on the same board; no continue button"
   bosses_on: [5, 10, 15, 20]
+  boss_room_breaking: "shelved; bosses keep archetype abilities and stat multipliers, never unlock doors"
   onboarding_levels: [1, 2, 3]   # base hero stats; threat by composition only
   on_end: "win at L20 when the final boss is downed (an escaped boss leaves L20 retryable) or lose on an empty hoard; breach loss temporarily disabled; award Souls; no Rebirth"
   breach_loss: "disabled in the build (rule kept commented); when enabled: L3+ strict majority of spawned wave"
@@ -1224,7 +1276,9 @@ souls:
   carry: session
   display: "HUD Souls chip"
   spends_on: "unlocks/options only (monster types, trap varieties, egg slot, layouts)"
-  spend_tab: pending
+  spend_tab: "in; five-tab sidebar with a session-wide SoulVault and gated direct stock"
+  seed_card: "SEED + COPY button + last-run outcome/award"
+  unlocks: {unlock_boulder: 8, unlock_gas_vent: 10, unlock_wraith: 16, unlock_mimic: 18}  # rows/costs flagged
   sells_power: false
 
 doors:
@@ -1321,17 +1375,19 @@ board:
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): rectangle panels, tabbed store sidebar (Monsters/Traps/Items/Eggs; 12-card roster sorted by cost, egg-only locked; one egg offer + reserve list), action buttons, short copy; sidebar shown in BUILD and STORE, hidden during raids/results; post-raid store opens in place"
-  camera: "presentation-only; build/results/store 1.0x full board; raid 2.5x follows living-hero centroid, clamped to board"
+  hud: "one contained script (scripts/ui/hud.gd): rectangle panels, five-tab store sidebar (Monsters/Traps/Items/Eggs/Souls; 12-card roster sorted by cost, egg-only and Souls-gated rows locked; one egg offer + reserve list; SoulVault cards + seed card), action buttons, short copy; sidebar shown in BUILD and STORE, hidden during raids/results; post-raid store opens in place"
+  camera: "presentation-only; build/results/store 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
-  balance_harness: "headless CLI: N seeds x strategies -> breach/win rates"
+  balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|all -> per-level win/breach/theft/gold rows + JSON; breach reported only, no ultimate taps"
   persistence: "mid-run save + seed cards (seed + module flags)"
   hero_budget_cap: 12
   tick_rate_hz: 30
 
 future_modules:   # off by default, M8+
   contract: "data/combat/<id>.json + combat.modules.<id> flag + one sim hook"
+  shipped: [armor_pierce]
   modules: [status_engine, armor_pierce, slow, elements, paralysis]
+  armor_pierce: "M9; damage_calc; flat armor 0-15 with min 1 damage; pierce keyword ignores armor; confirmed rows in data/combat/armor_pierce.json"
 
 art:
   tiles: dungeon_tiles.png
@@ -1350,16 +1406,18 @@ decisions:
   - "items: hero bait + ATK/attack-speed/HP"
   - "eggs: 50% price, share the 4 monster slots, one deterministic depth-weighted offer per level, hatch at RESULTS->STORE into a free-deploy reserve; lost runs never hatch"
   - "hero path priorities: monster -1, nothing -0.1, trap -0.1, baited monster +0.2; living bait overrides monster; ties lowest room id"
-  - "no Rebirth; Souls unlock options only"
+  - "no Rebirth; Souls unlock options only; the five-tab spend tab uses a session-wide vault that gates direct stock rows (rows/costs flagged) and never sells flat power; seed card shares the run seed"
   - "L20 win when the final boss is downed; an escaped final boss keeps L20 retryable; Souls award on win or loss, carry across session runs, and show in the HUD (formula flagged)"
   - "hero names reused by same-class heroes; no rivals"
   - "kill bounty 10g x hero level; theft 7g x hero level; breach = spawned wave"
   - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g"
+  - "combat modules: all opt-in and off by default; armor_pierce is the only shipped M9 module; confirmed rows live in data/combat/armor_pierce.json; base tables are never rewritten; other §16.2 modules stay off/unshipped"
   - "waves: 20-level table; RESULTS->STORE advances level; bosses at 5/10/15/20 replace the level scalar"
+  - "boss room-breaking shelved: bosses keep archetype abilities + stat multipliers only; no room destruction, lock-picking, or door unlocking"
   - "results exit: 1s hold -> 2s fade -> store sidebar opens in place on the same board and fades back in; no continue button"
   - "between-raid cleanup on RESULTS->STORE: roamer return, slime split, egg hatch, downed restore, level advance, egg offer refresh"
-  - "merged store: one real scene (dungeon); the post-raid store is the same tabbed Monsters/Traps/Items/Eggs sidebar used in BUILD; store.tscn removed"
+  - "merged store: one real scene (dungeon); the post-raid store is the same tabbed Monsters/Traps/Items/Eggs/Souls sidebar used in BUILD; store.tscn removed"
 
 nice to have:
   - chaotic ai pathfinding within rooms so the game is less on rails. Try adding if game works well with current navigation.

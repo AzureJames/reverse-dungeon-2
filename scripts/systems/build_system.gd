@@ -35,6 +35,8 @@ var trap_defs: Dictionary
 var item_defs: Dictionary
 var egg_defs: Dictionary
 var rearm_costs: Dictionary
+## Optional session-wide Souls unlocks. Systems built without a vault skip gating.
+var soul_vault: SoulVault = null
 var last_error: String = ""
 
 ## The one deterministic egg offer for the run's current level (§7). Refreshed
@@ -56,7 +58,8 @@ func _init(
 	p_trap_defs: Dictionary = {},
 	p_item_defs: Dictionary = {},
 	p_rearm_costs: Dictionary = {},
-	p_egg_defs: Dictionary = {}
+	p_egg_defs: Dictionary = {},
+	p_soul_vault: SoulVault = null
 ) -> void:
 	graph = p_graph
 	run = p_run
@@ -66,6 +69,7 @@ func _init(
 	item_defs = p_item_defs.duplicate()
 	egg_defs = p_egg_defs.duplicate()
 	rearm_costs = p_rearm_costs.duplicate(true)
+	soul_vault = p_soul_vault
 
 
 ## Buys the corridor across the gap between two adjacent rooms (§4.3 PLAN.md).
@@ -161,6 +165,9 @@ func place_monster(room_id: int, def_id: String) -> bool:
 		return false
 	if def.egg_only:
 		last_error = "%s is egg-only and cannot be bought directly." % def.display_name
+		return false
+	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_MONSTER, def_id):
+		last_error = "%s is locked — unlock it with Souls." % def.display_name
 		return false
 	if not run.can_afford(def.cost):
 		last_error = "Need %dg for a %s; the hoard has %dg." % [
@@ -320,6 +327,9 @@ func place_trap(room_id: int, trap_id: String) -> bool:
 	if def == null:
 		push_error("BuildSystem: traps.json has no '%s'." % trap_id)
 		last_error = "That trap is not in the stock."
+		return false
+	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_TRAP, trap_id):
+		last_error = "%s is locked — unlock it with Souls." % def.display_name
 		return false
 	var cost: int = _cost("trap_%s" % trap_id)
 	if cost < 0:

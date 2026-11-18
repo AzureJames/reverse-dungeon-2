@@ -17,6 +17,8 @@ signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
 const TICKS_PER_SECOND: int = 30
 
 var graph: DungeonGraph
+## Optional module hook owner. Null keeps the base trap damage path unchanged.
+var modules: CombatModules = null
 var last_event: Dictionary = {}
 var traps_triggered_total: int = 0
 var trap_damage_total: int = 0
@@ -28,6 +30,10 @@ var _poison: Dictionary = {}
 var _downed_heroes: Array[HeroState] = []
 ## Set by RaidSim before each step so room-wide triggers see the live party.
 var _active_heroes: Array[HeroState] = []
+
+
+func _init(p_modules: CombatModules = null) -> void:
+	modules = p_modules
 
 
 ## Resets raid-only trap state. Masterwork uses persist between raids.
@@ -183,7 +189,10 @@ func _tick_poison(tick: int) -> void:
 func _strike(hero: HeroState, trap: TrapState, damage: int, tick: int = -1) -> void:
 	if hero == null or not hero.is_alive() or damage <= 0:
 		return
-	var applied: int = mini(damage, hero.hp)
+	var final_damage: int = damage if modules == null else modules.damage_calc(
+		damage, trap, hero, "trap"
+	)
+	var applied: int = mini(final_damage, hero.hp)
 	hero.take_damage(applied)
 	trap_damage_total += applied
 	if not hero.is_alive() and not _downed_heroes.has(hero):

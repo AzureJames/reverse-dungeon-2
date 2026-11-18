@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Headless merged-store check: RESULTS holds for 1 s, fades for 2 s, then the
 ## store sidebar opens on the same dungeon board (no scene switch). The sidebar
-## carries the Monsters/Traps/Items/Eggs tabs, spending works by placing on the
+## carries the Monsters/Traps/Items/Eggs/Souls tabs, spending works by placing on the
 ## map in STORE, and BACK TO DUNGEON returns to BUILD at the advanced level.
 ## Run: godot --headless --path . --script res://tests/test_store_scene.gd
 
@@ -88,16 +88,19 @@ func _run() -> void:
 	var trap_list: VBoxContainer = hud.trap_list
 	var items_list: VBoxContainer = hud.items_list
 	var egg_list: VBoxContainer = hud.egg_list
+	var soul_list: VBoxContainer = hud.soul_list
 	var store_level: Label = hud.store_level_label
-	_check(tab_buttons.size() == 4, "the store sidebar has four tabs")
+	_check(tab_buttons.size() == 5, "the store sidebar has five tabs")
 	var monsters_tab: Button = tab_buttons.get("monsters")
 	var traps_tab: Button = tab_buttons.get("traps")
 	var items_tab: Button = tab_buttons.get("items")
 	var eggs_tab: Button = tab_buttons.get("eggs")
+	var souls_tab: Button = tab_buttons.get("souls")
 	_check(monsters_tab != null and monsters_tab.text == "MONSTERS", "the monsters tab is labelled")
 	_check(traps_tab != null and traps_tab.text == "TRAPS", "the traps tab is labelled")
 	_check(items_tab != null and items_tab.text == "ITEMS", "the items tab is labelled")
 	_check(eggs_tab != null and eggs_tab.text == "EGGS", "the eggs tab is labelled")
+	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
 	_check(hud.gold_label.text == "106g", "the sidebar header shows the live Hoard")
 	_check(store_level != null and "LEVEL 2" in store_level.text, "the sidebar names the next raid level")
 	_check(hud.action_button.text == "BACK TO DUNGEON", "the store action returns to the dungeon")
@@ -110,6 +113,7 @@ func _run() -> void:
 	_check(trap_list != null and not trap_list.is_visible_in_tree(), "the traps list starts hidden")
 	_check(items_list != null and not items_list.is_visible_in_tree(), "the items list starts hidden")
 	_check(egg_list != null and not egg_list.is_visible_in_tree(), "the eggs list starts hidden")
+	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the souls list starts hidden")
 
 	if traps_tab != null:
 		traps_tab.pressed.emit()
@@ -128,6 +132,11 @@ func _run() -> void:
 		eggs_tab.pressed.emit()
 		_check(egg_list != null and egg_list.is_visible_in_tree(), "the eggs tab shows the offer")
 		_check(items_list != null and not items_list.is_visible_in_tree(), "the items list hides again")
+	if souls_tab != null:
+		souls_tab.pressed.emit()
+		_check(soul_list != null and soul_list.is_visible_in_tree(), "the souls tab shows the vault")
+		_check(egg_list != null and not egg_list.is_visible_in_tree(), "the eggs list hides again")
+		_check(hud.seed_card_label != null, "the souls tab carries the seed card")
 	if monsters_tab != null:
 		monsters_tab.pressed.emit()
 		_check(monster_list != null and monster_list.is_visible_in_tree(), "the monsters tab returns")

@@ -39,6 +39,10 @@ var room_id: int = -1
 var regen: float = 1.0
 var regen_milli_per_second: int = 0
 var regen_milli_accumulator: int = 0
+## Optional combat-module fields (§16.2). Zero/false is the base-game default;
+## only an enabled module may attach non-default values at raid start.
+var armor: int = 0
+var pierce: bool = false
 var item_id: String = ""
 ## Effect id copied from [ItemDef] so routing can read the bait flag without a
 ## data lookup. Empty when no item is equipped.

@@ -1,0 +1,161 @@
+extends SceneTree
+
+## Headless Souls-tab check: the merged sidebar shows five tabs, the SOULS tab
+## carries the seed/outcome card and option list, locked stock cards open when
+## their option is bought with Souls, and the purchase spends no gold.
+## Run: godot --headless --path . --script res://tests/test_souls_scene.gd
+
+var _failures: int = 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	root.size = Vector2i(
+		int(ProjectSettings.get_setting("display/window/size/viewport_width", 1152)),
+		int(ProjectSettings.get_setting("display/window/size/viewport_height", 648))
+	)
+	var data = root.get_node_or_null("DataDB")
+	var state = root.get_node_or_null("GameState")
+	_check(state != null, "GameState autoload exists")
+	_check(data != null, "DataDB autoload exists")
+	if state == null or data == null:
+		_finish()
+		return
+	state.soul_vault = SoulVault.new(data.get_soul_unlocks())
+	state.new_run(4242)
+	state.run.souls = 30
+
+	var packed: PackedScene = load("res://dungeon.tscn")
+	_check(packed != null, "dungeon.tscn loads")
+	if packed == null:
+		_finish()
+		return
+	var dungeon: Node = packed.instantiate()
+	root.add_child(dungeon)
+	current_scene = dungeon
+	await process_frame
+
+	var controller: Node = dungeon
+	controller.set_process(false)
+	var hud = dungeon.get_node_or_null("UI/HUD")
+	_check(hud != null, "the dungeon HUD exists")
+	if hud == null:
+		_finish()
+		return
+	var status_label: Label = hud.status_label
+	var tab_buttons: Dictionary = hud.tab_buttons
+	var monster_list: VBoxContainer = hud.monster_buttons["slime"].get_parent()
+	var trap_list: VBoxContainer = hud.trap_list
+	var soul_list: VBoxContainer = hud.soul_list
+	var souls_tab: Button = tab_buttons.get("souls")
+	_check(tab_buttons.size() == 5, "the sidebar has five tabs")
+	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
+	_check(soul_list != null, "the souls list exists")
+	_check(monster_list != null and monster_list.is_visible_in_tree(), "monsters are the default tab")
+	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the souls list starts hidden")
+	_check(hud.soul_buttons.size() == 4, "the souls tab lists four unlocks")
+
+	_check(hud.seed_card_label != null, "the souls tab carries the seed card")
+	_check(hud.seed_card_label.text == "SEED · 4242", "the seed card shows the explicit seed")
+	_check(
+		hud.last_run_label.text == "LAST RUN · — · +0 Souls",
+		"the seed card starts with no last-run outcome"
+	)
+	_check(
+		hud.soul_status_label.text == "SOULS · 30 · options only",
+		"the souls line shows the live balance"
+	)
+	_check(hud.seed_copy_button != null, "the seed card has a copy button")
+	if hud.seed_copy_button != null:
+		hud.seed_copy_button.pressed.emit()
+		_check("Seed 4242 copied" in status_label.text, "the copy button reports the shareable seed")
+
+	if souls_tab != null:
+		souls_tab.pressed.emit()
+		_check(soul_list.is_visible_in_tree(), "the souls tab opens the vault")
+		_check(not monster_list.is_visible_in_tree(), "the monsters list hides")
+
+	var wraith_card: Button = hud.monster_buttons["wraith"]
+	var boulder_card: Button = hud.trap_buttons["boulder"]
+	var slime_card: Button = hud.monster_buttons["slime"]
+	_check(wraith_card.disabled, "a Souls-locked monster card is disabled")
+	_check(
+		wraith_card.get_node("Price").text == "SOUL LOCK",
+		"the locked monster card names its gate"
+	)
+	_check(boulder_card.disabled, "a Souls-locked trap card is disabled")
+	_check(
+		boulder_card.get_node("Price").text == "SOUL LOCK",
+		"the locked trap card names its gate"
+	)
+	_check(not slime_card.disabled, "ungated stock stays buyable")
+
+	var gold_before: int = state.run.gold
+	hud.soul_buttons["unlock_boulder"].pressed.emit()
+	_check(state.soul_vault.is_unlocked("unlock_boulder"), "the card buys the vault option")
+	_check(state.run.souls == 22, "the card spends 8 Souls")
+	_check(state.run.gold == gold_before, "the card spends no gold")
+	_check("Boulder unlocked" in status_label.text, "the status names the new option")
+	var bought_card: Button = hud.soul_buttons["unlock_boulder"]
+	_check(
+		bought_card.get_node("Price").text == "OWNED",
+		"the bought option card becomes OWNED"
+	)
+	_check(bought_card.disabled, "a bought option cannot be bought twice")
+	_check(not boulder_card.disabled, "the unlocked trap joins direct stock")
+	_check(boulder_card.get_node("Price").text == "40g", "the unlocked trap shows its gold price")
+	_check(wraith_card.disabled, "other Souls-locked stock stays closed")
+
+	# The newly unlocked stock still follows the normal click-to-place store flow.
+	trap_list = hud.trap_list
+	trap_list.get_parent().show()
+	traps_tab_pressed(hud)
+	boulder_card.pressed.emit()
+	controller.hovered_room = 1
+	controller.hovered_edge = DungeonGraph.INVALID_EDGE
+	controller._handle_click()
+	var room = state.graph.get_room(1)
+	_check(room.trap != null and room.trap.def_id == "boulder", "the unlocked trap can be placed")
+	_check(state.run.gold == gold_before - 40, "the trap placement still charges gold")
+	_check("Boulder placed" in status_label.text, "the store confirms the placement")
+
+	state.end_reason = "win"
+	state.last_souls_award = 7
+	controller._refresh()
+	_check(
+		hud.last_run_label.text == "LAST RUN · WIN · +7 Souls",
+		"the seed card reports the last run's outcome and award"
+	)
+
+	state.run.souls = 0
+	controller._refresh()
+	controller._buy_soul_unlock("unlock_wraith")
+	_check(not state.soul_vault.is_unlocked("unlock_wraith"), "an unaffordable unlock stays closed")
+	_check("Need 16 Souls" in status_label.text, "the status explains the Souls shortfall")
+
+	_finish()
+
+
+func traps_tab_pressed(hud: Node) -> void:
+	var tab: Button = hud.tab_buttons.get("traps")
+	if tab != null:
+		tab.pressed.emit()
+
+
+func _finish() -> void:
+	if _failures == 0:
+		print("Souls scene checks passed (five tabs, seed card, vault purchase, gated stock).")
+		quit(0)
+	else:
+		push_error("Souls scene checks failed: %d" % _failures)
+		quit(1)
+
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		return
+	_failures += 1
+	push_error("FAIL: %s" % message)
