@@ -1,9 +1,10 @@
 extends SceneTree
 
 ## Headless M3 scene check: the run-ending rules on the live board. An empty
-## Hoard ends the run at any level; a level-2 majority breach is still safe;
-## from level 3 a majority breach ends the run; RUN_END never fades into the
-## store; R starts a fresh run. Bounty income is checked in `test_m3.gd`.
+## Hoard ends the run at any level; the breach rule is currently disabled, so
+## even a level-3+ majority escape resolves into RESULTS; RUN_END never fades
+## into the store; R starts a fresh run. Bounty income is checked in
+## `test_m3.gd`.
 ## Run: godot --headless --path . --script res://tests/test_m3_scene.gd
 
 var _failures: int = 0
@@ -88,40 +89,44 @@ func _run() -> void:
 	_check(state.run.gold == 120, "the new run restores the hoard")
 	_check(not state.run_over and state.end_reason == "", "the run-over state clears")
 
-	# C: levels 1-2 are safe from the breach rule. Three level-2 peasants all
-	# escape, but the level still resolves into RESULTS.
+	# C: levels 1-2 are safe from the (disabled) breach rule. Three level-2
+	# peasants all escape, but the level still resolves into RESULTS.
 	state.run.level = 2
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the level-2 raid starts")
 	_check(state.raid != null and state.raid.heroes.size() == 3, "level 2 fields three peasants")
 	_step_raid_to_end(state)
-	_check(state.phase == state.Phase.RESULTS, "a level-2 majority breach is not lethal")
-	_check(state.run.gold == 90, "three level-2 peasants steal 30g")
+	_check(state.phase == state.Phase.RESULTS, "a level-2 majority escape is not lethal")
+	_check(state.run.gold == 78, "three level-2 peasants steal 42g")
 	_check(int(state.last_raid_summary.get("escaped", 0)) == 3, "the whole wave escapes")
 	_check(ended_reasons == ["hoard_empty"], "the safe breach does not end the run")
-	controller._advance_results_exit(2.0)
+	controller._advance_results_exit(3.0)
 	_check(state.phase == state.Phase.STORE, "the safe level still opens the store")
 	_check(state.run.level == 3, "the safe level advances the run")
 
-	# D: from level 3, a majority of the spawned wave escaping loses the run.
+	# D: the breach rule is disabled by directive, so a level-3 majority
+	# escape no longer ends the run; the level resolves into RESULTS and can
+	# still advance through the store.
 	controller._start_new_run()
 	state.run.level = 3
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the level-3 raid starts")
 	_check(state.raid != null and state.raid.heroes.size() == 2, "level 3 fields dwarf + peasant")
 	_step_raid_to_end(state)
-	_check(state.phase == state.Phase.RUN_END, "a level-3 majority breach ends the run")
-	_check(state.end_reason == "breach", "the run reports the breach")
-	_check(state.run.gold == 90, "the two level-3 heroes steal 30g")
+	_check(state.phase == state.Phase.RESULTS, "a level-3 majority escape is not lethal now")
+	_check(state.end_reason == "", "the disabled breach never sets a run-end reason")
+	_check(state.run.gold == 78, "the two level-3 heroes steal 42g")
 	_check(
-		"2 of 2 heroes breached" in status_label.text,
-		"the status names the breach count"
+		int(state.last_raid_summary.get("escaped", 0)) == 2,
+		"both level-3 heroes escape"
 	)
-	_check(phase_label.text == "RUN OVER · 3", "the phase chip names the lost level")
-	_check(ended_reasons == ["hoard_empty", "breach"], "the breach emits the run-ended signal")
+	_check(ended_reasons == ["hoard_empty"], "the disabled breach emits no run-ended signal")
+	controller._advance_results_exit(3.0)
+	_check(state.phase == state.Phase.STORE, "the level-3 majority still opens the store")
+	_check(state.run.level == 4, "the level-3 majority still advances the run")
 
 	controller._start_new_run()
-	_check(state.phase == state.Phase.BUILD, "a fresh run can follow a breach loss")
+	_check(state.phase == state.Phase.BUILD, "a fresh run can follow a majority escape")
 	_check(state.run.gold == 120 and state.run.level == 1, "the restart resets gold and level")
 
 	_finish()
@@ -136,7 +141,7 @@ func _step_raid_to_end(state: Node) -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M3 scene checks passed (hoard-empty loss, L1-2 safe breach, L3 breach loss, R restart).")
+		print("M3 scene checks passed (hoard-empty loss, breach disabled at L2/L3, R restart).")
 		quit(0)
 	else:
 		push_error("M3 scene checks failed: %d" % _failures)

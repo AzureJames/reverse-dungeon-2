@@ -1,7 +1,7 @@
 class_name LootSystem
 extends RefCounted
 
-## Hoard economy (§6 PLAN.md). A looting hero takes `5g x hero level`; a downed
+## Hoard economy (§6 PLAN.md). A looting hero takes `7g x hero level`; a downed
 ## hero pays a `10g x hero level` kill bounty back into the same pile. The Hoard
 ## is the gold pool, so both are normal run spends/earns and emit `gold_changed`.
 

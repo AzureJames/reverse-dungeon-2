@@ -160,7 +160,7 @@ func _test_priority_pathfinding() -> void:
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
 	var sim = RaidSimScript.new(
-		graph, DungeonRunScript.new(1, 120), LootSystemScript.new(5, 10), heroes
+		graph, DungeonRunScript.new(1, 120), LootSystemScript.new(7, 10), heroes
 	)
 	_check(sim.start(), "a priority-routed raid starts")
 	_check(hero.route == detour, "RaidSim assigns the baited route to the hero")
@@ -214,7 +214,7 @@ func _test_monster_regen() -> void:
 	var hero = HeroStateScript.peasant(1)
 	hero.speed_tiles = 0.0
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the regen raid starts")
 	for _index in RaidSimScript.TICKS_PER_SECOND - 1:
 		sim.step()
@@ -240,7 +240,7 @@ func _test_combat_kills_hero() -> void:
 	_check(build.place_monster(1, "skeleton"), "combat room gets a skeleton")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the slime + skeleton raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 3000:
@@ -259,9 +259,21 @@ func _test_combat_kills_hero() -> void:
 	_check(int(sim.summary().get("bounty", 0)) == 10, "the summary reports the bounty")
 	_check(int(sim.summary().get("theft", -1)) == 0, "the summary reports no theft")
 	_check(graph.get_room(1).has_living_monsters(), "the guards survive the peasant")
-	graph.get_room(1).restore_monsters()
-	for monster in graph.get_room(1).monsters:
-		_check(monster.is_alive() and monster.hp == monster.max_hp, "downed monsters restore")
+	# Restoration is downed-only: a living wound persists, a downed guard returns.
+	var restore_room: RoomState = graph.get_room(1)
+	restore_room.monsters.clear()
+	var living: MonsterState = MonsterStateScript.new(_defs()["slime"], 1, 7001)
+	living.hp = 9
+	restore_room.monsters.append(living)
+	var beaten: MonsterState = MonsterStateScript.new(_defs()["skeleton"], 1, 7002)
+	beaten.take_damage(beaten.max_hp)
+	restore_room.monsters.append(beaten)
+	restore_room.restore_monsters()
+	_check(living.is_alive() and living.hp == 9, "a living monster keeps its wounds")
+	_check(
+		beaten.is_alive() and beaten.hp == beaten.max_hp,
+		"a downed monster restores at full HP"
+	)
 
 
 func _test_hero_can_clear_a_bat() -> void:
@@ -273,7 +285,7 @@ func _test_hero_can_clear_a_bat() -> void:
 	graph.get_room(1).monsters[0].roams_between_rooms = false
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the bat raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 4000:
@@ -283,8 +295,8 @@ func _test_hero_can_clear_a_bat() -> void:
 	_check(hero.state == HeroStateScript.State.EXIT, "the peasant survives and loots")
 	_check(not graph.get_room(1).has_living_monsters(), "the peasant kills the bat")
 	_check(sim.monsters_downed_total == 1, "the bat is recorded as downed")
-	_check(run.gold == 95, "20g bat + 5g theft leave 95g")
-	_check(sim.theft_total == 5, "the surviving hero steals its share")
+	_check(run.gold == 93, "20g bat + 7g theft leave 93g")
+	_check(sim.theft_total == 7, "the surviving hero steals its share")
 
 
 func _test_bat_roaming() -> void:
@@ -309,7 +321,7 @@ func _test_bat_roaming() -> void:
 	hero.max_hp = 9999
 	hero.hp = 9999
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the roam raid starts")
 	var saw_flight: bool = false
 	var moved: bool = false
@@ -367,7 +379,7 @@ func _roam_trace(run_seed: int) -> Array:
 	hero.max_hp = 9999
 	hero.hp = 9999
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	sim.start()
 	var trace: Array = [bat.room_id]
 	for _index in 400:
@@ -424,7 +436,7 @@ func _test_slime_split() -> void:
 	_check(raid_build.place_monster(1, "slime"), "the survivor test places a lone slime")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(raid_graph, raid_run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(raid_graph, raid_run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the survivor raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 4000:
@@ -445,7 +457,7 @@ func _test_perfect_ultimate() -> void:
 	_check(build.place_monster(1, "skeleton"), "ultimate room gets a skeleton")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the ultimate raid starts")
 	var guard: int = 0
 	while sim.ultimate.ready_room() != 1 and guard < 500:
@@ -545,7 +557,7 @@ func _run_ultimate_raid() -> Dictionary:
 	build.place_monster(1, "skeleton")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	sim.start()
 	var guard: int = 0
 	while sim.ultimate.ready_room() != 1 and guard < 500:

@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Headless M1 acceptance check: deterministic A*, the L1-L20 wave table, loot,
-## and the raid sim where a hero walks Entrance -> Hoard, steals `5g x level`,
+## and the raid sim where a hero walks Entrance -> Hoard, steals `7g x level`,
 ## and teleports out.
 ## Run: godot --headless --path . --script res://tests/test_m1.gd
 
@@ -110,19 +110,21 @@ func _test_waves() -> void:
 
 	var l6: Array[HeroState] = WaveSpawnerScript.spawn_for_level(6)
 	_check(l6.size() == 3, "L6 opens the full-roster window")
+	_check(_all_known_archetypes(l6), "L6 draws from the five §10 archetypes")
+	_check(_all_at_level(l6, 6) and not l6[0].is_boss, "L6 draws are scaled non-boss heroes")
 	_check(
-		l6[0].def_id == "h3" and l6[1].def_id == "h4" and l6[2].def_id == "h2",
-		"L6 brings the wizard and cleric"
+		_ids(WaveSpawnerScript.spawn_for_level(6, 12345))
+		== _ids(WaveSpawnerScript.spawn_for_level(6, 12345)),
+		"the same run seed repeats the L6 draw"
 	)
-	_check(l6[0].max_hp == 22 and l6[0].attack == 12, "the L6 wizard is a glass cannon")
-	_check(l6[1].max_hp == 37 and l6[1].attack == 6, "the L6 cleric is the healer")
 
 	var l10: Array[HeroState] = WaveSpawnerScript.spawn_for_level(10)
 	_check(l10.size() == 5, "L10 is a five-hero boss wave")
 	_check(l10[0].display_name == "Fighter Boss", "L10 promotes the fighter")
 	_check(l10[0].max_hp == 90 and l10[0].attack == 10, "the L10 boss doubles fighter HP and ATK")
-	_check(l10[1].max_hp == 101 and l10[1].attack == 6, "L10 escorts use the x1.56 scalar")
-	_check(l10[4].max_hp == 70 and l10[4].attack == 8, "the L10 fighter escort scales too")
+	_check(_all_known_archetypes(l10) and _all_at_level(l10, 10), "L10 escorts are scaled draws")
+	_check(not l10[1].is_boss and not l10[4].is_boss, "L10 has exactly one boss")
+	_check(not l10[0].elite, "bosses are never elite variants")
 
 	var l15: Array[HeroState] = WaveSpawnerScript.spawn_for_level(15)
 	_check(l15.size() == 6, "L15 is a six-hero boss wave")
@@ -158,12 +160,12 @@ func _test_waves() -> void:
 
 func _test_loot() -> void:
 	var run = DungeonRunScript.new(0, 120)
-	var loot = LootSystemScript.new(5, 10)
-	_check(loot.theft_for(1) == 5, "level 1 steals 5g")
-	_check(loot.theft_for(4) == 20, "level 4 steals 20g")
+	var loot = LootSystemScript.new(7, 10)
+	_check(loot.theft_for(1) == 7, "level 1 steals 7g")
+	_check(loot.theft_for(4) == 28, "level 4 steals 28g")
 	_check(loot.theft_for(0) == 0, "level 0 steals nothing")
-	_check(loot.steal(run, 1) == 5, "a looting hero takes 5g")
-	_check(run.gold == 115, "the hoard drops to 115g")
+	_check(loot.steal(run, 1) == 7, "a looting hero takes 7g")
+	_check(run.gold == 113, "the hoard drops to 113g")
 	var poor = DungeonRunScript.new(0, 3)
 	_check(loot.steal(poor, 4) == 3, "theft is capped by the hoard")
 	_check(poor.gold == 0, "an empty hoard cannot go negative")
@@ -173,7 +175,7 @@ func _test_loot() -> void:
 func _test_raid() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var loot = LootSystemScript.new(5, 10)
+	var loot = LootSystemScript.new(7, 10)
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
 	var sim = RaidSimScript.new(graph, run, loot, heroes)
@@ -208,21 +210,21 @@ func _test_raid() -> void:
 		ticks += 1
 	_check(sim.is_finished(), "the raid finishes when the hero exits")
 	_check(ticks > 100 and ticks < 900, "the walk takes a sensible number of ticks")
-	_check(run.gold == 115, "the hoard pays 5g for the level-1 theft")
+	_check(run.gold == 113, "the hoard pays 7g for the level-1 theft")
 	_check(hero.room_id == 11, "the hero reaches the hoard")
 	_check(hero.state == HeroStateScript.State.EXIT, "the hero teleports out")
-	_check(hero.theft_gold == 5, "the hero's theft is recorded")
-	_check(sim.theft_total == 5, "the raid totals 5g stolen")
+	_check(hero.theft_gold == 7, "the hero's theft is recorded")
+	_check(sim.theft_total == 7, "the raid totals 7g stolen")
 	_check(sim.escaped_total == 1, "one hero escaped with loot")
 	_check(finished_count[0] == 1, "the raid emits exactly one end signal")
-	_check(int(final_summary[0].get("theft", -1)) == 5, "the summary reports the theft")
+	_check(int(final_summary[0].get("theft", -1)) == 7, "the summary reports the theft")
 	_check(int(final_summary[0].get("tick", -1)) == ticks, "the summary reports the end tick")
 
 	var graph2 = DungeonGraphScript.new()
 	var run2 = DungeonRunScript.new(0, 120)
 	var hero2 = HeroStateScript.peasant(1)
 	var heroes2: Array[HeroState] = [hero2]
-	var sim2 = RaidSimScript.new(graph2, run2, LootSystemScript.new(5, 10), heroes2)
+	var sim2 = RaidSimScript.new(graph2, run2, LootSystemScript.new(7, 10), heroes2)
 	_check(sim2.start(), "a second identical raid starts")
 	var ticks2: int = 0
 	while not sim2.is_finished() and ticks2 < 2000:
@@ -238,7 +240,7 @@ func _test_unreachable() -> void:
 	var run = DungeonRunScript.new(0, 120)
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(not sim.start(), "a sealed board refuses to start the raid")
 	_check(not sim.is_finished(), "a refused raid stays unstarted")
 	_check(not sim.last_error.is_empty(), "the refusal explains the missing route")
@@ -249,3 +251,24 @@ func _check(condition: bool, message: String) -> void:
 		return
 	_failures += 1
 	push_error("FAIL: %s" % message)
+
+
+func _ids(wave: Array[HeroState]) -> Array[String]:
+	var ids: Array[String] = []
+	for hero in wave:
+		ids.append(hero.def_id)
+	return ids
+
+
+func _all_known_archetypes(wave: Array[HeroState]) -> bool:
+	for hero in wave:
+		if not ["h1", "h2", "h3", "h4", "h5"].has(hero.def_id):
+			return false
+	return true
+
+
+func _all_at_level(wave: Array[HeroState], level: int) -> bool:
+	for hero in wave:
+		if hero.level != level:
+			return false
+	return true

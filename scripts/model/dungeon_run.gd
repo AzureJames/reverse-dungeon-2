@@ -11,7 +11,11 @@ const MAX_LEVEL: int = 20
 var run_seed: int = 0
 var level: int = 1
 var gold: int = 0
+## Meta-currency total carried across session runs by GameState.new_run().
 var souls: int = 0
+## Run totals used by the post-run Souls award (§11).
+var heroes_killed: int = 0
+var monsters_spawned: int = 0
 
 
 func _init(p_run_seed: int = 0, start_gold: int = 0) -> void:

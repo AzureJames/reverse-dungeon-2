@@ -144,7 +144,7 @@ func _run() -> void:
 
 	controller._advance_results_exit(1.0)
 	_check(state.phase == state.Phase.RESULTS, "results hold before the fade")
-	controller._advance_results_exit(1.0)
+	controller._advance_results_exit(2.0)
 	_check(state.phase == state.Phase.STORE, "the fade opens the store in place")
 	_check(state.run.level == 2, "the store advances the level")
 	_check(room.eggs.is_empty(), "the four eggs hatch at RESULTS -> STORE")

@@ -137,8 +137,9 @@ func content_label() -> String:
 	return " + ".join(parts)
 
 
-## Restores every downed monster in this room (next build phase, §5).
+## Restores every downed monster in this room (next build phase, §5). Living
+## monsters keep their wounds, so passive in-raid regen stays worth having.
 func restore_monsters() -> void:
 	for monster in monsters:
-		if monster != null:
+		if monster != null and not monster.is_alive():
 			monster.restore()

@@ -5,8 +5,9 @@ extends Control
 ## card, and button; the controller feeds it run state through small setters
 ## and listens to its signals. Nothing else touches raw Label nodes.
 ##
-## The layout is deliberately sparse — a Hoard plate + phase chip top-left, a
-## tabbed store sidebar on the right, and one short status strip bottom-left.
+## The layout is deliberately sparse — a Hoard plate, a Souls chip, a phase
+## chip, a tabbed store sidebar on the right, and one short status strip
+## bottom-left.
 ## The sidebar is the one store UI: BUILD and STORE both use it (post-raid
 ## shopping happens on the board, with no scene switch). Its Monsters tab
 ## scrolls the full roster cheapest-first; each card carries its name and price
@@ -56,12 +57,14 @@ const PHASE_RAID: Color = Color(0.94, 0.38, 0.30, 1.0)
 const PHASE_RESULTS: Color = Color(0.92, 0.74, 0.26, 1.0)
 const PHASE_STORE: Color = Color(0.46, 0.72, 1.0, 1.0)
 const PHASE_IDLE: Color = Color(0.55, 0.55, 0.55, 1.0)
+const SOULS: Color = Color(0.72, 0.60, 1.0, 1.0)
 const DISABLED_FILL: Color = Color(0.14, 0.13, 0.12, 0.9)
 const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
 
 const CARD_HEIGHT: float = 56.0
 
 var gold_label: Label
+var souls_label: Label
 var status_label: Label
 var help_label: Label
 var phase_label: Label
@@ -115,6 +118,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hoard()
 	_build_phase_chip()
+	_build_souls_chip()
 	_build_status_strip()
 	_build_sidebar()
 	set_selected_monster(_selected_monster_id)
@@ -135,7 +139,12 @@ func set_hoard(gold: int) -> void:
 		gold_label.text = "%dg" % gold
 
 
-func set_phase(phase: int, level: int = 1) -> void:
+func set_souls(souls: int) -> void:
+	if souls_label != null:
+		souls_label.text = "SOULS · %d" % maxi(souls, 0)
+
+
+func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	if phase_label == null or _phase_panel == null:
 		return
 	var text: String = "BUILD"
@@ -151,8 +160,8 @@ func set_phase(phase: int, level: int = 1) -> void:
 			text = "STORE"
 			color = PHASE_STORE
 		GameState.Phase.RUN_END:
-			text = "RUN OVER"
-			color = PHASE_IDLE
+			text = "VICTORY" if won else "RUN OVER"
+			color = GOLD if won else PHASE_IDLE
 		_:
 			text = "BUILD"
 			color = PHASE_BUILD
@@ -373,6 +382,18 @@ func _build_phase_chip() -> void:
 	)
 	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+## Meta-currency total: carried across runs, never spent on flat power (§11).
+func _build_souls_chip() -> void:
+	var panel: Panel = _make_panel(
+		self, Rect2(14.0, 112.0, 184.0, 24.0), PANEL_FILL, PANEL_EDGE, 2
+	)
+	souls_label = _make_label(
+		panel, "SOULS · 0", Vector2.ZERO, Vector2(184.0, 24.0), 13, SOULS
+	)
+	souls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	souls_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
 func _build_status_strip() -> void:

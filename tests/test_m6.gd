@@ -123,7 +123,19 @@ func _test_key_room_content_cap() -> void:
 	_check(not RoomValidatorScript.content_error(
 		graph, 1, RoomValidatorScript.CONTENT_TRAP
 	).is_empty(), "content_error agrees with the Key Room trap rule")
+	_check(build.split_slimes().is_empty(), "the Key Room slime does not split past its cap")
+	_check(key_room.monsters.size() == 1, "the Key Room stays at one slot after the split pass")
+	_check(
+		RoomValidatorScript.board_errors(graph).is_empty(),
+		"the split pass leaves the guarded Key Room legal"
+	)
 	_check(build.place_monster(2, "slime"), "a normal room still takes guards")
+	var split_rooms: Array[int] = build.split_slimes()
+	_check(
+		split_rooms.size() == 1 and split_rooms[0] == 2,
+		"the Key Room cap does not block normal splits"
+	)
+	_check(graph.get_room(2).monsters.size() == 2, "the normal room's lone slime still splits")
 
 
 func _test_blocked_edge_pathfinding() -> void:

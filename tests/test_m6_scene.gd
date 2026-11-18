@@ -74,6 +74,13 @@ func _run() -> void:
 	lock_button.pressed.emit()
 	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock card arms the lock placement")
 	_check("Lock + key — 60g" in status_label.text, "the HUD explains the lock selection")
+	controller.hovered_room = 2
+	controller.hovered_edge = DungeonGraph.INVALID_EDGE
+	controller._handle_click()
+	_check(not state.graph.has_lock(), "a room click cannot place the lock")
+	_check("built corridor gap" in status_label.text, "the HUD asks for a built corridor gap")
+	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock card stays armed after a room click")
+	_check(state.run.gold == 120, "the refused room click costs nothing")
 	controller.hovered_room = -1
 	controller.hovered_edge = Vector2i(0, 3)
 	var gold_before: int = state.run.gold
@@ -152,7 +159,7 @@ func _run() -> void:
 
 	controller._advance_results_exit(1.0)
 	_check(state.phase == state.Phase.RESULTS, "results hold before the fade")
-	controller._advance_results_exit(1.0)
+	controller._advance_results_exit(2.0)
 	_check(state.phase == state.Phase.STORE, "the fade opens the store in place")
 	_check(not state.graph.lock_open, "RESULTS -> STORE re-locks the door")
 	_check(state.graph.has_lock(), "the lock pair survives the store transition")

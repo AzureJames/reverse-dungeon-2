@@ -50,14 +50,14 @@ Die, keep meta-progression, go deeper.
 - **Raid phase:** heroes spawn at the top-left entrance, pathfind through your
   graph, fight/flee/die, and loot the Hoard as they go.
 - **Results phase:** a short read-only recap. It holds for **1 s**, fades to
-  black over **1 s**, then the **store sidebar opens automatically** — there is
+  black over **2 s**, then the **store sidebar opens automatically** — there is
   no Continue prompt.
 - **Store phase:** the same board and the same sidebar, between raids — spend
   gold on upgrades (corridors, monsters, traps, items, eggs, re-arms).
 - **Run structure:** a run = **20 levels**, with **bosses at 5 / 10 / 15 / 20**.
-  Level 20 is the final boss and wins the run (§11.1). Fail (Hoard emptied, or a
-  majority breach at level 3+) → run over; **Souls** carry over and unlock
-  options, not power.
+  Level 20 is the final boss and wins the run (§11.1). Fail (Hoard emptied; the
+  level-3+ majority breach is currently disabled in the build) → run over;
+  **Souls** carry over and unlock options, not power.
 
 ## 4. Dungeon Graph & Building
 
@@ -81,7 +81,7 @@ Die, keep meta-progression, go deeper.
   from the Entrance. Heroes who reach it **steal loot, then teleport out
   instantly** — there is no loot-carrying return trip. Run is lost when the
   hoard is emptied, or (from level 3) when **most of the party breaches**
-  your defenses (§6, §10).
+  your defenses (§6, §10; temporarily disabled in the build).
 - **One key, one lock (signature mechanic):** the dungeon holds **at most one
   locked door bound to one Key Room** — heroes can't be sent running around
   forever. Heroes who hit the lock must **backtrack** to the Key Room and
@@ -245,9 +245,9 @@ room heal.
   A hero's level is fixed when the wave spawns, and that level is what its
   kill bounty and stat scaling (§10 scalar) are based on. (DECIDED §15)
 - **Theft (formulaic):** every hero that reaches the Hoard steals
-  **`5g × hero level`** from the pile. That is the *only* gold heroes touch —
+  **`7g × hero level`** from the pile. That is the *only* gold heroes touch —
   there is no carry-slot cap, no percent-of-hoard cap. A level-1 peasant takes
-  5g; a level-20 hero takes 100g. The Hoard's pile is the whole prize.
+  7g; a level-20 hero takes 140g. The Hoard's pile is the whole prize.
 - **Lose curve:**
   - **Levels 1–2 (safe):** theft only. The **breach** rule isn't lethal yet; only
 	an emptied Hoard (the health bar) can end the run, and 2–3 peasants can't
@@ -256,7 +256,8 @@ room heal.
 	(a majority of the **wave as spawned** reaches the Hoard), **you lose the
 	level** — run over, roguelite reset. Partial breaches still cost gold but
 	don't end it. The denominator is fixed at spawn, so killing heroes never
-	tightens the threshold; exactly 50% is **not** a majority.
+	tightens the threshold; exactly 50% is **not** a majority. *(Currently
+	disabled in the build; re-enable the commented check to restore.)*
   - Escaping heroes **teleport out instantly** after looting — no return
 	gauntlet to punish the exit.
   - **Outcome timing:** the loss check runs when the **raid ends**, after all
@@ -324,7 +325,7 @@ Bank column = the bank-first line: start 120g − opening (skeleton 35 + slime
 15 = 50g), then the wave is held each level. The starting top-row/right-column
 L is free. ("Clear cost" = gold of the cheapest 2-monster room that **holds**
 the wave — no majority breach, no trap, no ultimate; survivors may be wounded.
-The L3 minimum line lets the dwarf limp through for 15g, which is why the
+The L3 minimum line lets the dwarf limp through for 21g, which is why the
 ~150g bank matters: it stocks the second room that stops him.)
 
 **Budget rules (the window's invariants):**
@@ -343,7 +344,7 @@ The L3 minimum line lets the dwarf limp through for 15g, which is why the
 - **No ultimate requirement:** the rhythm ultimate is upside in the window,
   never a tax; a passive-defense clear must always exist.
 - **Banking is the point:** the minimum opening holds L1–L2 outright and holds
-  L3 (leaking the dwarf for 15g), so a competent player reaches L4 with
+  L3 (leaking the dwarf for 21g), so a competent player reaches L4 with
   **~210g** and a stocked room. That is the budget answer to "can you build by
   the L5 boss?" — yes, if L1–3 are banked.
 
@@ -599,25 +600,32 @@ level in §6.2.
 
 | Levels | Party | Composition sketch          | Theft/hero | Notes |
 |--------|-------|------------------------------|-----------|-------|
-| 1–2    | 2 / 3 | Peasants only                | 5–10g     | run safe — theft only; L2 is the first payday (60g) |
-| 3      | 2     | **Dwarf + Peasant**          | 15g       | dwarf **guaranteed** (the one-time trap hint); lost only if **both** breach |
-| 4      | 3     | + Fighter                    | 20g       | fighters start appearing |
-| **5**  | 3 + **Boss** | Peasant Boss (3× HP, **2× ATK**) + 2 fighters | 25g | boss must **out-threaten the L3 dwarf**, not undercut it (§6.2) |
-| 6–9    | 3–5   | + Cleric, Wizard             | 30–45g    | cleric 25% AoE heal; wizard joins L6 (AoE + lock-pick) |
-| **10** | 5 + **Boss** | Fighter Boss + 4 escorts   | 50g       | boss phase 2: 2× HP, 2× ATK, AoE melee |
-| 11–14  | 5–6   | full roster                  | 55–70g    | dwarves now **random** (10%) |
-| **15** | 6 + **Boss** | Dwarf Boss + 5 escorts     | 75g       | boss: 4× HP |
-| 16–19  | 6–7   | elite variants               | 80–95g    | elite detect buffs |
-| **20** | 7 + **Final Boss** | Wizard Final Boss + 6 | 100g      | 3× ATK, 3× HP. win → run complete |
+| 1–2    | 2 / 3 | Peasants only                | 7–14g     | run safe — theft only; L2 is the first payday (60g) |
+| 3      | 2     | **Dwarf + Peasant**          | 21g       | dwarf **guaranteed** (the one-time trap hint); lost only if **both** breach |
+| 4      | 3     | + Fighter                    | 28g       | fighters start appearing |
+| **5**  | 3 + **Boss** | Peasant Boss (3× HP, **2× ATK**) + 2 fighters | 35g | boss must **out-threaten the L3 dwarf**, not undercut it (§6.2) |
+| 6–9    | 3–5   | + Cleric, Wizard             | 42–63g    | cleric 25% AoE heal; wizard joins L6 (AoE + lock-pick) |
+| **10** | 5 + **Boss** | Fighter Boss + 4 escorts   | 70g       | boss phase 2: 2× HP, 2× ATK, AoE melee |
+| 11–14  | 5–6   | full roster                  | 77–98g    | dwarves now **random** (10%) |
+| **15** | 6 + **Boss** | Dwarf Boss + 5 escorts     | 105g      | boss: 4× HP |
+| 16–19  | 6–7   | elite variants               | 112–133g  | elite detect buffs |
+| **20** | 7 + **Final Boss** | Wizard Final Boss + 6 | 140g      | 3× ATK, 3× HP. win → run complete |
 
 **Implemented (wave slice):** `HeroState` carries all five archetypes, the
-`×1.08` level scalar, and boss multipliers; `WaveSpawner` scripts L1–L5 with the
-table's onboarding/boss parties (L4's draw is a fixed fighter + two peasants
-until the seeded roll lands) and previews L6–20 from the party sizes above, with
-bosses at 5/10/15/20. The RESULTS→STORE transition advances `run.level` (capped
-at 20) and the store hands back to BUILD, so the first five waves are playable
-in order. Seeded archetype draws, elite variants, and boss room-breaking stay
-with the M7 run loop.
+`×1.08` level scalar, and boss multipliers. L1–L5 stay **scripted** from the
+table's onboarding/boss parties (L4 is still the fixed fighter + two peasants
+until the L4 seeded roll is confirmed). From **L6** `WaveSpawner` draws the
+non-boss slots from the §10 rarity table, seeded by `run_seed + level`, with the
+§10 party sizes and bosses at 10/15/20. **L16–19 elites** are a seeded 25% of
+non-boss heroes with **+10 percentage points detect** and an "Elite" name prefix
+(numbers flagged for confirmation). The RESULTS→STORE transition advances
+`run.level` (capped at 20) and the store hands back to BUILD. **M7's run loop**
+is in: downing the L20 final boss wins, a failed L20 raid returns to the store
+and can be retried, an empty Hoard still loses, and both a win and a loss pay
+**Souls** that carry into the next run and show in the HUD (the award formula is
+a first pass, flagged §11). The breach rule is **currently disabled** (the code
+keeps it commented); boss room-breaking and a fresh run seed per run stay with
+the rest of the M7 run loop.
 
 - **Breach rule (levels 3+):** if **most of the party** breaches and escapes,
   the level is lost. The denominator is the **wave as spawned**, not the
@@ -625,7 +633,8 @@ with the M7 run loop.
   killing 1 of 2 turns the last survivor into "the majority"). Exactly 50% is
   **not** a majority: a 2-hero wave (L3) is only lost if **both** breach; from
   L4 (3+ heroes) two breaches end the run. Fewer than half = partial gold
-  theft only.
+  theft only. *(Currently disabled in the build by directive; the rule is kept
+  commented in `GameState._run_end_reason()` for an easy restore.)*
 - **No prestige scaling:** this table is the whole run. There is no Rebirth
   multiplier — difficulty comes from the **seeded level roll** (§13), not from
   repeating the run. Whether a post-win difficulty knob belongs in the game at
@@ -691,7 +700,11 @@ premium monsters demand precision:
 ## 11. Roguelite Meta
 
 - When a run ends (wipe or win): keep **Souls** (meta-currency) = f(rooms opened,
-  monsters spawned, heroes killed, levels survived).
+  monsters spawned, heroes killed, levels survived). The first-pass build
+  formula is **`levels cleared + rooms opened past the starting L + heroes
+  killed + monsters fielded`**, with a win counting the L20 clear; numbers are
+  **flagged for tuning**. Souls are carried across runs in this session and the
+  HUD shows the running total.
 - **Souls unlock options, not power:** new monster types, new trap varieties
   added to the store pool, an extra egg slot, new starting layouts/themes.
   Souls never sell flat stats — a fresh run is never weaker because you haven't
@@ -701,16 +714,19 @@ premium monsters demand precision:
 ### 11.1 Run end (no prestige)
 
 - **Win:** defeat the level-20 final boss. A run is **20 levels with bosses at
-  5 / 10 / 15 / 20**; 20 is the win.
-- **Loss:** the Hoard is emptied, or a majority of the spawned wave breaches at
-  level 3+ (§6, §10).
+  5 / 10 / 15 / 20**; 20 is the win. The final boss must be **downed** — an
+  escaped L20 boss leaves the run alive, and the store hands back to a
+  retryable level 20.
+- **Loss:** the Hoard is emptied (the level-3+ majority breach is currently
+  disabled by directive; re-enable it in §10/§15 when wanted).
 - **Either way:** the run ends, **Souls are awarded**, and unlocks carry over.
   There is **no Rebirth**: no second currency, no stacked "new game+" multiplier,
   no re-locking of content. A finished run is a score plus Souls, not a reset
   button for a harder copy of the game.
 - Souls are spent in the store sidebar's meta tab (§6). The seed card shows the run seed
   and whether it was won or lost — the share hook is the layout, not a prestige
-  count.
+  count. *(The award/carry/HUD readout are in; the Souls spend tab and seed card
+  remain.)*
 
 **Why cut Rebirth:** it duplicated the 20-level run with a bigger number while
 adding a second progression axis to balance. The roguelite loop already ends in
@@ -798,10 +814,12 @@ identity in the game is the dungeon.
   doors.
 - **Top-left room = hero entrance.** The sprite at (575, 496) is the **Keeper's
   loot hoard** — not a hero. Heroes steal from it during raids and teleport out;
-  **hoard empty or level-3+ majority breach = run over**.
+  **hoard empty = run over** (the level-3+ majority breach is currently disabled
+  in the build).
 - **Starting layout:** the top row + right column (0-1-2-5-8-11) are open and
   linked for free; the other six rooms need purchased corridors (M0).
-- **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — Hoard plate, phase
+- **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — Hoard plate, Souls
+  chip, phase
   chip, the tabbed **store sidebar** (**Monsters / Traps / Items / Eggs**),
   action buttons, and one short status strip. The sidebar is the one store UI and
   shows in **BUILD and STORE**; RAID and RESULTS hide it. Its Monsters tab
@@ -813,7 +831,7 @@ identity in the game is the dungeon.
   Continue button. The controller feeds it state and reacts to its signals; UI
   is rectangles and short copy, not a long control-sentence bar.
 - **Results → store:** RESULTS holds for **1 s**, a full-screen overlay fades
-  in over **1 s**, then the store sidebar opens **on the same board** (no scene
+  in over **2 s**, then the store sidebar opens **on the same board** (no scene
   switch) and the screen fades back in. `GameState` runs the between-raid
   cleanup on RESULTS→STORE (roamer return, slime split, egg hatch, downed
   restore, level advance, offer refresh); the sidebar shows the live Hoard, the
@@ -838,7 +856,7 @@ identity in the game is the dungeon.
 | 0 | Board + tilemap render, starting L, corridor unlocks | 12-room board exists; starting L open; further rooms behind corridors |
 | 1 | Graph + hero pathfind, loot + teleport-out        | a hero walks Entrance→Hoard, loots, teleports out |
 | 2 | Monsters + combat + regen + rhythm ultimate + ≤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a 225% ultimate lands |
-| 3 | ✅ Gold economy (lose curve, linear bounties)     | hoard drains; kill bounties = 10g × hero level; hoard-empty and L3+ majority breach end the run |
+| 3 | ✅ Gold economy (lose curve, linear bounties)     | hoard drains; kill bounties = 10g × hero level; hoard-empty ends the run; L3+ majority breach is currently disabled |
 | 4 | ✅ Traps, items, bait-weighted routing                | hero bait changes a hero's route; traps dodge locally |
 | 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→STORE; the hatched monster deploys free from the reserve |
 | 6 | ✅ Single key/lock + inbound backtrack + wizard pick   | hero backtracks to key, re-walks gauntlet, then loots; lock regenerates next raid |
@@ -849,7 +867,7 @@ identity in the game is the dungeon.
 the top-row/right-column L open, `BuildSystem` sells specific 15g corridor gaps
 (unlocking a sealed endpoint, or adding an open-to-open shortcut), and
 `dungeon.tscn` renders buys via `BuildOverlay` + HUD. M1
-adds `Pathfinder` (deterministic A*), `LootSystem` (`5g × level`), and `RaidSim`
+adds `Pathfinder` (deterministic A*), `LootSystem` (`7g × level`), and `RaidSim`
 (30 Hz, Entrance → Hoard → loot → teleport out), played back through
 `RaidView` and Space-to-raid controls. The A* now applies the §10 priority
 weights per room: monsters repel, empty/trap rooms are baseline, and a baited
@@ -863,9 +881,10 @@ in flight, lair return at STORE), the rhythm ultimate (4 s ready → 1 s preview
 restore), monster placement (a scrollable 12-card sidebar sorted cheapest-first;
 hotkeys 1/2/3 pick the starters and the egg-only Dragon Whelp card stays
 locked), and `UnitView`. The wave slice adds all five hero archetypes with the
-HP/ATK scalar and boss multipliers, scripts L1–L5 with an L6–20 preview, and
-advances `run.level` at RESULTS→STORE (the phase chip shows the level). RESULTS
-is read-only: it holds for **1 s**, fades for **1 s**, then the store sidebar
+HP/ATK scalar and boss multipliers, scripts L1–L5, and advances `run.level` at
+RESULTS→STORE (the phase chip shows the level). M7 adds the seeded L6–20 rarity
+draws and L16–19 elite variants. RESULTS
+is read-only: it holds for **1 s**, fades for **2 s**, then the store sidebar
 opens **in place on the board** and fades back in — no Continue button, no
 scene switch. The sidebar carries the **Monsters / Traps / Items / Eggs** tabs,
 the live Hoard, the next level, and a BACK TO DUNGEON button; store placements
@@ -878,11 +897,12 @@ slime splits at RESULTS→STORE, a bat roams a seeded path and returns to its
 lair, a perfect skeleton ultimate lands for 34, and results hold/fade into the
 in-place store sidebar before returning to a level-2 build. M3 adds the Hoard
 economy: a downed hero pays `10g × hero level` into the same pile as theft
-(`5g × hero level`), an empty Hoard ends the run at any level, and from level 3
-a **strict majority of the spawned wave** escaping ends the run (exactly 50% is
-not a majority; levels 1–2 stay safe from the breach rule). The loss check runs
-at raid end, so same-raid bounty income counts first; RUN_END hides the sidebar
-and offers only R for a fresh run. M4 adds the four traps + two masterworks, the
+(`7g × hero level`), and an empty Hoard ends the run at any level. The
+level-3+ **strict majority of the spawned wave** breach loss is currently
+**disabled by directive** (the rule stays commented; levels 1–2 were always
+safe). The loss check runs at raid end, so same-raid bounty income counts
+first; RUN_END hides the sidebar and offers only R for a fresh run. M4 adds the
+four traps + two masterworks, the
 item shop (hero bait, attack/interval/max-HP gear), local trap avoidance, and
 the baited-monster route override. M5 adds **eggs**: `data/eggs.json` feeds one
 deterministic depth-weighted offer per level in the EGGS tab, eggs share the
@@ -893,7 +913,14 @@ an already-built corridor, its Key Room is auto-chosen on the entrance side (the
 eligible room nearest the Entrance — farthest from the lock — holding the key
 plus at most one monster slot and no trap), wizards roll a seeded 25% pick,
 everyone else backtracks to the key and re-walks the gauntlet, and the door
-re-locks at the next raid. Bosses never pick.
+re-locks at the next raid. Bosses never pick. **M7 is in progress:** L6–20
+parties now draw from the §10 rarity table seeded by `run_seed + level` (L1–5
+stay scripted), and L16–19 elites add +10 detect to a seeded 25% of non-boss
+heroes (numbers flagged for confirmation). The **L20 win + Souls core** is in:
+a downed final boss wins, an escaped boss leaves level 20 retryable, both wins
+and losses award Souls by the flagged §11 formula, the total carries across
+session runs, and the HUD shows it. Boss room-breaking, the Souls spend tab, and
+a fresh run seed per run remain.
 
 ## 15. Design Decisions (locked)
 
@@ -941,26 +968,28 @@ re-locks at the next raid. Bosses never pick.
 - **Looted heroes teleport out instantly** — no post-loot backtracking.
   Backtracking exists only for the inbound key run.
 - **Results exit is automatic:** after a raid, RESULTS holds for **1 s**, fades
-  to black over **1 s**, then the **store sidebar opens in place** on the same
+  to black over **2 s**, then the **store sidebar opens in place** on the same
   board; there is no Continue button and no scene switch. Between-raid cleanup
   (roamer return → slime split → egg hatch → downed restore → level advance) runs
   on RESULTS→STORE.
 - **Lose curve:** levels 1–2 theft only (run safe); levels 3+ a **majority
-  breach** loses the level. Hero kill bounties scale **linearly**
+  breach** loses the level *(currently disabled in the build by directive —
+  re-enable with the commented check)*. Hero kill bounties scale **linearly**
   (`10g × hero level`).
-- **Breach denominator:** the majority is counted against the **wave as
-  spawned**, not against survivors — killing heroes never tightens the fail
-  state, and exactly 50% is not a majority (so a 2-hero wave loses only if both
-  breach).
-- **Theft:** a looting hero steals `5g × hero level` from the Hoard. No carry
+- **Breach denominator:** when enabled, the majority is counted against the
+  **wave as spawned**, not against survivors — killing heroes never tightens
+  the fail state, and exactly 50% is not a majority (so a 2-hero wave loses
+  only if both breach).
+- **Theft:** a looting hero steals `7g × hero level` from the Hoard. No carry
   cap, no percent cap — the pile is the only thing touched.
 - **No mid-raid leveling:** heroes do not level up during a raid; their level is
   fixed at spawn and drives bounty + scaling.
 - **Hero roster:** peasant (weak), fighter (melee balanced), wizard (ranged
   glass cannon, only lock-picker), cleric (25% AoE heal, once per room), dwarf
   (trap-detector tank).
-- **Run end:** 20 levels; **bosses at levels 5 / 10 / 15 / 20**; beating level 20
-  completes the run. **No Rebirth / prestige loop** — a finished run awards
+- **Run end:** 20 levels; **bosses at levels 5 / 10 / 15 / 20**; downing the
+  level-20 final boss completes the run (an escaped final boss leaves level 20
+  retryable). **No Rebirth / prestige loop** — a finished run awards
   **Souls**, which unlock **options** (monster types, trap varieties, an egg
   slot, layouts), never flat power. A fresh run is never weaker for lack of
   grinding.
@@ -995,8 +1024,11 @@ re-locks at the next raid. Bosses never pick.
   advances at RESULTS→STORE, so a lost run never hatches its eggs.
 - **No loot recovery:** gold leaves only via a hero that reaches the Hoard and
   exits; kills pay bounties only.
-- **Souls:** meta-currency earned when a run ends; spends on **unlocks/options
-  only** (monster types, trap varieties, egg slot, layouts) — never flat stats.
+- **Souls:** meta-currency earned when a run ends (win or loss) by the
+  first-pass `levels cleared + rooms opened + heroes killed + monsters fielded`
+  formula (flagged for tuning); spends on **unlocks/options only** (monster
+  types, trap varieties, egg slot, layouts) — never flat stats. The total
+  carries across session runs and shows in the HUD.
 - **One real scene, merged store:** the Dungeon scene is the only scene; the
   post-raid store is the same right-hand **Monsters / Traps / Items / Eggs
   sidebar** used in BUILD, opening in place after RESULTS. Raid sim / meta UI are
@@ -1101,7 +1133,8 @@ no perma-lock is possible in a 30 s sim.
 
 ## 17. Open Questions
 
-- Balance: is `5g × hero level` the right theft constant? **L1–3 is now
+- Balance: is `7g × hero level` the right theft constant (raised from the
+  original 5g in the live economy data)? **L1–3 is now
   budgeted in §6.2** (a banked window reaches L4 with ~210g), so what remains
   open is **L4–20**: does the income curve still fund a real dungeon by the L5
   boss and through the L10 spike? Needs the harness (§13).
@@ -1125,6 +1158,10 @@ no perma-lock is possible in a 30 s sim.
 - **Monster perma-death:** confirm the recommendation (downed monsters restore
   at the next build phase, no re-buy). If perma-death is wanted, it's a
   deliberate gold sink and an attachment risk — decide before coding the Store.
+- **Souls formula (flagged):** the build's first pass is `levels cleared +
+  rooms opened past the starting L + heroes killed + monsters fielded`, with a
+  win counting the L20 clear. Is that the right weighting, or should bosses /
+  wins carry a multiplier? Confirm before building the Souls spend tab.
 - **Post-win difficulty:** with Rebirth cut, does the game need any voluntary
   difficulty knob for repeat players, or is the seeded level roll enough?
 
@@ -1147,14 +1184,14 @@ core_invariants:
   - "looted heroes teleport out instantly (no post-loot backtrack)"
   - "eggs incubate per completed raid; only RESULTS->STORE hatches; lost runs never hatch"
   - "trap avoidance is local (step around, same room); never graph rerouting"
-  - "lose: hoard emptied OR level>=3 and majority of the spawned wave breaches (50% is not a majority)"
+  - "lose: hoard emptied; L3+ majority breach is currently disabled in the build (50% is not a majority when re-enabled)"
 
 phases: [build, raid, results, store]
 
 economy:
   single_pool: "hoard == player gold"
   hero_leveling: false
-  theft: "5g * hero level per looting hero"
+  theft: "7g * hero level per looting hero"
   breach_denominator: spawned_wave
   kill_bounty: "10g * hero level (linear)"
   loss_check: "at raid end; hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 (50% is not a majority)"
@@ -1165,9 +1202,9 @@ economy:
     start_gold: 120
     corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
     lock_and_key: 60
-	egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
-	monsters: "15-150 (see monsters.prices)"
-	items: "20-45 per copy; no purchase cap"
+    egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
+    monsters: "15-150 (see monsters.prices)"
+    items: "20-45 per copy; no purchase cap"
     traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
     trap_rearm: {silent_maw: 10, skullsplitter: 15}
   buyable_depth: "widened monster ladder + repeatable items + recurring re-arms absorb late bounty income; board size limits space, not spend"
@@ -1175,14 +1212,19 @@ economy:
 run:
   levels: 20
   level_advance: "RESULTS->STORE advances run.level, capped at 20; STORE->BUILD resumes building"
-  results_exit: "RESULTS holds 1s -> 1s fade -> store sidebar opens in place on the same board; no continue button"
+  results_exit: "RESULTS holds 1s -> 2s fade -> store sidebar opens in place on the same board; no continue button"
   bosses_on: [5, 10, 15, 20]
   onboarding_levels: [1, 2, 3]   # base hero stats; threat by composition only
-  on_end: "win at L20 or lose (hoard empty / majority breach); award Souls; no Rebirth"
+  on_end: "win at L20 when the final boss is downed (an escaped boss leaves L20 retryable) or lose on an empty hoard; breach loss temporarily disabled; award Souls; no Rebirth"
+  breach_loss: "disabled in the build (rule kept commented); when enabled: L3+ strict majority of spawned wave"
 
 souls:
   earned_on: run_end
+  formula: "levels_cleared + rooms_opened_past_start + heroes_killed + monsters_fielded; a win counts the L20 clear (first pass, flagged)"
+  carry: session
+  display: "HUD Souls chip"
   spends_on: "unlocks/options only (monster types, trap varieties, egg slot, layouts)"
+  spend_tab: pending
   sells_power: false
 
 doors:
@@ -1249,7 +1291,8 @@ heroes:
   roster: [peasant, fighter, wizard, cleric, dwarf]
   level_up_mid_raid: false
   level_scaling: "x1.0 at L1-3; x(1+0.08*(L-3)) from L4"
-  waves: "L1 2 peasants; L2 3 peasants; L3 dwarf+peasant; L4 3 incl fighter; L5 peasant boss+2 fighters; L6-20 scripted preview by party size"
+  waves: "L1 2 peasants; L2 3 peasants; L3 dwarf+peasant; L4 3 incl fighter; L5 peasant boss+2 fighters; L6-20 seeded rarity draws (run_seed+level) sized by the party table; L16-19 seeded elite variants (+10 detect, 25% of non-boss)"
+  elite_variants: "L16-19: 25% of non-boss draws, +10 percentage points detect, Elite name prefix (flagged)"
   boss_scaling: "replace level scalar: L5 3x HP/2x ATK; L10 2x/2x; L15 4x HP; L20 3x/3x"
   detection: "non-dwarf 1-10%, dwarf 75%; shared party knowledge; local avoidance"
   path_priorities: {monster: -1.0, nothing: -0.1, trap: -0.1, baited_monster: 0.2}
@@ -1280,7 +1323,7 @@ architecture:
   scenes: [dungeon]
   hud: "one contained script (scripts/ui/hud.gd): rectangle panels, tabbed store sidebar (Monsters/Traps/Items/Eggs; 12-card roster sorted by cost, egg-only locked; one egg offer + reserve list), action buttons, short copy; sidebar shown in BUILD and STORE, hidden during raids/results; post-raid store opens in place"
   camera: "presentation-only; build/results/store 1.0x full board; raid 2.5x follows living-hero centroid, clamped to board"
-  rng_streams: [spawn, detect, loot, crit, roam, lock]
+  rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
   balance_harness: "headless CLI: N seeds x strategies -> breach/win rates"
   persistence: "mid-run save + seed cards (seed + module flags)"
   hero_budget_cap: 12
@@ -1308,12 +1351,13 @@ decisions:
   - "eggs: 50% price, share the 4 monster slots, one deterministic depth-weighted offer per level, hatch at RESULTS->STORE into a free-deploy reserve; lost runs never hatch"
   - "hero path priorities: monster -1, nothing -0.1, trap -0.1, baited monster +0.2; living bait overrides monster; ties lowest room id"
   - "no Rebirth; Souls unlock options only"
+  - "L20 win when the final boss is downed; an escaped final boss keeps L20 retryable; Souls award on win or loss, carry across session runs, and show in the HUD (formula flagged)"
   - "hero names reused by same-class heroes; no rivals"
-  - "kill bounty 10g x hero level; theft 5g x hero level; breach = spawned wave"
-  - "loss check at raid end: hoard empty at any level, strict majority breach only at level 3+; same-raid bounties count first"
+  - "kill bounty 10g x hero level; theft 7g x hero level; breach = spawned wave"
+  - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g"
   - "waves: 20-level table; RESULTS->STORE advances level; bosses at 5/10/15/20 replace the level scalar"
-  - "results exit: 1s hold -> 1s fade -> store sidebar opens in place on the same board and fades back in; no continue button"
+  - "results exit: 1s hold -> 2s fade -> store sidebar opens in place on the same board and fades back in; no continue button"
   - "between-raid cleanup on RESULTS->STORE: roamer return, slime split, egg hatch, downed restore, level advance, egg offer refresh"
   - "merged store: one real scene (dungeon); the post-raid store is the same tabbed Monsters/Traps/Items/Eggs sidebar used in BUILD; store.tscn removed"
 

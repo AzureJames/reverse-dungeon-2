@@ -2,8 +2,9 @@ extends SceneTree
 
 ## Headless M3 acceptance check: the Hoard economy. Killing a hero pays a
 ## `10g x hero level` bounty into the same pile, a looting hero still takes
-## `5g x hero level`, and a clean escape pays nothing. The run-ending rules
-## (hoard empty, level-3 majority breach) are checked in `test_m3_scene.gd`.
+## `7g x hero level`, and a clean escape pays nothing. The run-ending rules
+## (hoard empty; the breach rule is currently disabled) are checked in
+## `test_m3_scene.gd`.
 ## Run: godot --headless --path . --script res://tests/test_m3.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -27,7 +28,7 @@ func _run() -> void:
 	var data = root.get_node_or_null("DataDB")
 	_check(data != null, "DataDB autoload exists")
 	if data != null:
-		_check(data.get_theft_per_hero_level() == 5, "economy theft is 5g per hero level")
+		_check(data.get_theft_per_hero_level() == 7, "economy theft is 7g per hero level")
 		_check(data.get_bounty_per_hero_level() == 10, "economy bounty is 10g per hero level")
 	_test_bounty_math()
 	_test_combat_bounty()
@@ -38,8 +39,8 @@ func _run() -> void:
 
 func _test_bounty_math() -> void:
 	var run = DungeonRunScript.new(0, 100)
-	var loot = LootSystemScript.new(5, 10)
-	_check(loot.theft_for(1) == 5, "a level-1 theft is 5g")
+	var loot = LootSystemScript.new(7, 10)
+	_check(loot.theft_for(1) == 7, "a level-1 theft is 7g")
 	_check(loot.bounty_for(1) == 10, "a level-1 bounty is 10g")
 	_check(loot.bounty_for(5) == 50, "a level-5 bounty is 50g")
 	_check(loot.bounty_for(20) == 200, "a level-20 bounty is 200g")
@@ -60,7 +61,7 @@ func _test_combat_bounty() -> void:
 	_check(run.gold == 85, "the skeleton costs 35g")
 	var hero = HeroStateScript.archetype(HeroStateScript.PEASANT, 2)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the bounty raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 4000:
@@ -80,16 +81,16 @@ func _test_escape_pays_nothing() -> void:
 	var run = DungeonRunScript.new(0, 120)
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	_check(sim.start(), "the empty-board raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 3000:
 		sim.step()
 		guard += 1
 	_check(hero.state == HeroStateScript.State.EXIT, "the peasant loots and leaves")
-	_check(sim.theft_total == 5, "the escape steals 5g")
+	_check(sim.theft_total == 7, "the escape steals 7g")
 	_check(sim.bounty_total == 0, "an escaping hero pays no bounty")
-	_check(run.gold == 115, "only the theft leaves the hoard")
+	_check(run.gold == 113, "only the theft leaves the hoard")
 
 
 func _test_bounty_determinism() -> void:
@@ -107,7 +108,7 @@ func _run_bounty_raid() -> Dictionary:
 	build.place_monster(1, "skeleton")
 	var hero = HeroStateScript.archetype(HeroStateScript.PEASANT, 2)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
 	sim.start()
 	var guard: int = 0
 	while not sim.is_finished() and guard < 4000:

@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Headless merged-store check: RESULTS holds for 1 s, fades for 1 s, then the
+## Headless merged-store check: RESULTS holds for 1 s, fades for 2 s, then the
 ## store sidebar opens on the same dungeon board (no scene switch). The sidebar
 ## carries the Monsters/Traps/Items/Eggs tabs, spending works by placing on the
 ## map in STORE, and BACK TO DUNGEON returns to BUILD at the advanced level.
@@ -58,7 +58,7 @@ func _run() -> void:
 		state.raid.step()
 		guard += 1
 	_check(state.phase == state.Phase.RESULTS, "the level-1 raid ends in results")
-	_check(state.run.gold == 110, "two peasants loot 10g before the store")
+	_check(state.run.gold == 106, "two peasants loot 14g before the store")
 	_check("Raid over" in status_label.text, "the results line is visible")
 	_check("CONTINUE" not in hud.action_button.text, "the results HUD has no continue label")
 	_check(not hud.action_button.is_visible_in_tree(), "the results HUD hides the action button")
@@ -69,7 +69,7 @@ func _run() -> void:
 	controller._advance_results_exit(1.0)
 	_check(state.phase == state.Phase.RESULTS, "the results screen holds for one second")
 	_check(fade != null and is_zero_approx(fade.color.a), "the hold is still fully visible")
-	controller._advance_results_exit(1.0)
+	controller._advance_results_exit(2.0)
 	_check(state.phase == state.Phase.STORE, "the fade opens the store phase")
 	_check(current_scene == dungeon, "the store opens without a scene switch")
 	_check(fade != null and is_equal_approx(fade.color.a, 1.0), "the store opens behind black")
@@ -98,7 +98,7 @@ func _run() -> void:
 	_check(traps_tab != null and traps_tab.text == "TRAPS", "the traps tab is labelled")
 	_check(items_tab != null and items_tab.text == "ITEMS", "the items tab is labelled")
 	_check(eggs_tab != null and eggs_tab.text == "EGGS", "the eggs tab is labelled")
-	_check(hud.gold_label.text == "110g", "the sidebar header shows the live Hoard")
+	_check(hud.gold_label.text == "106g", "the sidebar header shows the live Hoard")
 	_check(store_level != null and "LEVEL 2" in store_level.text, "the sidebar names the next raid level")
 	_check(hud.action_button.text == "BACK TO DUNGEON", "the store action returns to the dungeon")
 	_check(monster_list != null and monster_list.get_child_count() == 12, "the roster lists all 12 monsters")
@@ -138,7 +138,7 @@ func _run() -> void:
 	hud.monster_buttons["slime"].pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(1).monsters.size() == 1, "a store click places a slime")
-	_check(state.run.gold == 95, "the store placement charges 15g")
+	_check(state.run.gold == 91, "the store placement charges 15g")
 	_check("Slime placed" in status_label.text, "the store confirms the placement")
 
 	hud.action_button.pressed.emit()

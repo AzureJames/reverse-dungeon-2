@@ -17,9 +17,12 @@ var last_raid_summary: Dictionary = {}
 var last_split_rooms: Array[int] = []
 ## Monsters that hatched out of eggs on the last RESULTS -> STORE transition.
 var last_hatched: Array[String] = []
-## True after a lost raid; [member end_reason] is "hoard_empty" or "breach".
+## True after a run ends; [member end_reason] is "hoard_empty", "win", or the
+## legacy "breach" (currently disabled, see [method _run_end_reason]).
 var run_over: bool = false
 var end_reason: String = ""
+## Souls paid out for the last run that ended (0 while a run is live).
+var last_souls_award: int = 0
 var last_error: String = ""
 
 
@@ -28,8 +31,11 @@ func _ready() -> void:
 
 
 ## Starts a fresh run on the fixed 12-room board. Replaces the previous one.
+## Souls are meta-currency: they carry across runs started in this session.
 func new_run(run_seed: int = 0) -> void:
+	var carried_souls: int = 0 if run == null else run.souls
 	run = DungeonRun.new(run_seed, _start_gold())
+	run.souls = carried_souls
 	graph = DungeonGraph.new()
 	build = BuildSystem.new(
 		graph,
@@ -47,12 +53,15 @@ func new_run(run_seed: int = 0) -> void:
 	last_hatched.clear()
 	run_over = false
 	end_reason = ""
+	last_souls_award = 0
 	last_error = ""
 	run.gold_changed.connect(_on_gold_changed)
 	build.room_unlocked.connect(_on_room_unlocked)
 	build.corridor_bought.connect(_on_corridor_bought)
 	build.lock_placed.connect(_on_lock_placed)
 	build.purchase_made.connect(_on_purchase_made)
+	build.monster_placed.connect(_on_monster_placed)
+	build.reserve_placed.connect(_on_reserve_placed)
 	build.refresh_egg_offer()
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
@@ -80,7 +89,7 @@ func start_raid() -> bool:
 		push_error("GameState: economy data has no bounty_per_hero_level.")
 		last_error = "Bounty data is missing from economy.json."
 		return false
-	var heroes: Array[HeroState] = WaveSpawner.spawn_for_level(run.level)
+	var heroes: Array[HeroState] = WaveSpawner.spawn_for_level(run.level, run.run_seed)
 	raid = RaidSim.new(
 		graph, run, LootSystem.new(theft_per_level, bounty_per_level), heroes
 	)
@@ -188,6 +197,18 @@ func _on_purchase_made(kind: String, room_id: int, cost: int) -> void:
 	EventBus.purchase_made.emit(kind, room_id, cost)
 
 
+## Run totals for the Souls award: paid placements and free reserve deploys
+## both count as a monster fielded. Eggs are counted when they hatch + deploy.
+func _on_monster_placed(_room_id: int, _def_id: String) -> void:
+	if run != null:
+		run.monsters_spawned += 1
+
+
+func _on_reserve_placed(_monster_id: int, _room_id: int) -> void:
+	if run != null:
+		run.monsters_spawned += 1
+
+
 func _on_hero_downed(hero_id: int, room_id: int) -> void:
 	EventBus.hero_downed.emit(hero_id, room_id)
 
@@ -234,10 +255,12 @@ func _on_raid_finished(summary: Dictionary) -> void:
 	if phase != Phase.RAID:
 		return
 	last_raid_summary = summary.duplicate(true)
+	run.heroes_killed += int(last_raid_summary.get("downed", 0))
 	var reason: String = _run_end_reason(last_raid_summary)
 	if reason != "":
 		run_over = true
 		end_reason = reason
+		last_souls_award = _award_souls(reason)
 		_set_phase(Phase.RUN_END)
 		EventBus.raid_ended.emit(last_raid_summary)
 		EventBus.run_ended.emit(reason, last_raid_summary)
@@ -247,18 +270,64 @@ func _on_raid_finished(summary: Dictionary) -> void:
 
 
 ## The Hoard is the health bar, so an empty pile ends the run at any level.
-## From level 3, a strict majority of the spawned wave escaping also ends it.
-## Checked once the raid finishes, so bounty income from the same raid can
-## refill the pile first. Exactly 50% is not a majority.
-func _run_end_reason(summary: Dictionary) -> String:
+## Beating the level-20 final boss wins; the boss must be downed, not merely
+## escaped, so a failed L20 raid returns to the store and can be retried.
+##
+## Breach loss is temporarily disabled by directive: heroes may loot and leave
+## even in majority from level 3+, making the Hoard the only loss condition.
+## Re-enable the commented block (and the §11/§15/doc checks) when wanted.
+## Exactly 50% is not a majority.
+func _run_end_reason(_summary: Dictionary) -> String:
 	if run == null:
 		return ""
 	if run.gold <= 0:
 		return "hoard_empty"
-	if run.level < 3:
-		return ""
-	var spawned: int = int(summary.get("spawned", 0))
-	var escaped: int = int(summary.get("escaped", 0))
-#	if spawned > 0 and escaped * 2 > spawned:
-#		return "breach"
+	if run.level >= DungeonRun.MAX_LEVEL and _boss_defeated():
+		return "win"
+	# Breach disabled for now (user directive). Uncomment to restore:
+	# if run.level < 3:
+	# 	return ""
+	# var spawned: int = int(_summary.get("spawned", 0))
+	# var escaped: int = int(_summary.get("escaped", 0))
+	# if spawned > 0 and escaped * 2 > spawned:
+	# 	return "breach"
 	return ""
+
+
+## True when the level's boss is downed. Bosses are fixed on 5/10/15/20; only
+## the final one turns the raid end into a run win.
+func _boss_defeated() -> bool:
+	if raid == null:
+		return false
+	for hero in raid.heroes:
+		if hero.is_boss and hero.state == HeroState.State.DOWNED:
+			return true
+	return false
+
+
+## First-pass Souls formula (§11): levels cleared + rooms opened beyond the
+## starting L + heroes killed + monsters fielded. A win counts the L20 clear.
+## Numbers are flagged for balance tuning; Souls still buy options, never power.
+func _award_souls(reason: String) -> int:
+	if run == null:
+		return 0
+	var levels_cleared: int = (
+		run.level if reason == "win" else maxi(run.level - 1, 0)
+	)
+	var award: int = (
+		levels_cleared + _rooms_opened() + run.heroes_killed + run.monsters_spawned
+	)
+	run.souls += award
+	return award
+
+
+## Rooms bought beyond the free starting top-row/right-column L.
+func _rooms_opened() -> int:
+	if graph == null:
+		return 0
+	var unlocked: int = 0
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room != null and room.unlocked:
+			unlocked += 1
+	return maxi(0, unlocked - DungeonGraph.STARTING_ROOM_IDS.size())

@@ -9,7 +9,7 @@ A **Godot 4.7** game: a dungeon manager / tower defense / roguelite where *you
 are the dungeon*. There is **no player character** — interaction is build-mode
 placement plus watching raids (with one active input, the rhythm ultimate).
 
-**Status: M6 implemented — one key/lock pair, inbound backtrack, wizard pick.**
+**Status: M7 in progress — seeded L6–20 waves, elites, and the L20 win + Souls core.**
 The board + build layer is in GDScript: the fixed 12-room board (starting
 top-row/right-column L open), corridor-gated unlocks, HUD, and headless checks.
 M1 adds deterministic A* room routing, Hoard theft, instant teleport-out, and
@@ -21,9 +21,10 @@ rhythm ultimate, slime splits between raids, build-mode monster placement,
 all five hero archetypes with level scaling, L1–L5 scripted waves plus an L6–20
 preview (bosses at 5/10/15/20), and RESULTS→STORE level advancement. M3 adds the
 Hoard economy: kill bounties of **10g × hero level** paid into the same pool as
-theft, an **empty Hoard** loss at any level, and a **level-3+ strict majority
-breach** loss over the wave as spawned, both judged when the raid ends. RESULTS
-holds for **1 s**, fades for **1 s**, then opens the **store sidebar in place on
+theft and an **empty Hoard** loss at any level. The **level-3+ strict majority
+breach** loss is currently **disabled** (the code keeps it commented); the Hoard
+is the only loss condition. RESULTS
+holds for **1 s**, fades for **2 s**, then opens the **store sidebar in place on
 the same board** — there is no Continue button and no scene switch. M4 adds the
 six-trap stock, the four-item shop, local trap avoidance, and bait-weighted
 routing. M5 adds **eggs**: a single depth-weighted pool (`data/eggs.json`), one
@@ -35,9 +36,15 @@ sits on an already-built corridor, the Key Room is auto-chosen on the entrance
 side (the eligible room nearest the Entrance — farthest from the lock — holding
 the key plus at most one monster slot and no trap), wizards roll a seeded **25%**
 pick, everyone else backtracks for the key with the locked edge blocked in A*,
-and the door re-locks at the next raid. Bosses never pick. The design lives in
-`PLAN.md`, the **single source of truth**; `CODE_PLAN.md` is the implementation
-map. The right-hand sidebar is the
+and the door re-locks at the next raid. Bosses never pick. M7 starts with
+**seeded L6–20 parties** drawn from the §10 rarity table by `run_seed + level`,
+fixed bosses at 10/15/20, and **L16–19 elite variants** (seeded 25% of non-boss
+heroes, +10 detect, "Elite" name). The **L20 win + Souls core** is in: a downed
+final boss wins, an escaped boss leaves L20 retryable, wins and losses award
+Souls by a flagged formula, the total carries across session runs, and the HUD
+shows it. Boss room-breaking, the Souls spend tab, and a fresh run seed per run
+remain. The design lives in `PLAN.md`, the **single source of truth**;
+`CODE_PLAN.md` is the implementation map. The right-hand sidebar is the
 one store UI: Monsters/Traps/Items/Eggs tabs in BUILD and STORE, with store
 placements spending on the map.
 
@@ -62,11 +69,11 @@ placements spending on the map.
 | `data/traps.json` | §9 trap stock (four cheap + two masterworks); validated by `DataDB`. |
 | `data/items.json` | §8 four monster items (bait, ATK, interval, max HP); validated by `DataDB`. |
 | `data/eggs.json` | §7 single depth-weighted egg pool (`min_level`, `weight`, `incubation_raids`); prices derive from the roster at 50%. |
-| `scripts/autoload/` | `EventBus` (signals), `DataDB` (JSON), `GameState` (phase/gold/board/active raid/egg lifecycle). |
-| `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level), `HeroState` (five archetypes, scaling, bosses), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen), `TrapDef`/`TrapState`, `ItemDef`, `EggDef`/`EggState` (M5 eggs). |
-| `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair), `Pathfinder` (priority-weighted A*, optional blocked edge), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection), `RaidSim` (30 Hz combat + lock encounter/pick/key run), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1–L20 parties). |
+| `scripts/autoload/` | `EventBus` (signals), `DataDB` (JSON), `GameState` (phase/gold/board/active raid/egg lifecycle/run end + Souls). |
+| `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level + carried Souls + run totals), `HeroState` (five archetypes, scaling, bosses), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen), `TrapDef`/`TrapState`, `ItemDef`, `EggDef`/`EggState` (M5 eggs). |
+| `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair), `Pathfinder` (priority-weighted A*, optional blocked edge), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection), `RaidSim` (30 Hz combat + lock encounter/pick/key run), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1–L5 scripted + seeded L6–20 draws + elites). |
 | `scripts/ui/` | `hud.gd` (contained HUD: panels, tabbed store sidebar, stock cards, egg offer + reserve, lock card, action buttons, status), `dungeon_controller.gd` (clicks/raid stepping/ultimate/results fade/in-place store/egg deploy/lock purchase), `camera_rig.gd` (build framing + raid zoom/follow), `build_overlay.gd` (room overlays, locked gate/padlock, Key Room border + key glyph), `unit_view.gd` (monster tokens + HP + egg glyphs/pips), `raid_view.gd` (heroes, route, meter). |
-| `tests/` | Headless checks: `test_m0.gd` / `test_m0_scene.gd` (board + build), `test_m1.gd` / `test_m1_scene.gd` (A* + waves + raid + level advance + no-continue results), `test_m2.gd` / `test_m2_scene.gd` (monsters + regen + priority routing + combat + roaming + ultimate), `test_m3.gd` / `test_m3_scene.gd` (bounties + hoard-empty/breach losses + R restart), `test_m5.gd` / `test_m5_scene.gd` (egg pool + incubation + reserve + no hatch on loss), `test_m6.gd` / `test_m6_scene.gd` (lock pair + entrance-side Key Room farthest from the lock + cap + blocked-edge A* + wizard pick/boss refusal + re-lock), `test_store_scene.gd` (1 s hold → 1 s fade → in-place four-tab store → store spending → back to build). |
+| `tests/` | Headless checks: `test_m0.gd` / `test_m0_scene.gd` (board + build), `test_m1.gd` / `test_m1_scene.gd` (A* + waves + raid + level advance + no-continue results), `test_m2.gd` / `test_m2_scene.gd` (monsters + regen + priority routing + combat + roaming + ultimate), `test_m3.gd` / `test_m3_scene.gd` (bounties + hoard-empty loss + disabled breach + R restart), `test_m5.gd` / `test_m5_scene.gd` (egg pool + incubation + reserve + no hatch on loss), `test_m6.gd` / `test_m6_scene.gd` (lock pair + entrance-side Key Room farthest from the lock + cap + blocked-edge A* + wizard pick/boss refusal + re-lock), `test_m7.gd` (seeded L6–20 draws + fixed bosses + L16–19 elites), `test_m7_scene.gd` (L20 win vs. boss escape + Souls award/carry + VICTORY HUD), `test_store_scene.gd` (1 s hold → 2 s fade → in-place four-tab store → store spending → back to build). |
 | `dungeon_tiles.png` | 16×16 tileset used by `dungeon.tscn` (23×24 tiles). |
 | `roguelikecreatures.png` | 8×9 @16px creature sheet; also the hoard sprite. |
 | `egg.png`, `wolf_pup.png`, `painting-16.jpg` | Loose assets, not yet wired into scenes. |
@@ -76,9 +83,10 @@ placements spending on the map.
 | `CREDITS.md`, `credit.txt` | License/attribution lines. |
 
 `.gitignore` and `.gitattributes` exist, and this **is** a git repo (commits
-`e5c017e Initial commit` and `0a71e35 mystuff` at HEAD). Monster regen, the M4
-traps and items, and all M5 egg + M6 key/lock work are uncommitted working-tree
-edits — don't commit, push, or open PRs unless asked.
+`e5c017e Initial commit`, `0a71e35 mystuff`, and `3940fda corridors` at HEAD).
+Monster regen, the M4 traps and items, and all M5 egg + M6 key/lock + M7
+wave/win/Souls work are uncommitted working-tree edits — don't commit, push, or
+open PRs unless asked.
 
 ## Working on `PLAN.md` (the main job)
 
@@ -143,7 +151,8 @@ living artifact and follow these rules:
 - **No Rebirth/prestige loop.** A run ends at level 20 (win) or a wipe; **Souls**
   unlock options, never flat power.
 - **Breach majority = of the wave as spawned**, not survivors — killing heroes
-  never tightens it, and exactly 50% is not a majority. **L1–3 are the
+  never tightens it, and exactly 50% is not a majority. The breach loss is
+  **currently disabled in the build** (code kept commented). **L1–3 are the
   onboarding window** (base hero stats, no scalar; start 120g; §6.2).
 
 ## Build, combat & systems quick reference
@@ -164,20 +173,27 @@ living artifact and follow these rules:
   chip, the four-tab store sidebar (name/price, hotkey for 1/2/3, egg offer,
   incubation line, reserve cards, lock card), action + new-run buttons, and one
   short status strip. It exposes
-  `gold_label` / `status_label` / `help_label` / `phase_label` and emits
+  `gold_label` / `souls_label` / `status_label` / `help_label` / `phase_label`
+  and emits
   `monster_pressed`, `lock_pressed`, `action_pressed`, `new_run_pressed`; the
   controller never touches raw scene Labels. There is **no CONTINUE button** —
   RESULTS is a read-only beat that opens the store sidebar automatically.
-- **Waves:** `WaveSpawner` scripts the party for every level. L1 = 2 peasants,
+- **Waves:** `WaveSpawner` builds the party for every level. L1 = 2 peasants,
   L2 = 3, L3 = dwarf + peasant, L4 = fighter + 2 peasants, L5 = **Peasant Boss**
-  (3× HP, 2× ATK) + 2 fighters; L6–20 preview the §10 party sizes. Bosses sit on
-  5/10/15/20 and **replace the level scalar** with their multipliers. The party
-  is fixed per level (deterministic), and **RESULTS→STORE advances `run.level`**
-  (capped at 20); the store then hands off to BUILD for the next wave, the phase
-  chip shows `BUILD · 2`, and theft/bounty use the hero's level. Seeded
-  archetype draws + elite variants are still M7.
+  (3× HP, 2× ATK) + 2 fighters; **L6–20** draw non-boss slots from the §10 rarity
+  table (**peasant 20 / fighter 30 / wizard 20 / cleric 20 / dwarf 10**), seeded
+  by `run_seed + level`, with the §10 party sizes. Bosses sit on 5/10/15/20 and
+  **replace the level scalar** with their multipliers. **L16–19 elites** are a
+  seeded **25%** of non-boss heroes: **+10 detect** and an "Elite" name prefix
+  (numbers flagged). **RESULTS→STORE advances `run.level`** (capped at 20); the
+  store then hands off to BUILD for the next wave, the phase chip shows
+  `BUILD · 2`, and theft/bounty use the hero's level. **L20 win:** downing the
+  final boss enters `RUN_END` with reason `win`, the phase chip reads
+  `VICTORY`, and no store fade runs; an escaped final boss leaves level 20
+  retryable. **Souls** are awarded on win or loss, carried across in-session
+  runs, and shown in the HUD chip (formula flagged).
 - **Results → store:** when the raid ends, the results screen holds for **1 s**,
-  a full-screen black overlay fades in over **1 s**, then the **store sidebar
+  a full-screen black overlay fades in over **2 s**, then the **store sidebar
   opens in place on the same board** (no scene switch) and the screen fades back
   in. `GameState.enter_store()` owns the between-raid cleanup (**lock re-lock →
   roamer return → slime splits → egg advance/hatch → downed restore → level
@@ -253,15 +269,19 @@ purchase cap, 1 per monster), **eggs = 50% of the monster** they hatch into
 (rounded, 1g floor: Slime egg 8g, Dragon Whelp egg 75g), incubating **1–2
 completed raids** in a monster slot. Traps **20/20/40/35g**
 (spike/choke/boulder/gas). Kill bounty =
-`10g × hero level`. Theft = `5g × hero level` per looting hero. Run = **20
+`10g × hero level`. Theft = `7g × hero level` per looting hero. Run = **20
 levels**, bosses at **5/10/15/20**.
 
-**Loss rules (M3):** the Hoard is the health bar, so `gold == 0` at raid end
-ends the run at **any** level. From level 3, a **strict majority of the wave as
-spawned** escaping also ends it — `escaped × 2 > spawned`, so exactly 50% is
-not a majority and levels 1–2 ignore the breach rule. Both checks run when the
-raid ends, after same-raid bounty income. A loss enters `RUN_END` (no store
-fade); **R** starts a fresh run.
+**Run-end rules (M3/M7):** the Hoard is the health bar, so `gold == 0` at raid
+end ends the run at **any** level. The **level-3+ strict-majority breach** loss
+is currently **disabled** by directive (`escaped × 2 > spawned` stays commented
+out); levels 1–2 were always exempt. Checks run when the raid ends, after
+same-raid bounty income. A loss enters `RUN_END` (no store fade). On **L20**, a
+**downed final boss** wins (`end_reason == "win"`, `VICTORY` chip, no store
+fade); an escaped final boss keeps level 20 retryable through the store. Both
+outcomes award **Souls** by the first-pass
+`levels_cleared + rooms_opened + heroes_killed + monsters_fielded` formula
+(flagged), and `new_run()` carries the total forward. **R** starts a fresh run.
 
 ## Environment & tooling
 
@@ -289,6 +309,8 @@ $godot = 'C:\Users\azure\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-st
 & $godot --headless --path . --script res://tests/test_m5_scene.gd
 & $godot --headless --path . --script res://tests/test_m6.gd
 & $godot --headless --path . --script res://tests/test_m6_scene.gd
+& $godot --headless --path . --script res://tests/test_m7.gd
+& $godot --headless --path . --script res://tests/test_m7_scene.gd
 & $godot --headless --path . --script res://tests/test_store_scene.gd
 & $godot --headless --path . --quit-after 10       # boot smoke test
 ```

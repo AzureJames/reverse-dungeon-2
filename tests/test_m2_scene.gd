@@ -175,13 +175,26 @@ func _run() -> void:
 	_check(not hud.action_button.is_visible_in_tree(), "results hide the action button")
 	_check(hud.action_button.text != "CONTINUE", "the continue label is gone")
 
-	controller._advance_results_exit(2.0)
+	# Only downed monsters restore; a living wound persists so regen matters.
+	var guards: Array = state.graph.get_room(1).monsters
+	var living_guard: MonsterState = guards[0]
+	living_guard.state = MonsterState.State.ALIVE
+	living_guard.hp = maxi(1, living_guard.max_hp - 5)
+	var living_hp: int = living_guard.hp
+	var downed_guard: MonsterState = guards[1]
+	downed_guard.take_damage(downed_guard.max_hp)
+	controller._advance_results_exit(3.0)
 	_check(state.phase == state.Phase.STORE, "the fade opens the store")
 	_check(state.raid == null, "the finished raid is cleared for the store")
 	_check(state.run.level == 2, "the store follows level 1")
-	for monster in state.graph.get_room(1).monsters:
-		_check(monster.is_alive(), "entering the store restores downed monsters")
-		_check(monster.hp == monster.max_hp, "restored monsters return at full HP")
+	_check(
+		living_guard.is_alive() and living_guard.hp == living_hp,
+		"a living guard keeps its wound between raids"
+	)
+	_check(
+		downed_guard.is_alive() and downed_guard.hp == downed_guard.max_hp,
+		"a downed guard restores at full HP"
+	)
 	_check(
 		state.last_split_rooms.size() == 1 and state.last_split_rooms[0] == 2,
 		"the untouched side-room slime splits"

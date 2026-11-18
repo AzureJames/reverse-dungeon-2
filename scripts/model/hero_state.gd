@@ -57,6 +57,8 @@ var speed_tiles: float = 3.0
 var greed: float = 1.0
 var detect: float = 0.0
 var is_boss: bool = false
+## L16-L19 seeded elite variant: +detect and an "Elite" name prefix (§10).
+var elite: bool = false
 
 ## Current room and room-by-room route (Entrance -> Hoard for M1/M2).
 var room_id: int = -1

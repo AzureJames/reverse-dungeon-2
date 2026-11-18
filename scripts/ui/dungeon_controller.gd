@@ -3,7 +3,7 @@ extends Node2D
 ## Build-mode controller (M0/M2) plus fixed-step raid playback (M1/M2). Clicks
 ## buy specific room-to-room corridor gaps or place monsters in BUILD; Space
 ## starts a raid or activates/taps the rhythm ultimate during a raid. R resets
-## the run. RESULTS pauses for one second, fades to black for one second, and
+## the run. RESULTS pauses for one second, fades to black for two seconds, and
 ## then opens the store automatically — there is no Continue prompt. The
 ## overlays draw state, the HUD owns on-screen copy, and this script owns input,
 ## sim stepping, and the end-of-raid transition.
@@ -148,7 +148,10 @@ func _handle_space() -> void:
 		_handle_raid_space()
 		return
 	if GameState.phase == GameState.Phase.RUN_END:
-		_set_status("Run over — press R for a new run.")
+		if GameState.end_reason == "win":
+			_set_status("Victory — press R for a new run.")
+		else:
+			_set_status("Run over — press R for a new run.")
 		return
 	_set_status("Not available.")
 
@@ -180,6 +183,8 @@ func _handle_click() -> void:
 		_set_status("Sealed — click the gap beside it for a 15g corridor.")
 		return
 	match selected_kind:
+		HUD.SELECT_LOCK:
+			_set_status("Click a built corridor gap to place the lock + key.")
 		HUD.SELECT_TRAP:
 			_place_or_rearm_trap(room)
 		HUD.SELECT_ITEM:
@@ -296,7 +301,7 @@ func _equip_selected_item(room: RoomState) -> void:
 # --- End-of-raid transition -------------------------------------------------
 
 
-## Results are read-only for one second, then a one-second fade covers the
+## Results are read-only for one second, then a two-second fade covers the
 ## RESULTS -> STORE hand-off. The store is the same sidebar on the same board,
 ## so once the fade reaches black the phase flips in place and the screen fades
 ## back in. Manual stepping keeps the timing deterministic in headless checks.
@@ -615,7 +620,10 @@ func _refresh() -> void:
 		select_stock(HUD.SELECT_MONSTER, "slime")
 	hud.set_lock_placed(lock_placed)
 	hud.set_hoard(GameState.run.gold)
-	hud.set_phase(GameState.phase, GameState.run.level)
+	hud.set_souls(GameState.run.souls)
+	hud.set_phase(
+		GameState.phase, GameState.run.level, GameState.end_reason == "win"
+	)
 	hud.set_help(_help_text())
 	if GameState.build != null:
 		hud.set_egg_offer(GameState.build.refresh_egg_offer())
@@ -638,6 +646,8 @@ func _help_text() -> String: #usually unnecc.
 	if GameState.phase == GameState.Phase.BUILD:
 		return " "
 	if GameState.phase == GameState.Phase.RUN_END:
+		if GameState.end_reason == "win":
+			return "Victory — press R for a fresh run"
 		return "Run over — press R for a fresh run"
 	return "New run ready"
 
@@ -691,18 +701,21 @@ func _summary_text(summary: Dictionary) -> String:
 	return text
 
 
-## Run-over line for a lost raid. The reason lives in GameState so the HUD and
-## the tests read the same rule that ended the run.
+## Run-over or victory line. The reason lives in GameState so the HUD and the
+## tests read the same rule that ended the run; both outcomes pay Souls.
 func _run_over_text(summary: Dictionary) -> String:
 	var escaped: int = int(summary.get("escaped", 0))
 	var spawned: int = int(summary.get("spawned", 0))
+	var award: int = GameState.last_souls_award
+	if GameState.end_reason == "win":
+		return "VICTORY — the level-20 boss is down! +%d Souls. Press R for a new run." % award
 	if GameState.end_reason == "hoard_empty":
-		return "Run over — the hoard is empty. Press R for a new run."
+		return "Run over — the hoard is empty. +%d Souls. Press R for a new run." % award
 	if GameState.end_reason == "breach":
-		return "Run over — %d of %d heroes breached. Press R for a new run." % [
-			escaped, spawned
+		return "Run over — %d of %d heroes breached. +%d Souls. Press R for a new run." % [
+			escaped, spawned, award
 		]
-	return "Run over. Press R for a new run."
+	return "Run over. +%d Souls. Press R for a new run." % award
 
 
 func _plural(count: int, singular: String, plural: String) -> String:

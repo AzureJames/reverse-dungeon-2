@@ -5,7 +5,7 @@
 > Numbers live in `PLAN.md`; this doc names files, systems, data shapes, and
 > build order.
 
-Status: **M6 implemented — key/lock backtrack + wizard pick.** The fixed 12-room board
+Status: **M7 in progress — seeded L6–20 waves + elite variants.** The fixed 12-room board
 starts with the top row + right column open and connected, further rooms are
 corridor-gated, and the contained HUD (`scripts/ui/hud.gd`) plus headless checks
 exist. M1 adds deterministic A* room routing, Hoard theft, instant teleport-out,
@@ -13,11 +13,12 @@ and raid playback. M2 adds the monster roster, room content caps, stationary
 combat with passive per-second monster regen and roaming bats, the rhythm
 ultimate, build-mode monster placement, `UnitView`, the 2.5x party-follow raid
 camera, and priority-weighted hero routing. The wave slice adds all five hero
-archetypes, L1-L5 scripted parties (plus an L6-20 preview), bosses at 5/10/15/20,
-and RESULTS→STORE level advancement. M3 adds the Hoard economy: linear
+archetypes, L1-L5 scripted parties, bosses at 5/10/15/20, and RESULTS→STORE level
+advancement. M3 adds the Hoard economy: linear
 `10g x hero level` kill bounties paid into the same pile as theft, an empty-Hoard
 loss at any level, and a level-3+ strict-majority breach loss over the spawned
-wave, both checked at raid end. RESULTS holds for 1 s, fades for 1 s, and opens
+wave (currently disabled in the build by directive, kept commented); checks run
+at raid end. RESULTS holds for 1 s, fades for 2 s, and opens
 the merged store sidebar **in place on the same board**; there is no Continue
 button and no scene switch. The right-hand sidebar carries the
 Monsters/Traps/Items/Eggs tabs, the live Hoard, the next level, and a BACK TO
@@ -29,10 +30,13 @@ monsters; a lost run never hatches its eggs. M6 adds the one 60g lock + Key Room
 pair: the lock must sit on an already-built corridor, the Key Room is auto-chosen
 on the entrance side (the eligible room nearest the Entrance — farthest from the
 lock — holding the key plus at most one monster slot and no trap), wizards roll a
-seeded 25% pick, everyone else
-backtracks for the key with the locked edge blocked in A*, and the door
-regenerates at the next raid. The milestones below remain the build order;
-**M7 is next.**
+seeded 25% pick, everyone else backtracks for the key with the locked edge
+blocked in A*, and the door regenerates at the next raid. M7 starts with seeded
+L6–20 archetype draws (`run_seed + level`) and L16–19 elite variants, then adds
+the **L20 win + Souls core**: a downed final boss ends a won run, an escaped
+boss leaves L20 retryable, wins and losses both pay Souls by a flagged formula,
+and the total carries across session runs with a HUD readout. Boss
+room-breaking, the Souls spend tab, and a fresh run seed per run remain.
 
 ---
 
@@ -238,8 +242,8 @@ and re-renders from state. No game rule lives in a `.tscn`.
 | `BOOT` | data validated, run created | `BUILD` |
 | `BUILD` | “Start raid” | `RAID` |
 | `RAID` | sim reaches end, run survives | `RESULTS` |
-| `RAID` | hoard empty, or level 3+ strict majority of the spawned wave escaped | `RUN_END` |
-| `RESULTS` | 1 s hold + 1 s fade → store sidebar opens in place (automatic; no Continue button) | `STORE` |
+| `RAID` | hoard empty, or a downed L20 final boss (`win`); the L3+ majority breach is currently disabled | `RUN_END` |
+| `RESULTS` | 1 s hold + 2 s fade → store sidebar opens in place (automatic; no Continue button) | `STORE` |
 | `STORE` | BACK TO DUNGEON / next level | `BUILD` |
 | `RUN_END` | new run | `BUILD` |
 
@@ -293,9 +297,10 @@ fields. Unknown keys are an **error**, not ignored. Every file carries
 
 M0 shapes (later fields join with their systems):
 
-- `DungeonRun`: `run_seed`, `level`, `gold` (the Hoard — one pool), `souls`.
-  `phase` lives in `GameState`. Later: `module_flags`, `stats`, `input_log`,
-  `rng_state`.
+- `DungeonRun`: `run_seed`, `level`, `gold` (the Hoard — one pool), `souls`
+  (carried across session runs), plus `heroes_killed` / `monsters_spawned` run
+  totals for the Souls award. `phase` lives in `GameState`. Later:
+  `module_flags`, `stats`, `input_log`, `rng_state`.
 - `DungeonGraph`: `rooms: Dictionary[int, RoomState]`, `corridors:
   Array[Vector2i]` (sorted low/high id pairs). Entrance/Hoard ids are constants
   (`0`, `11`); M0 seeds `STARTING_ROOM_IDS` (0,1,2,5,8,11) and
@@ -313,20 +318,22 @@ M0 shapes (later fields join with their systems):
   slots (`content_slot_count() = monsters.size() + eggs.size()`). M6 marks the
   Key Room via `DungeonGraph.is_key_room()`; it holds at most one monster slot
   and no trap.
-- `HeroState`: `id`, `def_id`, `display_name`, `role`, `is_boss`, `level`, base
+- `HeroState`: `id`, `def_id`, `display_name`, `role`, `is_boss`, `elite`, `level`, base
   combat stats, `room_id`, `route: Array[int]`, `route_index`, `position_px`,
   `state`, `target_unit_id`, `attack_cooldown_ticks`, `kills`, `theft_gold`,
-  `fetching_key`, and `lock_attempts`. `fetching_key` keeps combat returns on
+  `fetching_key`, and `lock_attempts`. `elite` marks the L16-19 +detect variants.
+  `fetching_key` keeps combat returns on
   the `FETCH_KEY` leg; `lock_attempts` counts wizard rolls.
   `HeroState.archetype(id, level)` builds any of the five §10 rows and applies
   the HP/ATK scalar; `HeroState.boss()` swaps the scalar for the level-table
   multipliers. `HeroState.peasant(level)` stays the small test helper.
   `MonsterState.item_id` carries the equipped item (M4: `hero_bait` reroutes,
   `scythe`/`speed_charm`/`forged_armor` buff the holder).
-- `WaveSpawner`: deterministic L1-L20 party table. L1-L5 are the scripted
-  onboarding/boss waves; L6-L20 preview the §10 party sizes until the M7 run
-  loop adds seeded archetype draws and elite variants. M7 also moves this table
-  into `data/waves.json`.
+- `WaveSpawner`: L1-L5 stay scripted onboarding/boss waves. L6-L20 draw the
+  non-boss slots from the §10 rarity table with `run_seed + level`, using the §10
+  party sizes and fixed bosses at 10/15/20. L16-L19 roll a seeded 25% elite
+  variant on each non-boss draw (+10 detect, "Elite" name prefix; flagged).
+  The target still moves the table into `data/waves.json`.
 - `MonsterDef` / `MonsterState` (M2): the immutable roster row and the placed
   instance (`instance_id`, `def_id`, `hp`, `room_id`, `attack_cooldown_ticks`,
   `state`, `splits_when_alone`). The roster's `regen` (HP/s) is applied once per
@@ -443,7 +450,7 @@ and did not pick it — every non-wizard, plus a wizard whose 25% roll failed.
 The backtrack route avoids the locked edge; after the key opens the door
 party-wide, other `FETCH_KEY` heroes resume `ADVANCE`. A picked or keyed door
 stays open for the rest of the raid and re-locks at the next one. `LOOT`
-subtracts `5g × level` from the Hoard, then queues `EXIT` (instant teleport out
+subtracts `7g × level` from the Hoard, then queues `EXIT` (instant teleport out
 — no return gauntlet). M1 implemented `SPAWN → ADVANCE → LOOT/EXIT`; **M2 adds
 `FIGHT`** (a hero stops on entering a room with a living monster) and `DOWNED`;
 M6 adds the lock leg. A settled hero re-checks its room each tick, so it also
@@ -467,11 +474,23 @@ hop between corridor-linked unlocked rooms (avoiding an immediate backtrack when
 another option exists); a bat is untargetable in flight and returns to its lair
 at RESULTS→STORE.
 
-### 7.4 Breach and end
+### 7.4 Run end, win, and Souls
 
-`spawned_count` is captured at wave spawn. At raid end, `breached >= spawned/2 + 1`
-at level ≥3 ends the run. Exactly 50% is not a majority. Kills never change the
-denominator. Level 1–2 cannot be lost.
+`spawned_count` is captured at wave spawn. At raid end, `gold <= 0` is
+`hoard_empty` at any level. At level 20, a **downed final boss** is `win`; an
+escaped final boss leaves the run alive, and RESULTS→STORE keeps `run.level` at
+20 so the final raid is retryable. The level-3+ **breach loss** is currently
+disabled by directive — the `escaped * 2 > spawned` check stays commented in
+`GameState._run_end_reason()`; exactly 50% was never a majority and kills never
+changed the denominator.
+
+Every run end awards **Souls** into `DungeonRun.souls` by the first-pass formula
+`levels_cleared + rooms_opened_past_start + heroes_killed + monsters_fielded`
+(a win counts the L20 clear; numbers flagged). `GameState.new_run()` carries
+`souls` into the next `DungeonRun`, so the HUD total survives R within the
+session. `last_souls_award` exposes just the latest payout for the run-end copy.
+`RUN_END` hides the sidebar and offers R; a win shows `VICTORY` in the phase
+chip and never starts the results fade.
 
 ### 7.5 Rhythm ultimate
 
@@ -499,9 +518,11 @@ fights (heroes first) and the rhythm ultimate; `RoomValidator` enforces the
 room-content XOR/cap. `raid_ended` carries `{tick, heroes, spawned, escaped,
 downed, theft, bounty, monsters_downed, ultimates, perfects,
 ultimate_misses, lock_blocks, lock_picks, keys_fetched}`. `GameState._run_end_reason()`
-checks the loss rules once the raid finishes: `gold <= 0` is `hoard_empty` at any
-level, and from level 3 `escaped * 2 > spawned` is `breach`; otherwise the raid
-goes to RESULTS. A loss sets `run_over`/`end_reason`, enters `RUN_END`, and emits
+checks the end rules once the raid finishes: `gold <= 0` is `hoard_empty` at any
+level, and a downed L20 boss is `win`; the level-3+ breach check is currently
+commented out. `_award_souls()` adds the flagged §7.4 formula to
+`DungeonRun.souls`, `new_run()` carries it forward, and `last_souls_award` feeds
+the HUD copy. A run end sets `run_over`/`end_reason`, enters `RUN_END`, and emits
 `run_ended`. Traps and items are live (M4). M6 adds the one lock pair: the
 purchase validates the corridor, the Key Room, and the budget in `BuildSystem`;
 `RaidSim` re-locks the door at `start()`, resolves a non-boss wizard's seeded 25%
@@ -512,8 +533,8 @@ edge blocked before resuming the inbound gauntlet.
 
 ## 8. Determinism & RNG
 
-- One `RandomNumberGenerator` per stream: `spawn`, `detect`, `loot`, `crit`,
-  `roam`, `lock`. Seeds derive as `hash(run_seed, stream_name, level, index)`.
+- One `RandomNumberGenerator` per stream: `spawn`, `wave`, `detect`, `loot`,
+  `crit`, `roam`, `lock`. Seeds derive as `hash(run_seed, stream_name, level, index)`.
 - No `randi()` / `randf()` / `Time` anywhere in sim code.
 - Iteration over rooms/units is by sorted id, never dictionary insertion order.
 - Replay payload = `{schema_version, seed, module_flags, input_log}`.
@@ -546,9 +567,9 @@ violations.
   surprises.
 - Build overlay previews validity from `RoomValidator.can_place_*` queries;
   the UI never decides legality itself.
-- Raid HUD shows the Hoard pile (same number as gold), breach count, and a
-  beveled gold/white **ULT!** button over each charged room; it never pauses
-  the sim.
+- Raid HUD shows the Hoard pile (same number as gold), the carried Souls total,
+  the phase/level chip, and a beveled gold/white **ULT!** button over each
+  charged room; it never pauses the sim.
 - Timing meter takes input during the raid and forwards `{room, band, tick}`.
 - Accessibility toggles (wider meter window, input-lag compensation,
   colorblind bands) live in settings and are read by `rhythm_ultimate`.
@@ -567,10 +588,11 @@ violations.
 | M0 (shipped) | `tests/test_m0.gd` (board, starting L, corridor unlocks, gating, gold) + `tests/test_m0_scene.gd` (HUD, clicks, new run) |
 | M1 (shipped) | `tests/test_m1.gd` (A* + tie-break, theft cap, raid determinism, teleport-out) + `tests/test_m1_scene.gd` (Space start, HUD, results hold/fade, no Continue, store hand-off, reset) |
 | M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, 225% ultimate with 1 s preview, lapse + determinism) + `tests/test_m2_scene.gd` (data load + regen values, full 12-card roster, egg-only lock, placement HUD, combat, perfect ultimate, results→store slime split/restore, roaming bat placement) |
-| Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 1 s fade, in-place store sidebar with no scene switch, reveal, live Hoard/level, Monsters/Traps/Items/Eggs tabs, store placement spending, BACK TO DUNGEON to level-2 build, next raid starts) |
-| M3 (shipped) | `tests/test_m3.gd` (bounty math, combat bounty, escape pays nothing, deterministic bounty) + `tests/test_m3_scene.gd` (hoard-empty loss at L1, level-2 majority breach is safe, level-3 majority breach loses, RUN_END blocks the store, R restart) |
+| Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 2 s fade, in-place store sidebar with no scene switch, reveal, live Hoard/level, Monsters/Traps/Items/Eggs tabs, store placement spending, BACK TO DUNGEON to level-2 build, next raid starts) |
+| M3 (shipped) | `tests/test_m3.gd` (bounty math, combat bounty, escape pays nothing, deterministic bounty) + `tests/test_m3_scene.gd` (hoard-empty loss at L1, L2/L3 majority escapes stay safe with breach disabled, RUN_END blocks the store, R restart) |
 | M5 (shipped) | `tests/test_m5.gd` (egg pool + prices + depth gate, deterministic offer, slot sharing/XOR/cap, incubation timing, reserve deploy, no hatch on loss) + `tests/test_m5_scene.gd` (EGGS tab offer + repeat purchases, hatch at RESULTS→STORE, reserve card deploy, offer refresh per level, loss keeps eggs, R reset) |
 | M6 (shipped) | `tests/test_m6.gd` (lock state helpers, 60g pair on a built corridor, entrance-side Key Room farthest from the lock, Key Room cap, blocked-edge A*, board errors, peasant backtrack, seeded wizard pick/miss, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in the Traps tab, corridor gating, status feed, Key Room cap, RESULTS→STORE re-lock, R reset) |
+| M7 (in progress) | `tests/test_m7.gd` (seeded L6-20 party sizes + archetype draws, same-seed repeat and different-seed reroll, fixed L10/L15/L20 bosses, L16-19 elite detect/name/range) + `tests/test_m7_scene.gd` (L20 boss escape is not a win and stays retryable, a downed final boss wins, VICTORY chip + no store fade, Souls award/carry on win and loss, HUD Souls total) |
 
 Tests run headless; no test may depend on real time, audio, or render order.
 
@@ -588,6 +610,8 @@ godot --headless --path . --script res://tests/test_m5.gd
 godot --headless --path . --script res://tests/test_m5_scene.gd
 godot --headless --path . --script res://tests/test_m6.gd
 godot --headless --path . --script res://tests/test_m6_scene.gd
+godot --headless --path . --script res://tests/test_m7.gd
+godot --headless --path . --script res://tests/test_m7_scene.gd
 ```
 
 ---
@@ -603,7 +627,7 @@ godot --headless --path . --script res://tests/test_m6_scene.gd
 | 4 | ✅ Traps, items, bait routing | `trap_system`, `detect_system`, `items` data |
 | 5 | ✅ Eggs, incubation, reserve (`tests/test_m5*.gd`) | `eggs` data, `egg_def`, `egg_state`, `build_system`, `hud`, `unit_view` |
 | 6 | ✅ Key/lock backtrack + wizard pick (`tests/test_m6*.gd`) | `dungeon_graph`, `room_validator`, `build_system`, `pathfinder`, `hero_state`, `raid_sim`, `hud`, `build_overlay` |
-| 7 | Run loop, bosses, Souls | `game_state`, `wave_spawner`, `souls`, `hud` (store tabs) |
+| 7 | 🚧 Run loop, bosses, Souls — seeded L6-20 waves + elites, L20 win, and Souls award/carry/display shipped (`tests/test_m7*.gd`); boss room-breaking, Souls spend tab, and fresh run seed remain | `game_state`, `wave_spawner`, `hero_state`, `dungeon_run`, `hud` |
 | 8 | Souls vault, balance, juice | `souls`, harness, polish |
 
 ---
@@ -643,6 +667,17 @@ godot --headless --path . --script res://tests/test_m6_scene.gd
    is farthest from the lock and therefore maximizes the backtrack. Flagged for
    confirmation; changing the rule only touches
    `RoomValidator.key_room_for_lock()`.
+6. **Elite tuning** — `PLAN.md` only says "elite detect buffs (L16+)". M7 ships
+   a seeded **25%** of non-boss draws at L16-19, **+10 percentage points**
+   `detect` (capped at 100%), and an "Elite" name prefix. Flagged; the constants
+   live in `WaveSpawner`.
+7. **L4 seeded draw** — §6 says the L4 rarity roll can spike, but the seeded
+   slice keeps L4 as the fixed fighter + two peasants (the draw starts at L6 by
+   directive). Confirm whether L4 should join the seeded pool.
+8. **Souls formula** — the build's first pass is `levels cleared + rooms opened
+   past the starting L + heroes killed + monsters fielded`, with a win counting
+   the L20 clear. Flagged for tuning; changing it touches only
+   `GameState._award_souls()`.
 
 ---
 

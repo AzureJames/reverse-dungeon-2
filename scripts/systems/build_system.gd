@@ -409,7 +409,8 @@ func rearm_trap(room_id: int) -> bool:
 
 ## Applies between-raid growth traits before downed monsters are restored. A
 ## living slime that was alone in its room creates one free second slime; the
-## room cap and a downed parent both block the split. Returns the split rooms.
+## room cap (four slots, or the Key Room's one) and a downed parent both block
+## the split. Returns the split rooms.
 func split_slimes() -> Array[int]:
 	var split_rooms: Array[int] = []
 	for room_id in graph.room_ids():
@@ -421,7 +422,12 @@ func split_slimes() -> Array[int]:
 		var parent: MonsterState = room.monsters[0]
 		if parent == null or not parent.is_alive() or not parent.splits_when_alone:
 			continue
-		if room.content_slot_count() >= RoomValidator.MONSTER_CAP:
+		var slot_cap: int = (
+			RoomValidator.KEY_ROOM_MONSTER_CAP
+			if graph.is_key_room(room.id)
+			else RoomValidator.MONSTER_CAP
+		)
+		if room.content_slot_count() >= slot_cap:
 			continue
 		var def: MonsterDef = monster_defs.get(parent.def_id, null) as MonsterDef
 		if def == null:
