@@ -1,8 +1,9 @@
 extends SceneTree
 
-## Headless Souls-tab check: the merged sidebar shows five tabs, the SOULS tab
-## carries the seed/outcome card and option list, locked stock cards open when
-## their option is bought with Souls, and the purchase spends no gold.
+## Headless Souls-tab check: the merged sidebar shows four tabs, the SOULS tab
+## carries the seed/outcome card and option list, Souls-locked direct stock opens
+## when its option is bought (Buy Egg rows never gate on Souls), and the purchase
+## spends no gold.
 ## Run: godot --headless --path . --script res://tests/test_souls_scene.gd
 
 var _failures: int = 0
@@ -47,16 +48,26 @@ func _run() -> void:
 		return
 	var status_label: Label = hud.status_label
 	var tab_buttons: Dictionary = hud.tab_buttons
-	var monster_list: VBoxContainer = hud.monster_buttons["slime"].get_parent()
+	# Buy Monster is now nested in a per-monster row Panel; the row is the public
+	# handle for visibility checks (the scroll itself is private to the HUD).
+	var monster_row: Control = hud.monster_rows["slime"]
 	var trap_list: VBoxContainer = hud.trap_list
 	var soul_list: VBoxContainer = hud.soul_list
 	var souls_tab: Button = tab_buttons.get("souls")
-	_check(tab_buttons.size() == 5, "the sidebar has five tabs")
+	_check(tab_buttons.size() == 4, "the sidebar has four tabs")
 	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
+	_check(monster_row != null, "the monsters tab carries per-monster rows")
 	_check(soul_list != null, "the souls list exists")
-	_check(monster_list != null and monster_list.is_visible_in_tree(), "monsters are the default tab")
+	_check(monster_row.is_visible_in_tree(), "monsters are the default tab")
 	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the souls list starts hidden")
 	_check(hud.soul_buttons.size() == 4, "the souls tab lists four unlocks")
+	_check(hud.action_button.text == "START NEXT WAVE", "the build action starts the next wave")
+	_check(
+		hud.store_level_label != null
+			and hud.store_level_label.text == "NEXT RAID · LEVEL 1"
+			and hud.store_level_label.is_visible_in_tree(),
+		"the build sidebar names the next raid"
+	)
 
 	_check(hud.seed_card_label != null, "the souls tab carries the seed card")
 	_check(hud.seed_card_label.text == "SEED · 4242", "the seed card shows the explicit seed")
@@ -76,7 +87,7 @@ func _run() -> void:
 	if souls_tab != null:
 		souls_tab.pressed.emit()
 		_check(soul_list.is_visible_in_tree(), "the souls tab opens the vault")
-		_check(not monster_list.is_visible_in_tree(), "the monsters list hides")
+		_check(not monster_row.is_visible_in_tree(), "the monsters list hides")
 
 	var wraith_card: Button = hud.monster_buttons["wraith"]
 	var boulder_card: Button = hud.trap_buttons["boulder"]
@@ -92,6 +103,12 @@ func _run() -> void:
 		"the locked trap card names its gate"
 	)
 	_check(not slime_card.disabled, "ungated stock stays buyable")
+	var slime_egg_card: Button = hud.monster_egg_buttons["slime"]
+	_check(
+		slime_egg_card != null and slime_egg_card.text.begins_with("BUY EGG"),
+		"Buy Egg rows are never Souls-locked"
+	)
+	_check(not slime_egg_card.disabled, "the level-1 Buy Egg row stays buyable")
 
 	var gold_before: int = state.run.gold
 	hud.soul_buttons["unlock_boulder"].pressed.emit()
@@ -109,7 +126,7 @@ func _run() -> void:
 	_check(boulder_card.get_node("Price").text == "40g", "the unlocked trap shows its gold price")
 	_check(wraith_card.disabled, "other Souls-locked stock stays closed")
 
-	# The newly unlocked stock still follows the normal click-to-place store flow.
+	# The newly unlocked stock still follows the normal build-phase click-to-place flow.
 	trap_list = hud.trap_list
 	trap_list.get_parent().show()
 	traps_tab_pressed(hud)
@@ -147,7 +164,7 @@ func traps_tab_pressed(hud: Node) -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("Souls scene checks passed (five tabs, seed card, vault purchase, gated stock).")
+		print("Souls scene checks passed (four tabs, seed card, vault purchase, gated stock, open Buy Egg).")
 		quit(0)
 	else:
 		push_error("Souls scene checks failed: %d" % _failures)

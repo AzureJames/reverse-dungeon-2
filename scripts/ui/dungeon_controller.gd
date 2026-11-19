@@ -1,12 +1,13 @@
 extends Node2D
 
 ## Build-mode controller (M0/M2) plus fixed-step raid playback (M1/M2). Clicks
-## buy specific room-to-room corridor gaps or place monsters in BUILD; Space
-## starts a raid or activates/taps the rhythm ultimate during a raid. R resets
-## the run. RESULTS pauses for one second, fades to black for two seconds, and
-## then opens the store automatically — there is no Continue prompt. The
-## overlays draw state, the HUD owns on-screen copy, and this script owns input,
-## sim stepping, and the end-of-raid transition.
+## buy specific room-to-room corridor gaps or place monsters/eggs in BUILD; the
+## START NEXT WAVE button (or Space) launches the raid immediately. Space during
+## a raid activates/taps the rhythm ultimate and R starts a fresh run. RESULTS
+## holds for one second, fades to black for two seconds, then returns to the same
+## BUILD board with the sidebar and the next wave armed — there is no store
+## phase, Continue prompt, or Back to Dungeon step. The overlays draw state, the
+## HUD owns on-screen copy, and this script owns input, stepping, and transitions.
 
 const NEW_RUN_KEY: int = KEY_R
 const RAID_KEY: int = KEY_SPACE
@@ -15,8 +16,8 @@ const MAX_STEPS_PER_FRAME: int = 8
 const MAX_FRAME_DELTA: float = 0.25
 const RESULTS_HOLD_SECONDS: float = 1.0
 const RESULTS_FADE_SECONDS: float = 2.0
-## Fade back in after the results fade reaches black and the store sidebar opens.
-const STORE_REVEAL_SECONDS: float = 0.4
+## Fade back in after the results fade reaches black and the build board returns.
+const BOARD_REVEAL_SECONDS: float = 0.4
 const MONSTER_HOTKEYS: Dictionary = {
 	KEY_1: "slime",
 	KEY_2: "bat",
@@ -40,8 +41,8 @@ var selected_reserve_id: int = -1
 var _sim_accumulator: float = 0.0
 var _results_exiting: bool = false
 var _results_elapsed: float = 0.0
-var _store_opened: bool = false
-var _store_reveal_elapsed: float = 0.0
+var _board_restored: bool = false
+var _board_reveal_elapsed: float = 0.0
 
 
 func _ready() -> void:
@@ -53,6 +54,7 @@ func _ready() -> void:
 	EventBus.raid_ended.connect(_on_raid_ended)
 	EventBus.hero_downed.connect(_on_hero_downed)
 	EventBus.unit_downed.connect(_on_unit_downed)
+	EventBus.egg_destroyed.connect(_on_egg_destroyed)
 	EventBus.ultimate_ready.connect(_on_ultimate_ready)
 	EventBus.ultimate_resolved.connect(_on_ultimate_resolved)
 	EventBus.trap_activated.connect(_on_trap_activated)
@@ -71,15 +73,17 @@ func _ready() -> void:
 	hud.seed_copy_pressed.connect(_copy_seed)
 	hud.action_pressed.connect(_handle_space)
 	hud.new_run_pressed.connect(_start_new_run)
-	hud.set_selected_monster(selected_monster_id)
+	# No stock card is highlighted at startup; the Slime fallback stays silent
+	# until a Buy button, tab, or 1/2/3 hotkey is used.
+	hud.clear_stock_selection()
 	_reset_results_exit()
 	_refresh()
 	_set_status("Place monsters/traps, build room connections")
 
 
 func _process(delta: float) -> void:
-	# The results hold/fade and the store reveal are presentation-only; they run
-	# across the RESULTS -> STORE change on the same scene.
+	# The results hold/fade and the board reveal are presentation-only; they run
+	# across the RESULTS -> BUILD change on the same scene.
 	if _results_exiting:
 		_sim_accumulator = 0.0
 		_advance_results_exit(delta)
@@ -104,12 +108,12 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		_update_hover()
+		_update_hover_at(get_global_mouse_position())
 		return
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event
 		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			_handle_click()
+			_handle_click_at(get_global_mouse_position())
 		return
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
@@ -119,15 +123,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_monster(str(MONSTER_HOTKEYS[key_event.keycode]))
 		elif key_event.keycode == RAID_KEY:
 			_handle_space()
-		elif key_event.keycode == KEY_ESCAPE and GameState.phase == GameState.Phase.STORE:
-			_leave_store()
 		elif key_event.keycode == NEW_RUN_KEY:
 			_start_new_run()
 
 
-## Space: BUILD -> start raid, RAID -> ultimate, STORE -> back to build. RESULTS
-## is read-only and opens the store sidebar automatically; Space cannot skip the
-## transition.
+## Space: BUILD -> start the next wave, RAID -> ultimate. The post-raid fade
+## returns straight to BUILD, and RESULTS is read-only; Space cannot skip it.
 func _handle_space() -> void:
 	if GameState.phase == GameState.Phase.BUILD:
 		if GameState.start_raid():
@@ -140,9 +141,6 @@ func _handle_space() -> void:
 			])
 		else:
 			_set_status(GameState.last_error)
-		return
-	if GameState.phase == GameState.Phase.STORE:
-		_leave_store()
 		return
 	if GameState.phase == GameState.Phase.RESULTS:
 		return
@@ -159,14 +157,32 @@ func _handle_space() -> void:
 
 
 func _handle_click() -> void:
+	_handle_click_at(get_global_mouse_position())
+
+
+func _handle_click_at(mouse: Vector2) -> void:
 	if GameState.phase == GameState.Phase.RAID:
 		_handle_raid_click()
 		return
 	if GameState.phase == GameState.Phase.RESULTS:
 		return
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
 		return
+	# The sell affordance wins over board placement so the button is reachable.
+	var sell_id: int = unit_view.sell_button_at_position(mouse)
+	if sell_id > 0:
+		_sell_monster(sell_id)
+		return
+	var placed: MonsterState = unit_view.monster_at_position(mouse)
+	if placed != null:
+		unit_view.set_pinned_monster(placed.instance_id)
+		_set_status("%s — SELL %dg for 50%%; items are lost." % [
+			placed.display_name, placed.sell_refund()
+		])
+		return
+	if unit_view.pinned_monster_id != -1:
+		unit_view.set_pinned_monster(-1)
 	if hovered_edge != DungeonGraph.INVALID_EDGE:
 		if selected_kind == HUD.SELECT_LOCK:
 			_place_lock(hovered_edge)
@@ -234,8 +250,22 @@ func _place_selected_monster(room: RoomState) -> void:
 	_refresh()
 
 
-## Buys the one depth-weighted egg offer into a monster slot (§7). The egg is
-## inert until it survives its incubation raids.
+## Sells a placed monster through BuildSystem. The UI pin clears whether the
+## refund succeeds or fails so a stale button never follows a removed token.
+func _sell_monster(monster_id: int) -> void:
+	var refund: int = unit_view.sell_refund(monster_id)
+	unit_view.set_pinned_monster(-1)
+	unit_view.set_hovered_monster(-1)
+	if not GameState.build.sell_monster(monster_id):
+		_set_status(GameState.build.last_error)
+		_refresh()
+		return
+	_set_status("Monster sold — +%dg refunded (50%%)." % refund)
+	_refresh()
+
+
+## Buys the selected monster's egg into a monster slot (§7). It is a fragile
+## defender until it either survives incubation or is destroyed by heroes.
 func _place_selected_egg(room: RoomState) -> void:
 	var def: EggDef = DataDB.get_egg_def(selected_egg_id)
 	var egg_name: String = selected_egg_id if def == null else def.display_name
@@ -328,15 +358,15 @@ func _equip_selected_item(room: RoomState) -> void:
 
 
 ## Results are read-only for one second, then a two-second fade covers the
-## RESULTS -> STORE hand-off. The store is the same sidebar on the same board,
-## so once the fade reaches black the phase flips in place and the screen fades
-## back in. Manual stepping keeps the timing deterministic in headless checks.
+## RESULTS -> BUILD hand-off. The board and sidebar never unload: once the fade
+## reaches black, cleanup runs and the same screen fades back in with the next
+## wave armed. Manual stepping keeps the timing deterministic in headless checks.
 func _advance_results_exit(delta: float) -> void:
 	if not _results_exiting:
 		return
-	if _store_opened:
-		_store_reveal_elapsed += maxf(delta, 0.0)
-		var reveal: float = clampf(_store_reveal_elapsed / STORE_REVEAL_SECONDS, 0.0, 1.0)
+	if _board_restored:
+		_board_reveal_elapsed += maxf(delta, 0.0)
+		var reveal: float = clampf(_board_reveal_elapsed / BOARD_REVEAL_SECONDS, 0.0, 1.0)
 		_set_fade_alpha(1.0 - reveal)
 		if reveal >= 1.0:
 			_results_exiting = false
@@ -349,46 +379,38 @@ func _advance_results_exit(delta: float) -> void:
 	)
 	_set_fade_alpha(progress)
 	if progress >= 1.0:
-		_store_opened = true
-		_store_reveal_elapsed = 0.0
-		_open_store()
+		_board_restored = true
+		_board_reveal_elapsed = 0.0
+		_finish_results()
 
 
 func _begin_results_exit() -> void:
 	_results_exiting = true
 	_results_elapsed = 0.0
-	_store_opened = false
-	_store_reveal_elapsed = 0.0
+	_board_restored = false
+	_board_reveal_elapsed = 0.0
 	_set_fade_alpha(0.0)
 
 
 func _reset_results_exit() -> void:
 	_results_exiting = false
 	_results_elapsed = 0.0
-	_store_opened = false
-	_store_reveal_elapsed = 0.0
+	_board_restored = false
+	_board_reveal_elapsed = 0.0
 	_set_fade_alpha(0.0)
 
 
-## RESULTS -> STORE in place: the map stays loaded and the merged sidebar opens.
-func _open_store() -> void:
-	if not GameState.enter_store():
+## RESULTS -> BUILD in place: cleanup runs behind the black fade, the map stays
+## loaded, and the sidebar returns with Buy Monster/Buy Egg rows for the next wave.
+func _finish_results() -> void:
+	if not GameState.finish_results():
 		_reset_results_exit()
-		_set_status("The store could not open.")
+		_set_status("The build board could not be restored.")
 		return
 	select_stock(HUD.SELECT_MONSTER, "slime")
 	hud.select_tab(HUD.TAB_MONSTERS)
+	_set_status("Wave %d — place guards or eggs, then START NEXT WAVE." % GameState.run.level)
 	_refresh()
-
-
-## STORE -> BUILD. The sidebar is the same widget; only the button label and
-## the store-only level line change.
-func _leave_store() -> void:
-	if not GameState.leave_store():
-		return
-	select_stock(HUD.SELECT_MONSTER, "slime")
-	hud.select_tab(HUD.TAB_MONSTERS)
-	_set_status("Build — level %d. Place guards, then START RAID." % GameState.run.level)
 
 
 ## Resets the sidebar selection without running a purchase. Used after tab /
@@ -453,7 +475,7 @@ func _activate_ultimate(room_id: int) -> void:
 	if raid == null:
 		return
 	if raid.activate_ultimate(room_id):
-		_set_status("ULT charging — watch the bar.")
+		_set_status("ULT winding up — wait for the bar.")
 		raid_view.queue_redraw()
 	else:
 		_set_status("No ULT there.")
@@ -473,7 +495,7 @@ func _tap_ultimate() -> void:
 
 
 func _select_monster(def_id: String) -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
 		return
 	var def: MonsterDef = DataDB.get_monster_def(def_id)
@@ -494,7 +516,7 @@ func _select_monster(def_id: String) -> void:
 
 
 func _select_trap(trap_id: String) -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
 		return
 	var def: TrapDef = DataDB.get_trap_def(trap_id)
@@ -514,7 +536,7 @@ func _select_trap(trap_id: String) -> void:
 
 
 func _select_item(item_id: String) -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
 		return
 	var def: ItemDef = DataDB.get_item_def(item_id)
@@ -533,15 +555,18 @@ func _select_item(item_id: String) -> void:
 	])
 
 
-## The one offer card is a repeatable purchase: selecting it again just re-arms
-## the same selection, so a player can buy several eggs while the level holds.
+## Arms one monster's Buy Egg row. The selection is repeatable, so a player can
+## buy several eggs of the same kind while the price and level allow it.
 func _select_egg(egg_id: String) -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
 		return
 	var def: EggDef = DataDB.get_egg_def(egg_id)
 	if def == null:
 		_set_status("Unknown egg.")
+		return
+	if GameState.run != null and not def.is_offered_at(GameState.run.level):
+		_set_status("%s unlocks at level %d." % [def.display_name, def.min_level])
 		return
 	selected_kind = HUD.SELECT_EGG
 	selected_egg_id = egg_id
@@ -558,7 +583,7 @@ func _select_egg(egg_id: String) -> void:
 ## Arms the one lock + key card. The next click must land on a built corridor
 ## gap; the Key Room is chosen by RoomValidator when the pair is bought.
 func _select_lock() -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
 		return
 	if GameState.graph == null:
@@ -578,7 +603,7 @@ func _select_lock() -> void:
 
 
 func _select_reserve(monster_id: int) -> void:
-	if GameState.phase != GameState.Phase.BUILD and GameState.phase != GameState.Phase.STORE:
+	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
 		return
 	var monster: MonsterState = GameState.build.find_reserve(monster_id)
@@ -602,6 +627,7 @@ func _start_new_run() -> void:
 	hud.select_tab(HUD.TAB_MONSTERS)
 	hovered_room = -1
 	hovered_edge = DungeonGraph.INVALID_EDGE
+	unit_view.clear_sell_target()
 	overlay.hovered_room = -1
 	overlay.hovered_edge = DungeonGraph.INVALID_EDGE
 	overlay.queue_redraw()
@@ -611,10 +637,13 @@ func _start_new_run() -> void:
 
 
 func _update_hover() -> void:
+	_update_hover_at(get_global_mouse_position())
+
+
+func _update_hover_at(mouse: Vector2) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
 		return
-	var mouse: Vector2 = get_global_mouse_position()
 	var tile := Vector2i(
 		floori(mouse.x / DungeonGraph.TILE_SIZE),
 		floori(mouse.y / DungeonGraph.TILE_SIZE)
@@ -623,13 +652,21 @@ func _update_hover() -> void:
 	var edge: Vector2i = DungeonGraph.INVALID_EDGE
 	if room_id < 0:
 		edge = graph.edge_at_tile(tile)
-	if room_id == hovered_room and edge == hovered_edge:
-		return
-	hovered_room = room_id
-	hovered_edge = edge
-	overlay.hovered_room = room_id
-	overlay.hovered_edge = edge
-	overlay.queue_redraw()
+	if room_id != hovered_room or edge != hovered_edge:
+		hovered_room = room_id
+		hovered_edge = edge
+		overlay.hovered_room = room_id
+		overlay.hovered_edge = edge
+		overlay.queue_redraw()
+		hud.set_help(_help_text())
+	# Keep the sell button alive while the pointer moves from the token to it,
+	# then let the pinned id take over after a click.
+	var sell_owner: int = unit_view.sell_button_at_position(mouse)
+	var monster: MonsterState = unit_view.monster_at_position(mouse)
+	var monster_id: int = sell_owner if sell_owner > 0 else (
+		-1 if monster == null else monster.instance_id
+	)
+	unit_view.set_hovered_monster(monster_id)
 
 
 func _refresh() -> void:
@@ -659,7 +696,6 @@ func _refresh() -> void:
 	)
 	hud.set_help(_help_text())
 	if GameState.build != null:
-		hud.set_egg_offer(GameState.build.refresh_egg_offer())
 		hud.set_egg_status(
 			GameState.build.incubating_count(), GameState.build.reserve.size()
 		)
@@ -674,9 +710,11 @@ func _help_text() -> String: #usually unnecc.
 		return " " #tidier
 	if GameState.phase == GameState.Phase.RESULTS:
 		return " "
-	if GameState.phase == GameState.Phase.STORE:
-		return " "
 	if GameState.phase == GameState.Phase.BUILD:
+		if hovered_room >= 0 and GameState.graph != null:
+			var room: RoomState = GameState.graph.get_room(hovered_room)
+			if room != null and not room.eggs.is_empty():
+				return "Eggs here: fragile defenders · no refund · destroyed = no hatch"
 		return " "
 	if GameState.phase == GameState.Phase.RUN_END:
 		if GameState.end_reason == "win":
@@ -700,6 +738,7 @@ func _summary_text(summary: Dictionary) -> String:
 	var escaped: int = int(summary.get("escaped", 0))
 	var downed: int = int(summary.get("downed", 0))
 	var monsters_downed: int = int(summary.get("monsters_downed", 0))
+	var eggs_destroyed: int = int(summary.get("eggs_destroyed", 0))
 	var parts := PackedStringArray()
 	if downed > 0:
 		var kill_text: String = "%d %s downed" % [
@@ -718,6 +757,10 @@ func _summary_text(summary: Dictionary) -> String:
 	if monsters_downed > 0:
 		text += " %d %s down." % [
 			monsters_downed, _plural(monsters_downed, "guard", "guards")
+		]
+	if eggs_destroyed > 0:
+		text += " %d %s smashed." % [
+			eggs_destroyed, _plural(eggs_destroyed, "egg", "eggs")
 		]
 	var trap_damage: int = int(summary.get("trap_damage", 0))
 	if trap_damage > 0:
@@ -787,6 +830,8 @@ func _on_phase_changed(_from_phase: int, to_phase: int) -> void:
 		or to_phase == GameState.Phase.RUN_END
 	):
 		_reset_results_exit()
+	if to_phase != GameState.Phase.BUILD:
+		unit_view.clear_sell_target()
 	_refresh()
 
 
@@ -829,6 +874,10 @@ func _on_hero_downed(_hero_id: int, room_id: int) -> void:
 
 func _on_unit_downed(_unit_id: int, room_id: int) -> void:
 	_set_status("Monster down — %s." % _room_name(room_id))
+
+
+func _on_egg_destroyed(_egg_id: int, room_id: int) -> void:
+	_set_status("Egg smashed — %s. No hatch." % _room_name(room_id))
 
 
 func _on_ultimate_ready(room_id: int) -> void:

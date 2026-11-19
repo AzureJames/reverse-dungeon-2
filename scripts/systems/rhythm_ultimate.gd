@@ -5,17 +5,19 @@ extends RefCounted
 ## ultimate once per raid (§10 PLAN.md).
 ##
 ## Charge trigger (M2): the first hero entry into a room with a living monster
-## opens a 4 s ready window. Activating shows the meter for a 1 s preview, then
-## the 1 s sweep starts (perfect centre 0.5 s into the sweep). Taps resolve to
-## perfect / good / baseline bands; letting a window lapse spends the room and
-## counts as a miss. Timing is expressed in 30 Hz ticks so the whole system
-## stays deterministic and headless-testable.
+## opens a 4 s ready window. Activating starts a seeded 0-1 s windup before the
+## bar appears, then a 0.6 s preview, then the 1 s sweep (perfect centre 0.5 s
+## into the sweep). Taps resolve to perfect / good / baseline bands; letting a
+## window lapse spends the room and counts as a miss. Timing is expressed in
+## 30 Hz ticks so the whole system stays deterministic and headless-testable.
 
-enum RoomState { DORMANT, READY, PREVIEW, METER, SPENT }
+enum RoomState { DORMANT, READY, WINDUP, PREVIEW, METER, SPENT }
 
 const TICKS_PER_SECOND: int = 30
 const READY_TICKS: int = 4 * TICKS_PER_SECOND
-const PREVIEW_TICKS: int = 1 * TICKS_PER_SECOND
+## Seeded randf() windup, at least one tick so the delay is always visible.
+const WINDUP_MAX_TICKS: int = 1 * TICKS_PER_SECOND
+const PREVIEW_TICKS: int = 18
 const METER_TICKS: int = 1 * TICKS_PER_SECOND
 const METER_CENTER_TICKS: int = 15
 
@@ -45,16 +47,19 @@ const GOOD_WINDOW_MS: Dictionary = {
 	"elite": 150,
 }
 
-## room_id -> {room, monster, state, ready_tick, meter_tick, perfect_half, good_half}
+## room_id -> {room, monster, state, ready_tick, meter_tick, windup_ticks, perfect_half, good_half}
 var _entries: Dictionary = {}
 var _meter_room: int = -1
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var hits: int = 0
 var perfects: int = 0
 var misses: int = 0
 
 
-func _init(graph: DungeonGraph) -> void:
+func _init(graph: DungeonGraph, rng: RandomNumberGenerator = null) -> void:
+	if rng != null:
+		_rng = rng
 	if graph == null:
 		return
 	for room_id in graph.room_ids():
@@ -70,6 +75,7 @@ func _init(graph: DungeonGraph) -> void:
 			"state": RoomState.DORMANT,
 			"ready_tick": -1,
 			"meter_tick": -1,
+			"windup_ticks": 0,
 			"perfect_half": perfect_half_ticks(monster.cost),
 			"good_half": good_half_ticks(monster.cost),
 		}
@@ -135,6 +141,21 @@ func active_room() -> int:
 	return _meter_room
 
 
+## True during the seeded delay after activation, before the bar appears.
+func is_winding_up() -> bool:
+	if _meter_room == -1:
+		return false
+	var entry: Dictionary = _entries[_meter_room]
+	return int(entry["state"]) == RoomState.WINDUP
+
+
+## Seeded windup length in ticks; 0 for a room that has not been activated.
+func windup_ticks(room_id: int) -> int:
+	if not _entries.has(room_id):
+		return 0
+	return int((_entries[room_id] as Dictionary).get("windup_ticks", 0))
+
+
 ## True while the bar is on screen but the sweep has not started yet.
 func is_previewing() -> bool:
 	if _meter_room == -1:
@@ -143,13 +164,15 @@ func is_previewing() -> bool:
 	return int(entry["state"]) == RoomState.PREVIEW
 
 
-## Starts the timing meter. Only one room can be in the meter at a time.
+## Starts the seeded windup before the timing bar. Only one room can be active
+## at a time; taps stay ignored until the preview begins.
 func activate(room_id: int, now: int) -> bool:
 	if _meter_room != -1 or not is_ready(room_id):
 		return false
 	var entry: Dictionary = _entries[room_id]
-	entry["state"] = RoomState.PREVIEW
+	entry["state"] = RoomState.WINDUP
 	entry["meter_tick"] = now
+	entry["windup_ticks"] = _next_windup_ticks()
 	_meter_room = room_id
 	return true
 
@@ -161,7 +184,8 @@ func tap(now: int) -> Dictionary:
 		return {}
 	var room_id: int = _meter_room
 	var entry: Dictionary = _entries[room_id]
-	if int(entry["state"]) == RoomState.PREVIEW:
+	var state: int = int(entry["state"])
+	if state == RoomState.WINDUP or state == RoomState.PREVIEW:
 		return {}
 	_meter_room = -1
 	entry["state"] = RoomState.SPENT
@@ -203,6 +227,16 @@ func advance(now: int) -> Array[Dictionary]:
 				entry["state"] = RoomState.SPENT
 				misses += 1
 				events.append(_miss_event(room_id, now))
+		elif state == RoomState.WINDUP and room_id == _meter_room:
+			var windup_monster: MonsterState = entry["monster"]
+			if windup_monster == null or not windup_monster.is_alive():
+				entry["state"] = RoomState.SPENT
+				_meter_room = -1
+				misses += 1
+				events.append(_miss_event(room_id, now))
+			elif now >= int(entry["meter_tick"]) + int(entry["windup_ticks"]):
+				entry["state"] = RoomState.PREVIEW
+				entry["meter_tick"] = now
 		elif state == RoomState.PREVIEW and room_id == _meter_room:
 			var preview_monster: MonsterState = entry["monster"]
 			if preview_monster == null or not preview_monster.is_alive():
@@ -248,7 +282,8 @@ func meter_progress(now: int) -> float:
 	if _meter_room == -1:
 		return 0.0
 	var entry: Dictionary = _entries[_meter_room]
-	if int(entry["state"]) == RoomState.PREVIEW:
+	var state: int = int(entry["state"])
+	if state == RoomState.WINDUP or state == RoomState.PREVIEW:
 		return 0.0
 	var elapsed: int = now - int(entry["meter_tick"]) - PREVIEW_TICKS
 	return clampf(float(elapsed) / float(METER_TICKS), 0.0, 1.0)
@@ -283,6 +318,12 @@ static func perfect_half_ticks(cost: int) -> int:
 static func good_half_ticks(cost: int) -> int:
 	var ms: int = int(GOOD_WINDOW_MS[tier_for_cost(cost)])
 	return maxi(1, floori(float(ms) / 1000.0 * TICKS_PER_SECOND))
+
+
+## One seeded randf() roll per activation: 1..WINDUP_MAX_TICKS (0.03-1 s).
+func _next_windup_ticks() -> int:
+	var roll: float = _rng.randf()
+	return clampi(ceilf(roll * float(WINDUP_MAX_TICKS)), 1, WINDUP_MAX_TICKS)
 
 
 func _resolution(room_id: int, band: String, damage: int, now: int) -> Dictionary:

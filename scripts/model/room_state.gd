@@ -66,6 +66,26 @@ func has_living_monsters() -> bool:
 	return not living_monsters().is_empty()
 
 
+## Living eggs in this room. Unlike guards they never move; a destroyed egg is
+## erased from [member eggs] by RaidSim, so this list is also the survivor list.
+func living_eggs() -> Array[EggState]:
+	var living: Array[EggState] = []
+	for egg in eggs:
+		if egg != null and egg.is_alive():
+			living.append(egg)
+	return living
+
+
+func has_living_eggs() -> bool:
+	return not living_eggs().is_empty()
+
+
+## Guards and eggs both stop a hero and can be attacked, but only guards charge
+## the rhythm ultimate and influence A* priority (§7, §10 PLAN.md).
+func has_living_defenders() -> bool:
+	return has_living_monsters() or has_living_eggs()
+
+
 ## True when a living, settled monster in this room holds hero bait (§8).
 func has_baited_monster() -> bool:
 	for monster in living_monsters():
@@ -137,9 +157,8 @@ func content_label() -> String:
 	return " + ".join(parts)
 
 
-## Restores every downed monster in this room (next build phase, §5). Living
-## monsters keep their wounds, so passive in-raid regen stays worth having.
+## Restores every monster in this room to full HP at the next build phase (§5).
 func restore_monsters() -> void:
 	for monster in monsters:
-		if monster != null and not monster.is_alive():
+		if monster != null:
 			monster.restore()

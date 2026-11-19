@@ -4,13 +4,15 @@ extends RefCounted
 ## Fixed-step raid simulation: heroes path Entrance -> Hoard, fight the monsters
 ## guarding a room, loot, and teleport out (§7 CODE_PLAN.md).
 ##
-## Plain RefCounted, stepped at a fixed 30 Hz; never reads real time or RNG.
-## The scene accumulates delta and calls [method step]. Per-tick combat stays
-## local; only the signals below leave the sim.
+## Plain RefCounted, stepped at a fixed 30 Hz; never reads real time. Randomness
+## comes only from run-seeded RNGs, so explicit seeds still replay. The scene
+## accumulates delta and calls [method step]. Per-tick combat stays local; only
+## the signals below leave the sim.
 
 signal raid_finished(summary: Dictionary)
 signal hero_downed(hero_id: int, room_id: int)
 signal unit_downed(unit_id: int, room_id: int)
+signal egg_destroyed(egg_id: int, room_id: int)
 signal ultimate_ready(room_id: int)
 signal ultimate_resolved(room_id: int, band: String, damage: int)
 signal trap_activated(room_id: int, trap_id: String)
@@ -46,6 +48,7 @@ var bounty_total: int = 0
 var escaped_total: int = 0
 var kills: int = 0
 var monsters_downed_total: int = 0
+var eggs_destroyed_total: int = 0
 var monster_regen_total: int = 0
 var spawned_total: int = 0
 var lock_blocks_total: int = 0
@@ -59,6 +62,7 @@ var _downed_hero_ids: Dictionary = {}
 var _finished: bool = false
 var _roam_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _lock_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _ult_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _init(
@@ -108,6 +112,7 @@ func start() -> bool:
 	escaped_total = 0
 	kills = 0
 	monsters_downed_total = 0
+	eggs_destroyed_total = 0
 	monster_regen_total = 0
 	lock_blocks_total = 0
 	lock_picks_total = 0
@@ -116,16 +121,18 @@ func start() -> bool:
 	input_log.clear()
 	last_ultimate = {}
 	_downed_hero_ids.clear()
-	# Same seed + same inputs => the same bat path and the same lock-pick rolls.
-	# Every raid starts with bats in their lairs and the lock re-locked.
+	# Same seed + same inputs => the same bat path, lock-pick rolls, and
+	# ultimate windups. Every raid starts with bats in their lairs and the lock
+	# re-locked.
 	_roam_rng.seed = run.run_seed
 	_lock_rng.seed = (run.run_seed * 2654435761) ^ 0x10C4
+	_ult_rng.seed = (run.run_seed * 1013904223) ^ 0x7A11
 	if graph != null:
 		graph.reset_lock()
 	# Optional fields are copied onto raid instances here, never onto base defs.
 	if modules != null:
 		modules.attach_to_raid(graph, heroes)
-	ultimate = RhythmUltimate.new(graph)
+	ultimate = RhythmUltimate.new(graph, _ult_rng)
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
 	for hero in heroes:
@@ -136,6 +143,7 @@ func start() -> bool:
 		hero.state = HeroState.State.ADVANCE
 		hero.theft_gold = 0
 		hero.target_unit_id = 0
+		hero.target_kind = HeroState.TargetKind.NONE
 		hero.attack_cooldown_ticks = 0
 		hero.kills = 0
 		hero.hp = hero.max_hp
@@ -188,6 +196,7 @@ func summary() -> Dictionary:
 		"theft": theft_total,
 		"bounty": bounty_total,
 		"monsters_downed": monsters_downed_total,
+		"eggs_destroyed": eggs_destroyed_total,
 		"monster_regen": monster_regen_total,
 		"ultimates": 0 if ultimate == null else ultimate.hits,
 		"perfects": 0 if ultimate == null else ultimate.perfects,
@@ -288,7 +297,7 @@ func _step_hero(hero: HeroState) -> void:
 	var current_room: RoomState = graph.get_room(hero.room_id)
 	if current_room != null:
 		if (
-			current_room.has_living_monsters()
+			current_room.has_living_defenders()
 			and _is_at_room_center(hero, current_room)
 		):
 			_engage(hero)
@@ -395,9 +404,15 @@ func _on_room_entered(hero: HeroState) -> void:
 	# the same room, and the graph route is unchanged (§9).
 	if room.trap != null and room.trap.revealed:
 		hero.position_px = _room_goal_px(room.id)
-	if room.has_living_monsters():
+	if room.has_living_defenders():
 		_engage(hero)
-		if ultimate != null and ultimate.charge(hero.room_id, tick):
+		# Eggs are fragile defenders, not ultimate carriers: only a living guard
+		# charges the rhythm window (§10).
+		if (
+			ultimate != null
+			and room.has_living_monsters()
+			and ultimate.charge(hero.room_id, tick)
+		):
 			ultimate_ready.emit(hero.room_id)
 		return
 	if hero.state == HeroState.State.FETCH_KEY and hero.room_id == graph.key_room_id:
@@ -418,6 +433,7 @@ func _room_goal_px(room_id: int) -> Vector2:
 func _engage(hero: HeroState) -> void:
 	hero.state = HeroState.State.FIGHT
 	hero.target_unit_id = 0
+	hero.target_kind = HeroState.TargetKind.NONE
 
 
 func _is_at_room_center(hero: HeroState, room: RoomState) -> bool:
@@ -429,10 +445,7 @@ func _fight(hero: HeroState) -> void:
 	if room == null:
 		_post_fight_state(hero)
 		return
-	var target: MonsterState = _monster_by_id(room, hero.target_unit_id)
-	if target == null or not target.is_alive():
-		target = _lowest_hp_monster(room)
-		hero.target_unit_id = 0 if target == null else target.instance_id
+	var target: Variant = _target_for_hero(room, hero)
 	if target == null:
 		_post_fight_state(hero)
 		return
@@ -443,14 +456,54 @@ func _fight(hero: HeroState) -> void:
 	var damage: int = hero.attack if modules == null else modules.damage_calc(
 		hero.attack, hero, target, "hero_attack"
 	)
-	if not target.take_damage(damage):
-		return
-	monsters_downed_total += 1
-	hero.kills += 1
-	hero.target_unit_id = 0
-	unit_downed.emit(target.instance_id, target.room_id)
-	if not room.has_living_monsters():
+	if target is EggState:
+		var egg: EggState = target
+		if not egg.take_damage(damage):
+			return
+		# A destroyed egg leaves the room at once, so the four-slot cap and trap
+		# XOR stay legal before the next build validation. No bounty, no kills,
+		# no hatch, and no monster-fielded credit.
+		room.eggs.erase(egg)
+		eggs_destroyed_total += 1
+		hero.target_unit_id = 0
+		hero.target_kind = HeroState.TargetKind.NONE
+		egg_destroyed.emit(egg.instance_id, room.id)
+	else:
+		var monster: MonsterState = target
+		if not monster.take_damage(damage):
+			return
+		monsters_downed_total += 1
+		hero.kills += 1
+		hero.target_unit_id = 0
+		hero.target_kind = HeroState.TargetKind.NONE
+		unit_downed.emit(monster.instance_id, monster.room_id)
+	if not room.has_living_defenders():
 		_post_fight_state(hero)
+
+
+## Resolves the hero's explicit target kind first. Monster and egg instance ids
+## both start at 1, so the kind is required to avoid cross-targeting.
+func _target_for_hero(room: RoomState, hero: HeroState) -> Variant:
+	var target: Variant = null
+	if hero.target_kind == HeroState.TargetKind.MONSTER:
+		target = _monster_by_id(room, hero.target_unit_id)
+	elif hero.target_kind == HeroState.TargetKind.EGG:
+		target = _egg_by_id(room, hero.target_unit_id)
+	if target != null and _target_is_valid(target):
+		return target
+	var pick: Dictionary = _lowest_hp_defender(room)
+	hero.target_kind = int(pick.get("kind", HeroState.TargetKind.NONE))
+	hero.target_unit_id = int(pick.get("id", 0))
+	return pick.get("unit", null)
+
+
+func _target_is_valid(target: Variant) -> bool:
+	if target is EggState:
+		return (target as EggState).is_alive()
+	if target is MonsterState:
+		var monster: MonsterState = target
+		return monster.is_alive() and not monster.is_roaming()
+	return false
 
 
 ## After combat, a key-fetcher resumes the backtrack instead of walking to the
@@ -644,16 +697,39 @@ func _monster_by_id(room: RoomState, unit_id: int) -> MonsterState:
 	return null
 
 
-func _lowest_hp_monster(room: RoomState) -> MonsterState:
-	var best: MonsterState = null
+func _egg_by_id(room: RoomState, egg_id: int) -> EggState:
+	if egg_id <= 0:
+		return null
+	for egg in room.eggs:
+		if egg != null and egg.instance_id == egg_id and egg.is_alive():
+			return egg
+	return null
+
+
+## Lowest-HP living defender wins; ties use the instance id. Guards and eggs
+## share the selection so "targetable like a monster" is literal.
+func _lowest_hp_defender(room: RoomState) -> Dictionary:
+	var best_kind: int = HeroState.TargetKind.NONE
+	var best_unit: Variant = null
+	var best_id: int = 1 << 30
+	var best_hp: int = 1 << 30
 	for monster in room.monsters:
 		if monster == null or not monster.is_alive() or monster.is_roaming():
 			continue
-		if best == null or monster.hp < best.hp:
-			best = monster
-		elif monster.hp == best.hp and monster.instance_id < best.instance_id:
-			best = monster
-	return best
+		if monster.hp < best_hp or (monster.hp == best_hp and monster.instance_id < best_id):
+			best_kind = HeroState.TargetKind.MONSTER
+			best_unit = monster
+			best_id = monster.instance_id
+			best_hp = monster.hp
+	for egg in room.eggs:
+		if egg == null or not egg.is_alive():
+			continue
+		if egg.hp < best_hp or (egg.hp == best_hp and egg.instance_id < best_id):
+			best_kind = HeroState.TargetKind.EGG
+			best_unit = egg
+			best_id = egg.instance_id
+			best_hp = egg.hp
+	return {"kind": best_kind, "id": best_id, "unit": best_unit}
 
 
 func _hero_target_for_room(room_id: int) -> HeroState:

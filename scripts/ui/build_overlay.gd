@@ -4,7 +4,8 @@ extends Node2D
 ## M0 build affordances drawn above the tilemap: room ownership tints (BUILD
 ## only), purchased corridor links, purchasable corridor gaps, and the hovered
 ## room/edge outlines. Reads GameState directly; the controller only requests
-## redraws and sets [member hovered_room] / [member hovered_edge].
+## redraws and sets [member hovered_room] / [member hovered_edge]. In BUILD, a
+## hovered room holding eggs also gets a short fragile/no-refund/no-hatch tooltip.
 
 const ROOM_LABEL_SIZE: int = 12
 const STATE_LABEL_SIZE: int = 10
@@ -16,6 +17,12 @@ const LOCK_CLOSED_COLOR: Color = Color(0.96, 0.34, 0.26, 1.0)
 const LOCK_OPEN_COLOR: Color = Color(1.0, 0.84, 0.34, 0.95)
 const KEY_COLOR: Color = Color(1.0, 0.86, 0.36, 1.0)
 const LOCK_SHADOW: Color = Color(0.02, 0.02, 0.03, 0.62)
+const EGG_TOOLTIP_FONT_SIZE: int = 9
+const EGG_TOOLTIP_HEIGHT: float = 38.0
+const EGG_TOOLTIP_INSET: float = 4.0
+const EGG_TOOLTIP_FILL: Color = Color(0.03, 0.02, 0.01, 0.92)
+const EGG_TOOLTIP_EDGE: Color = Color(1.0, 0.82, 0.30, 0.95)
+const EGG_TOOLTIP_TEXT: Color = Color(1.0, 0.90, 0.62, 1.0)
 
 var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
@@ -46,6 +53,8 @@ func _draw() -> void:
 		if room_id == hovered_room:
 			draw_rect(rect, Color(1.0, 1.0, 1.0, 0.95), false, 2.0)
 		_draw_room_labels(rect, room)
+		if room_id == hovered_room and show_room_fills:
+			_draw_room_egg_tooltip(room_id)
 
 
 func _draw_corridors(graph: DungeonGraph) -> void:
@@ -171,6 +180,60 @@ func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
 		font, state_position, state_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		STATE_LABEL_SIZE, Color(0.92, 0.92, 0.92, 0.86)
 	)
+
+
+## BUILD hover copy for a room holding incubating eggs. It answers the same
+## three questions as the Buy Egg hover label, right where the egg sits.
+func room_tooltip(room_id: int) -> String:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return ""
+	var room: RoomState = graph.get_room(room_id)
+	if room == null or room.eggs.is_empty():
+		return ""
+	return "FRAGILE DEFENDER\nNO REFUND\nDESTROYED = NO HATCH"
+
+
+func room_tooltip_rect(room_id: int) -> Rect2:
+	if room_tooltip(room_id).is_empty():
+		return Rect2()
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return Rect2()
+	var rect: Rect2 = graph.room_rect_px(room_id)
+	if rect.size == Vector2.ZERO:
+		return Rect2()
+	var size := Vector2(
+		rect.size.x - EGG_TOOLTIP_INSET * 2.0, EGG_TOOLTIP_HEIGHT
+	)
+	return Rect2(
+		Vector2(
+			rect.position.x + EGG_TOOLTIP_INSET,
+			rect.end.y - size.y - EGG_TOOLTIP_INSET
+		),
+		size
+	)
+
+
+func _draw_room_egg_tooltip(room_id: int) -> void:
+	var text: String = room_tooltip(room_id)
+	if text.is_empty():
+		return
+	var box: Rect2 = room_tooltip_rect(room_id)
+	if box.size == Vector2.ZERO:
+		return
+	draw_rect(box, EGG_TOOLTIP_FILL, true)
+	draw_rect(box, EGG_TOOLTIP_EDGE, false, 1.0)
+	var font: Font = ThemeDB.fallback_font
+	var lines: PackedStringArray = text.split("\n")
+	for index in lines.size():
+		var baseline := Vector2(
+			box.position.x + 5.0, box.position.y + 10.0 + float(index) * 9.0
+		)
+		draw_string(
+			font, baseline, lines[index], HORIZONTAL_ALIGNMENT_LEFT, -1,
+			EGG_TOOLTIP_FONT_SIZE, EGG_TOOLTIP_TEXT
+		)
 
 
 func _state_text(room: RoomState) -> String:

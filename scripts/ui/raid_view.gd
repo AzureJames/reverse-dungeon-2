@@ -155,7 +155,7 @@ func _draw_ultimate(raid: RaidSim) -> void:
 		for room_id in raid.ultimate.ready_rooms():
 			_draw_ready_signal(room_id, raid.tick)
 		var active_room: int = raid.ultimate.active_room()
-		if active_room >= 0:
+		if active_room >= 0 and not raid.ultimate.is_winding_up():
 			_draw_timing_meter(active_room, raid.ultimate, raid.tick)
 	_draw_last_ultimate(raid)
 

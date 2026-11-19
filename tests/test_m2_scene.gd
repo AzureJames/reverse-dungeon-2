@@ -1,9 +1,11 @@
 extends SceneTree
 
 ## Headless M2 scene check: the roster loads, clicks place monsters, the wave
-## fights, the ultimate fires on a click, results return to build, downed
-## monsters restore, and a placed bat carries its roaming state.
+## fights, the ultimate fires on a click, results return to build, monsters
+## restore to full HP, and a placed bat carries its roaming state.
 ## Run: godot --headless --path . --script res://tests/test_m2_scene.gd
+
+const RhythmUltimateScript = preload("res://scripts/systems/rhythm_ultimate.gd")
 
 var _failures: int = 0
 
@@ -70,9 +72,18 @@ func _run() -> void:
 
 	_check(state.phase == state.Phase.BUILD, "the scene starts in build")
 	_check(state.run.gold == 120, "the run starts with 120g")
+	_check(hud.tab_buttons.size() == 4, "the sidebar has four store tabs")
+	_check(not hud.tab_buttons.has("eggs"), "there is no EGGS tab")
 	_check(hud.monster_buttons.size() == 12, "the sidebar lists the full roster")
+	_check(hud.monster_rows.size() == 12, "the sidebar has one row per monster")
 	for def_id in defs:
-		_check(hud.monster_buttons.has(def_id), "the build UI has a %s card" % def_id)
+		_check(hud.monster_buttons.has(def_id), "the build UI has a %s Buy Monster button" % def_id)
+		_check(hud.monster_rows.has(def_id), "the build UI has a %s row" % def_id)
+	_check(hud.monster_rows["slime"].is_visible_in_tree(), "the monster rows are visible in build")
+	_check(
+		hud.monster_buttons["slime"].is_visible_in_tree(),
+		"the Buy Monster buttons are visible in build"
+	)
 	var sorted_by_cost: bool = true
 	var last_cost: int = -1
 	for def_id in hud.monster_buttons:
@@ -90,13 +101,22 @@ func _run() -> void:
 	_check(golem_price.text == "110g", "the golem card shows its price")
 	var whelp_card: Button = hud.monster_buttons["dragon_whelp"]
 	var whelp_price: Label = whelp_card.get_node("Price")
-	_check(whelp_card.disabled, "the egg-only card is locked")
+	_check(whelp_card.disabled, "the egg-only row's Buy Monster button is disabled")
 	_check(whelp_price.text == "EGG ONLY", "the egg-only card explains its state")
+	_check(
+		hud.monster_egg_buttons.has("dragon_whelp")
+			and hud.monster_egg_buttons["dragon_whelp"] != null,
+		"the egg-only row keeps a Buy Egg button"
+	)
+	_check(
+		hud.monster_egg_buttons["dragon_whelp"].text.begins_with("BUY EGG"),
+		"the egg-only row sells the whelp through Buy Egg"
+	)
 	controller._select_monster("dragon_whelp")
 	_check("egg-only" in status_label.text, "the HUD refuses direct egg-only selection")
 	_check(controller.selected_monster_id == "slime", "the egg-only refusal keeps the selection")
 	_check(help_label.text.strip_edges().is_empty(), "the help bar stays quiet in build")
-	_check(hud.action_button.text == "START RAID", "the action button starts a raid")
+	_check(hud.action_button.text == "START NEXT WAVE", "the action button starts the next wave")
 
 	controller.hovered_room = 1
 	hud.monster_buttons["slime"].pressed.emit()
@@ -142,15 +162,19 @@ func _run() -> void:
 
 	controller.hovered_room = 1
 	controller._handle_click()
-	_check(state.raid.ultimate.active_room() == 1, "a click opens the timing meter")
+	_check(state.raid.ultimate.active_room() == 1, "a click starts the ultimate windup")
+	_check(state.raid.ultimate.is_winding_up(), "the bar waits for the seeded delay")
+	for _index in state.raid.ultimate.windup_ticks(1):
+		state.raid.step()
 	_check(state.raid.ultimate.is_previewing(), "the bar is visible before the sweep")
-	for _index in 15:
+	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
 		state.raid.step()
 	controller._handle_click()
 	_check(state.raid.ultimate.perfects == 0, "a click during the preview does not resolve")
 	_check("Wait" in status_label.text, "the HUD explains the preview")
 	_check(state.raid.input_log.size() == 1, "the ignored preview click is not logged")
-	for _index in 30:
+	state.raid.step()
+	for _index in RhythmUltimateScript.METER_CENTER_TICKS:
 		state.raid.step()
 	controller._handle_click()
 	_check(state.raid.ultimate.perfects == 1, "a click at the centre lands the perfect band")
@@ -175,21 +199,20 @@ func _run() -> void:
 	_check(not hud.action_button.is_visible_in_tree(), "results hide the action button")
 	_check(hud.action_button.text != "CONTINUE", "the continue label is gone")
 
-	# Only downed monsters restore; a living wound persists so regen matters.
+	# Every monster returns at full HP between raids; no wound carries over.
 	var guards: Array = state.graph.get_room(1).monsters
 	var living_guard: MonsterState = guards[0]
 	living_guard.state = MonsterState.State.ALIVE
 	living_guard.hp = maxi(1, living_guard.max_hp - 5)
-	var living_hp: int = living_guard.hp
 	var downed_guard: MonsterState = guards[1]
 	downed_guard.take_damage(downed_guard.max_hp)
 	controller._advance_results_exit(3.0)
-	_check(state.phase == state.Phase.STORE, "the fade opens the store")
-	_check(state.raid == null, "the finished raid is cleared for the store")
-	_check(state.run.level == 2, "the store follows level 1")
+	_check(state.phase == state.Phase.BUILD, "the fade returns straight to build")
+	_check(state.raid == null, "the finished raid is cleared for the build board")
+	_check(state.run.level == 2, "the next build follows level 1")
 	_check(
-		living_guard.is_alive() and living_guard.hp == living_hp,
-		"a living guard keeps its wound between raids"
+		living_guard.is_alive() and living_guard.hp == living_guard.max_hp,
+		"a living guard heals to full HP between raids"
 	)
 	_check(
 		downed_guard.is_alive() and downed_guard.hp == downed_guard.max_hp,
@@ -205,8 +228,7 @@ func _run() -> void:
 		_check(monster.hp == monster.max_hp, "the split slimes are at full HP")
 	_check(state.graph.get_room(1).monsters.size() == 2, "the paired slime does not split")
 
-	_check(state.leave_store(), "the store returns to build")
-	_check(state.phase == state.Phase.BUILD, "the store hand-off reaches build")
+	_check(state.phase == state.Phase.BUILD, "the post-raid board stays in build")
 	_check(help_label.text.strip_edges().is_empty(), "the build help returns")
 
 	controller.hovered_room = 5

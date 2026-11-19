@@ -28,6 +28,23 @@ const EGG_READY: Color = Color(1.0, 0.84, 0.32, 1.0)
 const EGG_RADIUS_X: float = 5.0
 const EGG_RADIUS_Y: float = 7.0
 
+## BUILD sell affordance: the same forged-button language as the RAID ULT
+## button, but gold and anchored to the hovered/pinned monster token.
+const SELL_FONT = preload("res://MedievalSharp-Regular.ttf")
+const SELL_FONT_SIZE: int = 12
+const SELL_BUTTON_HEIGHT: float = 20.0
+const SELL_BUTTON_MIN_WIDTH: float = 58.0
+const SELL_BUTTON_PAD_X: float = 14.0
+const SELL_BUTTON_GAP: float = 10.0
+const SELL_GLOW: Color = Color(1.0, 0.81, 0.32, 1.0)
+const SELL_EDGE: Color = Color(0.04, 0.03, 0.02, 0.98)
+const SELL_FACE: Color = Color(0.18, 0.13, 0.05, 0.97)
+const SELL_FACE_DARK: Color = Color(0.07, 0.05, 0.02, 0.97)
+const SELL_RING: Color = Color(1.0, 0.84, 0.34, 0.95)
+
+var hovered_monster_id: int = -1
+var pinned_monster_id: int = -1
+
 
 func _draw() -> void:
 	var graph: DungeonGraph = GameState.graph
@@ -38,15 +55,20 @@ func _draw() -> void:
 		if room == null:
 			continue
 		if not room.monsters.is_empty() or not room.eggs.is_empty():
-			_draw_room_contents(graph, room)
+			for slot_info in _room_slot_infos(graph, room):
+				if slot_info["kind"] == "monster":
+					_draw_monster(slot_info["position"], slot_info["slot"])
+				else:
+					_draw_egg(slot_info["position"], slot_info["slot"])
 		if room.trap != null:
 			_draw_trap(graph, room)
+	_draw_sell_affordance()
 
 
-func _draw_room_contents(graph: DungeonGraph, room: RoomState) -> void:
-	# A bat in flight is drawn at its interpolated point; settled monsters and
-	# incubating eggs share the room's token layout, so guards and eggs never
-	# overlap and a landed roamer never hides a guard.
+## One shared layout pass for drawing and hit-testing. A bat in flight uses its
+## interpolated point; settled monsters and eggs use the room's token row.
+func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
 	var settled: Array[MonsterState] = []
 	for monster in room.monsters:
 		if monster == null:
@@ -55,7 +77,11 @@ func _draw_room_contents(graph: DungeonGraph, room: RoomState) -> void:
 			var flight_position: Vector2 = monster.position_px
 			if flight_position == Vector2.ZERO:
 				flight_position = graph.room_center_px(room.id)
-			_draw_monster(flight_position + Vector2(0.0, TOKEN_OFFSET_Y), monster)
+			result.append({
+				"kind": "monster",
+				"slot": monster,
+				"position": flight_position + Vector2(0.0, TOKEN_OFFSET_Y),
+			})
 		else:
 			settled.append(monster)
 	var slots: Array = []
@@ -72,15 +98,199 @@ func _draw_room_contents(graph: DungeonGraph, room: RoomState) -> void:
 			x_offset = (float(index) - float(count - 1) * 0.5) * TOKEN_GAP * 2.0
 		var position: Vector2 = center + Vector2(x_offset, 0.0)
 		var slot: Variant = slots[index]
-		if slot is MonsterState:
-			_draw_monster(position, slot)
-		else:
-			_draw_egg(position, slot)
+		result.append({
+			"kind": "monster" if slot is MonsterState else "egg",
+			"slot": slot,
+			"position": position,
+		})
+	return result
 
 
-## One inert egg: a cream oval speckled in the hatch monster's colour, with one
-## dark pip per completed raid still required. A gold ring means it hatches at
-## the next RESULTS -> STORE transition.
+# --- BUILD sell affordance --------------------------------------------------
+
+
+func clear_sell_target() -> void:
+	hovered_monster_id = -1
+	pinned_monster_id = -1
+	queue_redraw()
+
+
+func set_hovered_monster(monster_id: int) -> void:
+	if monster_id == hovered_monster_id:
+		return
+	hovered_monster_id = monster_id
+	queue_redraw()
+
+
+func set_pinned_monster(monster_id: int) -> void:
+	if monster_id == pinned_monster_id:
+		return
+	pinned_monster_id = monster_id
+	queue_redraw()
+
+
+func active_sell_monster_id() -> int:
+	if GameState.phase != GameState.Phase.BUILD:
+		return -1
+	if hovered_monster_id > 0 and not _find_monster_info(hovered_monster_id).is_empty():
+		return hovered_monster_id
+	if pinned_monster_id > 0 and not _find_monster_info(pinned_monster_id).is_empty():
+		return pinned_monster_id
+	return -1
+
+
+func has_sell_button() -> bool:
+	return active_sell_monster_id() > 0
+
+
+func monster_position(monster_id: int) -> Vector2:
+	var info: Dictionary = _find_monster_info(monster_id)
+	return Vector2.ZERO if info.is_empty() else info["position"]
+
+
+func sell_refund(monster_id: int) -> int:
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
+		return 0
+	var monster: MonsterState = info["slot"]
+	return monster.sell_refund()
+
+
+func monster_at_position(position: Vector2) -> MonsterState:
+	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
+		return null
+	var graph: DungeonGraph = GameState.graph
+	var best: MonsterState = null
+	var best_distance: float = TOKEN_RADIUS + 4.0
+	for info in _all_monster_infos(graph):
+		var distance: float = info["position"].distance_to(position)
+		if distance <= best_distance:
+			best = info["slot"]
+			best_distance = distance
+	return best
+
+
+func sell_button_rect(monster_id: int) -> Rect2:
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
+		return Rect2()
+	var monster: MonsterState = info["slot"]
+	var label: String = _sell_label(monster)
+	var text_size: Vector2 = SELL_FONT.get_string_size(
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, SELL_FONT_SIZE
+	)
+	var width: float = maxf(SELL_BUTTON_MIN_WIDTH, text_size.x + SELL_BUTTON_PAD_X)
+	var center: Vector2 = info["position"] + Vector2(
+		0.0, -TOKEN_RADIUS - SELL_BUTTON_GAP - SELL_BUTTON_HEIGHT * 0.5
+	)
+	return Rect2(
+		center - Vector2(width * 0.5, SELL_BUTTON_HEIGHT * 0.5),
+		Vector2(width, SELL_BUTTON_HEIGHT)
+	)
+
+
+func sell_button_at_position(position: Vector2) -> int:
+	if not has_sell_button():
+		return -1
+	var ids: Array[int] = []
+	for monster_id in [active_sell_monster_id(), pinned_monster_id, hovered_monster_id]:
+		if monster_id > 0 and not ids.has(monster_id):
+			ids.append(monster_id)
+	for monster_id in ids:
+		if sell_button_rect(monster_id).has_point(position):
+			return monster_id
+	return -1
+
+
+func _all_monster_infos(graph: DungeonGraph) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for info in _room_slot_infos(graph, room):
+			if info["kind"] == "monster":
+				result.append(info)
+	return result
+
+
+func _find_monster_info(monster_id: int) -> Dictionary:
+	if GameState.graph == null or monster_id <= 0:
+		return {}
+	for info in _all_monster_infos(GameState.graph):
+		var monster: MonsterState = info["slot"]
+		if monster.instance_id == monster_id:
+			return info
+	return {}
+
+
+func _sell_label(monster: MonsterState) -> String:
+	return "SELL %dg" % monster.sell_refund()
+
+
+func _draw_sell_affordance() -> void:
+	var monster_id: int = active_sell_monster_id()
+	if monster_id <= 0:
+		return
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
+		return
+	var position: Vector2 = info["position"]
+	draw_arc(position, TOKEN_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
+	_draw_sell_button(sell_button_rect(monster_id), info["slot"])
+
+
+func _draw_sell_button(button: Rect2, monster: MonsterState) -> void:
+	if button.size == Vector2.ZERO:
+		return
+	draw_rect(button.grow(2.0), Color(SELL_GLOW.r, SELL_GLOW.g, SELL_GLOW.b, 0.22), false, 1.0)
+	draw_rect(
+		Rect2(button.position + Vector2(2.0, 2.0), button.size),
+		Color(0.0, 0.0, 0.0, 0.6),
+		true
+	)
+	draw_rect(button, SELL_FACE_DARK, true)
+	draw_rect(
+		Rect2(button.position + Vector2(2.0, 2.0), Vector2(button.size.x - 4.0, button.size.y * 0.5 - 2.0)),
+		SELL_FACE,
+		true
+	)
+	draw_rect(
+		Rect2(button.position + Vector2(2.0, 2.0), button.size - Vector2(4.0, 4.0)),
+		Color(SELL_GLOW.r, SELL_GLOW.g, SELL_GLOW.b, 0.18),
+		true
+	)
+	draw_rect(button, SELL_EDGE, false, 1.0)
+	var top_left: Vector2 = button.position + Vector2(1.0, 1.0)
+	var top_right: Vector2 = Vector2(button.end.x - 1.0, button.position.y + 1.0)
+	var bottom_left: Vector2 = Vector2(button.position.x + 1.0, button.end.y - 1.0)
+	var bottom_right: Vector2 = button.end - Vector2(1.0, 1.0)
+	draw_line(top_left, top_right, SELL_GLOW, 1.0)
+	draw_line(top_left, bottom_left, SELL_GLOW, 1.0)
+	draw_line(bottom_left, bottom_right, SELL_EDGE, 1.0)
+	draw_line(top_right, bottom_right, SELL_EDGE, 1.0)
+	var label: String = _sell_label(monster)
+	var label_size: Vector2 = SELL_FONT.get_string_size(
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, SELL_FONT_SIZE
+	)
+	var baseline: float = button.get_center().y + (
+		SELL_FONT.get_ascent(SELL_FONT_SIZE) - SELL_FONT.get_descent(SELL_FONT_SIZE)
+	) * 0.5
+	var text_position := Vector2(button.get_center().x - label_size.x * 0.5, baseline)
+	draw_string_outline(
+		SELL_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		SELL_FONT_SIZE, 3, Color(0.02, 0.01, 0.0, 0.95)
+	)
+	draw_string(
+		SELL_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		SELL_FONT_SIZE, SELL_GLOW
+	)
+
+
+## One fragile egg: a cream oval speckled in the hatch monster's colour, with
+## one dark pip per completed raid still required. Heroes can damage it during a
+## raid, so it also shows an HP bar; a gold ring means it hatches at the next
+## RESULTS -> BUILD transition if it survives.
 func _draw_egg(position: Vector2, egg: EggState) -> void:
 	var outline := _ellipse_points(position, EGG_RADIUS_X + 1.4, EGG_RADIUS_Y + 1.4, 18)
 	draw_colored_polygon(outline, OUTLINE)
@@ -91,6 +301,8 @@ func _draw_egg(position: Vector2, egg: EggState) -> void:
 	draw_circle(position + Vector2(-1.3, -2.2), 1.2, speck_color)
 	draw_circle(position + Vector2(1.6, 0.4), 1.0, speck_color)
 	draw_circle(position + Vector2(-0.6, 2.4), 0.9, speck_color)
+	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
+		_draw_hp_bar(position, egg.hp, egg.max_hp)
 	var pips: int = egg.raids_left
 	if pips <= 0:
 		var ring := _ellipse_points(position, EGG_RADIUS_X + 2.6, EGG_RADIUS_Y + 2.6, 18)
@@ -117,7 +329,7 @@ func _draw_monster(position: Vector2, monster: MonsterState) -> void:
 	if not monster.item_id.is_empty():
 		_draw_item_mark(position)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
-		_draw_hp_bar(position, monster)
+		_draw_hp_bar(position, monster.hp, monster.max_hp)
 	if not monster.is_alive():
 		_draw_downed_mark(position)
 
@@ -155,10 +367,10 @@ func _draw_token(position: Vector2, monster: MonsterState) -> void:
 	draw_circle(position, TOKEN_RADIUS, color)
 
 
-func _draw_hp_bar(position: Vector2, monster: MonsterState) -> void:
-	if monster.max_hp <= 0:
+func _draw_hp_bar(position: Vector2, hp: int, max_hp: int) -> void:
+	if max_hp <= 0:
 		return
-	var ratio: float = clampf(float(monster.hp) / float(monster.max_hp), 0.0, 1.0)
+	var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
 	var top_left := position + Vector2(-HP_WIDTH * 0.5, -TOKEN_RADIUS - 8.0)
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH, HP_HEIGHT)), HP_BACK, true)
 	if ratio <= 0.0:

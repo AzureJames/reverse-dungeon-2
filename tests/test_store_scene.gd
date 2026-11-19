@@ -1,9 +1,10 @@
 extends SceneTree
 
-## Headless merged-store check: RESULTS holds for 1 s, fades for 2 s, then the
-## store sidebar opens on the same dungeon board (no scene switch). The sidebar
-## carries the Monsters/Traps/Items/Eggs/Souls tabs, spending works by placing on the
-## map in STORE, and BACK TO DUNGEON returns to BUILD at the advanced level.
+## Headless no-store check: RESULTS holds for 1 s, fades for 2 s, then the same
+## board and sidebar return directly to BUILD (no STORE phase, no scene switch).
+## The sidebar has four tabs (Monsters/Traps/Items/Souls); the Monsters tab holds
+## Buy Monster / Buy Egg rows, the egg status and the free reserve. The action
+## button always reads START NEXT WAVE and starts the raid immediately.
 ## Run: godot --headless --path . --script res://tests/test_store_scene.gd
 
 var _failures: int = 0
@@ -23,7 +24,15 @@ func _run() -> void:
 	if state == null:
 		_finish()
 		return
-	state.new_run()
+	state.new_run(17)
+	var phases: Dictionary = state.Phase
+	_check(phases.size() == 5 and not phases.has("STORE"), "the phase table has no STORE phase")
+	_check(state.has_method("finish_results"), "results finish directly into build")
+	_check(
+		not state.has_method("enter_store") and not state.has_method("leave_store"),
+		"the store phase hooks are gone"
+	)
+	_check(state.phase == state.Phase.BUILD, "the run starts in build")
 
 	var packed: PackedScene = load("res://dungeon.tscn")
 	_check(packed != null, "dungeon.tscn loads")
@@ -42,10 +51,34 @@ func _run() -> void:
 	if hud == null:
 		_finish()
 		return
+	var slime_buy_initial: Button = hud.monster_buttons["slime"]
+	_check(slime_buy_initial.focus_mode == Control.FOCUS_NONE, "Buy Monster never takes keyboard focus")
+	_check(
+		dungeon.get_viewport().gui_get_focus_owner() != slime_buy_initial,
+		"the slime Buy Monster button is not the initial focus owner"
+	)
+	_check(
+		hud.get("_selected_kind") == "" and hud.get("_selected_monster_id") == "",
+		"no stock card is selected on init"
+	)
+	slime_buy_initial.pressed.emit()
+	_check(
+		hud.get("_selected_kind") == "monster" and hud.get("_selected_monster_id") == "slime",
+		"clicking Buy Monster is what selects slime"
+	)
 	var help_label: Label = hud.help_label
 	var status_label: Label = hud.status_label
 	var sidebar: Control = hud.get_node_or_null("Sidebar")
 	_check(sidebar != null, "the merged store sidebar exists")
+	_check(sidebar != null and sidebar.is_visible_in_tree(), "the sidebar lives on the build board")
+	_check(
+		hud.action_button != null and hud.action_button.text == "START NEXT WAVE",
+		"the build action starts the next wave"
+	)
+	_check(
+		"CONTINUE" not in hud.action_button.text and "BACK TO DUNGEON" not in hud.action_button.text,
+		"there is no continue or back-to-dungeon step"
+	)
 
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "Space starts the level-1 raid")
@@ -58,9 +91,8 @@ func _run() -> void:
 		state.raid.step()
 		guard += 1
 	_check(state.phase == state.Phase.RESULTS, "the level-1 raid ends in results")
-	_check(state.run.gold == 106, "two peasants loot 14g before the store")
+	_check(state.run.gold == 106, "two peasants loot 14g by the end of the raid")
 	_check("Raid over" in status_label.text, "the results line is visible")
-	_check("CONTINUE" not in hud.action_button.text, "the results HUD has no continue label")
 	_check(not hud.action_button.is_visible_in_tree(), "the results HUD hides the action button")
 	_check(help_label.text.strip_edges().is_empty(), "the results help stays quiet")
 
@@ -70,104 +102,246 @@ func _run() -> void:
 	_check(state.phase == state.Phase.RESULTS, "the results screen holds for one second")
 	_check(fade != null and is_zero_approx(fade.color.a), "the hold is still fully visible")
 	controller._advance_results_exit(2.0)
-	_check(state.phase == state.Phase.STORE, "the fade opens the store phase")
-	_check(current_scene == dungeon, "the store opens without a scene switch")
-	_check(fade != null and is_equal_approx(fade.color.a, 1.0), "the store opens behind black")
-	_check(state.run.level == 2, "the store follows the advanced run level")
-	_check(state.raid == null, "the finished raid is cleared for the store")
+	_check(state.phase == state.Phase.BUILD, "the fade returns directly to BUILD")
+	_check(current_scene == dungeon, "the board never switches scenes")
+	_check(state.run.level == 2, "the fade advances the run level")
+	_check(state.raid == null, "the finished raid is cleared")
+	_check(not controller.get("_results_exiting"), "the transition is done")
+	_check(sidebar != null and sidebar.is_visible_in_tree(), "the sidebar returns with the board")
+	_check(
+		hud.action_button.is_visible_in_tree() and hud.action_button.text == "START NEXT WAVE",
+		"the returned action starts the next wave"
+	)
+	_check(
+		hud.store_level_label != null
+		and hud.store_level_label.is_visible_in_tree()
+		and "LEVEL 2" in hud.store_level_label.text,
+		"the sidebar names the next raid level"
+	)
+	_check(hud.gold_label.text == "106g", "the sidebar shows the live Hoard")
 
-	controller._advance_results_exit(0.2)
-	_check(fade != null and is_equal_approx(fade.color.a, 0.5), "the store fades back in")
-	controller._advance_results_exit(0.2)
-	_check(fade != null and is_zero_approx(fade.color.a), "the map is fully visible in the store")
-	_check(not controller.get("_results_exiting"), "the transition ends in the store")
-
-	_check(sidebar != null and sidebar.is_visible_in_tree(), "the store sidebar is visible")
 	var tab_buttons: Dictionary = hud.tab_buttons
-	var monster_list: VBoxContainer = hud.monster_buttons["slime"].get_parent()
+	var monster_list: VBoxContainer = hud.monster_rows["slime"].get_parent()
 	var trap_list: VBoxContainer = hud.trap_list
 	var items_list: VBoxContainer = hud.items_list
-	var egg_list: VBoxContainer = hud.egg_list
 	var soul_list: VBoxContainer = hud.soul_list
-	var store_level: Label = hud.store_level_label
-	_check(tab_buttons.size() == 5, "the store sidebar has five tabs")
-	var monsters_tab: Button = tab_buttons.get("monsters")
-	var traps_tab: Button = tab_buttons.get("traps")
-	var items_tab: Button = tab_buttons.get("items")
-	var eggs_tab: Button = tab_buttons.get("eggs")
-	var souls_tab: Button = tab_buttons.get("souls")
+	_check(tab_buttons.size() == 4, "the sidebar has exactly four tabs")
+	_check(tab_buttons.has(hud.TAB_MONSTERS), "the monsters tab id is registered")
+	_check(tab_buttons.has(hud.TAB_TRAPS), "the traps tab id is registered")
+	_check(tab_buttons.has(hud.TAB_ITEMS), "the items tab id is registered")
+	_check(tab_buttons.has(hud.TAB_SOULS), "the souls tab id is registered")
+	_check(not tab_buttons.has("eggs"), "there is no eggs tab")
+	_check(
+		not hud.get_script().get_script_constant_map().has("TAB_EGGS"),
+		"the TAB_EGGS constant is gone"
+	)
+	_check(
+		not _has_property(hud, "egg_list") and not _has_property(hud, "egg_offer_card"),
+		"the EGGS tab widgets are gone"
+	)
+	var monsters_tab: Button = tab_buttons.get(hud.TAB_MONSTERS)
+	var traps_tab: Button = tab_buttons.get(hud.TAB_TRAPS)
+	var items_tab: Button = tab_buttons.get(hud.TAB_ITEMS)
+	var souls_tab: Button = tab_buttons.get(hud.TAB_SOULS)
 	_check(monsters_tab != null and monsters_tab.text == "MONSTERS", "the monsters tab is labelled")
 	_check(traps_tab != null and traps_tab.text == "TRAPS", "the traps tab is labelled")
 	_check(items_tab != null and items_tab.text == "ITEMS", "the items tab is labelled")
-	_check(eggs_tab != null and eggs_tab.text == "EGGS", "the eggs tab is labelled")
 	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
-	_check(hud.gold_label.text == "106g", "the sidebar header shows the live Hoard")
-	_check(store_level != null and "LEVEL 2" in store_level.text, "the sidebar names the next raid level")
-	_check(hud.action_button.text == "BACK TO DUNGEON", "the store action returns to the dungeon")
-	_check(monster_list != null and monster_list.get_child_count() == 12, "the roster lists all 12 monsters")
-	_check(trap_list != null and hud.trap_buttons.size() == 6, "the traps tab lists the full trap stock")
-	_check(trap_list != null and hud.lock_button != null and hud.lock_button.get_parent() == trap_list, "the traps tab carries the lock card")
-	_check(items_list != null and items_list.get_child_count() == 4, "the items tab lists the full item stock")
-	_check(egg_list != null and hud.egg_offer_card != null, "the eggs tab carries the level offer")
-	_check(monster_list != null and monster_list.is_visible_in_tree(), "monsters are the default tab")
-	_check(trap_list != null and not trap_list.is_visible_in_tree(), "the traps list starts hidden")
-	_check(items_list != null and not items_list.is_visible_in_tree(), "the items list starts hidden")
-	_check(egg_list != null and not egg_list.is_visible_in_tree(), "the eggs list starts hidden")
-	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the souls list starts hidden")
+
+	var monster_rows: Dictionary = hud.monster_rows
+	var buy_buttons: Dictionary = hud.monster_buttons
+	var egg_buttons: Dictionary = hud.monster_egg_buttons
+	_check(
+		monster_rows.size() == 12 and buy_buttons.size() == 12 and egg_buttons.size() == 12,
+		"the roster has 12 rows with a Buy Monster and Buy Egg button each"
+	)
+	_check(
+		monster_list != null and monster_list.get_child_count() == 16,
+		"the Monsters tab carries the rows, egg status, hatched section and divider"
+	)
+	var reserve_header: Label = monster_list.get_node_or_null("ReserveHeader")
+	var monsters_header: Label = monster_list.get_node_or_null("MonstersHeader")
+	_check(
+		reserve_header != null and reserve_header.text == "HATCHED MONSTERS!",
+		"the hatched heading reads HATCHED MONSTERS!"
+	)
+	_check(
+		monsters_header != null and monsters_header.text == "MONSTERS",
+		"the roster divider reads MONSTERS"
+	)
+	_check(
+		monster_list.get_child(0) == reserve_header
+		and monster_list.get_child(1) == hud.egg_status_label
+		and monster_list.get_child(2) == hud.reserve_list
+		and monster_list.get_child(3) == monsters_header,
+		"the hatched block, incubation line and divider lead the roster"
+	)
+	_check(
+		not reserve_header.is_visible_in_tree()
+		and not hud.reserve_list.is_visible_in_tree()
+		and not monsters_header.is_visible_in_tree(),
+		"an empty reserve hides the hatched section and its divider"
+	)
+	_check(
+		monster_rows["slime"].get_index() > monsters_header.get_index(),
+		"the monster roster follows the divider"
+	)
+	var slime_row: Panel = monster_rows["slime"]
+	var slime_buy: Button = buy_buttons["slime"]
+	_check(slime_row != null, "the slime row is a panel")
+	_check(
+		slime_buy != null and slime_buy.get_node_or_null("Name") != null
+		and slime_buy.get_node_or_null("Price") != null
+		and slime_buy.get_node_or_null("Action") != null,
+		"the Buy Monster button has Name, Price and Action labels"
+	)
+	_check(
+		slime_row.find_child("Hotkey", true, false) == null
+		and slime_row.find_child("Key", true, false) == null,
+		"the store row draws no numeric hotkey badge"
+	)
+	var title: Control = slime_row.find_child("Title", true, false)
+	var title_name: Label = title.get_node("Name")
+	var title_price: Label = title.get_node("Price")
+	_check(title_name.text == "Slime", "the row title names the monster")
+	_check(title_price.text == "15g", "the row title shows its price")
+	_check(
+		slime_buy.text.replace("\n", " ") == "BUY MONSTER",
+		"the inline action reads BUY MONSTER"
+	)
+	var name_rect: Rect2 = title_name.get_global_rect()
+	var buy_rect: Rect2 = slime_buy.get_global_rect()
+	var egg_button: Button = egg_buttons["slime"]
+	var egg_rect: Rect2 = egg_button.get_global_rect()
+	_check(
+		buy_rect.position.x >= name_rect.position.x + name_rect.size.x - 1.0,
+		"Buy Monster sits to the right of the monster title"
+	)
+	_check(
+		egg_rect.position.x >= buy_rect.position.x + buy_rect.size.x - 1.0,
+		"Buy Egg sits inline to the right of Buy Monster"
+	)
+	_check(
+		absf(egg_rect.position.y - buy_rect.position.y) <= 2.0,
+		"Buy Egg shares the monster row"
+	)
+	# The row panels must stay inside the sidebar's 12px inner margin; a long
+	# reserve header once forced the scroll container wider than the panel.
+	var content_right: float = sidebar.get_global_rect().end.x - 12.0
+	var overflowing: Array[String] = []
+	for id in monster_rows.keys():
+		var row: Panel = monster_rows[id]
+		var actions: Control = row.find_child("Actions", true, false)
+		var row_buy: Button = buy_buttons[id]
+		var row_egg: Button = egg_buttons[id]
+		var right_edge: float = maxf(
+			row.get_global_rect().end.x,
+			maxf(
+				actions.get_global_rect().end.x,
+				maxf(row_buy.get_global_rect().end.x, row_egg.get_global_rect().end.x)
+			)
+		)
+		if right_edge > content_right + 0.5:
+			overflowing.append(str(id))
+	_check(
+		overflowing.is_empty(),
+		"monster rows fit the sidebar width (overflow: %s)" % ", ".join(overflowing)
+	)
+	_check(
+		egg_button != null and egg_button.text.begins_with("BUY EGG ·"),
+		"the Buy Egg button is labelled with its price"
+	)
+	_check(hud.egg_status_label != null and hud.reserve_list != null, "the reserve lives on this tab")
+	_check(
+		hud.reserve_list.get_parent() == monster_list,
+		"the reserve list is inside the Monsters tab"
+	)
+	_check(
+		hud.egg_status_label.text == "0 incubating · 0 reserve",
+		"the egg status starts empty"
+	)
+
+	var whelp_buy: Button = buy_buttons["dragon_whelp"]
+	var whelp_egg: Button = egg_buttons["dragon_whelp"]
+	_check(whelp_buy.disabled, "Dragon Whelp has no direct Buy Monster")
+	_check(whelp_buy.get_node("Price").text == "EGG ONLY", "the whelp card reads EGG ONLY")
+	_check(whelp_egg != null and whelp_egg.text.begins_with("BUY EGG ·"), "the whelp has a Buy Egg button")
+	_check(whelp_egg.disabled, "the whelp egg is gated at level 2")
+
+	# Depth gates and Souls gates are independent: Souls locks direct stock only.
+	state.run.level = 1
+	controller._refresh()
+	_check(not egg_buttons["slime"].disabled, "cheap eggs are buyable at level 1")
+	_check(egg_buttons["zombie"].disabled, "a level-4 egg is gated at level 1")
+	_check(egg_buttons["dragon_whelp"].disabled, "the whelp egg is gated at level 1")
+	state.run.level = 6
+	controller._refresh()
+	_check(buy_buttons["wraith"].disabled, "Souls still gate the wraith's direct buy")
+	_check(not egg_buttons["wraith"].disabled, "Souls do not gate the wraith egg")
+	state.run.level = 12
+	controller._refresh()
+	_check(not whelp_egg.disabled, "the whelp egg opens at level 12")
+	state.run.level = 2
+	controller._refresh()
+	_check(whelp_egg.disabled, "the whelp egg closes again at level 2")
+	_check(hud.gold_label.text == "106g", "the gate checks spend no gold")
+
+	_check(monster_list.is_visible_in_tree(), "monsters are the default tab")
+	_check(trap_list != null and not trap_list.is_visible_in_tree(), "traps start hidden")
+	_check(items_list != null and not items_list.is_visible_in_tree(), "items start hidden")
+	_check(soul_list != null and not soul_list.is_visible_in_tree(), "souls start hidden")
 
 	if traps_tab != null:
 		traps_tab.pressed.emit()
 		_check(trap_list != null and trap_list.is_visible_in_tree(), "the traps tab shows traps")
-		_check(monster_list != null and not monster_list.is_visible_in_tree(), "the monsters list hides")
+		_check(not monster_list.is_visible_in_tree(), "the monsters list hides")
 		var spike_card: Button = hud.trap_buttons.get("spike_pit", null)
 		_check(spike_card != null, "the traps tab lists the spike pit")
+		_check(hud.lock_button != null and hud.lock_button.get_parent() == trap_list, "the lock card is here")
 		if spike_card != null:
 			var spike_price: Label = spike_card.get_node_or_null("Price")
 			_check(spike_price != null and spike_price.text == "20g", "the spike pit card shows 20g")
 	if items_tab != null:
 		items_tab.pressed.emit()
-		_check(items_list != null and items_list.is_visible_in_tree(), "the items tab shows the item stock")
-		_check(trap_list != null and not trap_list.is_visible_in_tree(), "the traps list hides again")
-	if eggs_tab != null:
-		eggs_tab.pressed.emit()
-		_check(egg_list != null and egg_list.is_visible_in_tree(), "the eggs tab shows the offer")
-		_check(items_list != null and not items_list.is_visible_in_tree(), "the items list hides again")
+		_check(items_list != null and items_list.is_visible_in_tree(), "the items tab shows the stock")
+		_check(trap_list != null and not trap_list.is_visible_in_tree(), "traps hide again")
 	if souls_tab != null:
 		souls_tab.pressed.emit()
 		_check(soul_list != null and soul_list.is_visible_in_tree(), "the souls tab shows the vault")
-		_check(egg_list != null and not egg_list.is_visible_in_tree(), "the eggs list hides again")
+		_check(items_list != null and not items_list.is_visible_in_tree(), "items hide again")
 		_check(hud.seed_card_label != null, "the souls tab carries the seed card")
 	if monsters_tab != null:
 		monsters_tab.pressed.emit()
-		_check(monster_list != null and monster_list.is_visible_in_tree(), "the monsters tab returns")
+		_check(monster_list.is_visible_in_tree(), "the monsters tab returns")
 
-	# The merged store spends on the board: pick a card, click an open room.
+	# The sidebar still spends on the board, now in plain BUILD.
 	controller.hovered_room = 1
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
-	hud.monster_buttons["slime"].pressed.emit()
+	slime_buy.pressed.emit()
 	controller._handle_click()
-	_check(state.graph.get_room(1).monsters.size() == 1, "a store click places a slime")
-	_check(state.run.gold == 91, "the store placement charges 15g")
-	_check("Slime placed" in status_label.text, "the store confirms the placement")
+	_check(state.graph.get_room(1).monsters.size() == 1, "a build click places a slime")
+	_check(state.run.gold == 91, "the placement charges 15g")
+	_check("Slime placed" in status_label.text, "the HUD confirms the placement")
 
 	hud.action_button.pressed.emit()
-	_check(state.phase == state.Phase.BUILD, "BACK TO DUNGEON returns to build")
-	_check(hud.action_button.text == "START RAID", "the action button becomes the raid starter")
-	_check(not store_level.is_visible_in_tree(), "the store level line hides in build")
-	_check(help_label.text.strip_edges().is_empty(), "the build help returns")
-	_check(sidebar != null and sidebar.is_visible_in_tree(), "the sidebar stays in build")
-	_check(state.run.level == 2, "the build phase keeps the advanced level")
-
-	controller._handle_space()
-	_check(state.phase == state.Phase.RAID, "the next raid starts after the store")
-	_check(state.raid != null and state.raid.heroes.size() == 3, "level 2 fields three peasants")
+	_check(state.phase == state.Phase.RAID, "START NEXT WAVE starts the raid at once")
+	_check(state.raid != null and state.raid.heroes.size() == 3, "level 2 fields three heroes")
+	_check(hud.action_button.text == "START NEXT WAVE", "the action label never changes")
+	_check(not sidebar.is_visible_in_tree(), "the sidebar hides during a raid")
 
 	_finish()
 
 
+func _has_property(obj: Object, property_name: String) -> bool:
+	for info in obj.get_property_list():
+		if str(info.get("name", "")) == property_name:
+			return true
+	return false
+
+
 func _finish() -> void:
 	if _failures == 0:
-		print("Store scene checks passed (in-place sidebar store, tabs, store spending, back to build).")
+		print("Store scene checks passed (no STORE phase, four tabs, Buy Monster/Buy Egg, direct BUILD raid).")
 		quit(0)
 	else:
 		push_error("Store scene checks failed: %d" % _failures)

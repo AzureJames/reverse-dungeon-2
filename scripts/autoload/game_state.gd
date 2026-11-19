@@ -5,7 +5,7 @@ extends Node
 ## and graph and report through their own signals, which are forwarded to
 ## [EventBus]. (Phase table: §4.1 CODE_PLAN.md.)
 
-enum Phase { BOOT, BUILD, RAID, RESULTS, STORE, RUN_END }
+enum Phase { BOOT, BUILD, RAID, RESULTS, RUN_END }
 
 var phase: int = Phase.BOOT
 var run: DungeonRun = null
@@ -19,7 +19,7 @@ var soul_vault: SoulVault = null
 var last_raid_summary: Dictionary = {}
 ## Rooms where a lone slime split on the last RESULTS -> BUILD transition.
 var last_split_rooms: Array[int] = []
-## Monsters that hatched out of eggs on the last RESULTS -> STORE transition.
+## Monsters that hatched out of eggs on the last RESULTS -> BUILD transition.
 var last_hatched: Array[String] = []
 ## True after a run ends; [member end_reason] is "hoard_empty", "win", or the
 ## legacy "breach" (currently disabled, see [method _run_end_reason]).
@@ -78,9 +78,10 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	build.corridor_bought.connect(_on_corridor_bought)
 	build.lock_placed.connect(_on_lock_placed)
 	build.purchase_made.connect(_on_purchase_made)
+	build.purchase_refunded.connect(_on_purchase_refunded)
 	build.monster_placed.connect(_on_monster_placed)
+	build.monster_sold.connect(_on_monster_sold)
 	build.reserve_placed.connect(_on_reserve_placed)
-	build.refresh_egg_offer()
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
 
@@ -107,7 +108,7 @@ func is_combat_module_enabled(module_id: String) -> bool:
 ## Spends Souls on a session-wide store option. Existing gold is untouched.
 func buy_soul_unlock(unlock_id: String) -> bool:
 	last_error = ""
-	if phase != Phase.BUILD and phase != Phase.STORE:
+	if phase != Phase.BUILD:
 		last_error = "Souls can only be spent between raids."
 		return false
 	if soul_vault == null or run == null:
@@ -160,6 +161,7 @@ func start_raid() -> bool:
 	raid.raid_finished.connect(_on_raid_finished)
 	raid.hero_downed.connect(_on_hero_downed)
 	raid.unit_downed.connect(_on_unit_downed)
+	raid.egg_destroyed.connect(_on_egg_destroyed)
 	raid.ultimate_ready.connect(_on_ultimate_ready)
 	raid.ultimate_resolved.connect(_on_ultimate_resolved)
 	raid.trap_activated.connect(_on_trap_activated)
@@ -180,16 +182,19 @@ func start_raid() -> bool:
 	return true
 
 
-## RESULTS -> STORE. Growth traits run before downed monsters are restored, so
-## only a slime that survived the raid can split (§5). Roamers go home first so
-## the returned room layout is legal for the next BUILD. Eggs count one
-## completed raid here; hatched monsters move to the reserve. The run advances
-## here, so the store and the following build both describe the next raid, and
-## a fresh depth-weighted egg offer rolls for that new level.
-func enter_store() -> bool:
+## RESULTS -> BUILD. The post-raid cleanup runs behind the results fade, then
+## the same board and sidebar return directly to build mode — there is no
+## separate store phase or Back to Dungeon step. Growth traits run before every
+## monster is restored to full HP, so only a slime that survived the raid can
+## split (§5).
+## Roamers go home first so the returned room layout is legal. Surviving eggs
+## count one completed raid here and hatch into the reserve; destroyed eggs were
+## already erased by RaidSim, so they never hatch. The run advances here, so the
+## board immediately describes the next wave.
+func finish_results() -> bool:
 	if phase != Phase.RESULTS:
 		return false
-	# The locked door regenerates as the post-raid shop opens (§4.1).
+	# The locked door regenerates for the next raid (§4.1).
 	if graph != null:
 		graph.reset_lock()
 	last_split_rooms.clear()
@@ -200,18 +205,7 @@ func enter_store() -> bool:
 		last_hatched = build.advance_eggs()
 	_restore_monsters()
 	run.advance_level()
-	if build != null:
-		build.refresh_egg_offer()
 	raid = null
-	_set_phase(Phase.STORE)
-	return true
-
-
-## STORE -> BUILD. The store sidebar calls this when shopping is done; the next
-## build phase then prepares the already-advanced level's wave.
-func leave_store() -> bool:
-	if phase != Phase.STORE:
-		return false
 	_set_phase(Phase.BUILD)
 	return true
 
@@ -261,6 +255,14 @@ func _on_purchase_made(kind: String, room_id: int, cost: int) -> void:
 	EventBus.purchase_made.emit(kind, room_id, cost)
 
 
+func _on_purchase_refunded(kind: String, room_id: int, amount: int) -> void:
+	EventBus.purchase_refunded.emit(kind, room_id, amount)
+
+
+func _on_monster_sold(monster_id: int, room_id: int, refund: int) -> void:
+	EventBus.monster_sold.emit(monster_id, room_id, refund)
+
+
 ## Run totals for the Souls award: paid placements and free reserve deploys
 ## both count as a monster fielded. Eggs are counted when they hatch + deploy.
 func _on_monster_placed(_room_id: int, _def_id: String) -> void:
@@ -279,6 +281,10 @@ func _on_hero_downed(hero_id: int, room_id: int) -> void:
 
 func _on_unit_downed(unit_id: int, room_id: int) -> void:
 	EventBus.unit_downed.emit(unit_id, room_id)
+
+
+func _on_egg_destroyed(egg_id: int, room_id: int) -> void:
+	EventBus.egg_destroyed.emit(egg_id, room_id)
 
 
 func _on_ultimate_ready(room_id: int) -> void:

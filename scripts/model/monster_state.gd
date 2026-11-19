@@ -6,7 +6,8 @@ extends RefCounted
 ## Monsters are stationary guards by default. Bat-style roamers leave their lair
 ## during a raid and fly a random path through corridor-linked unlocked rooms;
 ## they fight in whichever room they currently occupy. A beaten monster is
-## downed, not deleted; the next build phase restores it at full HP. Attack
+## downed, not deleted; the next build phase restores every monster to full HP.
+## Attack
 ## cooldowns are tick counters owned by [RaidSim], so model code stays
 ## independent of the sim clock.
 
@@ -87,6 +88,12 @@ func is_alive() -> bool:
 	return state == State.ALIVE and hp > 0
 
 
+## BUILD sell value (§5): 50% of the roster price, rounded down, 1g floor.
+## Equipped items are not refunded; the monster carries only its own roster cost.
+func sell_refund() -> int:
+	return maxi(1, int(float(cost) * 0.5))
+
+
 func is_roaming() -> bool:
 	return roams_between_rooms and roam_target_room >= 0
 
@@ -154,7 +161,7 @@ func begin_raid() -> void:
 	regen_milli_accumulator = 0
 
 
-## Restores a downed monster at the start of the next build phase (§5).
+## Restores a monster to full HP at the start of the next build phase (§5).
 func restore() -> void:
 	state = State.ALIVE
 	hp = max_hp

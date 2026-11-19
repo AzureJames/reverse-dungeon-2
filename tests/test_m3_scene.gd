@@ -3,7 +3,7 @@ extends SceneTree
 ## Headless M3 scene check: the run-ending rules on the live board. An empty
 ## Hoard ends the run at any level; the breach rule is currently disabled, so
 ## even a level-3+ majority escape resolves into RESULTS; RUN_END never fades
-## into the store; R starts a fresh run. Bounty income is checked in
+## back into build; R starts a fresh run. Bounty income is checked in
 ## `test_m3.gd`.
 ## Run: godot --headless --path . --script res://tests/test_m3_scene.gd
 
@@ -78,7 +78,7 @@ func _run() -> void:
 	_check(not hud.action_button.is_visible_in_tree(), "the loss hides the action button")
 	_check(not controller.get("_results_exiting"), "the loss never starts the results fade")
 	controller._advance_results_exit(2.0)
-	_check(state.phase == state.Phase.RUN_END, "the loss does not open the store")
+	_check(state.phase == state.Phase.RUN_END, "the loss never fades back into build")
 	_check(fade != null and is_zero_approx(fade.color.a), "the loss leaves the board visible")
 	_check(ended_reasons == ["hoard_empty"], "the run-ended signal fires once")
 
@@ -101,12 +101,12 @@ func _run() -> void:
 	_check(int(state.last_raid_summary.get("escaped", 0)) == 3, "the whole wave escapes")
 	_check(ended_reasons == ["hoard_empty"], "the safe breach does not end the run")
 	controller._advance_results_exit(3.0)
-	_check(state.phase == state.Phase.STORE, "the safe level still opens the store")
+	_check(state.phase == state.Phase.BUILD, "the safe level returns straight to build")
 	_check(state.run.level == 3, "the safe level advances the run")
 
 	# D: the breach rule is disabled by directive, so a level-3 majority
 	# escape no longer ends the run; the level resolves into RESULTS and can
-	# still advance through the store.
+	# still advance through the post-raid build.
 	controller._start_new_run()
 	state.run.level = 3
 	controller._handle_space()
@@ -122,7 +122,7 @@ func _run() -> void:
 	)
 	_check(ended_reasons == ["hoard_empty"], "the disabled breach emits no run-ended signal")
 	controller._advance_results_exit(3.0)
-	_check(state.phase == state.Phase.STORE, "the level-3 majority still opens the store")
+	_check(state.phase == state.Phase.BUILD, "the level-3 majority returns straight to build")
 	_check(state.run.level == 4, "the level-3 majority still advances the run")
 
 	controller._start_new_run()

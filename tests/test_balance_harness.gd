@@ -1,7 +1,8 @@
 extends SceneTree
 
 ## Headless check for the balance harness CLI helpers: option parsing, strategy
-## expansion, report paths, and the per-level aggregate used for printed rows.
+## expansion, report paths, the per-level aggregate used for printed rows, and
+## the RESULTS -> BUILD hand-off the run loop expects after finish_results().
 ## Run: godot --headless --path . --script res://tests/test_balance_harness.gd
 
 const Harness = preload("res://scripts/tools/balance_harness.gd")
@@ -14,8 +15,9 @@ func _initialize() -> void:
 	_test_strategies()
 	_test_paths()
 	_test_summary()
+	_test_results_transition()
 	if _failures == 0:
-		print("Balance harness checks passed (options, strategies, aggregation).")
+		print("Balance harness checks passed (options, strategies, aggregation, RESULTS -> BUILD).")
 		quit(0)
 	else:
 		push_error("Balance harness checks failed: %d" % _failures)
@@ -88,6 +90,21 @@ func _test_summary() -> void:
 	var totals: Dictionary = summary["totals"]
 	_check(int(totals["runs"]) == 3, "totals count every row")
 	_check(int(totals["breaches"]) == 1, "totals count breaches without enforcing the loss")
+
+
+## The harness advances each simulated level with finish_results() and requires
+## the board to be back in BUILD (there is no store phase to leave).
+func _test_results_transition() -> void:
+	var state = root.get_node_or_null("GameState")
+	_check(state != null, "GameState autoload exists for the transition check")
+	if state == null:
+		return
+	state.new_run(1)
+	var level_before: int = state.run.level
+	state.phase = state.Phase.RESULTS
+	_check(state.finish_results(), "RESULTS hands off through finish_results()")
+	_check(state.phase == state.Phase.BUILD, "the harness expects BUILD after RESULTS")
+	_check(state.run.level == level_before + 1, "the next raid is armed after RESULTS")
 
 
 func _row(

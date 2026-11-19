@@ -3,7 +3,7 @@ extends SceneTree
 ## Headless M6 scene check: the LOCK + KEY card in the Traps tab, the
 ## built-corridor purchase flow, the entrance-side Key Room farthest from the
 ## lock and its one-monster cap, the raid status feed for blocked/picked/keyed
-## doors, regeneration at RESULTS -> STORE, and the card resetting on R.
+## doors, regeneration at RESULTS -> BUILD, and the card resetting on R.
 ## Run: godot --headless --path . --script res://tests/test_m6_scene.gd
 
 const RoomValidatorScript = preload("res://scripts/systems/room_validator.gd")
@@ -131,7 +131,7 @@ func _run() -> void:
 	# A peasant raid must hit the door, backtrack for the key, and re-walk to the
 	# Hoard. Signals drive the status strip while the sim steps.
 	controller._handle_space()
-	_check(state.phase == state.Phase.RAID, "START RAID enters the raid")
+	_check(state.phase == state.Phase.RAID, "START NEXT WAVE enters the raid")
 	_check(state.raid != null, "the raid sim exists")
 	if state.raid == null:
 		dungeon.queue_free()
@@ -160,12 +160,12 @@ func _run() -> void:
 	controller._advance_results_exit(1.0)
 	_check(state.phase == state.Phase.RESULTS, "results hold before the fade")
 	controller._advance_results_exit(2.0)
-	_check(state.phase == state.Phase.STORE, "the fade opens the store in place")
-	_check(not state.graph.lock_open, "RESULTS -> STORE re-locks the door")
-	_check(state.graph.has_lock(), "the lock pair survives the store transition")
-	_check(state.run.level == 2, "the store advances the level")
-	_check(lock_button.disabled, "the store keeps the used lock card disabled")
-	_check(lock_button.get_node("Name").text == "LOCK PLACED", "the store card stays a readout")
+	_check(state.phase == state.Phase.BUILD, "the fade returns to the same build board")
+	_check(not state.graph.lock_open, "RESULTS -> BUILD re-locks the door")
+	_check(state.graph.has_lock(), "the lock pair survives the post-raid transition")
+	_check(state.run.level == 2, "the post-raid build advances the level")
+	_check(lock_button.disabled, "the build board keeps the used lock card disabled")
+	_check(lock_button.get_node("Name").text == "LOCK PLACED", "the lock card stays a readout")
 
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "R starts a fresh run")
@@ -185,7 +185,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M6 scene checks passed (lock card, corridor purchase, Key Room cap, raid status, store re-lock, R reset).")
+		print("M6 scene checks passed (lock card, corridor purchase, Key Room cap, raid status, post-raid re-lock, R reset).")
 		quit(0)
 	else:
 		push_error("M6 scene checks failed: %d" % _failures)

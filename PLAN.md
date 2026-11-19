@@ -35,25 +35,27 @@ Die, keep meta-progression, go deeper.
 ## 3. Core Loop
 
 ```
-┌────────────┐   ┌────────────┐   ┌────────────┐   ┌──────────────┐
-│ BUILD PHASE│──▶│ RAID PHASE │──▶│ RESULTS    │──▶│ STORE/META   │
-│ place rooms│   │ heroes walk│   │ loot,kills │   │ spend gold,  │
-│ wire links │◀──│ (sim runs) │   │ damage done│◀──│ buy eggs,    │
-│ set stock  │   │            │   │            │   │ unlock tech  │
-└────────────┘   └────────────┘   └──────────────┘   └──────────────┘
-		▲                                                  │
-		└────────────── next raid (harder wave) ◀──────────┘
+┌────────────┐   ┌────────────┐   ┌────────────┐
+│ BUILD PHASE│──▶│ RAID PHASE │──▶│ RESULTS    │
+│ place room │   │ heroes walk│   │ loot,kills │
+│ wire links │◀──│ (sim runs) │   │ damage done│
+│ buy stock  │   │            │   │            │
+└────────────┘   └────────────┘   └────────────┘
+		▲                                 │
+		└────── next raid (harder wave) ◀──┘
 ```
 
 - **Build phase:** paused, top-down editor in the Dungeon scene. Placement and
-  connections cost gold (the Hoard).
+  connections cost gold (the Hoard); the same board and sidebar return after
+  every raid, so shopping is part of BUILD.
 - **Raid phase:** heroes spawn at the top-left entrance, pathfind through your
   graph, fight/flee/die, and loot the Hoard as they go.
 - **Results phase:** a short read-only recap. It holds for **1 s**, fades to
-  black over **2 s**, then the **store sidebar opens automatically** — there is
-  no Continue prompt.
-- **Store phase:** the same board and the same sidebar, between raids — spend
-  gold on upgrades (corridors, monsters, traps, items, eggs, re-arms).
+  black over **2 s**, then the same BUILD board and sidebar return with the next
+  wave armed — there is no store phase, Continue prompt, or Back step.
+- **Between raids:** BUILD is the shop: spend gold on corridors, Buy Monster /
+  Buy Egg rows, traps, items, re-arms, and Souls options from the four-tab
+  sidebar.
 - **Run structure:** a run = **20 levels**, with **bosses at 5 / 10 / 15 / 20**.
   Level 20 is the final boss and wins the run (§11.1). Fail (Hoard emptied; the
   level-3+ majority breach is currently disabled in the build) → run over;
@@ -182,9 +184,9 @@ one healer (same rule for heroes, §10).
 
 `Regen/s` is passive self-heal **during a raid**: a living monster regains that
 many HP each second, capped at max HP. Fractions carry between seconds (**0.5
-HP/s = 1 HP every 2 s**); a downed monster never regenerates and still restores
-at full HP during the next BUILD. This is separate from the Shaman's 3 HP/s
-room heal.
+HP/s = 1 HP every 2 s**); a downed monster never regenerates. **Every monster
+returns to full HP during the next BUILD** — downed or merely wounded — so no
+wound carries between raids. This is separate from the Shaman's 3 HP/s room heal.
 
 - **Room cap:** ≤4 monsters/room. Four slots let cheap bodies stack as chaff and
   item carriers, so a room's power budget is **gold, not slots** — the price
@@ -204,27 +206,28 @@ room heal.
   corridor links through unlocked rooms** during a raid, pausing to fight in
   whichever room they occupy. A bat in flight is **not targetable**; once it
   lands it fights like any room guard. Nothing is ever *placed* in a corridor
-  (§4.3) — bats merely pass through. At RESULTS→STORE every bat **returns to
-  its lair** before slime splits and downed restore, so the board stays legal
-  for BUILD. The path uses a deterministic RNG seeded from `DungeonRun.run_seed`.
+  (§4.3) — bats merely pass through. At RESULTS→BUILD every bat **returns to
+  its lair** before slime splits and the full-HP monster restore, so the board
+  stays legal for BUILD. The path uses a deterministic RNG seeded from
+  `DungeonRun.run_seed`.
 - **Slime growth (day rule):** a *day* = one completed level/raid. If a slime is
   the **only monster in its room** when the level ends, it splits into two
-  slimes **during the next build phase, before downed monsters restore** (room
-  cap applies). A slime that was downed in the raid never splits; a split is
-  free. Left alone, a cheap slime pays for itself — but the room remains
-  "occupied" and the split is visible to the player, so it's free value with a
-  planning cost.
+  slimes **during the next build phase, before every monster is restored to
+  full HP** (room cap applies). A slime that was downed in the raid never splits;
+  a split is free. Left alone, a cheap slime pays for itself — but the room
+  remains "occupied" and the split is visible to the player, so it's free value
+  with a planning cost.
 - **No monster levels.** Monsters never gain XP, ranks, or veteran pips. When a
-  room is maxed out, the upgrade path is **sell the old body (~50% refund, §6)
-  and buy a bigger one** — the roster itself is the progression ladder. This
+  room is maxed out, the upgrade path is **sell the old body for 50% of its
+  roster price (rounded down, 1g floor; §6) and buy a bigger one** — the roster
+  itself is the progression ladder. This
   keeps monster identity mechanical (role + trait) instead of a numbers grind,
   and keeps the Store about *choices*, not maintenance (§15).
-- **No permanent death (recommended — flagged for confirmation):** a monster
-  beaten in a raid is **downed**, not deleted; it is restored at the start of
-  the next build phase. Losing a room should cost you *gold and tempo*, not a
-  re-buy chore every single level. The alternative (perma-death + re-buy) is a
-  gold sink but taxes the player for watching, not for planning. *(Flagged:
-  confirm before implementation — it's a one-line rule either way.)*
+- **No permanent death:** every placed monster returns to **100% HP** at the
+  start of the next build phase, downed or merely wounded (directed). Losing a
+  room should cost you *gold and tempo*, not a re-buy chore every single level.
+  The alternative (perma-death + re-buy) is a gold sink but taxes the player for
+  watching, not for planning.
 - **Module-ready:** optional combat-module fields (`armor`, `damage_type`,
   `resistances`, `statuses`) attach to this table only when a module is enabled
   (§16.2). The base table is canonical; modules never rewrite it.
@@ -234,11 +237,14 @@ room heal.
 - **One gold pool.** The Keeper's Hoard IS your player gold — building and hero
   theft all pull from the same pile. The hoard is your wallet and the heroes'
   prize.
-- **One scene, no diegetic shop:** the **Dungeon scene** owns both building and
-  raids, and the right-hand **store sidebar** is where you spend gold between
-  raids to upgrade the dungeon (corridors, monsters, traps, items, eggs,
-  re-arms). The sidebar is tabbed **Monsters / Traps / Items / Eggs / Souls** and
-  stays on the board in both BUILD and STORE; there is **no separate store scene**.
+- **One scene, no diegetic shop:** the **Dungeon scene** owns building, raids,
+  and the between-raid shop. The right-hand **store sidebar** stays on the board
+  in BUILD (including right after RESULTS) and is where you spend gold on
+  corridors (bought on board gaps), monsters, eggs, traps, items, and re-arms.
+  The sidebar has exactly four tabs — **Monsters / Traps / Items / Souls** — and
+  the Monsters tab gives each roster row **Buy Monster** and **Buy Egg** buttons
+  inline to the right of the monster title, with no visible 1/2/3 badges
+  (Dragon Whelp is Buy Egg only). There is **no separate store scene or phase**.
   Heroes never shop in your dungeon.
 - **No mid-raid hero leveling.** Heroes do **not** level up during a raid —
   there is no in-raid gold sink and no "stop them before they level" clock.
@@ -276,8 +282,13 @@ room heal.
 - **No loot recovery:** gold only ever leaves through a hero who reaches the
   Hoard and exits. Killing a hero pays the bounty but **never** returns loot
   already stolen — there is no "killed heroes drop carried gold" mechanic.
-- **Refunds:** selling a monster or trap returns **~50%** of its gold, so
-  a 20-level run can pivot when a strategy's counter arrives (§11.2).
+- **Refunds:** during BUILD, hovering or clicking a placed monster pops a forged
+  **SELL 50%** button like the raid ULT button; clicking it refunds **50% of the
+  monster's roster price, rounded down to whole gold with a 1g floor**
+  (15g → 7g, 35g → 17g). Clicking the token itself **pins** the button so it
+  stays reachable. Equipped items are lost with the body, and eggs are not
+  sellable. Monster sales let a 20-level run pivot when a strategy's counter
+  arrives (§11.2). Trap refunds remain planned but are not shipped yet.
 
 ### 6.1 Cost table (`data/economy.json`)
 
@@ -289,13 +300,18 @@ Single source of truth for prices. Numbers are targets, not final.
 | Corridor link | 15g | fixed price, no length scaling (§4.3); one specific gap between adjacent rooms; **the only board purchase — room slots already exist** |
 | Lock + key (pair) | 60g | the one allowed lock + its Key Room |
 | Monster | **15–150g** | per-monster column in §5; the wide ladder is the late-game sink (§6.3) |
-| Egg | **50% of the monster it hatches into** (rounded, 1g floor) | occupies a **monster slot** while incubating, useless 1–2 raids; one deterministic offer per level (§7) |
+| Egg | **50% of the monster it hatches into** (rounded, 1g floor) | bought from its monster's **Buy Egg** row (`min_level` gates it); occupies a **monster slot** and is a fragile, destructible defender for 1–2 raids (§7) |
 | Item | **20–45g per copy** | 1 per monster, no purchase cap (§8) |
 | Trap: Spike pit (t1) | 20g | permanent, single-hero |
 | Trap: Choke vent (t2) | 20g | permanent, whole-room — the **cheap gas** |
 | Trap: Boulder (t3) | 40g | permanent, single-hero, corridor-facing |
 | Trap: Gas vent (t4) | 35g | permanent, whole-room, less each |
 | Trap re-arm | masterwork: 10g (Silent Maw) / 15g (Skullsplitter) | between raids |
+
+**Sell refund:** a placed monster returns 50% of its roster price, rounded down
+with a 1g floor (Slime 15g → 7g, Skeleton 35g → 17g). This is a BUILD-only
+hover/click affordance; items are lost and eggs cannot be sold. Trap refunds are
+planned, not shipped.
 
 **Trap hit values** (flat damage per trigger, before hero HP scaling):
 
@@ -386,30 +402,45 @@ takes away.
 
 ## 7. Eggs
 
-- **Cheap eggs, delayed power:** an egg costs **50% of the gold of the monster
+- **Cheap eggs, fragile defenders:** an egg costs **50% of the gold of the monster
   it hatches into** (rounded, 1g floor), but it is a gamble with a real cost:
   - it **occupies a monster slot** in a room (respecting the ≤4 cap) while it
 	incubates — a slot you could fill with a working monster now;
-  - it is **useless for 1–2 raids** while it incubates.
+  - it is **targetable and damageable**: an egg has
+	`max(5, roundi(0.5 × base monster HP))` HP and heroes target it like a
+	monster. Its HP bar shows during RAID/RESULTS. A destroyed egg is erased
+	from the room immediately with **no refund, no hatch, no bounty, no hero
+	`kills`, and no `monsters_fielded` credit**;
+  - it still delivers no monster's attacks or traits while incubating, so a
+	surviving egg becomes useful only when it hatches in 1–2 raids.
 - **No egg nests** — eggs are placed directly into a room's monster slot. A
-  room full of eggs (up to 4) has no active defenders until they hatch.
+  room full of eggs (up to 4) has four fragile defenders, not four grown
+  monsters.
 - Incubation progresses **per completed raid**, so buying eggs is a bet on
   surviving long enough to collect. An egg bought on level 1 hatches around
   level 2–3; an egg bought on level 10 hatches by 11–12.
-- Eggs roll from a **single depth-weighted pool**; deeper waves → better monster
-  rolls. Rare eggs are just the deep end of that one pool — there is no separate
-  biome or rare-egg table to track.
-  - **One offer per level:** the EGGS tab shows a single egg card, and buying it
-	is repeatable while the level holds. The offer is **deterministic** from the
-	run seed + level, so the same run always sees the same row; it rerolls after
-	each RESULTS→STORE level advance.
+- Eggs come from a **single depth-weighted pool**; `min_level` gates each row,
+  and deeper waves unlock better monsters. Rare eggs are just the deep end of
+  that one pool — there is no separate biome or rare-egg table to track.
+  - **Buy Egg per monster:** every monster with an egg row gets a **Buy Egg**
+	sub-button beside its Buy Monster card. When `run.level >= min_level`, that
+	egg can be bought repeatedly while the price and a free monster slot allow
+	it. There is **no deterministic per-level offer**. Hovering **Buy Egg**
+	expands a short **FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH**
+	description beneath the button, and the button tooltip repeats it; the
+	gamble is visible before the purchase.
+  - **Room tooltip:** in BUILD, hovering a room that holds incubating eggs also
+	draws the same three-line warning on the board and echoes it in the help
+	strip, so the slot you are filling reads as a fragile defender, not a
+	refundable monster.
   - **Price = 50% of the hatch monster's roster cost**, rounded to the nearest
 	gold with a **1g floor** (`economy.egg_price_percent`): a 15g Slime egg is 8g,
-	a 150g Dragon Whelp egg is 75g.
+	a 150g Dragon Whelp egg is 75g. Souls never gate Buy Egg.
 - Hatched monsters are auto-stocked into a **reserve**. Click a reserve card, then
   an open room, to deploy one **for free** (same ≤4 cap and trap XOR as a bought
   monster). Unhatched eggs **die on dungeon wipe** — they never hatch on a lost
-  run (hoard empty or breach); only RESULTS→STORE advances incubation.
+  run (hoard empty or breach); only RESULTS→BUILD advances incubation for eggs
+  that survived the raid.
 
 ## 8. Items (monster equipment)
 
@@ -525,8 +556,8 @@ trap-room trap.
   targets the **lowest-HP living monster** in its room (ties → lowest placement
   id); monsters hit the **lowest-HP hero** in their room. Monsters are
   stationary guards **except bats, which roam** (§5); a bat in flight cannot be
-  targeted, and a landed bat engages heroes in its new room. A downed monster
-  is restored at full HP in the next build phase (§5).
+  targeted, and a landed bat engages heroes in its new room. Every monster
+  returns to full HP in the next build phase, downed or wounded (§5).
 - **Kill bounty:** defeating a hero pays `10g × hero level` (see §6) — a flat
   linear payout, so a kill always pays and theft is always worth preventing.
 - Wave composition scales per level; **bosses sit on levels 5, 10, 15, and
@@ -619,7 +650,7 @@ until the L4 seeded roll is confirmed). From **L6** `WaveSpawner` draws the
 non-boss slots from the §10 rarity table, seeded by `run_seed + level`, with the
 §10 party sizes and bosses at 10/15/20. **L16–19 elites** are a seeded 25% of
 non-boss heroes with **+10 percentage points detect** and an "Elite" name prefix
-(numbers flagged for confirmation). The RESULTS→STORE transition advances
+(numbers flagged for confirmation). The RESULTS→BUILD transition advances
 `run.level` (capped at 20) and the store hands back to BUILD. **M7's run loop**
 is in: downing the L20 final boss wins, a failed L20 raid returns to the store
 and can be retried, an empty Hoard still loses, and both a win and a loss pay
@@ -655,18 +686,20 @@ shelved**: bosses keep their archetype abilities and still never unlock doors.
 The raid phase is mostly watching — this is the player's one active moment.
 When a room's **highest-ATK monster** is charged, a beveled **ULT! button
 flashes gold/white** over that room (once per room, per raid). Pressing
-**spacebar / clicking** then **activates** the ultimate: the **timing bar
-appears**, previews for a beat, then the **sweep begins**; tap during the sweep
+**spacebar / clicking** then **activates** the ultimate: a short seeded windup
+runs, the **timing bar appears** and previews for a beat, then the **sweep
+begins**; tap during the sweep
 to pick the band. Activation is optional — skipping (or letting the signal
 lapse) is a normal attack — but the window only opens while the signal flashes.
 
-- **Ready → preview → sweep (M2 ship values):** the first hero to enter a room
-  with a living monster opens a **4 s ready window**. Activating shows the bar
-  for a **1 s preview** (taps ignored), then runs a **1 s sweep** with the
-  perfect centre at **0.5 s into the sweep**; a tap resolves the band, while an
-  unused ready window or an un-tapped sweep spends the room (**miss**). The
-  preview and sweep lengths are strong defaults, flagged for playtest tuning
-  (§17).
+- **Ready → windup → preview → sweep (M2 ship values):** the first hero to
+  enter a room with a living monster opens a **4 s ready window**. Activating
+  starts a seeded **0–1 s windup** (a `randf()` roll from the run seed, at least
+  one tick) before the bar appears, then a **0.6 s preview** (taps ignored), then
+  a **1 s sweep** with the perfect centre at **0.5 s into the sweep**; a tap
+  resolves the band, while an unused ready window or an un-tapped sweep spends
+  the room (**miss**). The windup, preview, and sweep lengths are strong
+  defaults, flagged for playtest tuning (§17).
 
 **Bands (hit-anywhere-in-bar model):**
 
@@ -784,10 +817,11 @@ identity in the game is the dungeon.
 ## 13. Tech Plan (Godot 4.7)
 
 - **Scenes:** exactly **one real scene** — the **Dungeon scene**
-  (`dungeon.tscn`, exists: build + raids + the store sidebar). The store is an
-  **in-scene sidebar overlay** in BUILD/STORE, not a separate scene. Raid sim
-  and meta UI are **components/overlays inside that scene**, not separate
-  scenes (`raid_sim.tscn` / `meta_ui.tscn` are at most sub-scenes).
+  (`dungeon.tscn`, exists: build + raids + the in-board sidebar). The shop is an
+  **in-scene sidebar overlay** in BUILD, including the lap immediately after
+  RESULTS, not a separate scene or phase. Raid sim and meta UI are
+  **components/overlays inside that scene**, not separate scenes
+  (`raid_sim.tscn` / `meta_ui.tscn` are at most sub-scenes).
 - **Data:** all content tables (§5, §8, §9, §10) live in `data/*.tres` (Godot
   Resources) or JSON — data-driven, not hard-coded, so AI/agents can edit
   balance without touching scenes.
@@ -835,30 +869,38 @@ identity in the game is the dungeon.
   in the build).
 - **Starting layout:** the top row + right column (0-1-2-5-8-11) are open and
   linked for free; the other six rooms need purchased corridors (M0).
-- **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — Hoard plate, Souls
-  chip, phase
-  chip, the tabbed **store sidebar**
-  (**Monsters / Traps / Items / Eggs / Souls**), action buttons, and one short
-  status strip. The sidebar is the one store UI and shows in **BUILD and STORE**;
-  RAID and RESULTS hide it. Its Monsters tab
-  scrolls the full 12-monster roster cheapest-first; Traps lists the six §6.1
-  trap cards; Items lists the four §8 items; Eggs shows one level offer plus the
-  incubation/reserve state; Souls holds the session vault cards and the seed
-  card. Only the starter trio
-  (Slime/Bat/Skeleton) has hotkeys **1/2/3**; every other card is a click. The
-  egg-only Dragon Whelp card stays visible but locked ("EGG ONLY"), and
-  Souls-gated direct-stock rows show "SOUL LOCK" until bought. There is no
-  Continue button. The controller feeds it state and reacts to its signals; UI
-  is rectangles and short copy, not a long control-sentence bar.
-- **Results → store:** RESULTS holds for **1 s**, a full-screen overlay fades
-  in over **2 s**, then the store sidebar opens **on the same board** (no scene
-  switch) and the screen fades back in. `GameState` runs the between-raid
-  cleanup on RESULTS→STORE (roamer return, slime split, egg hatch, downed
-  restore, level advance, offer refresh); the sidebar shows the live Hoard, the
-  next level, the four stock tabs plus the Souls meta tab, and a BACK TO
-  DUNGEON button that flips to
-  BUILD. Store placements spend gold immediately (a reserve deploy is free);
-  corridor purchases stay available too.
+- **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — a combined
+  Hoard + Souls plate (Souls right-justified), phase
+  chip, the four-tab **store sidebar**
+  (**Monsters / Traps / Items / Souls**), action buttons, and one short
+  status strip. The sidebar is the one store UI and shows in **BUILD**; RAID and
+  RESULTS hide it. Its Monsters tab scrolls the full 12-monster roster
+  cheapest-first as per-monster rows with **Buy Monster** and **Buy Egg**
+  buttons inline to the right of the title, then the incubation count and free
+  reserve; Traps lists the six §6.1 trap cards; Items lists the four §8 items;
+  Souls holds the session vault cards and the seed card. No numeric hotkey chip
+  is drawn in the store; the starter **1/2/3** shortcuts stay active but
+  unlabelled. The egg-only Dragon Whelp Buy Monster button stays disabled while its Buy Egg
+  button unlocks at level 12, and Souls-gated direct-stock rows show "SOUL LOCK"
+  until bought (Buy Egg is never Souls-gated). Hovering Buy Egg expands the
+  fragile/no-refund/no-hatch warning beneath it; a hovered egg room draws the
+  same warning on the board. The action button reads **START NEXT WAVE**. The
+  controller feeds it state and reacts to its signals; UI is
+  rectangles and short copy, not a long control-sentence bar.
+- **Sell affordance:** `scripts/ui/unit_view.gd` draws a forged gold/white
+   **SELL <refund>g** button above a hovered placed monster in BUILD, using the
+   same button language as the raid ULT cue. Hovering arms it; clicking the
+   token pins it; clicking the button calls `BuildSystem.sell_monster()` for a
+   50% roster-price refund (1g floor). Eggs never draw the button, items are
+   lost, and the whole affordance clears during RAID/RESULTS.
+- **Results → BUILD:** RESULTS holds for **1 s**, a full-screen overlay fades
+  in over **2 s**, then the same board and sidebar return with the next wave
+  armed (no scene switch, store phase, or Back button). `GameState` runs the
+  between-raid cleanup behind the fade (roamer return, slime split, surviving-egg
+  hatch, full-HP monster restore, level advance); the sidebar shows the live
+  Hoard and the next level. Placements spend gold immediately (a reserve deploy
+  is free), Buy Egg rows use `min_level` and hide the old offer, and corridor
+  purchases stay available on board gaps.
 - **Raid camera:** presentation-only `scripts/ui/camera_rig.gd` on `Camera2D`.
   BUILD/RESULTS frame the whole board at **1.2×**; during a raid it zooms to
   **2.0×** (about half the board) and smoothly follows the **centroid of living
@@ -879,7 +921,7 @@ identity in the game is the dungeon.
 | 2 | Monsters + combat + regen + rhythm ultimate + ≤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a 225% ultimate lands |
 | 3 | ✅ Gold economy (lose curve, linear bounties)     | hoard drains; kill bounties = 10g × hero level; hoard-empty ends the run; L3+ majority breach is currently disabled |
 | 4 | ✅ Traps, items, bait-weighted routing                | hero bait changes a hero's route; traps dodge locally |
-| 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→STORE; the hatched monster deploys free from the reserve |
+| 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→BUILD; the hatched monster deploys free from the reserve; Buy Egg hover and egg-room hover warn about the fragile/no-refund/no-hatch gamble |
 | 6 | ✅ Single key/lock + inbound backtrack + wizard pick   | hero backtracks to key, re-walks gauntlet, then loots; lock regenerates next raid |
 | 7 | ✅ Run structure: 20 levels, bosses 5/10/15/20, Souls meta | full loop, restart in <5 s |
 | 8 | ✅ Headless balance harness; Souls vault (2 traps + 2 monsters), balance, juice | harness sweeps N seeds × fixed policies and reports per-level rows; vault/seed card in; unlock rows/costs, tuning, and juice remain flagged |
@@ -898,26 +940,27 @@ monster lures heroes onto its route. M2 adds the 12-row monster roster
 validator, stationary monster combat (heroes first; lowest-HP targeting) with
 passive per-second regen on every living guard, and roaming bats as the one
 moving exception (run-seeded corridor hops, untargetable
-in flight, lair return at STORE), the rhythm ultimate (4 s ready → 1 s preview
-→ 1 s sweep → 225/125/100 bands), slime splits between raids (before downed
-restore), monster placement (a scrollable 12-card sidebar sorted cheapest-first;
-hotkeys 1/2/3 pick the starters and the egg-only Dragon Whelp card stays
-locked), and `UnitView`. The wave slice adds all five hero archetypes with the
+in flight, lair return at RESULTS→BUILD), the rhythm ultimate (4 s ready →
+seeded 0–1 s windup → 0.6 s preview → 1 s sweep → 225/125/100 bands), slime splits between raids (before
+the full-HP monster restore), monster placement (a scrollable cheapest-first 12-monster
+roster with Buy Monster / Buy Egg buttons inline beside each title and no visible
+1/2/3 badges; the starter shortcuts stay active and Dragon Whelp is Buy Egg
+only), and `UnitView`. The wave slice adds all five hero archetypes with the
 HP/ATK scalar and boss multipliers, scripts L1–L5, and advances `run.level` at
-RESULTS→STORE (the phase chip shows the level). M7 adds the seeded L6–20 rarity
+RESULTS→BUILD (the phase chip shows the level). M7 adds the seeded L6–20 rarity
 draws and L16–19 elite variants. RESULTS
-is read-only: it holds for **1 s**, fades for **2 s**, then the store sidebar
-opens **in place on the board** and fades back in — no Continue button, no
-scene switch. The sidebar carries the **Monsters / Traps / Items / Eggs / Souls**
-tabs, the live Hoard, the next level, and a BACK TO DUNGEON button; store
+is read-only: it holds for **1 s**, fades for **2 s**, then the same BUILD board
+and sidebar return with the next wave armed — no Continue button, store phase,
+or scene switch. The sidebar carries the **Monsters / Traps / Items / Souls**
+tabs, the live Hoard, the next level, and a **START NEXT WAVE** button;
 placements spend gold immediately. The HUD is contained in
 `scripts/ui/hud.gd` as compact panels, tabbed stock lists, and one short status
-strip; the store sidebar shows in BUILD and STORE. Acceptance is headless
+strip; the sidebar shows in BUILD only. Acceptance is headless
 (`tests/test_m0*.gd` … `tests/test_m6*.gd`, `tests/test_store_scene.gd`): the
 five-wave parties and boss statlines, slime + skeleton down a peasant, a lone
-slime splits at RESULTS→STORE, a bat roams a seeded path and returns to its
-lair, a perfect skeleton ultimate lands for 34, and results hold/fade into the
-in-place store sidebar before returning to a level-2 build. M3 adds the Hoard
+slime splits at RESULTS→BUILD, a bat roams a seeded path and returns to its
+lair, a perfect skeleton ultimate lands for 34, and results hold/fade directly
+into a level-2 build with the same four-tab sidebar. M3 adds the Hoard
 economy: a downed hero pays `10g × hero level` into the same pile as theft
 (`7g × hero level`), and an empty Hoard ends the run at any level. The
 level-3+ **strict majority of the spawned wave** breach loss is currently
@@ -926,11 +969,12 @@ safe). The loss check runs at raid end, so same-raid bounty income counts
 first; RUN_END hides the sidebar and offers only R for a fresh run. M4 adds the
 four traps + two masterworks, the
 item shop (hero bait, attack/interval/max-HP gear), local trap avoidance, and
-the baited-monster route override. M5 adds **eggs**: `data/eggs.json` feeds one
-deterministic depth-weighted offer per level in the EGGS tab, eggs share the
-room's four monster slots, incubation counts completed raids at RESULTS→STORE,
-and hatched monsters deploy free from a reserve. A lost run never hatches its
-eggs; R starts clean. M6 adds **the one key/lock pair**: the 60g lock must sit on
+the baited-monster route override. M5 adds **eggs**: `data/eggs.json` is one
+depth-weighted pool whose rows are bought from each monster's **Buy Egg**
+button once `min_level` allows it, eggs share the room's four monster slots as
+fragile destructible defenders, incubation counts only surviving completed raids
+at RESULTS→BUILD, and hatched monsters deploy free from a reserve. Destroyed or
+unhatched eggs never hatch; R starts clean. M6 adds **the one key/lock pair**: the 60g lock must sit on
 an already-built corridor, its Key Room is auto-chosen on the entrance side (the
 eligible room nearest the Entrance — farthest from the lock — holding the key
 plus at most one monster slot and no trap), wizards roll a seeded 25% pick,
@@ -986,7 +1030,8 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   because avoidance is local; the route is chosen at raid start.
 - **Rhythm ultimate:** once per room per raid, the room's **highest-ATK
   monster** flashes a **gold/white ULT! button**; spacebar/click **activates**
-  it, the bar **previews for 1 s**, then the **1 s sweep** starts. Bands:
+  a seeded **0–1 s windup**, then the bar **previews for 0.6 s** and the **1 s
+  sweep** starts. Bands:
   **225% (perfect) / 125% (good) / 100% (baseline)**. Perfect window: chaff
   400 ms, mid 250 ms, elite **100 ms**. Damage = `ATK × 3 × band`; inputs are
   logged for deterministic replays.
@@ -996,10 +1041,12 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
 - **Looted heroes teleport out instantly** — no post-loot backtracking.
   Backtracking exists only for the inbound key run.
 - **Results exit is automatic:** after a raid, RESULTS holds for **1 s**, fades
-  to black over **2 s**, then the **store sidebar opens in place** on the same
-  board; there is no Continue button and no scene switch. Between-raid cleanup
-  (roamer return → slime split → egg hatch → downed restore → level advance) runs
-  on RESULTS→STORE.
+  to black over **2 s**, then the same **BUILD board and sidebar** return with the
+  next wave armed; there is no store phase, Continue button, Back button, or
+  scene switch. Between-raid cleanup (roamer return → slime split → surviving-egg
+  hatch → full-HP monster restore → level advance) runs behind the fade on RESULTS→BUILD.
+  The sidebar action always reads **START NEXT WAVE** and launches the raid
+  immediately; corridors are still bought on board gaps.
 - **Lose curve:** levels 1–2 theft only (run safe); levels 3+ a **majority
   breach** loses the level *(currently disabled in the build by directive —
   re-enable with the commented check)*. Hero kill bounties scale **linearly**
@@ -1023,16 +1070,31 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   store rows through a session vault (§11); a fresh run keeps its base options
   and is never weaker for lack of grinding.
 - **Monsters do not level:** no XP, no veteran pips. A maxed room upgrades by
-  **selling (~50% refund) and buying a bigger body** — the roster is the ladder.
+  **selling a monster for 50% of its roster price (rounded down, 1g floor:
+  15g → 7g, 35g → 17g) and buying a bigger body** — the roster is the ladder.
+  The BUILD-only affordance appears on hover/click of a placed monster; clicking
+  the token pins the forged **SELL** button so it stays reachable. Items are
+  lost, eggs are not sellable, and trap refunds remain planned but unshipped.
+- **Egg risk is explicit UI:** hovering **Buy Egg** expands a
+  **FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH** description under the
+  button, the tooltip repeats it after every refresh, and a BUILD hover over a
+  room holding eggs draws the same warning plus help-strip copy. This is copy
+  only — it does not change egg rules, pricing, or slots.
+- **Hatched reserve is conditional:** the incubation line leads the Monsters
+  tab; a **HATCHED MONSTERS!** header and reserve list appear only once at least
+  one monster has hatched, and a **MONSTERS** divider then separates them from
+  the roster. With no hatched monsters the whole section stays hidden. Clicking
+  a reserve card then an open room still deploys free. Layout/copy only — egg
+  rules are unchanged.
 - **Buyable depth:** monster prices span **15–150g**; items cost **20–45g per
   copy with no purchase cap** (max 1 per monster, so up to 40 copies). Late
   income always has a home — a bigger body, another item copy, a masterwork +
   its re-arm, or an egg. The 12-room cap limits *space*, never the wallet
   (§6.3).
-- **No monster perma-death (recommended, flagged):** a downed monster returns at
-  the next build phase; losing a room costs gold and tempo, not a re-buy chore
-  every level. *(Flagged for confirmation — flip this line if perma-death is
-  wanted.)*
+- **No monster perma-death:** every placed monster returns at full HP at the next
+  build phase, downed or wounded; losing a room costs gold and tempo, not a
+  re-buy chore every level. *(Directed; perma-death would need an explicit
+  reopen.)*
 - **Escalation:** each level changes one hero rule. Waves are tiny early:
   L1 = **2 peasants**, L2 = **3** peasants, a **guaranteed dwarf + peasant**
   (L3), then 2+ heroes (L4+). From L4 dwarves are a random 10% draw.
@@ -1046,11 +1108,17 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   gas vent). Arrow wall is cut — it is now the choke vent. No disarming.
 - **Eggs:** cost **50% of the monster** they hatch into (rounded, 1g floor),
   hatch in **1–2 completed raids**, and occupy a **monster slot** while
-  incubating (useless while they do). No separate nest room. One **deterministic
-  depth-weighted offer** per level (seeded from run seed + level); the offer is
-  repeatable and rerolls after each RESULTS→STORE level advance. Hatched
-  monsters wait in a **reserve** and deploy **free** by click. Incubation only
-  advances at RESULTS→STORE, so a lost run never hatches its eggs.
+  incubating. Each egg is a **fragile, targetable defender** with
+  `max(5, roundi(0.5 × base monster HP))` HP; heroes target it like a monster. A
+  destroyed egg is erased from the room immediately with no refund, hatch,
+  bounty, hero `kills`, or `monsters_fielded` credit. No separate nest room.
+  Eggs come from one depth-weighted pool gated by `min_level`, bought from each
+  monster's **Buy Egg** button rather than a deterministic offer; purchases are
+  repeatable, and Souls never gate them. Hatched monsters wait in a **reserve**
+  and deploy **free** by click. Incubation only advances for surviving eggs at
+  RESULTS→BUILD, so a destroyed or unhatched egg never hatches on a lost run.
+  *(Flagged assumption: eggs do not change A* room priority and do not charge the
+  rhythm ultimate — only living monsters do.)*
 - **No loot recovery:** gold leaves only via a hero that reaches the Hoard and
   exits; kills pay bounties only.
 - **Souls:** meta-currency earned when a run ends (win or loss) by the
@@ -1066,11 +1134,22 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   Mimic 3 / Zombie 0** monster armor, **Fighter 2 / Cleric 2** hero armor, and
   pierce on **Wizard, Golem, and Skullsplitter**. Base tables are never rewritten
   and the other §16.2 modules stay off/unshipped.
-- **One real scene, merged store:** the Dungeon scene is the only scene; the
-  post-raid store is the same right-hand **Monsters / Traps / Items / Eggs /
-  Souls sidebar** used in BUILD, opening in place after RESULTS. Raid sim / meta UI are
-  overlays. *(Reopened from the old "two real scenes" rule by directive; the
-  separate `store.tscn` is removed.)*
+- **One real scene, one build board:** the Dungeon scene is the only scene; the
+  right-hand sidebar has exactly **Monsters / Traps / Items / Souls** tabs and
+  stays on the BUILD board across the RESULTS fade. Each monster row puts
+  **Buy Monster** and **Buy Egg** inline to the right of the title with no
+  visible 1/2/3 badges (the starter shortcuts remain active but unlabelled;
+  Dragon Whelp is Buy Egg only); a **HATCHED MONSTERS!** section with a
+  **MONSTERS** divider appears only when hatched monsters exist, and Souls
+  remains a tab only — never a header card. There is no
+  separate store scene, store phase, or BACK step (the separate `store.tscn` is
+  removed). Raid sim / meta UI are overlays.
+- **No startup stock focus:** the sidebar opens with **no stock card
+  highlighted** — not even Slime. The silent Slime fallback still arms room
+  clicks and the starter 1/2/3 shortcuts until a Buy button, tab, or hotkey
+  makes an explicit pick.
+- **Top-left readouts:** the Hoard and Souls totals share one plate; Souls is
+  right-justified inside it and stays a live readout, never a separate chip.
 - **Graph archetypes:** The Gauntlet (linear, max exposure) vs. The Labyrinth
   (branching, splits the party).
 - **Hero names:** per-class name pools, cosmetic only. A used name **may be
@@ -1193,9 +1272,9 @@ a 30 s sim.
   shortcuts are the key or a wizard's 25% pick (and locks regenerate each raid)?
 - Rhythm ultimate: is once per room **per raid** the right reset (current), or
   should a room recharge it once per level so long runs keep the beat? M2 ships
-  a **4 s ready window**, a **1 s preview** (bar visible, taps ignored), and a
-  **1 s sweep** (centre at 0.5 s) — playtest all three lengths alongside the
-  reset rule.
+  a **4 s ready window**, a seeded **0–1 s windup**, a **0.6 s preview** (bar
+  visible, taps ignored), and a **1 s sweep** (centre at 0.5 s) — playtest all
+  four lengths alongside the reset rule.
 - **Buyable depth:** §6.3 answers the fixed-board surplus (15–150g monster
   ladder, repeatable 20–45g items, recurring masterwork re-arms). Still to
   validate in the harness (§13): does ~11k gross actually convert into a
@@ -1204,9 +1283,9 @@ a 30 s sim.
 - **Free starting L vs. start gold:** the top row + right column are now free,
   so the §6.2 opening is 50g and L1 banks ~70g. Is 120g too loose? Try 95–105g
   in the harness before touching monster prices.
-- **Monster perma-death:** confirm the recommendation (downed monsters restore
-  at the next build phase, no re-buy). If perma-death is wanted, it's a
-  deliberate gold sink and an attachment risk — decide before coding the Store.
+- **Monster perma-death:** settled — every placed monster restores to full HP at
+  the next build phase, no re-buy. If perma-death is wanted, it's a deliberate
+  gold sink and an attachment risk that needs an explicit reopen.
 - **Souls formula (flagged):** the build's first pass is `levels cleared +
   rooms opened past the starting L + heroes killed + monsters fielded`, with a
   win counting the L20 clear. Is that the right weighting, or should bosses /
@@ -1232,11 +1311,13 @@ core_invariants:
   - "hoard reachable from entrance (top-left); key room reachable without crossing the lock"
   - "at most 1 locked door + 1 key room per dungeon"
   - "looted heroes teleport out instantly (no post-loot backtrack)"
-  - "eggs incubate per completed raid; only RESULTS->STORE hatches; lost runs never hatch"
+  - "eggs incubate per completed raid; only surviving eggs hatch at RESULTS->BUILD; destroyed/unhatched/lost-run eggs never hatch"
+  - "eggs are targetable fragile defenders: max(5, roundi(0.5 * base monster HP)); no refund/hatch/bounty/kills/monsters_fielded credit when destroyed"
+  - "egg risk is explicit UI: Buy Egg hover expands FRAGILE DEFENDER / NO REFUND / DESTROYED = NO HATCH; BUILD room hover repeats it"
   - "trap avoidance is local (step around, same room); never graph rerouting"
   - "lose: hoard emptied; L3+ majority breach is currently disabled in the build (50% is not a majority when re-enabled)"
 
-phases: [build, raid, results, store]
+phases: [build, raid, results]
 
 economy:
   single_pool: "hoard == player gold"
@@ -1246,7 +1327,7 @@ economy:
   kill_bounty: "10g * hero level (linear)"
   loss_check: "at raid end; hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 (50% is not a majority)"
   loot_recovery: none
-  refunds: "sell -> ~50%"
+  refunds: "monster sell -> 50% of roster price, rounded down, 1g floor (15g->7g, 35g->17g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap refunds planned but unshipped"
   diegetic_store: false
   costs:
     start_gold: 120
@@ -1262,8 +1343,8 @@ economy:
 run:
   levels: 20
   seed: "each default new_run() rolls a fresh positive seed; explicit non-negative seeds replay deterministically"
-  level_advance: "RESULTS->STORE advances run.level, capped at 20; STORE->BUILD resumes building"
-  results_exit: "RESULTS holds 1s -> 2s fade -> store sidebar opens in place on the same board; no continue button"
+  level_advance: "RESULTS->BUILD advances run.level, capped at 20; BUILD resumes immediately"
+  results_exit: "RESULTS holds 1s -> 2s fade -> same BUILD board/sidebar returns with next wave armed; no store phase, continue, or back button"
   bosses_on: [5, 10, 15, 20]
   boss_room_breaking: "shelved; bosses keep archetype abilities and stat multipliers, never unlock doors"
   onboarding_levels: [1, 2, 3]   # base hero stats; threat by composition only
@@ -1274,9 +1355,9 @@ souls:
   earned_on: run_end
   formula: "levels_cleared + rooms_opened_past_start + heroes_killed + monsters_fielded; a win counts the L20 clear (first pass, flagged)"
   carry: session
-  display: "HUD Souls chip"
+  display: "right-justified inside the combined top-left Hoard + Souls plate"
   spends_on: "unlocks/options only (monster types, trap varieties, egg slot, layouts)"
-  spend_tab: "in; five-tab sidebar with a session-wide SoulVault and gated direct stock"
+  spend_tab: "in; four-tab sidebar with a session-wide SoulVault and gated direct stock"
   seed_card: "SEED + COPY button + last-run outcome/award"
   unlocks: {unlock_boulder: 8, unlock_gas_vent: 10, unlock_wraith: 16, unlock_mimic: 18}  # rows/costs flagged
   sells_power: false
@@ -1303,30 +1384,37 @@ items:   # 1 per monster, monster-equipped, not room loot; repeatable copies
 
 monsters:
   leveling: false
-  perma_death: false   # downed -> restored next build phase (flagged for confirmation)
+  perma_death: false   # every placed monster restores to full HP at next build phase (directed)
+  full_heal_between_raids: true
   regen: "passive HP/s during raids; fractional carries; capped at max HP; downed monsters do not regen"
   room_cap: 4          # monsters per room; traps still take the room's only trap slot
   price_range: [15, 150]   # 10x ladder; top is egg-only
   prices: {slime: 15, bat: 20, skeleton: 35, goblin: 25, spider: 30, zombie: 45, wraith: 55, golem: 110, mimic: 75, dragon_whelp: 150, shaman: 90, imp: 65}
   roster: [slime, bat, skeleton, goblin, spider, zombie, wraith, golem, mimic, dragon_whelp, shaman, imp]
   roles: {tank: [golem, zombie, skeleton], glass_cannon: [wraith, imp], healer: [shaman]}
-  slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->STORE, before downed restore; downed slimes never split"
-  upgrade_path: "sell (~50%) + buy a bigger body"
+  slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->BUILD, before every monster is restored to full HP; downed slimes never split"
+  upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
+  sell_refund: "max(1, floor(roster_cost * 0.5)); 15g->7g, 35g->17g; equipped items lost; eggs refused"
+  sell_ui: "BUILD-only forged SELL button above hovered monster; token click pins it; clears in RAID/RESULTS"
 
 eggs:
   pool: data/eggs.json   # single depth-weighted list; min_level + weight per row
   price: "50% of hatch monster roster cost, rounded, 1g floor"
-  offer: "one per level; deterministic from run_seed + level; repeatable; rerolls at RESULTS->STORE level advance"
+  purchase: "Buy Egg row per monster; min_level gates availability; repeatable; never Souls-gated; no deterministic offer"
+  hp: "max(5, roundi(0.5 * base monster HP)); heroes target eggs like monsters; HP bar shown in RAID/RESULTS"
+  destruction: "destroyed egg erased from room.eggs immediately; no refund/hatch/bounty/kills/monsters_fielded credit"
   slots: "uses the room's four monster slots; trap XOR applies; <=4 eggs fills a room"
-  incubation: "completed raids (1 cheap / 2 deep); advances only at RESULTS->STORE"
-  reserve: "hatched monsters wait here; deploy free by click into an open slot"
-  lost_run: "unhatched eggs never hatch; a fresh run drops eggs and reserve"
+  incubation: "completed raids (1 cheap / 2 deep); only surviving eggs advance at RESULTS->BUILD"
+  reserve: "HATCHED MONSTERS! section + MONSTERS divider appear only with >=1 hatched monster; deploy free by click into an open slot"
+  lost_run: "destroyed/unhatched eggs never hatch; a fresh run drops eggs and reserve"
+  ux: "Buy Egg hover expands fragile/no-refund/destroyed-no-hatch under the button; tooltip repeats it; BUILD room hover draws the same warning and echoes it in help"
+  flagged: "eggs do not change A* priority and do not charge the ultimate; only living monsters do"
 
 combat:
   order: "heroes before monsters"
-  targeting: "lowest HP, then lowest instance id"
+  targeting: "lowest HP (monsters or eggs), then lowest instance id; target_kind disambiguates"
   monsters_stationary: "all except bats"
-  bat_roaming: "random corridor-linked unlocked room per pause; untargetable in flight; lair return at RESULTS->STORE before split/restore; RNG seed = run_seed"
+  bat_roaming: "random corridor-linked unlocked room per pause; untargetable in flight; lair return at RESULTS->BUILD before split/restore; RNG seed = run_seed"
   downed_restore: next_build_phase
 
 traps:
@@ -1358,12 +1446,13 @@ rhythm_ultimate:
   trigger: "first hero entry into a room with a living monster; highest-ATK monster (ties: cost, then placement id)"
   reset: room_per_raid
   ready_window_s: 4
-  preview_s: 1        # bar visible; taps ignored
+  windup_s: "0..1 seeded randf before the bar appears; min 1 tick"
+  preview_s: 0.6      # bar visible; taps ignored
   sweep_s: 1          # perfect centre at 0.5 s into the sweep; a lapse is a miss
   bands_pct: {perfect: 225, good: 125, baseline: 100}
   perfect_window_ms: {chaff: 400, mid: 250, elite: 100}
   damage: "ATK * 3 * band (rounded)"
-  determinism: "inputs logged (seed + input log)"
+  determinism: "inputs logged; windup rolls come from the run seed + input log"
 
 board:
   room_cap: 12
@@ -1375,8 +1464,10 @@ board:
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): rectangle panels, five-tab store sidebar (Monsters/Traps/Items/Eggs/Souls; 12-card roster sorted by cost, egg-only and Souls-gated rows locked; one egg offer + reserve list; SoulVault cards + seed card), action buttons, short copy; sidebar shown in BUILD and STORE, hidden during raids/results; post-raid store opens in place"
-  camera: "presentation-only; build/results/store 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four-tab sidebar (Monsters/Traps/Items/Souls; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 12-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, Souls gates direct stock only; SoulVault cards + seed card), action START NEXT WAVE, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
+  sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the token pins it; the button calls BuildSystem.sell_monster for a 50% roster-price refund"
+  egg_ux: "Buy Egg hover expands the fragile/no-refund/no-hatch warning under the button; tooltips and BUILD room hover repeat it"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
   balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|all -> per-level win/breach/theft/gold rows + JSON; breach reported only, no ultimate taps"
   persistence: "mid-run save + seed cards (seed + module flags)"
@@ -1399,25 +1490,33 @@ decisions:
   - "rooms already exist on the 12-room board; corridors are the only board purchase; sealed endpoint unlocks, open-to-open gap = routing shortcut"
   - "starting layout: top row + right column (0-1-2-5-8-11) open/connected; other rooms via corridors"
   - "locks: max 1 lock+key; 60g pair on an already-built corridor; Key Room auto-chosen as the eligible entrance-side room nearest the Entrance (farthest from the lock; 1 monster slot, no trap); wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
-  - "monsters do not level; sell + buy bigger; no perma-death (flagged)"
+  - "monsters do not level; sell a placed monster in BUILD for 50% of roster price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
   - "buyable depth: monster prices 15-150g + repeatable items (20-45g, no cap) + re-arms absorb late income"
   - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"
   - "items: hero bait + ATK/attack-speed/HP"
-  - "eggs: 50% price, share the 4 monster slots, one deterministic depth-weighted offer per level, hatch at RESULTS->STORE into a free-deploy reserve; lost runs never hatch"
+  - "eggs: 50% price, share the 4 monster slots, bought per monster via Buy Egg (min_level gated, Souls never gates, no offer), fragile destructible defenders at max(5, roundi(0.5 * base HP)), surviving eggs hatch at RESULTS->BUILD into a free-deploy reserve; destroyed/unhatched/lost-run eggs never hatch"
+  - "egg targeting (flagged): heroes target eggs like monsters; eggs do not change A* priority or charge the ultimate"
+  - "egg risk UI: Buy Egg hover expands FRAGILE DEFENDER / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"
+  - "HATCHED MONSTERS! section is hidden until at least one monster has hatched; when shown it carries the incubation count + reserve list and a MONSTERS divider leads the roster; layout/copy only"
   - "hero path priorities: monster -1, nothing -0.1, trap -0.1, baited monster +0.2; living bait overrides monster; ties lowest room id"
-  - "no Rebirth; Souls unlock options only; the five-tab spend tab uses a session-wide vault that gates direct stock rows (rows/costs flagged) and never sells flat power; seed card shares the run seed"
+  - "no Rebirth; Souls unlock options only; the Souls tab uses a session-wide vault that gates direct stock rows (rows/costs flagged) and never sells flat power or Buy Egg; seed card shares the run seed"
   - "L20 win when the final boss is downed; an escaped final boss keeps L20 retryable; Souls award on win or loss, carry across session runs, and show in the HUD (formula flagged)"
   - "hero names reused by same-class heroes; no rivals"
   - "kill bounty 10g x hero level; theft 7g x hero level; breach = spawned wave"
   - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g"
   - "combat modules: all opt-in and off by default; armor_pierce is the only shipped M9 module; confirmed rows live in data/combat/armor_pierce.json; base tables are never rewritten; other §16.2 modules stay off/unshipped"
-  - "waves: 20-level table; RESULTS->STORE advances level; bosses at 5/10/15/20 replace the level scalar"
+  - "waves: 20-level table; RESULTS->BUILD advances level; bosses at 5/10/15/20 replace the level scalar"
   - "boss room-breaking shelved: bosses keep archetype abilities + stat multipliers only; no room destruction, lock-picking, or door unlocking"
-  - "results exit: 1s hold -> 2s fade -> store sidebar opens in place on the same board and fades back in; no continue button"
-  - "between-raid cleanup on RESULTS->STORE: roamer return, slime split, egg hatch, downed restore, level advance, egg offer refresh"
-  - "merged store: one real scene (dungeon); the post-raid store is the same tabbed Monsters/Traps/Items/Eggs/Souls sidebar used in BUILD; store.tscn removed"
+  - "results exit: 1s hold -> 2s fade -> same BUILD board/sidebar returns and fades in with the next wave armed; no store phase, continue, or back button"
+  - "between-raid cleanup on RESULTS->BUILD: roamer return, slime split, surviving-egg hatch, full-HP monster restore, level advance"
+  - "merged store: one real scene (dungeon); the shop is the same four-tab Monsters/Traps/Items/Souls sidebar used in BUILD, with Buy Monster/Buy Egg rows and corridors bought on board gaps; store.tscn removed"
+  - "store row layout: monster title on the left with Buy Monster and Buy Egg inline to its right; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
+  - "no initial stock selection: sidebar starts with no highlighted Buy Monster/Buy Egg card; the silent Slime fallback still applies to room clicks/hotkeys until an explicit pick"
+  - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"
+  - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
+  - "rhythm ultimate: activation starts a seeded 0-1 s randf windup before the timing bar; the hardcoded preview drops from 1 s to 0.6 s; the 4 s ready window and 1 s sweep stay unchanged"
 
 nice to have:
   - chaotic ai pathfinding within rooms so the game is less on rails. Try adding if game works well with current navigation.

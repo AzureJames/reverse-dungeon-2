@@ -19,6 +19,9 @@ var incubation_raids: int = 1
 var min_level: int = 1
 var weight: int = 1
 var trait_text: String = ""
+## Eggs are fragile but not free: half the hatch monster's base HP, rounded to
+## nearest and floored at 5 so late-game eggs still take a couple of hits.
+var hatch_hp: int = 5
 
 
 static func from_dict(data: Dictionary, monster: MonsterDef, p_price: int) -> EggDef:
@@ -32,6 +35,8 @@ static func from_dict(data: Dictionary, monster: MonsterDef, p_price: int) -> Eg
 	egg.min_level = int(data.get("min_level", 1))
 	egg.weight = int(data.get("weight", 1))
 	egg.trait_text = monster.trait_text if monster != null else ""
+	if monster != null:
+		egg.hatch_hp = maxi(5, roundi(float(monster.max_hp) * 0.5))
 	return egg
 
 

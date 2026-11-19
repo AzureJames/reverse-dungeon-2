@@ -19,7 +19,9 @@ signal room_unlocked(room_id: int)
 signal corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int)
 signal lock_placed(room_a: int, room_b: int, key_room_id: int, cost: int)
 signal purchase_made(kind: String, room_id: int, cost: int)
+signal purchase_refunded(kind: String, room_id: int, amount: int)
 signal monster_placed(room_id: int, def_id: String)
+signal monster_sold(monster_id: int, room_id: int, refund: int)
 signal trap_placed(room_id: int, trap_id: String)
 signal trap_rearmed(room_id: int, trap_id: String)
 signal item_equipped(monster_id: int, item_id: String)
@@ -39,10 +41,6 @@ var rearm_costs: Dictionary
 var soul_vault: SoulVault = null
 var last_error: String = ""
 
-## The one deterministic egg offer for the run's current level (§7). Refreshed
-## at a new run and after each RESULTS->STORE level advance.
-var egg_offer: EggDef = null
-var egg_offer_level: int = -1
 ## Hatched monsters wait here until the player clicks a room to deploy them.
 var reserve: Array[MonsterState] = []
 
@@ -187,9 +185,31 @@ func place_monster(room_id: int, def_id: String) -> bool:
 	return true
 
 
-## Buys an incubating egg into one of the room's monster slots (§7). The egg
-## does nothing until it has survived its incubation raids; the hatch happens at
-## RESULTS->STORE, not here.
+## Sells one placed monster during BUILD and refunds half its roster price.
+## Free upgrades (items) are lost with the monster; eggs cannot be sold. The
+## historical `monsters_spawned` Souls counter is not rewound by a refund.
+func sell_monster(monster_id: int) -> bool:
+	last_error = ""
+	var found: Dictionary = _find_monster(monster_id)
+	if found.is_empty():
+		last_error = "That monster is no longer on the board."
+		return false
+	var monster: MonsterState = found["monster"]
+	var room: RoomState = found["room"]
+	var refund: int = monster.sell_refund()
+	if refund <= 0:
+		last_error = "%s has no sell value." % monster.display_name
+		return false
+	room.monsters.erase(monster)
+	run.earn(refund)
+	purchase_refunded.emit(KIND_MONSTER, room.id, refund)
+	monster_sold.emit(monster_id, room.id, refund)
+	return true
+
+
+## Buys an incubating egg into one of the room's monster slots (§7). The egg is a
+## fragile defender: heroes can destroy it during a raid, and a destroyed egg is
+## erased from the room with no refund. Surviving eggs hatch at RESULTS->BUILD.
 func place_egg(room_id: int, egg_id: String) -> bool:
 	last_error = ""
 	var validation_error: String = RoomValidator.content_error(
@@ -251,21 +271,6 @@ func place_reserve(monster_id: int, room_id: int) -> bool:
 	return true
 
 
-## One deterministic depth-weighted offer for the current run level. The same
-## seed + level always rolls the same row; refresh is a no-op within a level so
-## the offer survives the BUILD -> RAID -> STORE lap.
-func refresh_egg_offer() -> EggDef:
-	if run == null:
-		egg_offer = null
-		egg_offer_level = -1
-		return null
-	if egg_offer != null and egg_offer_level == run.level:
-		return egg_offer
-	egg_offer = _roll_egg_offer()
-	egg_offer_level = run.level
-	return egg_offer
-
-
 ## Hatches every egg whose incubation completed this raid. Returns the display
 ## names of the monsters added to the reserve.
 func advance_eggs() -> Array[String]:
@@ -295,7 +300,7 @@ func advance_eggs() -> Array[String]:
 	return hatched
 
 
-## Total eggs still incubating in rooms. The HUD shows this beside the offer.
+## Total eggs still incubating in rooms. The HUD shows this beside the reserve.
 func incubating_count() -> int:
 	var count: int = 0
 	if graph == null:
@@ -417,7 +422,7 @@ func rearm_trap(room_id: int) -> bool:
 	return true
 
 
-## Applies between-raid growth traits before downed monsters are restored. A
+## Applies between-raid growth traits before every monster is restored to full HP. A
 ## living slime that was alone in its room creates one free second slime; the
 ## room cap (four slots, or the Key Room's one) and a downed parent both block
 ## the split. Returns the split rooms.
@@ -483,33 +488,6 @@ func _cost(cost_id: String) -> int:
 		push_error("BuildSystem: economy data has no '%s' cost." % cost_id)
 		return -1
 	return int(costs[cost_id])
-
-
-## Rolls the current level's offer from eligible rows. Ids are sorted so the
-## weighted walk is stable regardless of dictionary insertion order.
-func _roll_egg_offer() -> EggDef:
-	var egg_ids: Array[String] = []
-	for egg_id in egg_defs:
-		egg_ids.append(str(egg_id))
-	egg_ids.sort()
-	var eligible: Array[EggDef] = []
-	var total_weight: int = 0
-	for egg_id in egg_ids:
-		var def: EggDef = egg_defs[egg_id] as EggDef
-		if def == null or not def.is_offered_at(run.level):
-			continue
-		eligible.append(def)
-		total_weight += maxi(def.weight, 1)
-	if eligible.is_empty() or total_weight <= 0:
-		return null
-	var rng := RandomNumberGenerator.new()
-	rng.seed = (run.run_seed * 73856093) ^ (run.level * 19349663) ^ 0x5EED
-	var roll: int = rng.randi_range(1, total_weight)
-	for def in eligible:
-		roll -= maxi(def.weight, 1)
-		if roll <= 0:
-			return def
-	return eligible[eligible.size() - 1]
 
 
 func _reserve_index(monster_id: int) -> int:

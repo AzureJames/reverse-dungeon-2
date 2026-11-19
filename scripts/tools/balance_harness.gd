@@ -180,11 +180,11 @@ func _simulate_run(data: Node, state: Node, seed_value: int, strategy: String) -
 		if state.phase != state.Phase.RESULTS:
 			_add_violation(run_violations, seed_value, level, strategy, "A finished raid did not enter RESULTS.")
 			break
-		if not state.enter_store() or state.phase != state.Phase.STORE:
-			_add_violation(run_violations, seed_value, level, strategy, "RESULTS did not open the store.")
-			break
-		if not state.leave_store() or state.phase != state.Phase.BUILD:
-			_add_violation(run_violations, seed_value, level, strategy, "STORE did not return to BUILD.")
+		if not state.finish_results() or state.phase != state.Phase.BUILD:
+			_add_violation(
+				run_violations, seed_value, level, strategy,
+				"RESULTS did not return to the BUILD board."
+			)
 			break
 	if outcome == "level_cap" and state.phase == state.Phase.RUN_END:
 		outcome = str(state.end_reason)

@@ -259,7 +259,8 @@ func _test_combat_kills_hero() -> void:
 	_check(int(sim.summary().get("bounty", 0)) == 10, "the summary reports the bounty")
 	_check(int(sim.summary().get("theft", -1)) == 0, "the summary reports no theft")
 	_check(graph.get_room(1).has_living_monsters(), "the guards survive the peasant")
-	# Restoration is downed-only: a living wound persists, a downed guard returns.
+	# Every monster returns at full HP: a living wound closes and a downed guard
+	# returns.
 	var restore_room: RoomState = graph.get_room(1)
 	restore_room.monsters.clear()
 	var living: MonsterState = MonsterStateScript.new(_defs()["slime"], 1, 7001)
@@ -269,7 +270,7 @@ func _test_combat_kills_hero() -> void:
 	beaten.take_damage(beaten.max_hp)
 	restore_room.monsters.append(beaten)
 	restore_room.restore_monsters()
-	_check(living.is_alive() and living.hp == 9, "a living monster keeps its wounds")
+	_check(living.is_alive() and living.hp == living.max_hp, "a living monster heals to full HP")
 	_check(
 		beaten.is_alive() and beaten.hp == beaten.max_hp,
 		"a downed monster restores at full HP"
@@ -466,13 +467,32 @@ func _test_perfect_ultimate() -> void:
 	_check(sim.ultimate.ready_room() == 1, "the room charges when the hero enters")
 	_check(sim.ultimate.state_for(1) == RhythmUltimateScript.RoomState.READY, "the ready signal is live")
 	var activation_tick: int = sim.tick
-	_check(sim.activate_ultimate(1), "Space/click activates the meter")
-	_check(sim.ultimate.active_room() == 1, "the meter is running for room 1")
-	_check(sim.ultimate.is_previewing(), "the bar previews before the sweep")
-	_check(sim.input_log.size() == 1, "activation is logged")
+	_check(sim.activate_ultimate(1), "Space/click activates the windup")
+	_check(sim.ultimate.active_room() == 1, "the room is active")
+	_check(
+		sim.ultimate.state_for(1) == RhythmUltimateScript.RoomState.WINDUP,
+		"the bar waits for a seeded windup"
+	)
+	var windup_ticks: int = sim.ultimate.windup_ticks(1)
+	_check(
+		windup_ticks >= 1 and windup_ticks <= RhythmUltimateScript.TICKS_PER_SECOND,
+		"the windup stays within 0-1 s"
+	)
+	_check(sim.tap_ultimate().is_empty(), "a tap during windup is ignored")
+	_check(sim.input_log.size() == 1, "an ignored windup tap is not logged")
+	var windup_guard: int = 0
+	while not sim.ultimate.is_previewing() and windup_guard < windup_ticks:
+		sim.step()
+		windup_guard += 1
+	_check(sim.ultimate.is_previewing(), "the windup yields to the shortened preview")
+	var preview_started: int = int(sim.ultimate.room_info(1).get("meter_tick", -1))
+	_check(
+		preview_started == activation_tick + windup_ticks,
+		"the bar starts after the seeded windup"
+	)
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
 		sim.step()
-	_check(sim.ultimate.is_previewing(), "the preview lasts a full second")
+	_check(sim.ultimate.is_previewing(), "the preview lasts 0.6 s")
 	_check(sim.tap_ultimate().is_empty(), "a tap during the preview is ignored")
 	_check(sim.input_log.size() == 1, "an ignored tap is not logged")
 	sim.step()
@@ -492,10 +512,10 @@ func _test_perfect_ultimate() -> void:
 	_check(sim.ultimate.hits == 1, "one ultimate hit is recorded")
 	_check(sim.input_log.size() == 2, "the tap is logged")
 	_check(
-		int(sim.input_log[1].get("tick", -1)) == activation_tick
+		int(sim.input_log[1].get("tick", -1)) == preview_started
 			+ RhythmUltimateScript.PREVIEW_TICKS
 			+ RhythmUltimateScript.METER_CENTER_TICKS,
-		"the tap logs its tick after preview + sweep"
+		"the tap logs its tick after windup + preview + sweep"
 	)
 	_check(str(sim.input_log[1].get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "the log carries the band")
 	_check(not sim.activate_ultimate(1), "a room fires once per raid")
@@ -522,25 +542,44 @@ func _test_ultimate_lapse_and_determinism() -> void:
 	var preview_run = DungeonRunScript.new(0, 120)
 	var preview_build = BuildSystemScript.new(preview_graph, preview_run, COSTS, _defs())
 	_check(preview_build.place_monster(1, "slime"), "preview test places a slime")
-	var preview = RhythmUltimateScript.new(preview_graph)
+	var rng_a: RandomNumberGenerator = RandomNumberGenerator.new()
+	var rng_b: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_a.seed = 4242
+	rng_b.seed = 4242
+	var preview = RhythmUltimateScript.new(preview_graph, rng_a)
+	var twin = RhythmUltimateScript.new(preview_graph, rng_b)
 	_check(preview.charge(1, 0), "the preview room charges")
-	_check(preview.activate(1, 0), "the preview starts on activation")
-	_check(preview.is_previewing(), "the bar is in preview")
-	_check(preview.tap(15).is_empty(), "a tap during preview is ignored")
+	_check(twin.charge(1, 0), "the twin room charges")
+	_check(preview.activate(1, 0), "activation starts the windup")
+	_check(twin.activate(1, 0), "twin activation starts the windup")
+	var windup: int = preview.windup_ticks(1)
+	_check(windup == twin.windup_ticks(1), "the same seed rolls the same windup")
+	_check(
+		windup >= 1 and windup <= RhythmUltimateScript.TICKS_PER_SECOND,
+		"the seeded windup stays within 0-1 s"
+	)
+	_check(preview.is_winding_up(), "the active room is winding up")
+	_check(preview.state_for(1) == RhythmUltimateScript.RoomState.WINDUP, "the bar is not up yet")
+	_check(preview.tap(0).is_empty(), "a tap before the bar is ignored")
+	_check(preview.meter_progress(0) == 0.0, "the meter stays hidden during windup")
+	var windup_events: Array[Dictionary] = preview.advance(windup)
+	_check(windup_events.is_empty(), "the windup ends without a miss")
+	_check(preview.is_previewing(), "the bar appears after the windup")
+	_check(preview.tap(windup).is_empty(), "a tap during preview is ignored")
 	_check(
 		preview.state_for(1) == RhythmUltimateScript.RoomState.PREVIEW,
 		"an ignored tap leaves the preview running"
 	)
-	var preview_events: Array[Dictionary] = preview.advance(RhythmUltimateScript.PREVIEW_TICKS)
-	_check(preview_events.is_empty(), "the preview transitions without a miss")
+	var sweep_events: Array[Dictionary] = preview.advance(windup + RhythmUltimateScript.PREVIEW_TICKS)
+	_check(sweep_events.is_empty(), "the preview transitions without a miss")
 	_check(
 		preview.state_for(1) == RhythmUltimateScript.RoomState.METER,
-		"the sweep starts after the preview"
+		"the sweep starts after the shortened preview"
 	)
-	var sweep_events: Array[Dictionary] = preview.advance(
-		RhythmUltimateScript.PREVIEW_TICKS + RhythmUltimateScript.METER_TICKS
+	var expiry_events: Array[Dictionary] = preview.advance(
+		windup + RhythmUltimateScript.PREVIEW_TICKS + RhythmUltimateScript.METER_TICKS
 	)
-	_check(sweep_events.size() == 1, "an unused sweep expires once")
+	_check(expiry_events.size() == 1, "an unused sweep expires once")
 	_check(preview.misses == 1, "the expired sweep is a miss")
 
 	var first: Dictionary = _run_ultimate_raid()
@@ -564,7 +603,11 @@ func _run_ultimate_raid() -> Dictionary:
 		sim.step()
 		guard += 1
 	sim.activate_ultimate(1)
-	for _index in RhythmUltimateScript.PREVIEW_TICKS + RhythmUltimateScript.METER_CENTER_TICKS:
+	for _index in (
+		sim.ultimate.windup_ticks(1)
+			+ RhythmUltimateScript.PREVIEW_TICKS
+			+ RhythmUltimateScript.METER_CENTER_TICKS
+	):
 		sim.step()
 	sim.tap_ultimate()
 	while not sim.is_finished() and guard < 3000:

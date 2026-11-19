@@ -5,15 +5,17 @@ extends Control
 ## card, and button; the controller feeds it run state through small setters
 ## and listens to its signals. Nothing else touches raw Label nodes.
 ##
-## The layout is deliberately sparse — a Hoard plate, a Souls chip, a phase
+## The layout is deliberately sparse — a combined Hoard + Souls plate, a phase
 ## chip, a tabbed store sidebar on the right, and one short status strip
 ## bottom-left.
-## The sidebar is the one store UI: BUILD and STORE both use it (post-raid
-## shopping happens on the board, with no scene switch). Its Monsters tab
-## scrolls the full roster cheapest-first; each card carries its name and price
-## (plus a hotkey for the starter trio). Traps, Items, and Eggs are the other
-## stock tabs; the Eggs tab also lists the reserve of hatched monsters. The
-## SOULS tab is the meta tab: session-wide unlocks plus the shareable seed card.
+## The sidebar is the one store UI: it stays on the board in BUILD, including
+## the post-raid lap (no separate store phase or scene switch). Its Monsters tab
+## scrolls the full roster cheapest-first; each row offers Buy Monster and Buy
+## Egg sub-buttons inline to the right of the title (Dragon Whelp is Buy Egg
+## only); no numeric hotkey chips are drawn. Hovering Buy Egg expands a short
+## fragile/no-refund/no-hatch warning beneath the row; the count and free reserve
+## follow the roster. Traps, Items, and Souls are
+## the other tabs; Souls holds session-wide unlocks plus the shareable seed card.
 
 signal monster_pressed(def_id: String)
 signal trap_pressed(trap_id: String)
@@ -27,16 +29,11 @@ signal action_pressed()
 signal new_run_pressed()
 
 const UI_FONT = preload("res://MedievalSharp-Regular.ttf")
-const CARD_HOTKEYS: Dictionary = {
-	"slime": "1",
-	"bat": "2",
-	"skeleton": "3",
-}
 const TAB_MONSTERS: String = "monsters"
 const TAB_TRAPS: String = "traps"
 const TAB_ITEMS: String = "items"
-const TAB_EGGS: String = "eggs"
 const TAB_SOULS: String = "souls"
+const SELECT_NONE: String = ""
 const SELECT_MONSTER: String = "monster"
 const SELECT_TRAP: String = "trap"
 const SELECT_ITEM: String = "item"
@@ -55,17 +52,15 @@ const PANEL_EDGE: Color = Color(0.42, 0.33, 0.20, 1.0)
 const CARD_FILL: Color = Color(0.11, 0.085, 0.06, 0.96)
 const CARD_HOVER: Color = Color(0.17, 0.13, 0.09, 0.98)
 const TAB_HOVER: Color = Color(0.14, 0.11, 0.085, 1.0)
-const CHIP_FILL: Color = Color(0.17, 0.13, 0.08, 1.0)
 const PHASE_BUILD: Color = Color(0.32, 0.78, 0.46, 1.0)
 const PHASE_RAID: Color = Color(0.94, 0.38, 0.30, 1.0)
 const PHASE_RESULTS: Color = Color(0.92, 0.74, 0.26, 1.0)
-const PHASE_STORE: Color = Color(0.46, 0.72, 1.0, 1.0)
 const PHASE_IDLE: Color = Color(0.55, 0.55, 0.55, 1.0)
 const SOULS: Color = Color(0.72, 0.60, 1.0, 1.0)
 const DISABLED_FILL: Color = Color(0.14, 0.13, 0.12, 0.9)
 const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
 
-const CARD_HEIGHT: float = 56.0
+const CARD_HEIGHT: float = 48.0
 
 var gold_label: Label
 var souls_label: Label
@@ -76,8 +71,14 @@ var store_level_label: Label
 var action_button: Button
 var new_run_button: Button
 
-## def_id -> Button. Each card has "Hotkey", "Name", and "Price" children.
+## def_id -> Panel row. Each row holds a Buy Monster button (with "Name",
+## "Price", and "Action" children) and an inline sibling Buy Egg button.
+var monster_rows: Dictionary = {}
 var monster_buttons: Dictionary = {}
+var monster_egg_buttons: Dictionary = {}
+## def_id -> hover-only warning label beneath the Buy Egg button. It expands the
+## row to spell out the fragile/no-refund/no-hatch gamble (§7 PLAN.md).
+var monster_egg_details: Dictionary = {}
 ## trap_id / item_id -> Button. Stock cards share the "Name"/"Price"/"Subtitle"
 ## child layout so one style pass can highlight any selection.
 var trap_buttons: Dictionary = {}
@@ -85,15 +86,17 @@ var item_buttons: Dictionary = {}
 ## The one lock + key card in the Traps tab.
 var lock_button: Button
 
-## Egg offer + reserve. The offer is one card refreshed each level; reserve
-## cards are keyed by MonsterState.instance_id and deploy for free.
-var egg_offer_card: Button
+## The Monsters tab's reserve. Cards are keyed by MonsterState.instance_id and
+## deploy for free; the status line counts eggs still incubating in rooms.
 var egg_status_label: Label
-var egg_list: VBoxContainer
+## The HATCHED MONSTERS! section only appears once something has actually
+## hatched; the MONSTERS divider separates it from the roster when it does.
+var reserve_header: Label
 var reserve_list: VBoxContainer
+var monsters_header: Label
 var reserve_buttons: Dictionary = {}
 
-## The five merged store tabs, keyed by TAB_* id. [member _tab] is visible.
+## The four merged store tabs, keyed by TAB_* id. [member _tab] is visible.
 var tab_buttons: Dictionary = {}
 var trap_list: VBoxContainer
 var items_list: VBoxContainer
@@ -105,8 +108,8 @@ var seed_card_label: Label
 var last_run_label: Label
 var seed_copy_button: Button
 
-var _selected_kind: String = SELECT_MONSTER
-var _selected_monster_id: String = "slime"
+var _selected_kind: String = SELECT_NONE
+var _selected_monster_id: String = ""
 var _selected_trap_id: String = ""
 var _selected_item_id: String = ""
 var _selected_egg_id: String = ""
@@ -116,15 +119,14 @@ var _sidebar: Panel
 var _card_scroll: ScrollContainer
 var _trap_scroll: ScrollContainer
 var _items_scroll: ScrollContainer
-var _egg_scroll: ScrollContainer
 var _soul_scroll: ScrollContainer
 var _tab: String = TAB_MONSTERS
 var _soul_vault: SoulVault = null
 var _soul_balance: int = 0
+var _level: int = 1
 var _egg_only_ids: Dictionary = {}
 ## "kind:ref_id" -> unlock id, so gated stock cards can show their Souls price.
 var _soul_gates: Dictionary = {}
-var _egg_offer_id: String = ""
 var _reserve_signature: String = "<unset>"
 var _sidebar_visible: bool = true
 
@@ -134,10 +136,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hoard()
 	_build_phase_chip()
-	_build_souls_chip()
 	_build_status_strip()
 	_build_sidebar()
-	set_selected_monster(_selected_monster_id)
 
 
 func _exit_tree() -> void:
@@ -187,6 +187,7 @@ func set_soul_vault(
 func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	if phase_label == null or _phase_panel == null:
 		return
+	_level = maxi(level, 1)
 	var text: String = "BUILD"
 	var color: Color = PHASE_BUILD
 	match phase:
@@ -196,34 +197,48 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 		GameState.Phase.RESULTS:
 			text = "RESULTS"
 			color = PHASE_RESULTS
-		GameState.Phase.STORE:
-			text = "STORE"
-			color = PHASE_STORE
 		GameState.Phase.RUN_END:
 			text = "VICTORY" if won else "RUN OVER"
 			color = GOLD if won else PHASE_IDLE
 		_:
 			text = "BUILD"
 			color = PHASE_BUILD
-	phase_label.text = "%s · %d" % [text, maxi(level, 1)]
+	phase_label.text = "%s · %d" % [text, _level]
 	phase_label.add_theme_color_override("font_color", color)
 	_phase_panel.add_theme_stylebox_override("panel", _style(PANEL_FILL, color, 2))
-	# The store sidebar is the one shop UI: BUILD and STORE both show it. RAID
-	# and RESULTS keep it hidden so the fight and the read-only beat stay clear.
-	var building: bool = phase == GameState.Phase.BUILD
-	var shopping: bool = phase == GameState.Phase.STORE
-	var sidebar_visible: bool = building or shopping
+	# The sidebar lives on the build board for the whole run. RAID and RESULTS
+	# hide it so the fight and the read-only beat stay clear; the post-raid fade
+	# returns straight to BUILD with the same sidebar and the next wave armed.
+	var sidebar_visible: bool = phase == GameState.Phase.BUILD
 	_sidebar_visible = sidebar_visible
 	if _sidebar != null:
 		_sidebar.visible = sidebar_visible
+	if not sidebar_visible:
+		_hide_egg_details()
 	for tab_id in tab_buttons:
 		var tab: Button = tab_buttons[tab_id]
 		tab.disabled = not sidebar_visible
 	for id in monster_buttons:
 		var card: Button = monster_buttons[id]
-		var egg_only: bool = _egg_only_ids.has(id)
-		card.disabled = egg_only or not sidebar_visible
-		card.modulate = Color(1.0, 1.0, 1.0, 1.0) if not card.disabled else Color(1.0, 1.0, 1.0, 0.45)
+		card.disabled = _egg_only_ids.has(id) or not sidebar_visible
+		card.modulate = (
+			Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
+			else Color(1.0, 1.0, 1.0, 0.45)
+		)
+	for id in monster_egg_buttons:
+		var egg_button: Button = monster_egg_buttons[id]
+		var egg_def: EggDef = DataDB.get_egg_def("%s_egg" % str(id))
+		var level_ok: bool = egg_def != null and egg_def.is_offered_at(_level)
+		egg_button.disabled = not sidebar_visible or not level_ok
+		egg_button.modulate = (
+			Color(1.0, 1.0, 1.0, 1.0) if not egg_button.disabled
+			else Color(1.0, 1.0, 1.0, 0.45)
+		)
+		var monster_def: MonsterDef = DataDB.get_monster_def(str(id))
+		var display_name: String = (
+			str(id).capitalize() if monster_def == null else monster_def.display_name
+		)
+		egg_button.tooltip_text = _egg_tooltip(egg_def, display_name)
 	for id in trap_buttons:
 		var trap_card: Button = trap_buttons[id]
 		trap_card.disabled = not sidebar_visible
@@ -232,12 +247,6 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 		var item_card: Button = item_buttons[id]
 		item_card.disabled = not sidebar_visible
 		item_card.modulate = Color(1.0, 1.0, 1.0, 1.0) if not item_card.disabled else Color(1.0, 1.0, 1.0, 0.45)
-	if egg_offer_card != null:
-		egg_offer_card.disabled = not sidebar_visible or _egg_offer_id.is_empty()
-		egg_offer_card.modulate = (
-			Color(1.0, 1.0, 1.0, 1.0) if not egg_offer_card.disabled
-			else Color(1.0, 1.0, 1.0, 0.45)
-		)
 	for id in reserve_buttons:
 		var reserve_card: Button = reserve_buttons[id]
 		reserve_card.disabled = not sidebar_visible
@@ -245,17 +254,18 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 			Color(1.0, 1.0, 1.0, 1.0) if not reserve_card.disabled
 			else Color(1.0, 1.0, 1.0, 0.45)
 		)
-	# Re-apply the Souls gates after the generic enable pass above: locked stock
-	# cards stay dim even when the sidebar itself is visible.
+	# Re-apply the Souls gates after the generic enable pass above: locked direct
+	# stock stays dim, while Buy Egg is never gated by Souls.
 	_refresh_soul_cards()
+	_refresh_selection_styles()
 	if store_level_label != null:
-		store_level_label.visible = shopping
-		store_level_label.text = "NEXT RAID · LEVEL %d" % maxi(level, 1)
+		store_level_label.visible = sidebar_visible
+		store_level_label.text = "NEXT RAID · LEVEL %d" % _level
 	if action_button == null:
 		return
 	action_button.visible = sidebar_visible
 	action_button.disabled = not sidebar_visible
-	action_button.text = "BACK TO DUNGEON" if shopping else "START RAID"
+	action_button.text = "START NEXT WAVE"
 
 
 func set_status(text: String) -> void:
@@ -268,6 +278,19 @@ func set_help(text: String) -> void:
 		help_label.text = text
 
 
+## Leaves every stock card unselected on a fresh HUD. The controller keeps its
+## silent Slime fallback for room clicks; only a real button/hotkey pick lights
+## a card up.
+func clear_stock_selection() -> void:
+	_selected_kind = SELECT_NONE
+	_selected_monster_id = ""
+	_selected_trap_id = ""
+	_selected_item_id = ""
+	_selected_egg_id = ""
+	_selected_reserve_id = -1
+	_refresh_selection_styles()
+
+
 func set_selected_monster(def_id: String) -> void:
 	_selected_kind = SELECT_MONSTER
 	_selected_monster_id = def_id
@@ -276,9 +299,9 @@ func set_selected_monster(def_id: String) -> void:
 	_selected_egg_id = ""
 	_selected_reserve_id = -1
 	_refresh_selection_styles()
-	var card: Button = monster_buttons.get(def_id, null)
-	if card != null and _card_scroll != null:
-		_card_scroll.ensure_control_visible(card)
+	var row: Control = monster_rows.get(def_id, null)
+	if row != null and _card_scroll != null:
+		_card_scroll.ensure_control_visible(row)
 
 
 func set_selected_trap(trap_id: String) -> void:
@@ -315,8 +338,9 @@ func set_selected_egg(egg_id: String) -> void:
 	_selected_trap_id = ""
 	_selected_item_id = ""
 	_refresh_selection_styles()
-	if _egg_scroll != null and egg_offer_card != null:
-		_egg_scroll.ensure_control_visible(egg_offer_card)
+	var row: Control = monster_rows.get(egg_id.trim_suffix("_egg"), null)
+	if row != null and _card_scroll != null:
+		_card_scroll.ensure_control_visible(row)
 
 
 func set_selected_reserve(monster_id: int) -> void:
@@ -328,8 +352,8 @@ func set_selected_reserve(monster_id: int) -> void:
 	_selected_item_id = ""
 	_refresh_selection_styles()
 	var card: Button = reserve_buttons.get(monster_id, null)
-	if card != null and _egg_scroll != null:
-		_egg_scroll.ensure_control_visible(card)
+	if card != null and _card_scroll != null:
+		_card_scroll.ensure_control_visible(card)
 
 
 ## Arms the lock card; the next click on a built corridor gap places the pair.
@@ -372,6 +396,11 @@ func _refresh_selection_styles() -> void:
 			monster_buttons[id],
 			_selected_kind == SELECT_MONSTER and String(id) == _selected_monster_id
 		)
+	for id in monster_egg_buttons:
+		_apply_card_style(
+			monster_egg_buttons[id],
+			_selected_kind == SELECT_EGG and "%s_egg" % str(id) == _selected_egg_id
+		)
 	for id in trap_buttons:
 		_apply_card_style(
 			trap_buttons[id],
@@ -384,11 +413,6 @@ func _refresh_selection_styles() -> void:
 			item_buttons[id],
 			_selected_kind == SELECT_ITEM and String(id) == _selected_item_id
 		)
-	if egg_offer_card != null:
-		_apply_card_style(
-			egg_offer_card,
-			_selected_kind == SELECT_EGG and _egg_offer_id == _selected_egg_id
-		)
 	for id in reserve_buttons:
 		_apply_card_style(
 			reserve_buttons[id],
@@ -397,7 +421,7 @@ func _refresh_selection_styles() -> void:
 
 
 ## Switches the merged store sidebar to one of TAB_MONSTERS / TAB_TRAPS /
-## TAB_ITEMS / TAB_EGGS. The controller resets it to Monsters on phase changes.
+## TAB_ITEMS / TAB_SOULS. The controller resets it to Monsters on phase changes.
 func select_tab(tab_id: String) -> void:
 	_select_tab(tab_id)
 
@@ -409,9 +433,15 @@ func _build_hoard() -> void:
 	var panel: Panel = _make_panel(
 		self, Rect2(14.0, 10.0, 184.0, 62.0), PANEL_FILL, PANEL_EDGE, 2
 	)
-	_make_label(panel, "HOARD", Vector2(12.0, 5.0), Vector2(160.0, 16.0), 11, MUTED)
+	panel.name = "HoardPanel"
+	_make_label(panel, "HOARD", Vector2(12.0, 5.0), Vector2(80.0, 16.0), 11, MUTED)
+	souls_label = _make_label(
+		panel, "SOULS · 0", Vector2(94.0, 5.0), Vector2(78.0, 16.0), 11, SOULS
+	)
+	souls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	souls_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	gold_label = _make_label(
-		panel, "0g", Vector2(10.0, 18.0), Vector2(164.0, 38.0), 28, GOLD
+		panel, "0g", Vector2(10.0, 20.0), Vector2(164.0, 38.0), 28, GOLD
 	)
 	gold_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -425,18 +455,6 @@ func _build_phase_chip() -> void:
 	)
 	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-
-
-## Meta-currency total: carried across runs, never spent on flat power (§11).
-func _build_souls_chip() -> void:
-	var panel: Panel = _make_panel(
-		self, Rect2(14.0, 112.0, 184.0, 24.0), PANEL_FILL, PANEL_EDGE, 2
-	)
-	souls_label = _make_label(
-		panel, "SOULS · 0", Vector2.ZERO, Vector2(184.0, 24.0), 13, SOULS
-	)
-	souls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	souls_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
 func _build_status_strip() -> void:
@@ -485,8 +503,8 @@ func _build_sidebar() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
 	margin.add_theme_constant_override("margin_top", 10)
 	margin.add_theme_constant_override("margin_bottom", 10)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -505,7 +523,6 @@ func _build_sidebar() -> void:
 	_add_tab(tabs, TAB_MONSTERS, "MONSTERS")
 	_add_tab(tabs, TAB_TRAPS, "TRAPS")
 	_add_tab(tabs, TAB_ITEMS, "ITEMS")
-	_add_tab(tabs, TAB_EGGS, "EGGS")
 	_add_tab(tabs, TAB_SOULS, "SOULS")
 
 	store_level_label = _section_label("NEXT RAID · LEVEL 1")
@@ -515,9 +532,7 @@ func _build_sidebar() -> void:
 
 	_card_scroll = _make_list_scroll(column, "CardScroll")
 	var card_list := _make_list(_card_scroll, "CardList", 6)
-	var defs: Dictionary = DataDB.get_monster_defs()
-	for id in _monster_ids_by_cost(defs):
-		card_list.add_child(_make_card(id, str(CARD_HOTKEYS.get(id, ""))))
+	_build_monster_rows(card_list)
 
 	_trap_scroll = _make_list_scroll(column, "TrapScroll")
 	trap_list = _make_list(_trap_scroll, "TrapList", 4)
@@ -526,10 +541,6 @@ func _build_sidebar() -> void:
 	_items_scroll = _make_list_scroll(column, "ItemsScroll")
 	items_list = _make_list(_items_scroll, "ItemsList", 4)
 	_build_item_rows()
-
-	_egg_scroll = _make_list_scroll(column, "EggScroll")
-	egg_list = _make_list(_egg_scroll, "EggList", 6)
-	_build_egg_rows()
 
 	_soul_scroll = _make_list_scroll(column, "SoulScroll")
 	soul_list = _make_list(_soul_scroll, "SoulList", 6)
@@ -548,7 +559,7 @@ func _build_sidebar() -> void:
 	help_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(help_label)
 
-	action_button = _make_button("START RAID", true)
+	action_button = _make_button("START NEXT WAVE", true)
 	action_button.name = "ActionButton"
 	action_button.custom_minimum_size = Vector2(0.0, 48.0)
 	action_button.pressed.connect(func() -> void: action_pressed.emit())
@@ -613,8 +624,6 @@ func _select_tab(tab_id: String) -> void:
 		_trap_scroll.visible = tab_id == TAB_TRAPS
 	if _items_scroll != null:
 		_items_scroll.visible = tab_id == TAB_ITEMS
-	if _egg_scroll != null:
-		_egg_scroll.visible = tab_id == TAB_EGGS
 	if _soul_scroll != null:
 		_soul_scroll.visible = tab_id == TAB_SOULS
 	_style_tabs()
@@ -882,70 +891,186 @@ func _item_effect_line(def: ItemDef) -> String:
 			return "holder lures heroes"
 
 
-## The Eggs tab: one deterministic offer card for the current level, an
-## incubation/reserve count, and the reserve list of already-hatched monsters.
-func _build_egg_rows() -> void:
-	egg_offer_card = _make_stock_card(
-		"egg_offer",
-		"No egg offer",
-		"—",
-		"A fresh offer rolls each level",
-		"No egg is available."
-	)
-	egg_offer_card.name = "EggOfferCard"
-	egg_offer_card.disabled = true
-	egg_offer_card.pressed.connect(_on_egg_offer_pressed)
-	egg_list.add_child(egg_offer_card)
+## Monsters tab: the incubation line leads; a HATCHED MONSTERS! reserve and a
+## MONSTERS divider appear above the cheapest-first roster only once something
+## has hatched. Every monster with an egg row gets Buy Monster and Buy Egg
+## sub-buttons; Dragon Whelp only enables Buy Egg.
+func _build_monster_rows(card_list: VBoxContainer) -> void:
+	reserve_header = _section_label("HATCHED MONSTERS!")
+	reserve_header.name = "ReserveHeader"
+	reserve_header.visible = false
+	card_list.add_child(reserve_header)
 
 	egg_status_label = _section_label("0 incubating · 0 reserve")
 	egg_status_label.name = "EggStatusLabel"
-	egg_list.add_child(egg_status_label)
+	card_list.add_child(egg_status_label)
 
-	var reserve_header := _section_label("RESERVE")
-	reserve_header.name = "ReserveHeader"
-	egg_list.add_child(reserve_header)
-
-	reserve_list = _make_list(egg_list, "ReserveList", 4)
+	reserve_list = _make_list(card_list, "ReserveList", 4)
+	reserve_list.visible = false
 	var empty_label := _small_label("No monsters waiting.", 11, MUTED)
 	empty_label.name = "EmptyReserve"
 	reserve_list.add_child(empty_label)
 
+	monsters_header = _section_label("MONSTERS")
+	monsters_header.name = "MonstersHeader"
+	monsters_header.visible = false
+	card_list.add_child(monsters_header)
 
-## Fills the one offer card. Null clears it (bad data / no eligible row).
-func set_egg_offer(def: EggDef) -> void:
-	if egg_offer_card == null:
-		return
-	_egg_offer_id = "" if def == null else def.id
-	var name_label: Label = egg_offer_card.get_node_or_null("Name")
-	var price_label: Label = egg_offer_card.get_node_or_null("Price")
-	var sub_label: Label = egg_offer_card.get_node_or_null("Subtitle")
-	if def == null:
-		if name_label != null:
-			name_label.text = "No egg offer"
-		if price_label != null:
-			price_label.text = "—"
-		if sub_label != null:
-			sub_label.text = "A fresh offer rolls each level"
-		egg_offer_card.tooltip_text = "No egg is available."
-	else:
-		if name_label != null:
-			name_label.text = def.display_name
-		if price_label != null:
-			price_label.text = "%dg" % def.price
-		if sub_label != null:
-			sub_label.text = "Hatches in %s" % def.raids_text()
-		egg_offer_card.tooltip_text = "%s — hatches into a %s in %s · %dg" % [
-			def.display_name, def.monster_name, def.raids_text(), def.price
+	var defs: Dictionary = DataDB.get_monster_defs()
+	for id in _monster_ids_by_cost(defs):
+		card_list.add_child(_make_monster_row(str(id)))
+
+
+## Tooltip copy is shared by the creation and phase-refresh paths so the
+## fragile-defender rule never drifts between them.
+func _egg_tooltip(egg_def: EggDef, display_name: String) -> String:
+	if egg_def == null:
+		return "No egg row for %s." % display_name
+	var base: String = (
+		"Buy a %s — %dg, %d HP, hatches in %s (level %d+)." % [
+			egg_def.display_name, egg_def.price, egg_def.hatch_hp,
+			egg_def.raids_text(), egg_def.min_level
 		]
-	egg_offer_card.disabled = _egg_offer_id.is_empty() or not _sidebar_visible
-	egg_offer_card.modulate = (
-		Color(1.0, 1.0, 1.0, 1.0) if not egg_offer_card.disabled
-		else Color(1.0, 1.0, 1.0, 0.45)
 	)
-	_apply_card_style(
-		egg_offer_card,
-		_selected_kind == SELECT_EGG and _egg_offer_id == _selected_egg_id
+	return base + "\nFRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH"
+
+
+## The hover-expanded label under Buy Egg: short enough for a sidebar row, but
+## explicit about the three consequences that make an egg a gamble.
+func _egg_detail_text(egg_def: EggDef) -> String:
+	if egg_def == null:
+		return "NO EGG ROW"
+	return "FRAGILE DEFENDER · NO REFUND\nDESTROYED = NO HATCH · %d HP · %s" % [
+		egg_def.hatch_hp, egg_def.raids_text()
+	]
+
+
+func _set_egg_detail_visible(def_id: String, visible: bool) -> void:
+	var detail: Label = monster_egg_details.get(def_id, null)
+	if detail != null:
+		detail.visible = visible
+
+
+func _hide_egg_details() -> void:
+	for def_id in monster_egg_details:
+		var detail: Label = monster_egg_details[def_id]
+		detail.visible = false
+
+
+## One roster row: the monster title on the left, with BUY MONSTER and BUY EGG
+## inline to its right. Buttons are siblings — Godot does not nest Buttons.
+func _make_monster_row(def_id: String) -> Panel:
+	var def: MonsterDef = DataDB.get_monster_def(def_id)
+	var display_name: String = def_id.capitalize() if def == null else def.display_name
+	var cost: int = -1 if def == null else def.cost
+	var egg_only: bool = def != null and def.egg_only
+	if egg_only:
+		_egg_only_ids[def_id] = true
+
+	var row := Panel.new()
+	row.name = "%sCard" % display_name.replace(" ", "")
+	row.custom_minimum_size = Vector2(0.0, CARD_HEIGHT)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_stylebox_override("panel", _style(CARD_FILL, PANEL_EDGE, 1))
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.add_theme_constant_override("separation", 3)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(column)
+
+	var actions := HBoxContainer.new()
+	actions.name = "Actions"
+	actions.add_theme_constant_override("separation", 3)
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(actions)
+
+	var title := Control.new()
+	title.name = "Title"
+	title.custom_minimum_size = Vector2(82.0, CARD_HEIGHT)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.size_flags_horizontal = Control.SIZE_FILL
+	actions.add_child(title)
+	var title_name := _small_label_at(display_name, "Name", 2.0, 5.0, 78.0, 19.0, 13, TEXT)
+	title_name.clip_text = true
+	title.add_child(title_name)
+	title_name.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	title_name.offset_left = 2.0
+	title_name.offset_top = 5.0
+	title_name.offset_right = 80.0
+	title_name.offset_bottom = 24.0
+	var title_price := _small_label_at(
+		"EGG ONLY" if egg_only else "%dg" % cost,
+		"Price", 2.0, 25.0, 78.0, 14.0, 11, MUTED
 	)
+	title.add_child(title_price)
+	title_price.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	title_price.offset_left = 2.0
+	title_price.offset_top = 25.0
+	title_price.offset_right = 80.0
+	title_price.offset_bottom = 39.0
+
+	var buy := _make_button("BUY EGG\nONLY" if egg_only else "BUY\nMONSTER", false)
+	buy.name = "BuyMonsterButton"
+	buy.custom_minimum_size = Vector2(52.0, CARD_HEIGHT)
+	buy.size_flags_horizontal = Control.SIZE_FILL
+	buy.add_theme_font_size_override("font_size", 10)
+	buy.disabled = egg_only
+	buy.pressed.connect(func() -> void: monster_pressed.emit(def_id))
+	buy.tooltip_text = (
+		"Buy a %s for %dg" % [display_name, cost]
+		if not egg_only else "%s is Buy Egg only." % display_name
+	)
+	# Hidden metadata labels keep the established monster_buttons child API;
+	# the visible title and action live in the row, not inside the Button.
+	var meta_name := _small_label(display_name, 1, TEXT)
+	meta_name.name = "Name"
+	meta_name.visible = false
+	buy.add_child(meta_name)
+	var meta_price := _small_label("EGG ONLY" if egg_only else "%dg" % cost, 1, MUTED)
+	meta_price.name = "Price"
+	meta_price.visible = false
+	buy.add_child(meta_price)
+	var meta_action := _small_label("BUY EGG ONLY" if egg_only else "BUY MONSTER", 1, GOLD)
+	meta_action.name = "Action"
+	meta_action.visible = false
+	buy.add_child(meta_action)
+	actions.add_child(buy)
+
+	var egg_def: EggDef = DataDB.get_egg_def("%s_egg" % def_id)
+	var egg_price: int = -1 if egg_def == null else egg_def.price
+	var egg_button := _make_button(
+		"BUY EGG ·\n%s" % ("—" if egg_def == null else "%dg" % egg_price),
+		false
+	)
+	egg_button.name = "BuyEggButton"
+	egg_button.custom_minimum_size = Vector2(68.0, CARD_HEIGHT)
+	egg_button.size_flags_horizontal = Control.SIZE_FILL
+	egg_button.add_theme_font_size_override("font_size", 11)
+	egg_button.add_theme_color_override("font_color", GOLD)
+	egg_button.disabled = egg_def == null
+	var egg_id: String = "..." if egg_def == null else egg_def.id
+	egg_button.pressed.connect(func() -> void: egg_pressed.emit(egg_id))
+	egg_button.tooltip_text = _egg_tooltip(egg_def, display_name)
+	actions.add_child(egg_button)
+
+	var egg_detail := _small_label(_egg_detail_text(egg_def), 10, MUTED)
+	egg_detail.name = "EggDetail"
+	egg_detail.custom_minimum_size = Vector2(0.0, 32.0)
+	egg_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	egg_detail.visible = false
+	egg_button.mouse_entered.connect(func() -> void:
+		_set_egg_detail_visible(def_id, true)
+	)
+	egg_button.mouse_exited.connect(func() -> void:
+		_set_egg_detail_visible(def_id, false)
+	)
+	column.add_child(egg_detail)
+
+	monster_rows[def_id] = row
+	monster_buttons[def_id] = buy
+	monster_egg_buttons[def_id] = egg_button
+	monster_egg_details[def_id] = egg_detail
+	return row
 
 
 func set_egg_status(incubating: int, reserve_count: int) -> void:
@@ -958,6 +1083,14 @@ func set_egg_status(incubating: int, reserve_count: int) -> void:
 func set_reserve(monsters: Array[MonsterState]) -> void:
 	if reserve_list == null:
 		return
+	# No hatched monsters means no HATCHED MONSTERS! section and no divider to
+	# separate it from the roster. Incubation stays visible via set_egg_status().
+	var has_reserve: bool = not monsters.is_empty()
+	if reserve_header != null:
+		reserve_header.visible = has_reserve
+	reserve_list.visible = has_reserve
+	if monsters_header != null:
+		monsters_header.visible = has_reserve
 	var signature_parts := PackedStringArray()
 	for monster in monsters:
 		signature_parts.append("0" if monster == null else str(monster.instance_id))
@@ -999,11 +1132,6 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 			card,
 			_selected_kind == SELECT_RESERVE and _selected_reserve_id == monster.instance_id
 		)
-
-
-func _on_egg_offer_pressed() -> void:
-	if not _egg_offer_id.is_empty():
-		egg_pressed.emit(_egg_offer_id)
 
 
 func _on_reserve_pressed(monster_id: int) -> void:
@@ -1084,82 +1212,6 @@ func _monster_ids_by_cost(defs: Dictionary) -> Array[String]:
 	return ids
 
 
-func _make_card(def_id: String, hotkey: String) -> Button:
-	var def: MonsterDef = DataDB.get_monster_def(def_id)
-	var display_name: String = def_id.capitalize() if def == null else def.display_name
-	var cost: int = -1 if def == null else def.cost
-	var egg_only: bool = def != null and def.egg_only
-	if egg_only:
-		_egg_only_ids[def_id] = true
-
-	var card := Button.new()
-	card.name = "%sCard" % display_name.replace(" ", "")
-	card.custom_minimum_size = Vector2(0.0, CARD_HEIGHT)
-	card.focus_mode = Control.FOCUS_NONE
-	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	card.disabled = egg_only
-	card.pressed.connect(func() -> void: monster_pressed.emit(def_id))
-	if def != null:
-		var role_text: String = def.role.replace("_", " ")
-		var regen_text: String = ""
-		if def.regen > 0.0:
-			regen_text = " · %.1f HP/s" % def.regen
-		card.tooltip_text = "%s — %s · %s%s" % [
-			display_name, role_text, "egg-only" if egg_only else "%dg" % cost,
-			regen_text,
-		]
-
-	var has_hotkey: bool = not hotkey.is_empty()
-	var text_left: float = 46.0 if has_hotkey else 14.0
-	var text_width: float = 150.0 if has_hotkey else 176.0
-	if has_hotkey:
-		var chip := Panel.new()
-		chip.name = "Hotkey"
-		chip.position = Vector2(8.0, 15.0)
-		chip.size = Vector2(28.0, 26.0)
-		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.add_theme_stylebox_override("panel", _style(CHIP_FILL, PANEL_EDGE, 1))
-		card.add_child(chip)
-
-		var key_label := Label.new()
-		key_label.name = "Key"
-		key_label.text = hotkey
-		key_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		key_label.add_theme_font_override("font", UI_FONT)
-		key_label.add_theme_font_size_override("font_size", 15)
-		key_label.add_theme_color_override("font_color", GOLD)
-		key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.add_child(key_label)
-
-	var name_label := Label.new()
-	name_label.name = "Name"
-	name_label.text = display_name
-	name_label.position = Vector2(text_left, 6.0)
-	name_label.size = Vector2(text_width, 24.0)
-	name_label.add_theme_font_override("font", UI_FONT)
-	name_label.add_theme_font_size_override("font_size", 18)
-	name_label.add_theme_color_override("font_color", TEXT)
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(name_label)
-
-	var price_label := Label.new()
-	price_label.name = "Price"
-	price_label.text = "EGG ONLY" if egg_only else "%dg" % cost
-	price_label.position = Vector2(text_left, 29.0)
-	price_label.size = Vector2(text_width, 18.0)
-	price_label.add_theme_font_override("font", UI_FONT)
-	price_label.add_theme_font_size_override("font_size", 13)
-	price_label.add_theme_color_override("font_color", MUTED)
-	price_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(price_label)
-
-	monster_buttons[def_id] = card
-	return card
-
-
 func _apply_card_style(card: Button, selected: bool) -> void:
 	var fill: Color = GOLD if selected else CARD_FILL
 	var hover: Color = GOLD_HOVER if selected else CARD_HOVER
@@ -1168,6 +1220,15 @@ func _apply_card_style(card: Button, selected: bool) -> void:
 	card.add_theme_stylebox_override("hover", _style(hover, edge, 2))
 	card.add_theme_stylebox_override("pressed", _style(fill.darkened(0.12), edge, 2))
 	card.add_theme_stylebox_override("disabled", _style(DISABLED_FILL, DISABLED_EDGE, 1))
+	var egg_action: bool = card.text.begins_with("BUY EGG")
+	var monster_action: bool = card.name == "BuyMonsterButton"
+	card.add_theme_color_override(
+		"font_color", INK if selected else (GOLD if egg_action or monster_action else TEXT)
+	)
+	card.add_theme_color_override(
+		"font_hover_color", INK if selected else (GOLD_HOVER if egg_action else GOLD)
+	)
+	card.add_theme_color_override("font_pressed_color", INK)
 
 	var name_label: Label = card.get_node_or_null("Name")
 	if name_label != null:
@@ -1178,18 +1239,9 @@ func _apply_card_style(card: Button, selected: bool) -> void:
 	var subtitle_label: Label = card.get_node_or_null("Subtitle")
 	if subtitle_label != null:
 		subtitle_label.add_theme_color_override("font_color", INK_MUTED if selected else MUTED)
-
-	var chip: Panel = card.get_node_or_null("Hotkey")
-	if chip == null:
-		return
-	chip.add_theme_stylebox_override("panel", _style(
-		Color(0.0, 0.0, 0.0, 0.18) if selected else CHIP_FILL,
-		INK if selected else PANEL_EDGE,
-		1
-	))
-	var key_label: Label = chip.get_node_or_null("Key")
-	if key_label != null:
-		key_label.add_theme_color_override("font_color", INK if selected else GOLD)
+	var action_label: Label = card.get_node_or_null("Action")
+	if action_label != null:
+		action_label.add_theme_color_override("font_color", INK if selected else GOLD)
 
 
 func _make_button(text: String, primary: bool) -> Button:

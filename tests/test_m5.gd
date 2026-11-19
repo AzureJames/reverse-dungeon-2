@@ -1,8 +1,10 @@
 extends SceneTree
 
-## Headless M5 acceptance check: the depth-weighted egg pool, prices, slot
-## sharing with guards, incubation counted in completed raids, the reserve, and
-## the "no hatch on a lost run" rule wired through GameState.
+## Headless M5 acceptance check: the depth-gated egg pool, half-price eggs,
+## fragile damageable eggs, slot sharing with guards, incubation counted in
+## completed raids, the free reserve, and the no-hatch-on-loss / no-hatch-on-
+## destruction rules wired through GameState. There is no deterministic offer
+## machine: every monster row carries its own Buy Egg button.
 ## Run: godot --headless --path . --script res://tests/test_m5.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -10,8 +12,12 @@ const DungeonRunScript = preload("res://scripts/model/dungeon_run.gd")
 const EggStateScript = preload("res://scripts/model/egg_state.gd")
 const MonsterStateScript = preload("res://scripts/model/monster_state.gd")
 const TrapStateScript = preload("res://scripts/model/trap_state.gd")
+const HeroStateScript = preload("res://scripts/model/hero_state.gd")
 const BuildSystemScript = preload("res://scripts/systems/build_system.gd")
 const RoomValidatorScript = preload("res://scripts/systems/room_validator.gd")
+const PathfinderScript = preload("res://scripts/systems/pathfinder.gd")
+const LootSystemScript = preload("res://scripts/systems/loot_system.gd")
+const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 
 var _failures: int = 0
 var _data: Node = null
@@ -30,10 +36,10 @@ func _run() -> void:
 	_data = data
 	_check(not data.has_errors(), "DataDB loads eggs without errors")
 	_test_egg_data(data)
-	_test_offer_depth_and_determinism()
 	_test_egg_placement_and_slots()
 	_test_incubation_and_hatch()
-	_test_game_state_hatch_and_loss()
+	_test_egg_damage_and_no_credit()
+	_test_game_state_cleanup_and_loss()
 	_finish()
 
 
@@ -51,12 +57,20 @@ func _test_egg_data(data) -> void:
 			var expected: int = maxi(1, roundi(float(monster.cost) * 0.5))
 			_check(egg.price == expected, "%s price is half of %d" % [egg_id, monster.cost])
 			_check(egg.monster_name == monster.display_name, "the egg carries the hatch name")
+			var expected_hp: int = maxi(5, roundi(float(monster.max_hp) * 0.5))
+			_check(egg.hatch_hp == expected_hp, "%s HP is half the hatch monster" % egg_id)
 		_check(egg.min_level >= 1 and egg.min_level <= DungeonRun.MAX_LEVEL, "the depth gate is a level")
 		_check(egg.weight > 0, "the pool weight is positive")
 		_check(egg.incubation_raids == 1 or egg.incubation_raids == 2, "incubation is 1 or 2 raids")
 		_check(egg.is_offered_at(egg.min_level), "a row is offered at its own min level")
 		if egg.min_level > 1:
 			_check(not egg.is_offered_at(egg.min_level - 1), "a row is hidden one level earlier")
+		var egg_state: EggState = EggStateScript.new(egg, 1, 900)
+		_check(
+			egg_state.hp == egg.hatch_hp and egg_state.max_hp == egg.hatch_hp,
+			"a placed egg starts at its full hatch HP"
+		)
+		_check(egg_state.is_alive(), "a fresh egg is alive")
 	_check(data.get_egg_def("slime_egg").price == 8, "a 15g slime egg costs 8g")
 	_check(data.get_egg_def("skeleton_egg").price == 18, "a 35g skeleton egg costs 18g")
 	_check(data.get_egg_def("dragon_whelp_egg").price == 75, "a 150g whelp egg costs 75g")
@@ -66,38 +80,27 @@ func _test_egg_data(data) -> void:
 	_check(data.get_egg_def("zombie_egg").min_level == 4, "the zombie egg waits for level 4")
 	_check(data.get_egg_def("missing_egg") == null, "an unknown egg id returns null")
 
+	var tiny: EggDef = EggDef.new()
+	tiny.id = "tiny_egg"
+	tiny.hatch_hp = 3
+	var tiny_state: EggState = EggStateScript.new(tiny, 1, 901)
+	_check(tiny_state.max_hp == 5 and tiny_state.hp == 5, "egg HP has a 5 HP floor")
+	_check(not tiny_state.take_damage(0), "a zero-damage hit does nothing")
+	var slime_egg: EggDef = data.get_egg_def("slime_egg")
+	var hurt: EggState = EggStateScript.new(slime_egg, 1, 902)
+	_check(not hurt.take_damage(hurt.max_hp - 1) and hurt.is_alive(), "a wounded egg is still a defender")
+	_check(hurt.take_damage(1) and not hurt.is_alive() and hurt.hp == 0, "a lethal hit destroys an egg")
+	_check(not hurt.take_damage(5), "a destroyed egg cannot be damaged again")
 
-func _test_offer_depth_and_determinism() -> void:
-	var first: String = _offer_for(11, 1)
-	_check(first == _offer_for(11, 1), "the same seed and level roll the same egg")
-	var distinct: Dictionary = {}
-	for run_seed in 24:
-		var offer_id: String = _offer_for(run_seed, 1)
-		distinct[offer_id] = true
-		var offer: EggDef = _data.get_egg_def(offer_id)
-		_check(offer != null and offer.min_level == 1, "level 1 only offers level-1 rows")
-	_check(distinct.size() >= 2, "different seeds vary the level-1 offer")
-
+	# The offer/depth-roll machinery is gone; min_level gates direct Buy Egg only.
 	var parts: Array = _new_build(0, 1, 120)
-	var run = parts[1]
 	var build = parts[2]
-	var offer: EggDef = build.refresh_egg_offer()
-	_check(offer != null, "a fresh run rolls an egg offer")
-	_check(build.egg_offer_level == 1, "the offer remembers its level")
-	run.gold = 999
-	_check(build.refresh_egg_offer() == offer, "spending gold does not reroll the offer")
-	run.level = 20
-	var deep_offer: EggDef = build.refresh_egg_offer()
-	_check(build.egg_offer_level == 20, "a level advance rerolls the offer")
-	_check(deep_offer != null and deep_offer.min_level <= 20, "the level-20 offer is legal")
-	var level_one_seen: bool = false
-	for run_seed in 64:
-		var rolled_id: String = _offer_for(run_seed, 20)
-		var rolled: EggDef = _data.get_egg_def(rolled_id)
-		_check(rolled != null and rolled.min_level <= 20, "every deep offer is legal")
-		if rolled != null and rolled.min_level == 1:
-			level_one_seen = true
-	_check(level_one_seen, "the pool stays weighted toward cheap rows at depth")
+	_check(not _has_property(build, "egg_offer"), "BuildSystem has no egg_offer")
+	_check(not _has_property(build, "egg_offer_level"), "BuildSystem has no offer level")
+	_check(not build.has_method("refresh_egg_offer"), "the deterministic offer roll is gone")
+	_check(build.place_egg(1, "slime_egg"), "a level-1 egg is directly buyable")
+	_check(not build.place_egg(1, "dragon_whelp_egg"), "a level-12 egg is gated at level 1")
+	_check("not available at level 1" in build.last_error, "the depth gate explains itself")
 
 
 func _test_egg_placement_and_slots() -> void:
@@ -109,10 +112,12 @@ func _test_egg_placement_and_slots() -> void:
 	_check(not build.place_egg(0, "slime_egg"), "the entrance cannot hold an egg")
 	_check("cannot hold" in build.last_error, "fixed-room refusal explains itself")
 	_check(not build.place_egg(3, "slime_egg"), "a sealed room cannot hold an egg")
-	_check(not build.place_egg(1, "dragon_whelp_egg"), "a deep egg is gated at level 1")
-	_check("not available at level 1" in build.last_error, "the depth gate explains itself")
 	_check(run.gold == 120, "refused eggs cost nothing")
 
+	var path_before: Array[int] = PathfinderScript.find_path(
+		graph, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID
+	)
+	var priority_before: int = PathfinderScript.priority_for(graph.get_room(1))
 	_check(build.place_egg(1, "slime_egg"), "an affordable egg is placed in an open room")
 	_check(run.gold == 112, "the slime egg costs 8g")
 	var room: RoomState = graph.get_room(1)
@@ -121,12 +126,27 @@ func _test_egg_placement_and_slots() -> void:
 	_check(not room.is_content_empty(), "an egg makes the room non-empty")
 	_check(room.content_label() == "Slime Egg", "the room label names the egg")
 	_check(
+		PathfinderScript.priority_for(room) == priority_before
+		and PathfinderScript.priority_for(room) == PathfinderScript.PRIORITY_EMPTY,
+		"eggs do not change A* room priority"
+	)
+	_check(
+		PathfinderScript.step_cost_for(room)
+		== PathfinderScript.STEP_COST - PathfinderScript.PRIORITY_EMPTY,
+		"an egg room keeps the empty-room step cost"
+	)
+	_check(
+		PathfinderScript.find_path(graph, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID)
+		== path_before,
+		"eggs do not reroute heroes"
+	)
+	_check(
 		RoomValidatorScript.content_error(graph, 1, RoomValidatorScript.CONTENT_TRAP)
 		.contains("already holds eggs"),
 		"an egg room rejects a trap"
 	)
 	for index in 3:
-		_check(build.place_egg(1, "slime_egg"), "repeat egg purchases fill the room")
+		_check(build.place_egg(1, "slime_egg"), "repeat purchases fill the room")
 	_check(room.content_slot_count() == 4, "four eggs fill all four slots")
 	_check(run.gold == 88, "four slime eggs cost 32g")
 	_check(not build.place_egg(1, "slime_egg"), "a fifth egg is rejected")
@@ -136,10 +156,9 @@ func _test_egg_placement_and_slots() -> void:
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "four eggs are a legal board")
 	_check(room.content_label() == "Slime Egg ×4", "the label collapses repeated eggs")
 
-	var fifth: EggState = EggStateScript.new(egg_def, 1, 900)
+	var fifth: EggState = EggStateScript.new(egg_def, 1, 903)
 	room.eggs.append(fifth)
-	var errors: PackedStringArray = RoomValidatorScript.board_errors(graph)
-	_check(_errors_contain(errors, "cap 4"), "five eggs trip the room cap")
+	_check(_errors_contain(RoomValidatorScript.board_errors(graph), "cap 4"), "five eggs trip the cap")
 	room.eggs.erase(fifth)
 
 	var trap_graph = DungeonGraphScript.new()
@@ -152,7 +171,7 @@ func _test_egg_placement_and_slots() -> void:
 	_check(trap_build.place_trap(1, "spike_pit"), "the trap test arms a spike pit")
 	_check(not trap_build.place_egg(1, "slime_egg"), "a trap room rejects an egg")
 	_check("already holds a trap" in trap_build.last_error, "the XOR rule is explained")
-	trap_graph.get_room(1).eggs.append(EggStateScript.new(egg_def, 1, 901))
+	trap_graph.get_room(1).eggs.append(EggStateScript.new(egg_def, 1, 904))
 	_check(
 		not RoomValidatorScript.board_errors(trap_graph).is_empty(),
 		"an egg plus a trap is a board error"
@@ -179,12 +198,19 @@ func _test_incubation_and_hatch() -> void:
 	_check(build.place_egg(1, "slime_egg"), "the incubation test buys a one-raid egg")
 	_check(build.place_egg(2, "zombie_egg"), "the incubation test buys a two-raid egg")
 	_check(build.incubating_count() == 2, "two eggs are incubating")
+	var slime_egg: EggState = graph.get_room(1).eggs[0]
 	var zombie_egg: EggState = graph.get_room(2).eggs[0]
+	_check(slime_egg.hp == slime_egg.max_hp, "the cheap egg is untouched at full HP")
+	_check(zombie_egg.hp == zombie_egg.max_hp, "the deep egg is untouched at full HP")
 	_check(zombie_egg.raids_left == 2, "the deep egg starts with two raids left")
 
 	var first: Array[String] = build.advance_eggs()
 	_check(first.size() == 1 and first[0] == "Slime", "one completed raid hatches the cheap egg")
 	_check(graph.get_room(1).eggs.is_empty(), "the hatched egg leaves its room")
+	_check(
+		slime_egg.hp == slime_egg.max_hp and not graph.get_room(1).eggs.has(slime_egg),
+		"the untouched egg is removed whole at hatch"
+	)
 	_check(zombie_egg.raids_left == 1, "the deep egg needs a second raid")
 	_check(build.reserve.size() == 1, "the hatched slime waits in the reserve")
 	var slime: MonsterState = build.reserve[0]
@@ -196,6 +222,10 @@ func _test_incubation_and_hatch() -> void:
 
 	var second: Array[String] = build.advance_eggs()
 	_check(second.size() == 1 and second[0] == "Zombie", "the second raid hatches the deep egg")
+	_check(
+		zombie_egg.hp == zombie_egg.max_hp and not graph.get_room(2).eggs.has(zombie_egg),
+		"the untouched deep egg also hatches whole"
+	)
 	_check(build.incubating_count() == 0, "no eggs are left incubating")
 	_check(build.reserve.size() == 2, "two monsters wait in the reserve")
 	_check(build.advance_eggs().is_empty(), "hatching again changes nothing")
@@ -233,46 +263,130 @@ func _test_incubation_and_hatch() -> void:
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "the post-deploy board is legal")
 
 
-func _test_game_state_hatch_and_loss() -> void:
+func _test_egg_damage_and_no_credit() -> void:
+	var graph = DungeonGraphScript.new()
+	var run = DungeonRunScript.new(11, 120)
+	var build = BuildSystemScript.new(
+		graph, run, _data.get_costs(), _data.get_monster_defs(),
+		_data.get_trap_defs(), _data.get_item_defs(), _data.get_rearm_costs(),
+		_data.get_egg_defs()
+	)
+	_check(build.place_egg(1, "slime_egg"), "the combat test buys an egg")
+	var room: RoomState = graph.get_room(1)
+	var egg: EggState = room.eggs[0]
+	var egg_id: int = egg.instance_id
+	var hero = HeroStateScript.peasant(1)
+	hero.hp = 9999
+	hero.max_hp = 9999
+	hero.attack = 5
+	hero.attack_interval_s = 0.1
+	var heroes: Array[HeroState] = [hero]
+	var sim = RaidSimScript.new(
+		graph, run, LootSystemScript.new(7, 10), heroes
+	)
+	var destroyed: Array = []
+	sim.egg_destroyed.connect(func(id: int, room_id: int) -> void: destroyed.append([id, room_id]))
+	_check(sim.start(), "the egg raid starts")
+	var saw_damage: bool = false
+	var guard: int = 0
+	while not sim.is_finished() and guard < 4000:
+		sim.step()
+		if egg.hp > 0 and egg.hp < egg.max_hp:
+			saw_damage = true
+		guard += 1
+	_check(sim.is_finished(), "the egg raid finishes")
+	_check(saw_damage, "heroes damage the egg before destroying it")
+	_check(destroyed.size() == 1, "the sim emits one egg_destroyed signal")
+	_check(
+		destroyed.size() == 1 and destroyed[0][0] == egg_id and destroyed[0][1] == 1,
+		"the signal carries the egg id and room id"
+	)
+	_check(room.eggs.is_empty(), "a destroyed egg is erased from its room at once")
+	_check(room.content_slot_count() == 0, "erasing the egg frees the monster slot")
+	_check(RoomValidatorScript.board_errors(graph).is_empty(), "the board is legal before validation")
+	_check(sim.eggs_destroyed_total == 1, "the sim counts the destroyed egg")
+	_check(int(sim.summary().get("eggs_destroyed", 0)) == 1, "the summary reports eggs_destroyed")
+	_check(sim.kills == 0 and hero.kills == 0, "the smashed egg credits no hero kill")
+	_check(sim.monsters_downed_total == 0, "the smashed egg is not a monster down")
+	_check(int(sim.summary().get("bounty", -1)) == 0, "the smashed egg pays no bounty")
+	_check(run.heroes_killed == 0 and run.monsters_spawned == 0, "no run totals are credited")
+	_check(build.advance_eggs().is_empty() and build.reserve.is_empty(), "a destroyed egg never hatches")
+	_check(
+		sim.ultimate.ready_rooms().is_empty() and sim.ultimate.hits == 0,
+		"eggs never charge the rhythm ultimate"
+	)
+
+
+func _test_game_state_cleanup_and_loss() -> void:
 	var state = root.get_node_or_null("GameState")
 	_check(state != null, "GameState autoload exists")
 	if state == null:
 		return
+	_check(
+		state.has_method("finish_results")
+		and not state.has_method("enter_store")
+		and not state.has_method("leave_store"),
+		"results finish straight into build"
+	)
 	state.new_run(3)
 	_check(state.phase == state.Phase.BUILD, "the M5 run starts in build")
 	_check(state.run.gold == 120, "the M5 run starts with 120g")
-	var offer: EggDef = state.build.refresh_egg_offer()
-	_check(offer != null and offer.min_level <= 1, "the run has a level-1 egg offer")
-	if offer == null:
-		return
-	_check(state.build.place_egg(1, offer.id), "the run buys its offered egg")
-	_check(state.build.incubating_count() == 1, "the egg incubates before the raid")
+	_check(state.build.place_egg(1, "slime_egg"), "the run buys a level-1 egg")
+	_check(state.build.place_monster(5, "slime"), "a lone slime waits in room 5")
+	_check(state.build.place_monster(2, "bat"), "a bat waits in room 2")
+	_check(state.build.place_monster(8, "skeleton"), "a downed guard waits in room 8")
+	var skeleton: MonsterState = state.graph.get_room(8).monsters[0]
+	skeleton.take_damage(skeleton.max_hp)
+	var bat: MonsterState = state.graph.get_room(2).monsters[0]
+	state.graph.get_room(2).monsters.erase(bat)
+	state.graph.get_room(5).monsters.append(bat)
+	bat.room_id = 5
+	_check(state.graph.set_lock(1, 2, 1), "the cleanup test installs the one lock")
 	_check(state.start_raid(), "the egg raid starts")
-	var guard: int = 0
-	while state.phase == state.Phase.RAID and guard < 4000:
-		state.raid.step()
-		guard += 1
+	# start() re-locks the door; open it now so cleanup has to reset it.
+	state.graph.lock_open = true
+	for hero in state.raid.heroes:
+		hero.state = HeroStateScript.State.DOWNED
+		hero.hp = 0
+	state.raid.step()
 	_check(state.phase == state.Phase.RESULTS, "the egg raid reaches results")
-	_check(state.graph.get_room(1).eggs.size() == 1, "an egg does not hatch during results")
-	_check(state.build.reserve.is_empty(), "no reserve monster exists before the store")
-	_check(state.enter_store(), "results open the store")
-	_check(state.phase == state.Phase.STORE, "the store follows the raid")
-	_check(state.run.level == 2, "the store advances the run level")
-	_check(state.graph.get_room(1).eggs.is_empty(), "the egg hatches at RESULTS -> STORE")
-	_check(state.build.reserve.size() == 1, "the hatch lands in the reserve")
-	_check(state.last_hatched.size() == 1, "the transition records the hatch")
-	_check(state.build.egg_offer_level == 2, "the store rolls the next level's offer")
-	_check(state.leave_store(), "the store returns to build")
+	var room: RoomState = state.graph.get_room(1)
+	_check(room.eggs.size() == 1, "an egg does not hatch during results")
+	_check(state.build.reserve.is_empty(), "no reserve monster exists before cleanup")
+	_check(state.graph.lock_open, "the door stays open until cleanup")
+	_check(
+		state.graph.get_room(5).monsters.size() == 2
+		and state.graph.get_room(5).monsters.has(bat),
+		"the bat still roosts with the slime; neither has split or returned yet"
+	)
+	_check(not skeleton.is_alive(), "the downed guard waits for cleanup")
 
-	_check(state.build.place_egg(2, offer.id), "the post-store build buys another egg")
+	_check(state.finish_results(), "results finish directly into build")
+	_check(state.phase == state.Phase.BUILD, "the run returns to build")
+	_check(state.run.level == 2, "cleanup advances the run level")
+	_check(state.raid == null, "the finished raid is cleared")
+	_check(not state.graph.lock_open, "cleanup re-locks the door first")
+	_check(
+		bat.room_id == bat.home_room_id
+		and state.graph.get_room(2).monsters.has(bat)
+		and not state.graph.get_room(5).monsters.has(bat),
+		"roaming bats return to their lair"
+	)
+	_check(state.last_split_rooms.has(5) and state.graph.get_room(5).monsters.size() == 2, "the lone living slime splits")
+	_check(room.eggs.is_empty() and state.build.reserve.size() == 1, "the surviving egg hatches")
+	_check(state.last_hatched.size() == 1 and state.last_hatched[0] == "Slime", "the hatch is recorded")
+	_check(skeleton.is_alive() and skeleton.hp == skeleton.max_hp, "downed guards restore after hatching")
+
+	_check(state.build.place_egg(2, "slime_egg"), "the post-build run buys another egg")
 	_check(state.build.incubating_count() == 1, "the wipe-test egg incubates")
 	state.run.gold = 0
 	_check(state.start_raid(), "the broke run still starts a raid")
-	guard = 0
-	while state.phase == state.Phase.RAID and guard < 4000:
-		state.raid.step()
-		guard += 1
+	for hero in state.raid.heroes:
+		hero.state = HeroStateScript.State.DOWNED
+		hero.hp = 0
+	state.raid.step()
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard ends the run")
+	_check(state.end_reason == "hoard_empty", "the run ends on the Hoard loss")
 	_check(state.graph.get_room(2).eggs.size() == 1, "a lost run never hatches its eggs")
 	_check(state.build.reserve.size() == 1, "the loss leaves the old reserve alone")
 	_check(state.last_hatched.is_empty(), "a lost run clears the hatch record")
@@ -284,15 +398,7 @@ func _test_game_state_hatch_and_loss() -> void:
 	_check(state.run.gold == 120, "a fresh run refills the hoard")
 	_check(state.build.incubating_count() == 0, "a fresh run drops unhatched eggs")
 	_check(state.build.reserve.is_empty(), "a fresh run drops the reserve")
-	_check(state.build.egg_offer != null, "a fresh run rolls an offer")
-	_check(state.build.egg_offer_level == 1, "the fresh offer is for level 1")
-
-
-func _offer_for(run_seed: int, level: int) -> String:
-	var parts: Array = _new_build(run_seed, level, 120)
-	var build = parts[2]
-	var offer: EggDef = build.refresh_egg_offer()
-	return "" if offer == null else offer.id
+	_check(not _has_property(state.build, "egg_offer"), "a fresh run has no offer card state")
 
 
 func _new_build(run_seed: int, level: int, gold: int) -> Array:
@@ -312,6 +418,13 @@ func _new_build(run_seed: int, level: int, gold: int) -> Array:
 	return [graph, run, build]
 
 
+func _has_property(obj: Object, property_name: String) -> bool:
+	for info in obj.get_property_list():
+		if str(info.get("name", "")) == property_name:
+			return true
+	return false
+
+
 func _errors_contain(errors: PackedStringArray, text: String) -> bool:
 	for message in errors:
 		if text in message:
@@ -321,7 +434,7 @@ func _errors_contain(errors: PackedStringArray, text: String) -> bool:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M5 logic checks passed (egg pool, depth gate, slot sharing, incubation, reserve, no hatch on loss).")
+		print("M5 logic checks passed (egg pool, HP, slot sharing, incubation, reserve, no hatch on loss or destruction).")
 		quit(0)
 	else:
 		push_error("M5 logic checks failed: %d" % _failures)

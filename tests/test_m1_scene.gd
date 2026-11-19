@@ -147,16 +147,22 @@ func _run() -> void:
 	_check(state.phase == state.Phase.RESULTS, "results remain visible halfway through the fade")
 	_check(fade != null and is_equal_approx(fade.color.a, 0.5), "the screen is half faded")
 	controller._advance_results_exit(1.0)
-	_check(state.phase == state.Phase.STORE, "the fade opens the store")
-	_check(state.raid == null, "the finished raid is cleared for the store")
+	_check(state.phase == state.Phase.BUILD, "the fade hands results straight back to build")
+	_check(state.raid == null, "the finished raid is cleared for the build board")
 	_check(state.run.level == 2, "leaving results advances the run")
-	_check(fade != null and is_equal_approx(fade.color.a, 1.0), "the store opens behind a black screen")
-
-	_check(state.leave_store(), "the store returns to build")
-	_check(state.phase == state.Phase.BUILD, "the store hand-off reaches build")
+	_check(
+		fade != null and is_zero_approx(fade.color.a),
+		"the build board returns with the fade cleared"
+	)
+	_check(not controller.get("_results_exiting"), "the results exit is finished")
+	_check(hud.store_level_label.visible, "the next-raid line is visible in build")
+	_check(
+		hud.store_level_label.text == "NEXT RAID · LEVEL 2",
+		"the next-raid line names the new wave"
+	)
 	_check(hud.phase_label.text == "BUILD · 2", "the phase chip shows the new level")
 	_check(help_label.text.strip_edges().is_empty(), "the build help returns")
-	_check(sidebar != null and sidebar.is_visible_in_tree(), "the store sidebar is visible in build")
+	_check(sidebar != null and sidebar.is_visible_in_tree(), "the sidebar is visible again in build")
 
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "a second raid can start")
@@ -169,10 +175,9 @@ func _run() -> void:
 	_check(state.phase == state.Phase.RESULTS, "the controller steps the raid at 30 Hz")
 	_check(state.run.gold == 64, "the second raid steals 14g per level-2 peasant")
 	controller._advance_results_exit(3.0)
-	_check(state.phase == state.Phase.STORE, "the second results screen opens the store")
+	_check(state.phase == state.Phase.BUILD, "the second results screen returns directly to build")
 	_check(state.run.level == 3, "the run reaches level 3")
-	_check(state.leave_store(), "the second store returns to build")
-	_check(state.phase == state.Phase.BUILD, "the second store hand-off reaches build")
+	_check(hud.phase_label.text == "BUILD · 3", "the phase chip shows the second new level")
 
 	state.graph.corridors.clear()
 	state.graph.get_room(11).unlocked = false

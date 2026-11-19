@@ -7,6 +7,8 @@ extends RefCounted
 ## the §10 level table.
 
 enum State { SPAWN, ADVANCE, FIGHT, FLEE, FETCH_KEY, LOOT, EXIT, DOWNED }
+## Monster and egg instance ids both start at 1, so targeting carries its kind.
+enum TargetKind { NONE, MONSTER, EGG }
 
 const MAX_LEVEL: int = 20
 ## L1-3 are the onboarding window: base stats, no level scalar (§6.2).
@@ -75,8 +77,10 @@ var fetching_key: bool = false
 ## Number of times this hero has tried the lock (wizards only, §4.1).
 var lock_attempts: int = 0
 
-## Combat state owned by [RaidSim]. Target ids refer to monster instances.
+## Combat state owned by [RaidSim]. The id is interpreted through
+## [member target_kind] because guards and eggs share the id sequence.
 var target_unit_id: int = 0
+var target_kind: int = TargetKind.NONE
 var attack_cooldown_ticks: int = 0
 var kills: int = 0
 
