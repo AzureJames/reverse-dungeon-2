@@ -100,7 +100,9 @@ Die, keep meta-progression, go deeper.
 	chosen automatically: the eligible unlocked non-fixed room closest to the
 	Entrance on the entrance side (fewest corridor hops, ties lowest room id) —
 	farthest from the lock, so the key run backtracks through the whole gauntlet.
-	A Key Room holds the key plus **at most one monster slot** and **no trap**.
+	The key is a **free marker** — it takes no monster or trap slot — so a Key
+	Room follows the normal room content rules (§4.2), including a trap or a
+	full guard room.
   - **Pick:** the wizard's roll is **deterministic from the run seed**, one
 	attempt when it first reaches the door. A picked or keyed lock opens **for
 	the whole party for the rest of that raid**; bosses never pick.
@@ -114,7 +116,7 @@ Die, keep meta-progression, go deeper.
 | Corridor     | 0 contents (traversal only)       | Purchased gap between adjacent rooms; opens a sealed endpoint or adds a routing shortcut (§4.3). |
 | Monster room | ≤4 monsters                       | Standard combat room. An **incubating egg occupies one monster slot**. |
 | Trap room    | exactly 1 trap                    | Silent until triggered. |
-| Key room     | 1 key (+ optionally 1 monster)    | Max 1 key/lock per dungeon. |
+| Key room     | normal content (≤4 monsters XOR 1 trap) | Max 1 key/lock per dungeon; the key is a free marker and uses no slot. |
 
 This table is the **monster/trap cap** and nothing else. Items (§8) are
 **equipped to monsters**, never to rooms, and are never counted here. **Eggs
@@ -140,6 +142,12 @@ This table is the **monster/trap cap** and nothing else. Items (§8) are
   pre-connected for free; only further gaps cost gold. Layout order is
   therefore a spend order: pay for the route, then pay for the monsters or trap
   that hold it.
+- **Corridors can be sold in BUILD:** a built link refunds **50% of its 15g
+  price (7g)** through the same forged **SELL** hover/pin affordance as monsters
+  and traps. The sale is disabled for the one locked door and for any corridor
+  whose removal would leave the Entrance without a board path to the Hoard or the
+  Key Room (the locked door still counts as a link once the key is fetched).
+  Rooms stay open; only the link disappears.
 - **Board cap is 12 rooms, fixed** (no depth growth): the 4×3 board is the whole
   board for all 20 levels. The cap is **not** the constraint — gold is. With
   monster/trap/upgrade prices doing the limiting, 12 rooms is comfortably more
@@ -147,7 +155,8 @@ This table is the **monster/trap cap** and nothing else. Items (§8) are
 - **Validator invariants** (one `RoomValidator`): the Hoard is reachable from the
   Entrance, and the Key Room is reachable **without crossing the one lock**.
   There is no soft-lock state to warn about — with no general doors and a fixed
-  board, the graph can't be walled off.
+  board, the graph can't be walled off, and corridor sales run the same
+  reachability guard before removing a link.
 - **Two build identities (graph archetypes):** **The Gauntlet** — a long linear
   path that maximizes exposure and makes the key-backtrack charge every room
   twice; **The Labyrinth** — branching routes that split the party for easier
@@ -282,13 +291,18 @@ wound carries between raids. This is separate from the Shaman's 3 HP/s room heal
 - **No loot recovery:** gold only ever leaves through a hero who reaches the
   Hoard and exits. Killing a hero pays the bounty but **never** returns loot
   already stolen — there is no "killed heroes drop carried gold" mechanic.
-- **Refunds:** during BUILD, hovering or clicking a placed monster pops a forged
-  **SELL 50%** button like the raid ULT button; clicking it refunds **50% of the
-  monster's roster price, rounded down to whole gold with a 1g floor**
-  (15g → 7g, 35g → 17g). Clicking the token itself **pins** the button so it
-  stays reachable. Equipped items are lost with the body, and eggs are not
-  sellable. Monster sales let a 20-level run pivot when a strategy's counter
-  arrives (§11.2). Trap refunds remain planned but are not shipped yet.
+- **Refunds:** during BUILD, hovering or clicking a placed monster, trap, **or
+  built corridor** pops a forged **SELL 50%** button like the raid ULT button;
+  clicking it refunds **50% of the base purchase price, rounded down to whole
+  gold with a 1g floor** (monster 15g → 7g, 35g → 17g; trap 20g → 10g, 40g → 20g,
+  35g → 17g; corridor 15g → 7g). Clicking the token, glyph, or gap itself
+  **pins** the button so it stays reachable. Corridor sales are disabled when the
+  link is the one locked door or the only board path to the Hoard or Key Room.
+  Equipped items are lost with the body, eggs are not sellable, and a trap sale
+  refunds only its base price — re-arm fees and spent uses are lost. Corridor
+  sales leave every room open and remove only the link. Monster sales let a
+  20-level run pivot when a strategy's counter arrives (§11.2); trap sales let a
+  room change roles; corridor sales undo a route that no longer earns its keep.
 
 ### 6.1 Cost table (`data/economy.json`)
 
@@ -308,10 +322,14 @@ Single source of truth for prices. Numbers are targets, not final.
 | Trap: Gas vent (t4) | 35g | permanent, whole-room, less each |
 | Trap re-arm | masterwork: 10g (Silent Maw) / 15g (Skullsplitter) | between raids |
 
-**Sell refund:** a placed monster returns 50% of its roster price, rounded down
-with a 1g floor (Slime 15g → 7g, Skeleton 35g → 17g). This is a BUILD-only
-hover/click affordance; items are lost and eggs cannot be sold. Trap refunds are
-planned, not shipped.
+**Sell refund:** a placed monster returns 50% of its roster price, a placed trap
+returns 50% of its base price, and a built corridor returns 50% of its 15g price,
+each rounded down with a 1g floor (Slime 15g → 7g, Skeleton 35g → 17g; Spike pit
+20g → 10g, Boulder 40g → 20g; corridor 15g → 7g). This is a BUILD-only
+hover/click affordance; items are lost, eggs cannot be sold, trap re-arm fees /
+spent uses are not refunded, and a corridor sale is refused for the locked door
+or when it would strand the Hoard or Key Room. Rooms stay open after a corridor
+sale.
 
 **Trap hit values** (flat damage per trigger, before hero HP scaling):
 
@@ -877,7 +895,9 @@ identity in the game is the dungeon.
   RESULTS hide it. Its Monsters tab scrolls the full 12-monster roster
   cheapest-first as per-monster rows with **Buy Monster** and **Buy Egg**
   buttons inline to the right of the title, then the incubation count and free
-  reserve; Traps lists the six §6.1 trap cards; Items lists the four §8 items;
+  reserve. Every roster row ends with a full-width footer that lists `ATK` /
+  `HP` / `SPD` / `INT` / `REGEN` and the placeholder monster description.
+  Traps lists the six §6.1 trap cards; Items lists the four §8 items;
   Souls holds the session vault cards and the seed card. No numeric hotkey chip
   is drawn in the store; the starter **1/2/3** shortcuts stay active but
   unlabelled. The egg-only Dragon Whelp Buy Monster button stays disabled while its Buy Egg
@@ -888,11 +908,14 @@ identity in the game is the dungeon.
   controller feeds it state and reacts to its signals; UI is
   rectangles and short copy, not a long control-sentence bar.
 - **Sell affordance:** `scripts/ui/unit_view.gd` draws a forged gold/white
-   **SELL <refund>g** button above a hovered placed monster in BUILD, using the
-   same button language as the raid ULT cue. Hovering arms it; clicking the
-   token pins it; clicking the button calls `BuildSystem.sell_monster()` for a
-   50% roster-price refund (1g floor). Eggs never draw the button, items are
-   lost, and the whole affordance clears during RAID/RESULTS.
+   **SELL <refund>g** button above a hovered placed monster, trap glyph, **or
+   built corridor gap** in BUILD, using the same button language as the raid ULT
+   cue. Hovering arms it; clicking the token, glyph, or gap pins it; clicking the
+   button calls `BuildSystem.sell_monster()` / `sell_trap()` / `sell_corridor()`
+   for a 50% refund (1g floor). A corridor whose sale would cut the only path to
+   the Hoard or Key Room (or the one locked door) draws a grey disabled button
+   and never sells. Eggs never draw the button, items are lost, and the whole
+   affordance clears during RAID/RESULTS.
 - **Results → BUILD:** RESULTS holds for **1 s**, a full-screen overlay fades
   in over **2 s**, then the same board and sidebar return with the next wave
   armed (no scene switch, store phase, or Back button). `GameState` runs the
@@ -928,8 +951,9 @@ identity in the game is the dungeon.
 | 9 | ✅ Opt-in combat modules: framework + `armor_pierce` | all modules default off; a config/per-run flag loads `data/combat/<id>.json` through one sim hook; armored Golem still takes chip damage and pierce ignores armor; other modules remain unshipped |
 
 **M0–M6 are implemented:** `DungeonGraph` models the fixed board and starts
-the top-row/right-column L open, `BuildSystem` sells specific 15g corridor gaps
-(unlocking a sealed endpoint, or adding an open-to-open shortcut), and
+the top-row/right-column L open, `BuildSystem` purchases specific 15g corridor
+gaps (unlocking a sealed endpoint, or adding an open-to-open shortcut) and can
+sell them back, and
 `dungeon.tscn` renders buys via `BuildOverlay` + HUD. M1
 adds `Pathfinder` (deterministic A*), `LootSystem` (`7g × level`), and `RaidSim`
 (30 Hz, Entrance → Hoard → loot → teleport out), played back through
@@ -976,8 +1000,8 @@ fragile destructible defenders, incubation counts only surviving completed raids
 at RESULTS→BUILD, and hatched monsters deploy free from a reserve. Destroyed or
 unhatched eggs never hatch; R starts clean. M6 adds **the one key/lock pair**: the 60g lock must sit on
 an already-built corridor, its Key Room is auto-chosen on the entrance side (the
-eligible room nearest the Entrance — farthest from the lock — holding the key
-plus at most one monster slot and no trap), wizards roll a seeded 25% pick,
+eligible room nearest the Entrance — farthest from the lock — with the key as a
+free marker that uses no monster or trap slot), wizards roll a seeded 25% pick,
 everyone else backtracks to the key and re-walks the gauntlet, and the door
 re-locks at the next raid. Bosses never pick. **M7 is in progress:** L6–20
 parties now draw from the §10 rarity table seeded by `run_seed + level` (L1–5
@@ -1011,8 +1035,9 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   level). The **60g pair** is placed on an **already-built corridor**; the
   **Key Room** is auto-chosen as the eligible unlocked room **closest to the
   Entrance** on the entrance side (fewest corridor hops, ties lowest id), which
-  makes the key run re-walk the gauntlet. It holds the key plus **one monster
-  slot** and no trap. A picked or keyed lock opens **party-wide for that raid**;
+  makes the key run re-walk the gauntlet. The key is a **free marker** — it uses
+  no monster or trap slot — so the room keeps the normal content rules. A picked
+  or keyed lock opens **party-wide for that raid**;
   bosses never unlock doors. **Room destruction is shelved** — bosses use their
   archetype abilities and stat multipliers only.
 - **Bosses use archetype kits:** at **5 / 10 / 15 / 20** a boss brings its
@@ -1073,8 +1098,9 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   **selling a monster for 50% of its roster price (rounded down, 1g floor:
   15g → 7g, 35g → 17g) and buying a bigger body** — the roster is the ladder.
   The BUILD-only affordance appears on hover/click of a placed monster; clicking
-  the token pins the forged **SELL** button so it stays reachable. Items are
-  lost, eggs are not sellable, and trap refunds remain planned but unshipped.
+  the token pins the forged **SELL** button so it stays reachable. Traps use the
+  same affordance and refund 50% of their base price. Items are lost, eggs are
+  not sellable, and trap re-arm fees are not refunded.
 - **Egg risk is explicit UI:** hovering **Buy Egg** expands a
   **FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH** description under the
   button, the tooltip repeats it after every refresh, and a BUILD hover over a
@@ -1327,15 +1353,15 @@ economy:
   kill_bounty: "10g * hero level (linear)"
   loss_check: "at raid end; hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 (50% is not a majority)"
   loot_recovery: none
-  refunds: "monster sell -> 50% of roster price, rounded down, 1g floor (15g->7g, 35g->17g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap refunds planned but unshipped"
+  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 15g->7g, 35g->17g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open"
   diegetic_store: false
   costs:
     start_gold: 120
     corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
     lock_and_key: 60
-    egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
-    monsters: "15-150 (see monsters.prices)"
-    items: "20-45 per copy; no purchase cap"
+	egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
+	monsters: "15-150 (see monsters.prices)"
+	items: "20-45 per copy; no purchase cap"
     traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
     trap_rearm: {silent_maw: 10, skullsplitter: 15}
   buyable_depth: "widened monster ladder + repeatable items + recurring re-arms absorb late bounty income; board size limits space, not spend"
@@ -1367,7 +1393,7 @@ doors:
   links: corridors
   locked_door_max: 1
   placement: "60g pair on an already-built corridor gap"
-  key_room: "auto: eligible unlocked non-fixed entrance-side room nearest the Entrance (fewest hops, tie lowest id) == farthest from the lock; key + <=1 monster slot, no trap"
+  key_room: "auto: eligible unlocked non-fixed entrance-side room nearest the Entrance (fewest hops, tie lowest id) == farthest from the lock; the key is a free marker and uses no slot, so normal room content rules still apply"
   opener: wizard_only
   pick_chance_pct: 25
   pick_rng: run_seed
@@ -1394,8 +1420,8 @@ monsters:
   roles: {tank: [golem, zombie, skeleton], glass_cannon: [wraith, imp], healer: [shaman]}
   slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->BUILD, before every monster is restored to full HP; downed slimes never split"
   upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
-  sell_refund: "max(1, floor(roster_cost * 0.5)); 15g->7g, 35g->17g; equipped items lost; eggs refused"
-  sell_ui: "BUILD-only forged SELL button above hovered monster; token click pins it; clears in RAID/RESULTS"
+  sell_refund: "max(1, floor(base_cost * 0.5)); monsters 15g->7g, 35g->17g; traps 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g; equipped items lost; eggs refused; trap re-arm fees/spent uses not refunded"
+  sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; corridor button greys out when the sale would cut the only Hoard or Key Room route or the locked door; clears in RAID/RESULTS"
 
 eggs:
   pool: data/eggs.json   # single depth-weighted list; min_level + weight per row
@@ -1458,6 +1484,7 @@ board:
   room_cap: 12
   rooms_exist: true      # slots are already on the map; only corridors are bought
   corridor_purchase: "specific gap between adjacent rooms; >=1 endpoint open; sealed endpoint unlocks, open-to-open = routing shortcut"
+  corridor_sale: "BUILD-only; 50% refund (15g->7g); refused for the one locked door or when the sale strands the Hoard or Key Room; rooms stay open"
   starting_layout: "top row + right column open/connected (0-1-2-5-8-11)"
   target_filled: "6-9"
   limiter: gold
@@ -1466,7 +1493,7 @@ architecture:
   scenes: [dungeon]
   hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four-tab sidebar (Monsters/Traps/Items/Souls; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 12-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, Souls gates direct stock only; SoulVault cards + seed card), action START NEXT WAVE, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
-  sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the token pins it; the button calls BuildSystem.sell_monster for a 50% roster-price refund"
+  sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
   egg_ux: "Buy Egg hover expands the fragile/no-refund/no-hatch warning under the button; tooltips and BUILD room hover repeat it"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
   balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|all -> per-level win/breach/theft/gold rows + JSON; breach reported only, no ultimate taps"
@@ -1489,8 +1516,9 @@ decisions:
   - "no general doors; corridors only; bought per specific gap between adjacent rooms (>=1 open endpoint); board cap 12 fixed"
   - "rooms already exist on the 12-room board; corridors are the only board purchase; sealed endpoint unlocks, open-to-open gap = routing shortcut"
   - "starting layout: top row + right column (0-1-2-5-8-11) open/connected; other rooms via corridors"
-  - "locks: max 1 lock+key; 60g pair on an already-built corridor; Key Room auto-chosen as the eligible entrance-side room nearest the Entrance (farthest from the lock; 1 monster slot, no trap); wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
-  - "monsters do not level; sell a placed monster in BUILD for 50% of roster price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"
+  - "locks: max 1 lock+key; 60g pair on an already-built corridor; Key Room auto-chosen as the eligible entrance-side room nearest the Entrance (farthest from the lock; key is a free marker using no slot, normal content rules apply); wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
+  - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused, re-arm fees lost) + buy bigger; no perma-death"
+  - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
   - "buyable depth: monster prices 15-150g + repeatable items (20-45g, no cap) + re-arms absorb late income"
   - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"

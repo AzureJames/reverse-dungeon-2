@@ -126,6 +126,16 @@ func add_corridor(a: int, b: int) -> bool:
 	return true
 
 
+## Removes a built link (BUILD sale). Returns false when no corridor links the
+## two rooms. Rooms stay open; only the link disappears.
+func remove_corridor(a: int, b: int) -> bool:
+	var index: int = corridors.find(_edge(a, b))
+	if index < 0:
+		return false
+	corridors.remove_at(index)
+	return true
+
+
 func corridor_count() -> int:
 	return corridors.size()
 

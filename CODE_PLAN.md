@@ -32,8 +32,8 @@ reserve of hatched monsters; destroyed, unhatched, and lost-run eggs never
 hatch. M6 adds the one 60g lock + Key Room
 pair: the lock must sit on an already-built corridor, the Key Room is auto-chosen
 on the entrance side (the eligible room nearest the Entrance — farthest from the
-lock — holding the key plus at most one monster slot and no trap), wizards roll a
-seeded 25% pick, everyone else backtracks for the key with the locked edge
+lock — with the key as a free marker that uses no monster or trap slot), wizards
+roll a seeded 25% pick, everyone else backtracks for the key with the locked edge
 blocked in A*, and the door regenerates at the next raid. M7 starts with seeded
 L6–20 archetype draws (`run_seed + level`) and L16–19 elite variants, then adds
 the **L20 win + Souls core**: a downed final boss ends a won run, an escaped
@@ -184,6 +184,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd
 ├── UnitView (Node2D, z_index=3)      ← unit_view.gd (placed monsters + HP)
 ├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ultimate button/meter)
+├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; floating damage/coin labels)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID
 ├── UI (CanvasLayer)
 │	└── HUD (Control)              ← hud.gd owns every widget below
@@ -199,8 +200,9 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 Later milestones add `Rooms`, `RaidHUD`, and `ResultsPanel`; the tilemap stays
 untouched, `BuildOverlay` draws build state (room tints only during BUILD, so
 raids read against the raw tilemap), `UnitView` draws monsters and incubating
-eggs, and `RaidView` draws heroes, the flashing ultimate button, and the timing
-meter. `hud.gd` keeps UI layout and copy in one contained script: compact
+eggs, `RaidView` draws heroes, the flashing ultimate button, and the timing
+meter, and the runtime `VfxLayer` draws transient damage/coin labels above the
+views but below the HUD. `hud.gd` keeps UI layout and copy in one contained script: compact
 rectangles, a four-tab sidebar (Monsters/Traps/Items/Souls; full roster sorted
 cheapest first with Buy Monster / Buy Egg buttons inline right of each title, no
 visible 1/2/3 badges, Dragon Whelp Buy Egg only, Souls-gated direct stock), and clickable actions
@@ -230,7 +232,7 @@ Sidebar (Panel)
 └── Body (VBox)
 	├── StoreTabs        ← MONSTERS / TRAPS / ITEMS / SOULS inline buttons
 	├── StoreLevelLabel  ← "NEXT RAID · LEVEL N" (BUILD)
-	├── CardScroll        ← Monsters tab: incubation line first; HATCHED MONSTERS! header + reserve + MONSTERS divider only when hatched, then 12 defs cheapest-first; each row has BuyMonsterButton (Name/Price/Action) + BuyEggButton
+	├── CardScroll        ← Monsters tab: incubation line first; HATCHED MONSTERS! header + reserve + MONSTERS divider only when hatched, then 12 defs cheapest-first; each row has BuyMonsterButton (Name/Price/Action) + BuyEggButton + a full-width stat/description footer
 	├── TrapScroll        ← Traps tab: six trap cards (four cheap + two masterworks)
 	├── ItemsScroll       ← Items tab: four item cards
 	├── SoulScroll        ← Souls tab: seed/outcome card + session vault cards
@@ -244,10 +246,15 @@ spending works on the map; corridors are still bought by clicking board gaps.
 Each monster row's **Buy Egg** button buys that monster's egg when
 `EggDef.is_offered_at(run.level)` passes, is repeatable while the price and a
 free slot allow it, and is never Souls-gated. Dragon Whelp is Buy Egg only.
-Hovering Buy Egg expands a short **FRAGILE DEFENDER · NO REFUND · DESTROYED =
-NO HATCH** description beneath the button; the tooltip and a BUILD hover over an
-egg-holding room repeat the same warning (drawn by `BuildOverlay`, echoed in
-help). This is copy only — egg rules are unchanged. The incubation line leads;
+Every row also ends with a full-width `Description` label (font 10, muted) that
+lists `ATK` / `HP` / `SPD` on line one, `INT` / `REGEN` on line two, then the
+placeholder description copy; the row height is `MONSTER_ROW_HEIGHT` so the
+footer never overlaps the next card. Hovering Buy Egg grows the roster row and
+expands a short description beneath the button led by **N DAY(S) TILL HATCH**
+(one day = one completed raid), then
+**FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH**; the tooltip and a BUILD
+hover over an egg-holding room repeat the same warning (drawn by
+`BuildOverlay`, echoed in help). This is copy only — egg rules are unchanged. The incubation line leads;
 a **HATCHED MONSTERS!** header, its reserve list, and a **MONSTERS** divider
 appear only once a monster has hatched; clicking a reserve card then a room
 deploys it for free. The **Souls**
@@ -289,10 +296,12 @@ owns only the fade and the status copy.
 `EventBus` carries only cross-system facts, never per-tick chatter:
 
 `room_unlocked`, `purchase_made`, `purchase_refunded`, `monster_sold`,
+`trap_sold`, `corridor_sold`,
 `lock_placed`, `hoard_changed`, `wave_spawned`, `hero_downed`, `unit_downed`,
 `egg_destroyed`,
 `trap_triggered`, `lock_blocked`, `lock_picked`, `key_retrieved`, `raid_ended`,
-`run_ended`, `phase_changed`.
+`run_ended`, `phase_changed`, `unit_damaged`, `hero_damaged`, `bounty_paid`,
+`theft_taken`.
 
 M0 ships the subset it needs (`phase_changed`, `hoard_changed`, `room_unlocked`,
 `purchase_made`); M1 adds `wave_spawned` and `raid_ended`; M2 adds
@@ -301,7 +310,11 @@ adds `run_ended(reason, summary)`; M4 adds the trap signals; M5 adds egg/reserve
 purchases; M6 adds `lock_placed`, `lock_blocked`, `lock_picked`, and
 `key_retrieved`. The rest join with their systems.
 
-Per-unit damage numbers are local to `combat_system` / HUD, not bus events.
+VFX-only facts ride the bus too: `RaidSim` emits `unit_damaged`, `hero_damaged`,
+`bounty_paid`, and `theft_taken` (re-emitted by `GameState`) so the `VfxLayer` can
+spawn floating numbers and coin flights. These are presentation feeds only — the
+sim never reads the layer, and damage/economy rules stay unchanged. See
+`VFX_TODOS.md` for the queued juice ideas.
 
 ### 4.3 Dependency direction
 
@@ -337,7 +350,9 @@ M0 shapes (later fields join with their systems):
 - `DungeonGraph`: `rooms: Dictionary[int, RoomState]`, `corridors:
   Array[Vector2i]` (sorted low/high id pairs). Entrance/Hoard ids are constants
   (`0`, `11`); M0 seeds `STARTING_ROOM_IDS` (0,1,2,5,8,11) and
-  `STARTING_CORRIDORS` (the L path 0-1-2-5-8-11). M6 adds `lock_edge`,
+  `STARTING_CORRIDORS` (the L path 0-1-2-5-8-11). `add_corridor` /
+  `remove_corridor` own the links; a BUILD sale removes the edge but leaves
+  both rooms open. M6 adds `lock_edge`,
   `key_room_id`, and the per-raid `lock_open` flag. The lock edge is always an
   existing corridor; the Key Room is the eligible unlocked non-fixed room
   nearest the Entrance on the entrance side (fewest hops, tie lowest id), i.e.
@@ -349,8 +364,8 @@ M0 shapes (later fields join with their systems):
   `unlocked`. M2 contents: `monsters: Array[MonsterState]` **or** `trap_id`
   (≤1), never both; M5 adds `eggs: Array[EggState]` sharing the same four monster
   slots (`content_slot_count() = monsters.size() + eggs.size()`). M6 marks the
-  Key Room via `DungeonGraph.is_key_room()`; it holds at most one monster slot
-  and no trap.
+  Key Room via `DungeonGraph.is_key_room()`; the key is a free marker, so the
+  room keeps the normal four-slot cap and trap XOR.
 - `HeroState`: `id`, `def_id`, `display_name`, `role`, `is_boss`, `elite`, `level`, base
   combat stats, `room_id`, `route: Array[int]`, `route_index`, `position_px`,
   `state`, `target_unit_id`, `target_kind` (MONSTER or EGG),
@@ -404,9 +419,14 @@ M0 shapes (later fields join with their systems):
 
 Monster refunds use the roster price, not upgraded stats: `sell_refund()` is
 `max(1, floor(cost * 0.5))` (15g → 7g, 35g → 17g). Equipped items are lost and
-eggs are refused; a sale emits `purchase_refunded(kind, room_id, amount)` and
-`monster_sold(monster_id, room_id, refund)` through `BuildSystem` → `GameState`
-→ `EventBus`. Trap refunds remain planned, not shipped.
+eggs are refused. Trap refunds mirror it from `TrapDef.cost`, filled by
+`DataDB` (`max(1, floor(base_cost * 0.5))`; 20g → 10g, 40g → 20g); re-arm fees
+and spent uses are lost. Corridor refunds use the economy `corridor` price
+(15g → 7g). A sale emits `purchase_refunded(kind, room_id, amount)` and
+`monster_sold(monster_id, room_id, refund)`, `trap_sold(room_id, refund)`, or
+`corridor_sold(room_a, room_b, refund)` through `BuildSystem` → `GameState` →
+`EventBus`. Corridor sales are validated first: the one locked door is refused,
+and the removal must leave the Hoard (and, under a lock, the Key Room) reachable.
 
 ### 5.3 Validation at boot
 
@@ -429,6 +449,8 @@ failures set `last_error` for the HUD, while missing data is a `push_error`
 
 ```
 buy_corridor(room_a, room_b) -> bool # buys that gap; opens a sealed endpoint or adds a shortcut
+sell_corridor(room_a, room_b) -> bool # BUILD-only; 50% refund; refuses the lock edge / a cut Hoard or Key Room path
+corridor_sell_refund() -> int        # 15g corridor -> 7g (1g floor)
 buy_lock(room_a, room_b) -> bool     # 60g pair on an existing corridor; auto-picks the Key Room
 place_monster(room_id, def_id, item_id = -1) -> bool
 place_trap(room_id, trap_id) -> bool
@@ -439,6 +461,7 @@ advance_eggs() -> Array[String]      # RESULTS->BUILD; surviving hatches only
 incubating_count() -> int
 find_reserve(monster_id) -> MonsterState
 sell_monster(monster_id) -> bool   # BUILD-only; 50% roster price, 1g floor; items lost; eggs refused
+sell_trap(room_id) -> bool         # BUILD-only; 50% base trap price; re-arm fees lost; room id is identity
 return_roamers() -> void           # bats go home at RESULTS->BUILD
 start_raid() -> bool               # GameState: validate board, build raid, flip phase
 ```
@@ -447,14 +470,18 @@ start_raid() -> bool               # GameState: validate board, build raid, flip
 `BuildSystem` stays the only writer of graph/room state during `BUILD`.
 
 `RoomValidator` (M0: `corridor_error(graph, room_a, room_b)`, `board_errors`;
-M6 adds `lock_error` and `key_room_for_lock`) is called before every purchase
+M6 adds `lock_error` and `key_room_for_lock`; corridor sales add
+`corridor_sale_error`) is called before every purchase or sale
 and before `start_raid`. `corridor_error` checks that the gap is an orthogonal
 lattice edge, is not already linked, and has at least one open endpoint.
+`corridor_sale_error` requires an existing corridor, refuses the lock edge, and
+checks the Hoard (and, under a lock, the Key Room) stay reachable after the edge
+is removed.
 `lock_error` requires an existing corridor, no prior lock, and a legal Key Room
 on the entrance side. The validator enforces: room content XOR, ≤4 monster
-slots (monsters + eggs), Key Room ≤1 monster slot and no trap, board ≤12 rooms,
-Hoard reachable, Key Room reachable without crossing the lock, exactly one key
-per lock, and no placement in a corridor.
+slots (monsters + eggs) in every room — the Key Room included, since the key is
+a free marker — board ≤12 rooms, Hoard reachable, Key Room reachable without
+crossing the lock, exactly one key per lock, and no placement in a corridor.
 
 ---
 
@@ -491,7 +518,10 @@ is untargetable in flight, and fights once settled. Its RNG is seeded from
 with `DOWNED` as terminal. `FETCH_KEY` exists when the hero hit a closed lock
 and did not pick it — every non-wizard, plus a wizard whose 25% roll failed.
 The backtrack route avoids the locked edge; after the key opens the door
-party-wide, other `FETCH_KEY` heroes resume `ADVANCE`. A picked or keyed door
+party-wide, other `FETCH_KEY` heroes resume `ADVANCE` only once settled at a
+room centre — a mid-corridor ally finishes its current leg first so it never
+cuts diagonally across the grid — and a late arrival at the Key Room resumes
+without counting a second key run. A picked or keyed door
 stays open for the rest of the raid and re-locks at the next one. `LOOT`
 subtracts `7g × level` from the Hoard, then queues `EXIT` (instant teleport out
 — no return gauntlet). M1 implemented `SPAWN → ADVANCE → LOOT/EXIT`; **M2 adds
@@ -651,11 +681,15 @@ unlocks start empty for each run, and invariant failures exit non-zero.
   the phase/level chip, and a beveled gold/white **ULT!** button over each
   charged room; it never pauses the sim.
 - `UnitView` reuses that forged-button language in BUILD for a gold/white
-  **SELL <refund>g** button above the hovered monster token. Hovering arms it,
-  clicking the token pins it so the pointer can reach the button, and clicking
-  the button calls `BuildSystem.sell_monster()`. The button hitbox is derived
-  from the same shared token layout used for drawing, so it cannot drift.
-  Eggs draw no sell button; RAID/RESULTS clear the affordance.
+  **SELL <refund>g** button above the hovered monster token, **trap glyph, or
+  built corridor gap**. Hovering arms it, clicking the token/glyph/gap pins it
+  so the pointer can reach the button, and clicking the button calls
+  `BuildSystem.sell_monster()`, `sell_trap(room_id)`, or
+  `sell_corridor(room_a, room_b)`. The button hitbox is derived from the same
+  shared token/gap layout used for drawing, so it cannot drift. A corridor whose
+  sale would cut the only Hoard/Key Room route (or the lock edge) draws a grey
+  disabled button and returns no click target. Eggs draw no sell button;
+  RAID/RESULTS clear the affordance.
 - `HUD` keeps one hover-only `EggDetail` label per roster row and one shared
   tooltip builder, so the fragile/no-refund/no-hatch copy cannot drift between
   creation and `set_phase()` refreshes. `BuildOverlay.room_tooltip()` drives the
@@ -678,12 +712,12 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | M0 (shipped) | `tests/test_m0.gd` (board, starting L, corridor unlocks, gating, gold) + `tests/test_m0_scene.gd` (HUD, clicks, new run) |
 | M1 (shipped) | `tests/test_m1.gd` (A* + tie-break, theft cap, raid determinism, teleport-out) + `tests/test_m1_scene.gd` (Space start, HUD, results hold/fade, no Continue, direct return to level-2 BUILD, reset) |
 | M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, 225% ultimate with seeded windup + 0.6 s preview, lapse + determinism) + `tests/test_m2_scene.gd` (data load + regen values, full 12-monster roster with Buy Monster/Buy Egg rows, four tabs/no EGGS tab, Dragon Whelp Buy Egg only, placement HUD, combat, perfect ultimate, results→BUILD slime split/full-HP restore, roaming bat placement) |
-| Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows, placement spending, START NEXT WAVE starts the raid directly) |
-| Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only forged SELL button on hover, token click pins it, button click refunds 50% roster price with 1g floor, item loss, eggs non-sellable, no affordance in RAID) |
-| Egg UX (shipped) | `tests/test_egg_ux_scene.gd` (Buy Egg hover expands/collapses the fragile/no-refund/no-hatch warning, tooltips keep it after level refresh, BUILD room tooltip/help repeat it, empty rooms do not, eggs remain non-sellable, RAID clears the row detail) |
+| Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows with full-width stat/description footers, placement spending, START NEXT WAVE starts the raid directly) |
+| Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only forged SELL button on monster/trap/corridor hover, token/glyph/gap click pins it, button click refunds 50% base price with 1g floor, disabled cut-edge corridor, item loss, eggs non-sellable, no affordance in RAID) |
+| Egg UX (shipped) | `tests/test_egg_ux_scene.gd` (Buy Egg hover grows the row and expands/collapses the days-till-hatch + fragile/no-refund/no-hatch warning, tooltips keep it after level refresh, BUILD room tooltip/help repeat it, empty rooms do not, eggs remain non-sellable, RAID clears the row detail) |
 | M3 (shipped) | `tests/test_m3.gd` (bounty math, combat bounty, escape pays nothing, deterministic bounty) + `tests/test_m3_scene.gd` (hoard-empty loss at L1, L2/L3 majority escapes stay safe with breach disabled, RUN_END blocks the store, R restart) |
 | M5 (shipped) | `tests/test_m5.gd` (egg pool + prices + `min_level` gate, HP formula, targetable destruction/no credit, slot sharing/XOR/cap, incubation timing, reserve deploy, no hatch on loss) + `tests/test_m5_scene.gd` (Buy Egg rows + repeat purchases, min-level gate, Souls never gates eggs, smashed eggs removed, hatch in BUILD, reserve card deploy, loss keeps eggs, R reset) |
-| M6 (shipped) | `tests/test_m6.gd` (lock state helpers, 60g pair on a built corridor, entrance-side Key Room farthest from the lock, Key Room cap, blocked-edge A*, board errors, peasant backtrack, seeded wizard pick/miss, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in the Traps tab, corridor gating, status feed, Key Room cap, RESULTS→BUILD re-lock, R reset) |
+| M6 (shipped) | `tests/test_m6.gd` (lock state helpers, 60g pair on a built corridor, entrance-side Key Room farthest from the lock, normal Key Room content rules, corridor sale guards incl. lock edge and Key Room route, blocked-edge A*, board errors, peasant backtrack, mid-corridor ally reroute guard, seeded wizard pick/miss, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in the Traps tab, corridor gating, status feed, Key Room content rules, RESULTS→BUILD re-lock, R reset) |
 | M7 (in progress) | `tests/test_m7.gd` (seeded L6-20 party sizes + archetype draws, same-seed repeat and different-seed reroll, fixed L10/L15/L20 bosses, L16-19 elite detect/name/range) + `tests/test_m7_scene.gd` (fresh default seeds vs. explicit replay, L20 boss escape is not a win and stays retryable, a downed final boss wins, VICTORY chip + no store fade, Souls award/carry on win and loss, HUD Souls total) |
 | Souls spend (shipped) | `tests/test_souls.gd` (Souls data + vault gating + purchases spend Souls only) + `tests/test_souls_scene.gd` (four tabs, seed/outcome card, vault purchase, gated stock opening without gold spend, Buy Egg never Souls-gated) |
 | M8 harness (shipped) | `tests/test_balance_harness.gd` (CLI parsing, `all` expansion, report paths, per-level aggregates that keep breach as a reported rate) + `scripts/tools/balance_harness.gd -- --seeds=3 --strategy=all` smoke run |
@@ -792,8 +826,9 @@ godot --headless --path . --script res://scripts/tools/balance_harness.gd -- --s
 11. **Monster sell refund** — the directive set "50%" without a rounding rule.
 	The build uses **50% of roster price rounded down with a 1g floor** (15g →
 	7g, 35g → 17g), loses equipped items, refuses eggs, and exposes the action as
-	a BUILD-only hover/click SELL button like the raid ULT cue. Trap refunds stay
-	planned but unshipped.
+	a BUILD-only hover/click SELL button like the raid ULT cue. Traps use the
+	same affordance for **50% of their base price** (re-arm fees lost), and the
+	key is a free marker that never consumes room capacity.
 12. **Egg UX** — the directive suggested "maybe expanding a description under
 	the egg button if hovered over". The build does exactly that for **Buy Egg**,
 	repeats the same copy in the button tooltip after every refresh, and reads

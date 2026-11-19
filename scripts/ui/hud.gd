@@ -61,8 +61,28 @@ const DISABLED_FILL: Color = Color(0.14, 0.13, 0.12, 0.9)
 const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
 
 const CARD_HEIGHT: float = 48.0
+## Every roster row carries a full-width footer under the buttons: two short stat
+## lines plus the description copy (a placeholder for now). The height is fixed
+## so the pre-wrapped label cannot overlap the next card.
+const MONSTER_DESCRIPTION_HEIGHT: float = 38.0
+const MONSTER_ROW_HEIGHT: float = CARD_HEIGHT + 3.0 + MONSTER_DESCRIPTION_HEIGHT
+## The hover-expanded Buy Egg warning is three short lines; the row grows by this
+## much while it is visible so the next roster row is pushed down, not covered.
+const EGG_DETAIL_HEIGHT: float = 44.0
+const EGG_DETAIL_SEPARATION: float = 3.0
+
+## Hoard plate juice: income flashes green, theft flashes red and shakes, and a
+## near-empty Hoard pulses red until it recovers. Presentation-only.
+const HOARD_DANGER_GOLD: int = 20
+const HOARD_FLASH_SECONDS: float = 0.35
+const HOARD_SHAKE_PX: float = 3.0
+const HOARD_DANGER_COLOR: Color = Color(0.95, 0.28, 0.22, 1.0)
+const HOARD_GAIN_COLOR: Color = Color(0.35, 0.9, 0.45, 1.0)
+const HOARD_LOSS_COLOR: Color = Color(1.0, 0.32, 0.24, 1.0)
 
 var gold_label: Label
+var hoard_panel: Panel
+var hoard_style: StyleBoxFlat
 var souls_label: Label
 var status_label: Label
 var help_label: Label
@@ -76,6 +96,8 @@ var new_run_button: Button
 var monster_rows: Dictionary = {}
 var monster_buttons: Dictionary = {}
 var monster_egg_buttons: Dictionary = {}
+## def_id -> full-width stat + description footer at the bottom of the row.
+var monster_descriptions: Dictionary = {}
 ## def_id -> hover-only warning label beneath the Buy Egg button. It expands the
 ## row to spell out the fragile/no-refund/no-hatch gamble (§7 PLAN.md).
 var monster_egg_details: Dictionary = {}
@@ -129,6 +151,8 @@ var _egg_only_ids: Dictionary = {}
 var _soul_gates: Dictionary = {}
 var _reserve_signature: String = "<unset>"
 var _sidebar_visible: bool = true
+var _hoard_tween: Tween = null
+var _hoard_danger: bool = false
 
 
 func _ready() -> void:
@@ -153,6 +177,79 @@ func _exit_tree() -> void:
 func set_hoard(gold: int) -> void:
 	if gold_label != null:
 		gold_label.text = "%dg" % gold
+	var danger: bool = gold <= HOARD_DANGER_GOLD
+	if danger == _hoard_danger:
+		return
+	_hoard_danger = danger
+	if danger:
+		_start_hoard_danger()
+	elif hoard_style != null:
+		_stop_hoard_tween()
+		hoard_style.border_color = PANEL_EDGE
+
+
+## Screen-space anchor for coin VFX flying into the combined Hoard plate.
+func hoard_screen_position() -> Vector2:
+	if gold_label == null:
+		return Vector2.ZERO
+	return gold_label.get_global_rect().get_center()
+
+
+## Income flashes the plate green; theft flashes red and gives it a tiny shake.
+## The flash is set immediately so it reads even at 30 Hz, then eases back.
+func pulse_hoard(positive: bool) -> void:
+	if hoard_style == null:
+		return
+	_stop_hoard_tween()
+	var flash: Color = HOARD_GAIN_COLOR if positive else HOARD_LOSS_COLOR
+	hoard_style.border_color = flash
+	if gold_label != null:
+		gold_label.modulate = flash
+	_hoard_tween = create_tween().set_parallel(true)
+	_hoard_tween.tween_property(
+		hoard_style, "border_color", _resting_hoard_border(), HOARD_FLASH_SECONDS
+	)
+	if gold_label != null:
+		_hoard_tween.tween_property(
+			gold_label, "modulate", Color(1.0, 1.0, 1.0, 1.0), HOARD_FLASH_SECONDS
+		)
+	if not positive and hoard_panel != null:
+		var base_x: float = hoard_panel.position.x
+		_hoard_tween.tween_property(
+			hoard_panel, "position:x", base_x + HOARD_SHAKE_PX, 0.05
+		)
+		_hoard_tween.tween_property(
+			hoard_panel, "position:x", base_x - HOARD_SHAKE_PX, 0.05
+		).set_delay(0.05)
+		_hoard_tween.tween_property(
+			hoard_panel, "position:x", base_x, 0.06
+		).set_delay(0.10)
+	_hoard_tween.tween_callback(_after_hoard_pulse)
+
+
+func _resting_hoard_border() -> Color:
+	return HOARD_DANGER_COLOR if _hoard_danger else PANEL_EDGE
+
+
+func _start_hoard_danger() -> void:
+	if hoard_style == null:
+		return
+	_stop_hoard_tween()
+	hoard_style.border_color = HOARD_DANGER_COLOR
+	_hoard_tween = create_tween().set_loops()
+	_hoard_tween.tween_property(hoard_style, "border_color", PANEL_EDGE, 0.45)
+	_hoard_tween.tween_property(hoard_style, "border_color", HOARD_DANGER_COLOR, 0.45)
+
+
+func _after_hoard_pulse() -> void:
+	if _hoard_danger and hoard_style != null:
+		_start_hoard_danger()
+
+
+func _stop_hoard_tween() -> void:
+	if _hoard_tween != null and _hoard_tween.is_valid():
+		_hoard_tween.kill()
+	_hoard_tween = null
 
 
 func set_souls(souls: int) -> void:
@@ -434,6 +531,9 @@ func _build_hoard() -> void:
 		self, Rect2(14.0, 10.0, 184.0, 62.0), PANEL_FILL, PANEL_EDGE, 2
 	)
 	panel.name = "HoardPanel"
+	hoard_panel = panel
+	hoard_style = _style(PANEL_FILL, PANEL_EDGE, 2)
+	panel.add_theme_stylebox_override("panel", hoard_style)
 	_make_label(panel, "HOARD", Vector2(12.0, 5.0), Vector2(80.0, 16.0), 11, MUTED)
 	souls_label = _make_label(
 		panel, "SOULS · 0", Vector2(94.0, 5.0), Vector2(78.0, 16.0), 11, SOULS
@@ -894,7 +994,8 @@ func _item_effect_line(def: ItemDef) -> String:
 ## Monsters tab: the incubation line leads; a HATCHED MONSTERS! reserve and a
 ## MONSTERS divider appear above the cheapest-first roster only once something
 ## has hatched. Every monster with an egg row gets Buy Monster and Buy Egg
-## sub-buttons; Dragon Whelp only enables Buy Egg.
+## sub-buttons; Dragon Whelp only enables Buy Egg. Each row ends with a
+## full-width stat/description footer.
 func _build_monster_rows(card_list: VBoxContainer) -> void:
 	reserve_header = _section_label("HATCHED MONSTERS!")
 	reserve_header.name = "ReserveHeader"
@@ -935,26 +1036,61 @@ func _egg_tooltip(egg_def: EggDef, display_name: String) -> String:
 	return base + "\nFRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH"
 
 
-## The hover-expanded label under Buy Egg: short enough for a sidebar row, but
-## explicit about the three consequences that make an egg a gamble.
+## The hover-expanded label under Buy Egg: it leads with the incubation wait
+## (one "day" is one completed raid, §5), then the three consequences that make
+## an egg a gamble.
 func _egg_detail_text(egg_def: EggDef) -> String:
 	if egg_def == null:
 		return "NO EGG ROW"
-	return "FRAGILE DEFENDER · NO REFUND\nDESTROYED = NO HATCH · %d HP · %s" % [
-		egg_def.hatch_hp, egg_def.raids_text()
+	var days: int = maxi(egg_def.incubation_raids, 1)
+	var day_word: String = "DAY" if days == 1 else "DAYS"
+	return "%d %s TILL HATCH · %d HP\nFRAGILE DEFENDER · NO REFUND\nDESTROYED = NO HATCH" % [
+		days, day_word, egg_def.hatch_hp
 	]
 
 
+## Expanding one row grows its panel so the description is laid out instead of
+## overlapping the next roster row; collapsing returns it to the card height.
+## Only one Buy Egg row stays expanded at a time.
 func _set_egg_detail_visible(def_id: String, visible: bool) -> void:
+	if visible:
+		for other_id in monster_egg_details:
+			if str(other_id) != def_id:
+				_set_egg_detail_visible(str(other_id), false)
 	var detail: Label = monster_egg_details.get(def_id, null)
-	if detail != null:
-		detail.visible = visible
+	if detail == null:
+		return
+	detail.visible = visible
+	var row: Panel = monster_rows.get(def_id, null)
+	if row != null:
+		var extra: float = EGG_DETAIL_HEIGHT + EGG_DETAIL_SEPARATION if visible else 0.0
+		row.custom_minimum_size = Vector2(0.0, MONSTER_ROW_HEIGHT + extra)
 
 
 func _hide_egg_details() -> void:
 	for def_id in monster_egg_details:
-		var detail: Label = monster_egg_details[def_id]
-		detail.visible = false
+		_set_egg_detail_visible(str(def_id), false)
+
+
+## Full-width footer text for one roster row: ATK/HP/SPD on the first line,
+## INT/REGEN on the second, then the description. "placeholder" stands in until
+## the roster carries real flavor copy; the newlines keep the row height exact.
+func _monster_description_text(def: MonsterDef) -> String:
+	if def == null:
+		return "ATK: — · HP: — · SPD: —\nINT: — · REGEN: —\nplaceholder"
+	return "ATK: %d · HP: %d · SPD: %s\nROF: %ss · REGEN: %s\n%s" % [
+		def.attack,
+		def.max_hp,
+		def.speed,
+		_number_text(def.attack_interval_s),
+		_number_text(def.regen),
+		def.desc
+	]
+
+
+## "1.2" / "0.7" / "1" — trims the trailing ".0" so whole seconds read cleanly.
+func _number_text(value: float) -> String:
+	return String.num(value, 1).trim_suffix(".0")
 
 
 ## One roster row: the monster title on the left, with BUY MONSTER and BUY EGG
@@ -969,7 +1105,7 @@ func _make_monster_row(def_id: String) -> Panel:
 
 	var row := Panel.new()
 	row.name = "%sCard" % display_name.replace(" ", "")
-	row.custom_minimum_size = Vector2(0.0, CARD_HEIGHT)
+	row.custom_minimum_size = Vector2(0.0, MONSTER_ROW_HEIGHT)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_theme_stylebox_override("panel", _style(CARD_FILL, PANEL_EDGE, 1))
 	var column := VBoxContainer.new()
@@ -1055,7 +1191,7 @@ func _make_monster_row(def_id: String) -> Panel:
 
 	var egg_detail := _small_label(_egg_detail_text(egg_def), 10, MUTED)
 	egg_detail.name = "EggDetail"
-	egg_detail.custom_minimum_size = Vector2(0.0, 32.0)
+	egg_detail.custom_minimum_size = Vector2(0.0, EGG_DETAIL_HEIGHT)
 	egg_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	egg_detail.visible = false
 	egg_button.mouse_entered.connect(func() -> void:
@@ -1066,10 +1202,25 @@ func _make_monster_row(def_id: String) -> Panel:
 	)
 	column.add_child(egg_detail)
 
+	# Full-width footer at the bottom of the card: stats first, then the
+	# placeholder description. It stays visible in every phase; only the Buy Egg
+	# warning above it expands.
+	var description := _small_label(_monster_description_text(def), 12, MUTED)
+	description.name = "Description"
+	description.custom_minimum_size = Vector2(0.0, MONSTER_DESCRIPTION_HEIGHT)
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.add_theme_constant_override("line_spacing", 0)
+	description.clip_text = true
+	column.add_child(description)
+
 	monster_rows[def_id] = row
 	monster_buttons[def_id] = buy
 	monster_egg_buttons[def_id] = egg_button
 	monster_egg_details[def_id] = egg_detail
+	monster_descriptions[def_id] = description
 	return row
 
 
@@ -1161,7 +1312,7 @@ func _make_stock_card(
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	card.add_child(price_label)
 	var sub_label: Label = _small_label_at(
-		subtitle, "Subtitle", 10.0, 25.0, 206.0, 18.0, 11, MUTED
+		subtitle, "Subtitle", 10.0, 25.0, 206.0, 18.0, 12, MUTED
 	)
 	sub_label.clip_text = true
 	card.add_child(sub_label)

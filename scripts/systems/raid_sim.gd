@@ -18,6 +18,10 @@ signal ultimate_resolved(room_id: int, band: String, damage: int)
 signal trap_activated(room_id: int, trap_id: String)
 signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
+signal unit_damaged(unit_id: int, room_id: int, damage: int, source: String)
+signal hero_damaged(hero_id: int, room_id: int, damage: int, source: String)
+signal bounty_paid(amount: int, room_id: int, hero_id: int)
+signal theft_taken(amount: int, room_id: int, hero_id: int)
 signal lock_blocked(hero_id: int, room_id: int)
 signal lock_picked(hero_id: int, room_id: int)
 signal key_retrieved(hero_id: int, room_id: int)
@@ -86,6 +90,7 @@ func _init(
 	traps.trap_activated.connect(_on_trap_activated)
 	traps.trap_triggered.connect(_on_trap_triggered)
 	traps.trap_revealed.connect(_on_trap_revealed)
+	traps.hero_damaged.connect(_on_trap_hero_damaged)
 	for index in heroes.size():
 		heroes[index].id = index + 1
 
@@ -245,7 +250,9 @@ func tap_ultimate() -> Dictionary:
 		)
 		result["damage"] = final_damage
 		damage = final_damage
-		if hero.take_damage(final_damage):
+		var was_downed: bool = hero.take_damage(final_damage)
+		hero_damaged.emit(hero.id, room_id, final_damage, "ultimate")
+		if was_downed:
 			_down_hero(hero)
 	else:
 		result["damage"] = 0
@@ -282,9 +289,15 @@ func _step_hero(hero: HeroState) -> void:
 		_fight(hero)
 		return
 	# Another hero picked the lock or fetched the key while this one was already
-	# backtracking: turn around and head for the Hoard again.
+	# backtracking: head for the Hoard again. Only reroute once the hero is
+	# settled in a room — rerouting mid-corridor would send it diagonally from
+	# its in-between point to the new target, cutting across walls and ignoring
+	# corridors. A mid-transit hero finishes the current corridor at the next
+	# room centre, then resumes on a later tick.
 	if hero.state == HeroState.State.FETCH_KEY and graph.lock_open:
-		_resume_advance(hero)
+		var settled_room: RoomState = graph.get_room(hero.room_id)
+		if settled_room == null or _is_at_room_center(hero, settled_room):
+			_resume_advance(hero)
 	if (
 		hero.state != HeroState.State.ADVANCE
 		and hero.state != HeroState.State.FLEE
@@ -366,6 +379,11 @@ func _encounter_lock(hero: HeroState) -> void:
 ## the whole party, so other backtrackers resume on their next step.
 func _retrieve_key(hero: HeroState) -> void:
 	if not graph.has_lock() or hero.room_id != graph.key_room_id:
+		return
+	if graph.lock_open:
+		# Another hero already took the key (or picked the lock) while this one
+		# was finishing the corridor here: resume without counting a second key.
+		_resume_advance(hero)
 		return
 	hero.fetching_key = false
 	graph.lock_open = true
@@ -458,6 +476,8 @@ func _fight(hero: HeroState) -> void:
 	)
 	if target is EggState:
 		var egg: EggState = target
+		if egg.is_alive() and damage > 0:
+			unit_damaged.emit(egg.instance_id, room.id, damage, "hero")
 		if not egg.take_damage(damage):
 			return
 		# A destroyed egg leaves the room at once, so the four-slot cap and trap
@@ -470,6 +490,8 @@ func _fight(hero: HeroState) -> void:
 		egg_destroyed.emit(egg.instance_id, room.id)
 	else:
 		var monster: MonsterState = target
+		if monster.is_alive() and damage > 0:
+			unit_damaged.emit(monster.instance_id, room.id, damage, "hero")
 		if not monster.take_damage(damage):
 			return
 		monsters_downed_total += 1
@@ -632,7 +654,9 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 	var damage: int = monster.attack if modules == null else modules.damage_calc(
 		monster.attack, monster, target, "monster_attack"
 	)
-	if target.take_damage(damage):
+	var target_downed: bool = target.take_damage(damage)
+	hero_damaged.emit(target.id, room.id, damage, "monster")
+	if target_downed:
 		_down_hero(target)
 
 
@@ -646,7 +670,10 @@ func _down_hero(hero: HeroState) -> void:
 	hero.state = HeroState.State.DOWNED
 	hero.target_unit_id = 0
 	kills += 1
-	bounty_total += loot.pay_bounty(run, hero.level)
+	var bounty: int = loot.pay_bounty(run, hero.level)
+	bounty_total += bounty
+	if bounty > 0:
+		bounty_paid.emit(bounty, hero.room_id, hero.id)
 	hero_downed.emit(hero.id, hero.room_id)
 
 
@@ -671,6 +698,10 @@ func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 	trap_revealed.emit(room_id, trap_id, hero_id)
 
 
+func _on_trap_hero_damaged(hero_id: int, room_id: int, damage: int, source: String) -> void:
+	hero_damaged.emit(hero_id, room_id, damage, source)
+
+
 ## Loot happens the tick the hero reaches the Hoard, then the hero leaves
 ## immediately — there is no return trip (§10, §15 PLAN.md).
 func _loot(hero: HeroState) -> void:
@@ -679,6 +710,8 @@ func _loot(hero: HeroState) -> void:
 	var stolen: int = loot.steal(run, hero.level)
 	hero.theft_gold = stolen
 	theft_total += stolen
+	if stolen > 0:
+		theft_taken.emit(stolen, hero.room_id, hero.id)
 	hero.state = HeroState.State.EXIT
 	escaped_total += 1
 

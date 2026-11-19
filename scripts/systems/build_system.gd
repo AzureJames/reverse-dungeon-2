@@ -17,11 +17,13 @@ const KIND_EGG: String = "egg"
 
 signal room_unlocked(room_id: int)
 signal corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int)
+signal corridor_sold(room_a: int, room_b: int, refund: int)
 signal lock_placed(room_a: int, room_b: int, key_room_id: int, cost: int)
 signal purchase_made(kind: String, room_id: int, cost: int)
 signal purchase_refunded(kind: String, room_id: int, amount: int)
 signal monster_placed(room_id: int, def_id: String)
 signal monster_sold(monster_id: int, room_id: int, refund: int)
+signal trap_sold(room_id: int, refund: int)
 signal trap_placed(room_id: int, trap_id: String)
 signal trap_rearmed(room_id: int, trap_id: String)
 signal item_equipped(monster_id: int, item_id: String)
@@ -110,6 +112,38 @@ func buy_corridor(room_a: int, room_b: int) -> bool:
 	corridor_bought.emit(room_a, room_b, unlocked_room, cost)
 	if unlocked_room >= 0:
 		room_unlocked.emit(unlocked_room)
+	return true
+
+
+## BUILD sell value for the 15g corridor: 50%, rounded down, 1g floor.
+func corridor_sell_refund() -> int:
+	var cost: int = _cost(KIND_CORRIDOR)
+	if cost <= 0:
+		return 0
+	return maxi(1, int(float(cost) * 0.5))
+
+
+## Sells a built corridor during BUILD and refunds half its price. The sale is
+## refused for the locked door, for the only remaining path to the Hoard, and
+## for the only remaining entrance-side path to the Key Room. Rooms stay open.
+func sell_corridor(room_a: int, room_b: int) -> bool:
+	last_error = ""
+	var validation_error: String = RoomValidator.corridor_sale_error(
+		graph, room_a, room_b
+	)
+	if not validation_error.is_empty():
+		last_error = validation_error
+		return false
+	var refund: int = corridor_sell_refund()
+	if refund <= 0:
+		last_error = "The corridor has no sell value."
+		return false
+	if not graph.remove_corridor(room_a, room_b):
+		last_error = "No corridor links those rooms."
+		return false
+	run.earn(refund)
+	purchase_refunded.emit(KIND_CORRIDOR, room_a, refund)
+	corridor_sold.emit(room_a, room_b, refund)
 	return true
 
 
@@ -422,10 +456,32 @@ func rearm_trap(room_id: int) -> bool:
 	return true
 
 
+## Sells the room's trap during BUILD and refunds half its purchase price. One
+## trap per room, so the room id is the sale identity. Re-arm fees and spent
+## masterwork uses are not refunded; the refund uses the base trap price.
+func sell_trap(room_id: int) -> bool:
+	last_error = ""
+	var room: RoomState = null if graph == null else graph.get_room(room_id)
+	if room == null or room.trap == null:
+		last_error = "That room has no trap to sell."
+		return false
+	var trap: TrapState = room.trap
+	var refund: int = trap.sell_refund()
+	if refund <= 0:
+		last_error = "%s has no sell value." % trap.display_name()
+		return false
+	room.trap = null
+	run.earn(refund)
+	purchase_refunded.emit(KIND_TRAP, room.id, refund)
+	trap_sold.emit(room.id, refund)
+	return true
+
+
 ## Applies between-raid growth traits before every monster is restored to full HP. A
 ## living slime that was alone in its room creates one free second slime; the
-## room cap (four slots, or the Key Room's one) and a downed parent both block
-## the split. Returns the split rooms.
+## normal four-slot room cap and a downed parent both block the split. The Key
+## Room follows the same cap because the key takes no content slot. Returns the
+## split rooms.
 func split_slimes() -> Array[int]:
 	var split_rooms: Array[int] = []
 	for room_id in graph.room_ids():
@@ -437,12 +493,7 @@ func split_slimes() -> Array[int]:
 		var parent: MonsterState = room.monsters[0]
 		if parent == null or not parent.is_alive() or not parent.splits_when_alone:
 			continue
-		var slot_cap: int = (
-			RoomValidator.KEY_ROOM_MONSTER_CAP
-			if graph.is_key_room(room.id)
-			else RoomValidator.MONSTER_CAP
-		)
-		if room.content_slot_count() >= slot_cap:
+		if room.content_slot_count() >= RoomValidator.MONSTER_CAP:
 			continue
 		var def: MonsterDef = monster_defs.get(parent.def_id, null) as MonsterDef
 		if def == null:

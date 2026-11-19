@@ -37,6 +37,48 @@ const BUTTON_FILL: Color = Color(0.16, 0.12, 0.05, 0.97)
 const BUTTON_FILL_DARK: Color = Color(0.07, 0.05, 0.02, 0.97)
 const READY_WHITE: Color = Color(1.0, 1.0, 1.0, 1.0)
 
+## Hero hit feedback mirrors the monster tokens: a quick white flash and a
+## short scale punch, driven by hero_damaged signals.
+const HIT_FLASH_SECONDS: float = 0.1
+const HIT_PUNCH_SECONDS: float = 0.14
+const HIT_PUNCH_SCALE: float = 1.28
+
+var _hero_hits: Dictionary = {}
+
+
+func _ready() -> void:
+	set_process(true)
+	var bus = get_node_or_null("/root/EventBus")
+	if bus != null:
+		bus.hero_damaged.connect(_on_hero_damaged)
+
+
+func _process(delta: float) -> void:
+	if _hero_hits.is_empty():
+		return
+	for id in _hero_hits.keys():
+		var entry: Dictionary = _hero_hits[id]
+		var flash: float = maxf(0.0, float(entry.get("flash", 0.0)) - delta)
+		var punch: float = maxf(0.0, float(entry.get("punch", 0.0)) - delta)
+		if flash <= 0.0 and punch <= 0.0:
+			_hero_hits.erase(id)
+		else:
+			_hero_hits[id] = {"flash": flash, "punch": punch}
+	queue_redraw()
+
+
+func _on_hero_damaged(hero_id: int, _room_id: int, _damage: int, _source: String) -> void:
+	_hero_hits[hero_id] = {"flash": HIT_FLASH_SECONDS, "punch": HIT_PUNCH_SECONDS}
+	queue_redraw()
+
+
+func _hit_scale(entry: Dictionary) -> float:
+	var punch: float = float(entry.get("punch", 0.0))
+	if punch <= 0.0:
+		return 1.0
+	var t: float = punch / HIT_PUNCH_SECONDS
+	return 1.0 + (HIT_PUNCH_SCALE - 1.0) * t
+
 
 func _draw() -> void:
 	if GameState.phase != GameState.Phase.RAID and GameState.phase != GameState.Phase.RESULTS:
@@ -48,11 +90,12 @@ func _draw() -> void:
 		if hero.state == HeroState.State.EXIT:
 			continue
 		var visual_position: Vector2 = _hero_visual_position(hero)
+		var hit: Dictionary = _hero_hits.get(hero.id, {})
 		if hero.state == HeroState.State.DOWNED:
-			_draw_downed_hero(visual_position)
+			_draw_downed_hero(visual_position, _hit_scale(hit))
 			continue
 		_draw_route(hero, visual_position)
-		_draw_hero(hero, visual_position)
+		_draw_hero(hero, visual_position, hit)
 	_draw_traps(raid)
 	_draw_ultimate(raid)
 	if GameState.phase == GameState.Phase.RESULTS:
@@ -78,26 +121,30 @@ func _draw_route(hero: HeroState, start: Vector2) -> void:
 		draw_polyline(points, PATH_COLOR, 2.0, true)
 
 
-func _draw_hero(hero: HeroState, position: Vector2) -> void:
-	draw_circle(position, HERO_RADIUS + 1.5, HERO_OUTLINE)
-	draw_circle(position, HERO_RADIUS, HERO_COLOR)
+func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> void:
+	var scale: float = _hit_scale(hit)
+	var flash: float = clampf(float(hit.get("flash", 0.0)) / HIT_FLASH_SECONDS, 0.0, 1.0)
+	var r: float = HERO_RADIUS * scale
+	var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
+	draw_circle(position, r + 1.5, HERO_OUTLINE)
+	draw_circle(position, r, color)
 	draw_string(
 		ThemeDB.fallback_font,
-		position + Vector2(HERO_RADIUS + 4.0, -HERO_RADIUS),
+		position + Vector2(r + 4.0, -r),
 		hero.display_name,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
 		LABEL_SIZE,
 		Color(1.0, 1.0, 1.0, 0.9)
 	)
-	_draw_hp_bar(position, hero)
+	_draw_hp_bar(position, hero, r)
 
 
-func _draw_hp_bar(position: Vector2, hero: HeroState) -> void:
+func _draw_hp_bar(position: Vector2, hero: HeroState, radius: float = HERO_RADIUS) -> void:
 	if hero.max_hp <= 0:
 		return
 	var ratio: float = clampf(float(hero.hp) / float(hero.max_hp), 0.0, 1.0)
-	var top_left := position + Vector2(-HP_WIDTH * 0.5, -HERO_RADIUS - 8.0)
+	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - 8.0)
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH, HP_HEIGHT)), HP_BACK, true)
 	if ratio <= 0.0:
 		return
@@ -109,9 +156,10 @@ func _draw_hp_bar(position: Vector2, hero: HeroState) -> void:
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH * ratio, HP_HEIGHT)), fill_color, true)
 
 
-func _draw_downed_hero(position: Vector2) -> void:
-	draw_line(position + Vector2(-4.0, -4.0), position + Vector2(4.0, 4.0), DOWNED_COLOR, 2.0)
-	draw_line(position + Vector2(4.0, -4.0), position + Vector2(-4.0, 4.0), DOWNED_COLOR, 2.0)
+func _draw_downed_hero(position: Vector2, scale: float = 1.0) -> void:
+	var d: float = 4.0 * scale
+	draw_line(position + Vector2(-d, -d), position + Vector2(d, d), DOWNED_COLOR, 2.0)
+	draw_line(position + Vector2(d, -d), position + Vector2(-d, d), DOWNED_COLOR, 2.0)
 
 
 ## Active vents tint their whole room (gas gets a thicker fog), and the last

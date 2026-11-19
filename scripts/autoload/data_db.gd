@@ -12,7 +12,7 @@ const REQUIRED_COSTS: PackedStringArray = ["corridor", "lock_and_key"]
 const MONSTER_FIELDS: PackedStringArray = [
 	"id", "name", "role", "hp", "attack", "speed", "attack_interval",
 	"trait", "cost", "egg_only", "splits_when_alone", "roams_between_rooms",
-	"regen",
+	"regen", "desc"
 ]
 const MONSTER_SPEEDS: PackedStringArray = ["slow", "med", "fast"]
 const REQUIRED_MONSTER_ROLES: PackedStringArray = ["tank", "glass_cannon", "healer"]
@@ -617,7 +617,8 @@ func _validate_soul_entry(entry: Dictionary, where: String) -> bool:
 	return valid
 
 
-## Every trap row needs a `trap_<id>` purchase price in economy.json.
+## Every trap row needs a `trap_<id>` purchase price in economy.json. The
+## validated price is copied onto the def so refunds never re-read the table.
 func _validate_trap_costs() -> void:
 	if _trap_defs.is_empty() or _tables.is_empty():
 		return
@@ -628,6 +629,10 @@ func _validate_trap_costs() -> void:
 			_errors.append("DataDB: economy.costs is missing '%s'" % cost_id)
 		elif not _is_number(costs[cost_id]):
 			_errors.append("DataDB: economy.costs.%s must be a number" % cost_id)
+		else:
+			var def: TrapDef = _trap_defs[trap_id]
+			if def != null:
+				def.cost = int(costs[cost_id])
 
 
 func _role_present(role: String) -> bool:

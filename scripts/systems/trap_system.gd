@@ -13,6 +13,8 @@ extends RefCounted
 signal trap_activated(room_id: int, trap_id: String)
 signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
+## Presentation feed for hero-hit VFX; the raid sim re-emits it to the bus.
+signal hero_damaged(hero_id: int, room_id: int, damage: int, source: String)
 
 const TICKS_PER_SECOND: int = 30
 
@@ -195,6 +197,8 @@ func _strike(hero: HeroState, trap: TrapState, damage: int, tick: int = -1) -> v
 	var applied: int = mini(final_damage, hero.hp)
 	hero.take_damage(applied)
 	trap_damage_total += applied
+	if applied > 0:
+		hero_damaged.emit(hero.id, trap.room_id, applied, "trap")
 	if not hero.is_alive() and not _downed_heroes.has(hero):
 		_downed_heroes.append(hero)
 	last_event = {

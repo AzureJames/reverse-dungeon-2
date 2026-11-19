@@ -109,24 +109,31 @@ func _run() -> void:
 	controller._select_lock()
 	_check("already has its one lock" in status_label.text, "a second lock is refused in the HUD")
 
-	# The Key Room holds the key plus at most one monster slot and no trap.
+	# The key is a free marker: the Key Room keeps the normal content rules.
 	var key_room: RoomState = state.graph.get_room(1)
-	controller._select_monster("slime")
+	controller._select_trap("spike_pit")
 	controller.hovered_room = 1
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
-	_check(key_room.monsters.size() == 1, "the Key Room takes one guard")
-	_check(state.run.gold == 45, "the guard costs 15g")
+	_check(key_room.trap != null, "the Key Room takes a trap; the key uses no trap slot")
+	_check(state.run.gold == 40, "the trap costs 20g")
+	_check(state.build.sell_trap(1), "the test trap sells back out of the Key Room")
+	_check(state.run.gold == 50, "the trap refunds 10g")
 	controller._select_monster("slime")
 	controller._handle_click()
-	_check(key_room.monsters.size() == 1, "the Key Room refuses a second guard")
-	_check("holds the key and one monster slot" in status_label.text, "the HUD explains the Key Room cap")
-	_check(state.run.gold == 45, "the refused guard costs nothing")
+	_check(key_room.monsters.size() == 1, "the Key Room takes a guard")
+	_check(state.run.gold == 35, "the guard costs 15g")
+	controller._select_monster("slime")
+	controller._handle_click()
+	_check(key_room.monsters.size() == 2, "the Key Room takes a second guard; the key uses no monster slot")
+	_check(state.run.gold == 20, "the second guard costs 15g")
+	_check(state.build.sell_monster(key_room.monsters[1].instance_id), "the extra guard sells back")
+	_check(state.run.gold == 27, "the guard refunds 7g")
 	controller._select_trap("spike_pit")
 	controller._handle_click()
-	_check(key_room.trap == null, "the Key Room refuses a trap")
-	_check("cannot take a trap" in status_label.text, "the HUD explains the trap refusal")
-	_check(state.run.gold == 45, "the refused trap costs nothing")
+	_check(key_room.trap == null, "a monster-filled Key Room still refuses a trap")
+	_check("already holds monsters" in status_label.text, "the normal room XOR rule is explained")
+	_check(state.run.gold == 27, "the refused trap costs nothing")
 
 	# A peasant raid must hit the door, backtrack for the key, and re-walk to the
 	# Hoard. Signals drive the status strip while the sim steps.
@@ -185,7 +192,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M6 scene checks passed (lock card, corridor purchase, Key Room cap, raid status, post-raid re-lock, R reset).")
+		print("M6 scene checks passed (lock card, corridor purchase, Key Room content rules, raid status, post-raid re-lock, R reset).")
 		quit(0)
 	else:
 		push_error("M6 scene checks failed: %d" % _failures)

@@ -30,6 +30,8 @@ const MONSTER_HOTKEYS: Dictionary = {
 @onready var hud = $UI/HUD
 @onready var fade_rect: ColorRect = $FadeLayer/Fade
 
+var vfx_layer: VfxLayer = null
+
 var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
 var selected_kind: String = HUD.SELECT_MONSTER
@@ -46,6 +48,12 @@ var _board_reveal_elapsed: float = 0.0
 
 
 func _ready() -> void:
+	# Transient VFX sit above the raid views but under the CanvasLayer HUD.
+	vfx_layer = VfxLayer.new()
+	vfx_layer.name = "VfxLayer"
+	vfx_layer.z_index = 5  # above RaidView (z_index 4), below the CanvasLayer HUD
+	add_child(vfx_layer)
+	move_child(vfx_layer, raid_view.get_index() + 1)
 	EventBus.hoard_changed.connect(_on_hoard_changed)
 	EventBus.room_unlocked.connect(_on_room_changed)
 	EventBus.corridor_bought.connect(_on_corridor_bought)
@@ -60,6 +68,10 @@ func _ready() -> void:
 	EventBus.trap_activated.connect(_on_trap_activated)
 	EventBus.trap_triggered.connect(_on_trap_triggered)
 	EventBus.trap_revealed.connect(_on_trap_revealed)
+	EventBus.unit_damaged.connect(_on_unit_damaged)
+	EventBus.hero_damaged.connect(_on_hero_damaged)
+	EventBus.bounty_paid.connect(_on_bounty_paid)
+	EventBus.theft_taken.connect(_on_theft_taken)
 	EventBus.lock_blocked.connect(_on_lock_blocked)
 	EventBus.lock_picked.connect(_on_lock_picked)
 	EventBus.key_retrieved.connect(_on_key_retrieved)
@@ -170,22 +182,58 @@ func _handle_click_at(mouse: Vector2) -> void:
 		_set_status("Build phase only.")
 		return
 	# The sell affordance wins over board placement so the button is reachable.
-	var sell_id: int = unit_view.sell_button_at_position(mouse)
-	if sell_id > 0:
-		_sell_monster(sell_id)
+	var sell_target: Dictionary = unit_view.sell_button_target_at_position(mouse)
+	if not sell_target.is_empty():
+		var sell_kind: String = str(sell_target["kind"])
+		if sell_kind == "trap":
+			_sell_trap(int(sell_target["id"]))
+		elif sell_kind == "corridor":
+			_sell_corridor(sell_target["edge"])
+		else:
+			_sell_monster(int(sell_target["id"]))
 		return
 	var placed: MonsterState = unit_view.monster_at_position(mouse)
 	if placed != null:
+		unit_view.set_pinned_trap(-1)
+		unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
 		unit_view.set_pinned_monster(placed.instance_id)
 		_set_status("%s — SELL %dg for 50%%; items are lost." % [
 			placed.display_name, placed.sell_refund()
 		])
 		return
-	if unit_view.pinned_monster_id != -1:
+	var placed_trap: TrapState = unit_view.trap_at_position(mouse)
+	if placed_trap != null:
 		unit_view.set_pinned_monster(-1)
+		unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
+		unit_view.set_pinned_trap(placed_trap.room_id)
+		_set_status("%s — SELL %dg for 50%%." % [
+			placed_trap.display_name(), placed_trap.sell_refund()
+		])
+		return
+	unit_view.set_pinned_monster(-1)
+	unit_view.set_pinned_trap(-1)
+	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
 	if hovered_edge != DungeonGraph.INVALID_EDGE:
+		var graph: DungeonGraph = GameState.graph
+		var built: bool = (
+			graph != null and graph.has_corridor(hovered_edge.x, hovered_edge.y)
+		)
 		if selected_kind == HUD.SELECT_LOCK:
 			_place_lock(hovered_edge)
+			return
+		if built:
+			var sale_error: String = RoomValidator.corridor_sale_error(
+				graph, hovered_edge.x, hovered_edge.y
+			)
+			if not sale_error.is_empty():
+				_set_status(sale_error)
+				return
+			unit_view.set_pinned_corridor(hovered_edge)
+			_set_status("Corridor %s–%s — SELL %dg for 50%%." % [
+				_room_name(hovered_edge.x),
+				_room_name(hovered_edge.y),
+				GameState.build.corridor_sell_refund(),
+			])
 			return
 		if not GameState.build.buy_corridor(hovered_edge.x, hovered_edge.y):
 			_set_status(GameState.build.last_error)
@@ -261,6 +309,42 @@ func _sell_monster(monster_id: int) -> void:
 		_refresh()
 		return
 	_set_status("Monster sold — +%dg refunded (50%%)." % refund)
+	_refresh()
+
+
+## Sells the room's trap through BuildSystem. One trap per room, so the room id
+## is the sale identity; the pin clears whether the refund succeeds or fails.
+func _sell_trap(room_id: int) -> void:
+	var refund: int = unit_view.trap_sell_refund(room_id)
+	var room: RoomState = (
+		GameState.graph.get_room(room_id) if GameState.graph != null else null
+	)
+	var trap_name: String = (
+		"Trap" if room == null or room.trap == null else room.trap.display_name()
+	)
+	unit_view.set_pinned_trap(-1)
+	unit_view.set_hovered_trap(-1)
+	if not GameState.build.sell_trap(room_id):
+		_set_status(GameState.build.last_error)
+		_refresh()
+		return
+	_set_status("%s sold — +%dg refunded (50%%)." % [trap_name, refund])
+	_refresh()
+
+
+## Sells a built corridor through BuildSystem. The forged button is disabled
+## when the link is the only path to the Hoard (or the locked door itself), so
+## the controller also guards before clearing the pin.
+func _sell_corridor(edge: Vector2i) -> void:
+	var link: String = "%s–%s" % [_room_name(edge.x), _room_name(edge.y)]
+	var refund: int = unit_view.corridor_sell_refund(edge)
+	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
+	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
+	if not GameState.build.sell_corridor(edge.x, edge.y):
+		_set_status(GameState.build.last_error)
+		_refresh()
+		return
+	_set_status("Corridor %s sold — +%dg refunded (50%%)." % [link, refund])
 	_refresh()
 
 
@@ -598,6 +682,8 @@ func _select_lock() -> void:
 	selected_item_id = ""
 	selected_egg_id = ""
 	selected_reserve_id = -1
+	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
+	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
 	hud.set_selected_lock()
 	_set_status("Lock + key — %dg. Click a built corridor gap." % DataDB.get_cost("lock_and_key"))
 
@@ -660,13 +746,36 @@ func _update_hover_at(mouse: Vector2) -> void:
 		overlay.queue_redraw()
 		hud.set_help(_help_text())
 	# Keep the sell button alive while the pointer moves from the token to it,
-	# then let the pinned id take over after a click.
-	var sell_owner: int = unit_view.sell_button_at_position(mouse)
-	var monster: MonsterState = unit_view.monster_at_position(mouse)
-	var monster_id: int = sell_owner if sell_owner > 0 else (
-		-1 if monster == null else monster.instance_id
-	)
-	unit_view.set_hovered_monster(monster_id)
+	# then let the pinned id take over after a click. Only one of the two
+	# affordances is hovered at a time; the forged button owns the pointer first.
+	var sell_target: Dictionary = unit_view.sell_button_target_at_position(mouse)
+	var sell_kind: String = str(sell_target.get("kind", ""))
+	var hovered_monster: int = -1
+	var hovered_trap: int = -1
+	var corridor_edge: Vector2i = DungeonGraph.INVALID_EDGE
+	if sell_kind == "monster":
+		hovered_monster = int(sell_target["id"])
+	elif sell_kind == "trap":
+		hovered_trap = int(sell_target["id"])
+	elif sell_kind == "corridor":
+		corridor_edge = sell_target["edge"]
+	else:
+		var monster: MonsterState = unit_view.monster_at_position(mouse)
+		if monster != null:
+			hovered_monster = monster.instance_id
+		else:
+			var trap: TrapState = unit_view.trap_at_position(mouse)
+			if trap != null:
+				hovered_trap = trap.room_id
+			else:
+				corridor_edge = unit_view.corridor_at_position(mouse)
+	# While the lock card is armed, the gap click places the door; hide the
+	# corridor sell button so it cannot steal that click.
+	if selected_kind == HUD.SELECT_LOCK:
+		corridor_edge = DungeonGraph.INVALID_EDGE
+	unit_view.set_hovered_monster(hovered_monster)
+	unit_view.set_hovered_trap(hovered_trap)
+	unit_view.set_hovered_corridor(corridor_edge)
 
 
 func _refresh() -> void:
@@ -711,6 +820,22 @@ func _help_text() -> String: #usually unnecc.
 	if GameState.phase == GameState.Phase.RESULTS:
 		return " "
 	if GameState.phase == GameState.Phase.BUILD:
+		if (
+			hovered_edge != DungeonGraph.INVALID_EDGE
+			and GameState.graph != null
+			and GameState.graph.has_corridor(hovered_edge.x, hovered_edge.y)
+		):
+			if selected_kind == HUD.SELECT_LOCK:
+				return "Lock + key — click this corridor to place the door"
+			var sale_error: String = RoomValidator.corridor_sale_error(
+				GameState.graph, hovered_edge.x, hovered_edge.y
+			)
+			if not sale_error.is_empty():
+				return sale_error
+			if GameState.build != null:
+				return "Corridor — click to sell for %dg (50%%)" % (
+					GameState.build.corridor_sell_refund()
+				)
 		if hovered_room >= 0 and GameState.graph != null:
 			var room: RoomState = GameState.graph.get_room(hovered_room)
 			if room != null and not room.eggs.is_empty():
@@ -935,6 +1060,48 @@ func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 		_hero_name(hero_id), _trap_name(trap_id), _room_name(room_id)
 	])
 	raid_view.queue_redraw()
+
+
+func _on_unit_damaged(_unit_id: int, room_id: int, damage: int, source: String) -> void:
+	if vfx_layer == null or GameState.graph == null:
+		return
+	vfx_layer.spawn_damage(GameState.graph.room_center_px(room_id), damage, source)
+
+
+func _on_hero_damaged(hero_id: int, room_id: int, damage: int, source: String) -> void:
+	if vfx_layer == null:
+		return
+	vfx_layer.spawn_damage(_hero_world_position(hero_id, room_id), damage, source)
+
+
+func _on_bounty_paid(amount: int, room_id: int, hero_id: int) -> void:
+	hud.pulse_hoard(true)
+	if vfx_layer == null:
+		return
+	vfx_layer.spawn_coin(
+		_hero_world_position(hero_id, room_id), amount, true, hud.hoard_screen_position()
+	)
+
+
+func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
+	hud.pulse_hoard(false)
+	if vfx_layer == null:
+		return
+	vfx_layer.spawn_coin(
+		_hero_world_position(hero_id, room_id), amount, false, hud.hoard_screen_position()
+	)
+
+
+## World-space anchor for a hero token, falling back to its room if the raid has
+## already cleared. The VFX layer shares the Dungeon Node2D's coordinate space.
+func _hero_world_position(hero_id: int, room_id: int) -> Vector2:
+	if GameState.raid != null:
+		for hero in GameState.raid.heroes:
+			if hero.id == hero_id:
+				return hero.position_px
+	if GameState.graph != null:
+		return GameState.graph.room_center_px(room_id)
+	return Vector2.ZERO
 
 
 func _trap_name(trap_id: String) -> String:

@@ -67,10 +67,36 @@ func _run() -> void:
 
 	var slime_button: Button = egg_buttons["slime"]
 	var slime_detail: Label = details["slime"]
+	var slime_row: Panel = hud.monster_rows["slime"]
+	_check(
+		slime_detail.text.begins_with("1 DAY TILL HATCH"),
+		"the hover detail leads with days till hatch"
+	)
+	_check(
+		details["zombie"].text.begins_with("2 DAYS TILL HATCH"),
+		"a two-raid egg shows two days till hatch"
+	)
+	_check(
+		is_equal_approx(slime_row.custom_minimum_size.y, hud.MONSTER_ROW_HEIGHT),
+		"the collapsed row keeps the card height plus its description footer"
+	)
 	slime_button.mouse_entered.emit()
 	_check(slime_detail.visible, "hovering Buy Egg expands the row description")
+	_check(
+		slime_row.custom_minimum_size.y > hud.MONSTER_ROW_HEIGHT,
+		"the hovered row asks for extra height"
+	)
+	await process_frame
+	_check(
+		slime_row.size.y > hud.MONSTER_ROW_HEIGHT,
+		"the row actually grows to fit the description"
+	)
 	slime_button.mouse_exited.emit()
 	_check(not slime_detail.visible, "leaving Buy Egg collapses it again")
+	_check(
+		is_equal_approx(slime_row.custom_minimum_size.y, hud.MONSTER_ROW_HEIGHT),
+		"collapsing restores the card height"
+	)
 
 	# The refresh path rebuilds tooltips after a level gate changes.
 	state.run.level = 12

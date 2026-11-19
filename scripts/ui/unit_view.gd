@@ -41,9 +41,87 @@ const SELL_EDGE: Color = Color(0.04, 0.03, 0.02, 0.98)
 const SELL_FACE: Color = Color(0.18, 0.13, 0.05, 0.97)
 const SELL_FACE_DARK: Color = Color(0.07, 0.05, 0.02, 0.97)
 const SELL_RING: Color = Color(1.0, 0.84, 0.34, 0.95)
+const SELL_DISABLED_GLOW: Color = Color(0.62, 0.64, 0.68, 0.9)
+const SELL_DISABLED_FACE: Color = Color(0.14, 0.14, 0.15, 0.97)
+const SELL_DISABLED_EDGE: Color = Color(0.28, 0.29, 0.31, 0.95)
+
+## Hit feedback: a short white flash and a brief squash/stretch punch. Timers
+## are presentation-only and decay in _process.
+const HIT_FLASH_SECONDS: float = 0.1
+const HIT_PUNCH_SECONDS: float = 0.14
+const HIT_PUNCH_SCALE: float = 1.28
 
 var hovered_monster_id: int = -1
 var pinned_monster_id: int = -1
+## One trap per room, so the room id is its sell identity.
+var hovered_trap_room: int = -1
+var pinned_trap_room: int = -1
+## Built corridor gaps are sold as an edge (low id, high id). A disabled sale
+## still draws a grey button so the hover explains why it cannot be sold.
+var hovered_corridor: Vector2i = DungeonGraph.INVALID_EDGE
+var pinned_corridor: Vector2i = DungeonGraph.INVALID_EDGE
+var _monster_hits: Dictionary = {}
+var _egg_hits: Dictionary = {}
+
+
+func _ready() -> void:
+	set_process(true)
+	var bus = get_node_or_null("/root/EventBus")
+	if bus != null:
+		bus.unit_damaged.connect(_on_unit_damaged)
+
+
+func _process(delta: float) -> void:
+	var active: bool = _decay_hits(_monster_hits, delta)
+	active = _decay_hits(_egg_hits, delta) or active
+	if active or not _monster_hits.is_empty() or not _egg_hits.is_empty():
+		queue_redraw()
+
+
+func _decay_hits(store: Dictionary, delta: float) -> bool:
+	if store.is_empty():
+		return false
+	var changed: bool = false
+	for id in store.keys():
+		var entry: Dictionary = store[id]
+		var flash: float = maxf(0.0, float(entry.get("flash", 0.0)) - delta)
+		var punch: float = maxf(0.0, float(entry.get("punch", 0.0)) - delta)
+		if flash <= 0.0 and punch <= 0.0:
+			store.erase(id)
+		else:
+			store[id] = {"flash": flash, "punch": punch}
+		changed = true
+	return changed
+
+
+func _on_unit_damaged(unit_id: int, _room_id: int, _damage: int, _source: String) -> void:
+	if _find_egg(unit_id) != null:
+		_egg_hits[unit_id] = {"flash": HIT_FLASH_SECONDS, "punch": HIT_PUNCH_SECONDS}
+	else:
+		_monster_hits[unit_id] = {"flash": HIT_FLASH_SECONDS, "punch": HIT_PUNCH_SECONDS}
+	queue_redraw()
+
+
+func _find_egg(egg_id: int) -> EggState:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return null
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for egg in room.eggs:
+			if egg != null and egg.instance_id == egg_id:
+				return egg
+	return null
+
+
+func _hit_scale(entry: Dictionary) -> float:
+	var punch: float = float(entry.get("punch", 0.0))
+	if punch <= 0.0:
+		return 1.0
+	var t: float = punch / HIT_PUNCH_SECONDS
+	return 1.0 + (HIT_PUNCH_SCALE - 1.0) * t
 
 
 func _draw() -> void:
@@ -57,9 +135,11 @@ func _draw() -> void:
 		if not room.monsters.is_empty() or not room.eggs.is_empty():
 			for slot_info in _room_slot_infos(graph, room):
 				if slot_info["kind"] == "monster":
-					_draw_monster(slot_info["position"], slot_info["slot"])
+					var monster: MonsterState = slot_info["slot"]
+					_draw_monster(slot_info["position"], monster, _monster_hits.get(monster.instance_id, {}))
 				else:
-					_draw_egg(slot_info["position"], slot_info["slot"])
+					var egg: EggState = slot_info["slot"]
+					_draw_egg(slot_info["position"], egg, _egg_hits.get(egg.instance_id, {}))
 		if room.trap != null:
 			_draw_trap(graph, room)
 	_draw_sell_affordance()
@@ -112,6 +192,10 @@ func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]
 func clear_sell_target() -> void:
 	hovered_monster_id = -1
 	pinned_monster_id = -1
+	hovered_trap_room = -1
+	pinned_trap_room = -1
+	hovered_corridor = DungeonGraph.INVALID_EDGE
+	pinned_corridor = DungeonGraph.INVALID_EDGE
 	queue_redraw()
 
 
@@ -129,18 +213,83 @@ func set_pinned_monster(monster_id: int) -> void:
 	queue_redraw()
 
 
-func active_sell_monster_id() -> int:
+func set_hovered_trap(room_id: int) -> void:
+	if room_id == hovered_trap_room:
+		return
+	hovered_trap_room = room_id
+	queue_redraw()
+
+
+func set_pinned_trap(room_id: int) -> void:
+	if room_id == pinned_trap_room:
+		return
+	pinned_trap_room = room_id
+	queue_redraw()
+
+
+func set_hovered_corridor(edge: Vector2i) -> void:
+	if edge == hovered_corridor:
+		return
+	hovered_corridor = edge
+	queue_redraw()
+
+
+func set_pinned_corridor(edge: Vector2i) -> void:
+	if edge == pinned_corridor:
+		return
+	pinned_corridor = edge
+	queue_redraw()
+
+
+## Hover wins over pin, and a hovered monster/trap displaces a pinned one so
+## only one forged button is ever live.
+func _active_sell_target() -> Dictionary:
 	if GameState.phase != GameState.Phase.BUILD:
-		return -1
+		return {}
 	if hovered_monster_id > 0 and not _find_monster_info(hovered_monster_id).is_empty():
-		return hovered_monster_id
+		return {"kind": "monster", "id": hovered_monster_id}
+	if hovered_trap_room >= 0 and not _find_trap_info(hovered_trap_room).is_empty():
+		return {"kind": "trap", "id": hovered_trap_room}
+	if (
+		hovered_corridor != DungeonGraph.INVALID_EDGE
+		and not _find_corridor_info(hovered_corridor).is_empty()
+	):
+		return {"kind": "corridor", "edge": hovered_corridor}
 	if pinned_monster_id > 0 and not _find_monster_info(pinned_monster_id).is_empty():
-		return pinned_monster_id
-	return -1
+		return {"kind": "monster", "id": pinned_monster_id}
+	if pinned_trap_room >= 0 and not _find_trap_info(pinned_trap_room).is_empty():
+		return {"kind": "trap", "id": pinned_trap_room}
+	if (
+		pinned_corridor != DungeonGraph.INVALID_EDGE
+		and not _find_corridor_info(pinned_corridor).is_empty()
+	):
+		return {"kind": "corridor", "edge": pinned_corridor}
+	return {}
+
+
+func active_sell_monster_id() -> int:
+	var target: Dictionary = _active_sell_target()
+	if str(target.get("kind", "")) != "monster":
+		return -1
+	return int(target.get("id", -1))
+
+
+func active_sell_trap_room() -> int:
+	var target: Dictionary = _active_sell_target()
+	if str(target.get("kind", "")) != "trap":
+		return -1
+	return int(target.get("id", -1))
+
+
+func active_sell_corridor_edge() -> Vector2i:
+	var target: Dictionary = _active_sell_target()
+	if str(target.get("kind", "")) != "corridor":
+		return DungeonGraph.INVALID_EDGE
+	return target.get("edge", DungeonGraph.INVALID_EDGE)
 
 
 func has_sell_button() -> bool:
-	return active_sell_monster_id() > 0
+	return not _active_sell_target().is_empty()
 
 
 func monster_position(monster_id: int) -> Vector2:
@@ -170,18 +319,102 @@ func monster_at_position(position: Vector2) -> MonsterState:
 	return best
 
 
+## The built corridor whose wall gap contains [param position], or
+## [constant DungeonGraph.INVALID_EDGE]. Bare gaps are purchase targets, not
+## sale targets, so they are ignored here.
+func corridor_at_position(position: Vector2) -> Vector2i:
+	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
+		return DungeonGraph.INVALID_EDGE
+	var graph: DungeonGraph = GameState.graph
+	var tile := Vector2i(
+		floori(position.x / DungeonGraph.TILE_SIZE),
+		floori(position.y / DungeonGraph.TILE_SIZE)
+	)
+	var edge: Vector2i = graph.edge_at_tile(tile)
+	if edge == DungeonGraph.INVALID_EDGE:
+		return DungeonGraph.INVALID_EDGE
+	if not graph.has_corridor(edge.x, edge.y):
+		return DungeonGraph.INVALID_EDGE
+	return edge
+
+
+func corridor_position(edge: Vector2i) -> Vector2:
+	var info: Dictionary = _find_corridor_info(edge)
+	return Vector2.ZERO if info.is_empty() else info["position"]
+
+
+func corridor_sell_refund(edge: Vector2i) -> int:
+	if _find_corridor_info(edge).is_empty() or GameState.build == null:
+		return 0
+	return GameState.build.corridor_sell_refund()
+
+
+## The player-facing reason the corridor cannot be sold, or "" when it can.
+func corridor_sell_error(edge: Vector2i) -> String:
+	if _find_corridor_info(edge).is_empty():
+		return "There is no corridor to sell."
+	return RoomValidator.corridor_sale_error(GameState.graph, edge.x, edge.y)
+
+
+func corridor_sell_enabled(edge: Vector2i) -> bool:
+	return (
+		not _find_corridor_info(edge).is_empty()
+		and corridor_sell_error(edge).is_empty()
+	)
+
+
+func corridor_sell_button_rect(edge: Vector2i) -> Rect2:
+	var info: Dictionary = _find_corridor_info(edge)
+	if info.is_empty():
+		return Rect2()
+	return _sell_button_rect(
+		_sell_text(corridor_sell_refund(edge)), info["position"], 0.0
+	)
+
+
 func sell_button_rect(monster_id: int) -> Rect2:
 	var info: Dictionary = _find_monster_info(monster_id)
 	if info.is_empty():
 		return Rect2()
 	var monster: MonsterState = info["slot"]
-	var label: String = _sell_label(monster)
+	return _sell_button_rect(_sell_text(monster.sell_refund()), info["position"], TOKEN_RADIUS)
+
+
+## Returns {"kind": "monster"/"trap"/"corridor", ...} when the pointer is on the
+## live forged button, else {}. A corridor whose sale would break the Hoard path
+## (or the locked door) still draws a grey button but never returns a target.
+func sell_button_target_at_position(position: Vector2) -> Dictionary:
+	var target: Dictionary = _active_sell_target()
+	if target.is_empty():
+		return {}
+	var kind: String = str(target["kind"])
+	var button: Rect2 = Rect2()
+	if kind == "monster":
+		button = sell_button_rect(int(target["id"]))
+	elif kind == "trap":
+		button = trap_sell_button_rect(int(target["id"]))
+	else:
+		var edge: Vector2i = target["edge"]
+		if not corridor_sell_enabled(edge):
+			return {}
+		button = corridor_sell_button_rect(edge)
+	return target if button.has_point(position) else {}
+
+
+func sell_button_at_position(position: Vector2) -> int:
+	var target: Dictionary = sell_button_target_at_position(position)
+	if str(target.get("kind", "")) != "monster":
+		return -1
+	return int(target.get("id", -1))
+
+
+func _sell_button_rect(label: String, anchor: Vector2, radius: float) -> Rect2:
 	var text_size: Vector2 = SELL_FONT.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, SELL_FONT_SIZE
 	)
 	var width: float = maxf(SELL_BUTTON_MIN_WIDTH, text_size.x + SELL_BUTTON_PAD_X)
-	var center: Vector2 = info["position"] + Vector2(
-		0.0, -TOKEN_RADIUS - SELL_BUTTON_GAP - SELL_BUTTON_HEIGHT * 0.5
+	var center: Vector2 = anchor + Vector2(
+		0.0, -radius - SELL_BUTTON_GAP - SELL_BUTTON_HEIGHT * 0.5
 	)
 	return Rect2(
 		center - Vector2(width * 0.5, SELL_BUTTON_HEIGHT * 0.5),
@@ -189,17 +422,39 @@ func sell_button_rect(monster_id: int) -> Rect2:
 	)
 
 
-func sell_button_at_position(position: Vector2) -> int:
-	if not has_sell_button():
-		return -1
-	var ids: Array[int] = []
-	for monster_id in [active_sell_monster_id(), pinned_monster_id, hovered_monster_id]:
-		if monster_id > 0 and not ids.has(monster_id):
-			ids.append(monster_id)
-	for monster_id in ids:
-		if sell_button_rect(monster_id).has_point(position):
-			return monster_id
-	return -1
+func trap_at_position(position: Vector2) -> TrapState:
+	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
+		return null
+	var graph: DungeonGraph = GameState.graph
+	var best: TrapState = null
+	var best_distance: float = TRAP_RADIUS + 4.0
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null or room.trap == null:
+			continue
+		var distance: float = _trap_position(graph, room).distance_to(position)
+		if distance <= best_distance:
+			best = room.trap
+			best_distance = distance
+	return best
+
+
+func trap_position(room_id: int) -> Vector2:
+	var info: Dictionary = _find_trap_info(room_id)
+	return Vector2.ZERO if info.is_empty() else info["position"]
+
+
+func trap_sell_refund(room_id: int) -> int:
+	var info: Dictionary = _find_trap_info(room_id)
+	return 0 if info.is_empty() else (info["slot"] as TrapState).sell_refund()
+
+
+func trap_sell_button_rect(room_id: int) -> Rect2:
+	var info: Dictionary = _find_trap_info(room_id)
+	if info.is_empty():
+		return Rect2()
+	var trap: TrapState = info["slot"]
+	return _sell_button_rect(_sell_text(trap.sell_refund()), info["position"], TRAP_RADIUS)
 
 
 func _all_monster_infos(graph: DungeonGraph) -> Array[Dictionary]:
@@ -224,26 +479,84 @@ func _find_monster_info(monster_id: int) -> Dictionary:
 	return {}
 
 
-func _sell_label(monster: MonsterState) -> String:
-	return "SELL %dg" % monster.sell_refund()
+func _find_trap_info(room_id: int) -> Dictionary:
+	if GameState.graph == null or room_id < 0:
+		return {}
+	var room: RoomState = GameState.graph.get_room(room_id)
+	if room == null or room.trap == null:
+		return {}
+	return {
+		"kind": "trap",
+		"slot": room.trap,
+		"position": _trap_position(GameState.graph, room),
+	}
+
+
+func _find_corridor_info(edge: Vector2i) -> Dictionary:
+	if GameState.graph == null or edge == DungeonGraph.INVALID_EDGE:
+		return {}
+	if not GameState.graph.has_corridor(edge.x, edge.y):
+		return {}
+	var gap: Rect2 = GameState.graph.edge_rect_px(edge.x, edge.y)
+	if gap.size == Vector2.ZERO:
+		return {}
+	return {
+		"kind": "corridor",
+		"edge": edge,
+		"position": gap.get_center(),
+	}
+
+
+func _trap_position(graph: DungeonGraph, room: RoomState) -> Vector2:
+	return graph.room_center_px(room.id) + Vector2(0.0, TOKEN_OFFSET_Y)
+
+
+func _sell_text(refund: int) -> String:
+	return "SELL %dg" % refund
 
 
 func _draw_sell_affordance() -> void:
-	var monster_id: int = active_sell_monster_id()
-	if monster_id <= 0:
+	var target: Dictionary = _active_sell_target()
+	if target.is_empty():
 		return
-	var info: Dictionary = _find_monster_info(monster_id)
-	if info.is_empty():
+	var kind: String = str(target["kind"])
+	if kind == "monster":
+		var info: Dictionary = _find_monster_info(int(target["id"]))
+		if info.is_empty():
+			return
+		var position: Vector2 = info["position"]
+		draw_arc(position, TOKEN_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
+		var monster: MonsterState = info["slot"]
+		_draw_sell_button(sell_button_rect(int(target["id"])), _sell_text(monster.sell_refund()))
 		return
-	var position: Vector2 = info["position"]
-	draw_arc(position, TOKEN_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
-	_draw_sell_button(sell_button_rect(monster_id), info["slot"])
+	if kind == "corridor":
+		var edge: Vector2i = target["edge"]
+		var corridor_info: Dictionary = _find_corridor_info(edge)
+		if corridor_info.is_empty():
+			return
+		var gap: Rect2 = GameState.graph.edge_rect_px(edge.x, edge.y)
+		draw_rect(gap, SELL_RING, false, 1.5)
+		var enabled: bool = corridor_sell_enabled(edge)
+		_draw_sell_button(
+			corridor_sell_button_rect(edge), _sell_text(corridor_sell_refund(edge)), enabled
+		)
+		return
+	var trap_info: Dictionary = _find_trap_info(int(target["id"]))
+	if trap_info.is_empty():
+		return
+	var trap_position_px: Vector2 = trap_info["position"]
+	draw_arc(trap_position_px, TRAP_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
+	var trap: TrapState = trap_info["slot"]
+	_draw_sell_button(trap_sell_button_rect(int(target["id"])), _sell_text(trap.sell_refund()))
 
 
-func _draw_sell_button(button: Rect2, monster: MonsterState) -> void:
+func _draw_sell_button(button: Rect2, label: String, enabled: bool = true) -> void:
 	if button.size == Vector2.ZERO:
 		return
-	draw_rect(button.grow(2.0), Color(SELL_GLOW.r, SELL_GLOW.g, SELL_GLOW.b, 0.22), false, 1.0)
+	var glow: Color = SELL_GLOW if enabled else SELL_DISABLED_GLOW
+	var face: Color = SELL_FACE if enabled else SELL_DISABLED_FACE
+	var edge_color: Color = SELL_EDGE if enabled else SELL_DISABLED_EDGE
+	draw_rect(button.grow(2.0), Color(glow.r, glow.g, glow.b, 0.22), false, 1.0)
 	draw_rect(
 		Rect2(button.position + Vector2(2.0, 2.0), button.size),
 		Color(0.0, 0.0, 0.0, 0.6),
@@ -252,24 +565,23 @@ func _draw_sell_button(button: Rect2, monster: MonsterState) -> void:
 	draw_rect(button, SELL_FACE_DARK, true)
 	draw_rect(
 		Rect2(button.position + Vector2(2.0, 2.0), Vector2(button.size.x - 4.0, button.size.y * 0.5 - 2.0)),
-		SELL_FACE,
+		face,
 		true
 	)
 	draw_rect(
 		Rect2(button.position + Vector2(2.0, 2.0), button.size - Vector2(4.0, 4.0)),
-		Color(SELL_GLOW.r, SELL_GLOW.g, SELL_GLOW.b, 0.18),
+		Color(glow.r, glow.g, glow.b, 0.18),
 		true
 	)
-	draw_rect(button, SELL_EDGE, false, 1.0)
+	draw_rect(button, edge_color, false, 1.0)
 	var top_left: Vector2 = button.position + Vector2(1.0, 1.0)
 	var top_right: Vector2 = Vector2(button.end.x - 1.0, button.position.y + 1.0)
 	var bottom_left: Vector2 = Vector2(button.position.x + 1.0, button.end.y - 1.0)
 	var bottom_right: Vector2 = button.end - Vector2(1.0, 1.0)
-	draw_line(top_left, top_right, SELL_GLOW, 1.0)
-	draw_line(top_left, bottom_left, SELL_GLOW, 1.0)
-	draw_line(bottom_left, bottom_right, SELL_EDGE, 1.0)
-	draw_line(top_right, bottom_right, SELL_EDGE, 1.0)
-	var label: String = _sell_label(monster)
+	draw_line(top_left, top_right, glow, 1.0)
+	draw_line(top_left, bottom_left, glow, 1.0)
+	draw_line(bottom_left, bottom_right, edge_color, 1.0)
+	draw_line(top_right, bottom_right, edge_color, 1.0)
 	var label_size: Vector2 = SELL_FONT.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, SELL_FONT_SIZE
 	)
@@ -283,7 +595,7 @@ func _draw_sell_button(button: Rect2, monster: MonsterState) -> void:
 	)
 	draw_string(
 		SELL_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
-		SELL_FONT_SIZE, SELL_GLOW
+		SELL_FONT_SIZE, glow
 	)
 
 
@@ -291,27 +603,31 @@ func _draw_sell_button(button: Rect2, monster: MonsterState) -> void:
 ## one dark pip per completed raid still required. Heroes can damage it during a
 ## raid, so it also shows an HP bar; a gold ring means it hatches at the next
 ## RESULTS -> BUILD transition if it survives.
-func _draw_egg(position: Vector2, egg: EggState) -> void:
-	var outline := _ellipse_points(position, EGG_RADIUS_X + 1.4, EGG_RADIUS_Y + 1.4, 18)
+func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
+	var scale: float = _hit_scale(hit)
+	var flash: float = clampf(float(hit.get("flash", 0.0)) / HIT_FLASH_SECONDS, 0.0, 1.0)
+	var rx: float = EGG_RADIUS_X * scale
+	var ry: float = EGG_RADIUS_Y * scale
+	var outline := _ellipse_points(position, rx + 1.4, ry + 1.4, 18)
 	draw_colored_polygon(outline, OUTLINE)
-	var shell := _ellipse_points(position, EGG_RADIUS_X, EGG_RADIUS_Y, 18)
-	draw_colored_polygon(shell, EGG_SHELL)
-	var speck_color: Color = _monster_color(egg.monster_id())
+	var shell := _ellipse_points(position, rx, ry, 18)
+	draw_colored_polygon(shell, EGG_SHELL.lerp(Color.WHITE, flash))
+	var speck_color: Color = _monster_color(egg.monster_id()).lerp(Color.WHITE, flash)
 	speck_color.a = 0.9
-	draw_circle(position + Vector2(-1.3, -2.2), 1.2, speck_color)
-	draw_circle(position + Vector2(1.6, 0.4), 1.0, speck_color)
-	draw_circle(position + Vector2(-0.6, 2.4), 0.9, speck_color)
+	draw_circle(position + Vector2(-1.3, -2.2) * scale, 1.2 * scale, speck_color)
+	draw_circle(position + Vector2(1.6, 0.4) * scale, 1.0 * scale, speck_color)
+	draw_circle(position + Vector2(-0.6, 2.4) * scale, 0.9 * scale, speck_color)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
-		_draw_hp_bar(position, egg.hp, egg.max_hp)
+		_draw_hp_bar(position, egg.hp, egg.max_hp, ry)
 	var pips: int = egg.raids_left
 	if pips <= 0:
-		var ring := _ellipse_points(position, EGG_RADIUS_X + 2.6, EGG_RADIUS_Y + 2.6, 18)
+		var ring := _ellipse_points(position, rx + 2.6, ry + 2.6, 18)
 		ring.append(ring[0])
 		draw_polyline(ring, EGG_READY, 1.2, true)
 		return
 	var start_x: float = -float(pips - 1) * 1.8
 	for index in pips:
-		draw_circle(position + Vector2(start_x + float(index) * 3.6, EGG_RADIUS_Y + 3.0), 1.1, EGG_PIP)
+		draw_circle(position + Vector2(start_x + float(index) * 3.6, ry + 3.0), 1.1, EGG_PIP)
 
 
 func _ellipse_points(
@@ -324,20 +640,23 @@ func _ellipse_points(
 	return points
 
 
-func _draw_monster(position: Vector2, monster: MonsterState) -> void:
-	_draw_token(position, monster)
+func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {}) -> void:
+	var scale: float = _hit_scale(hit)
+	var flash: float = clampf(float(hit.get("flash", 0.0)) / HIT_FLASH_SECONDS, 0.0, 1.0)
+	_draw_token(position, monster, scale, flash)
 	if not monster.item_id.is_empty():
-		_draw_item_mark(position)
+		_draw_item_mark(position, scale)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
-		_draw_hp_bar(position, monster.hp, monster.max_hp)
+		_draw_hp_bar(position, monster.hp, monster.max_hp, TOKEN_RADIUS * scale)
 	if not monster.is_alive():
-		_draw_downed_mark(position)
+		_draw_downed_mark(position, scale)
 
 
 ## Small gold pip marks an equipped item; the item slot rides the token.
-func _draw_item_mark(position: Vector2) -> void:
-	draw_circle(position + Vector2(TOKEN_RADIUS - 1.0, -TOKEN_RADIUS + 1.0), 2.4, OUTLINE)
-	draw_circle(position + Vector2(TOKEN_RADIUS - 1.0, -TOKEN_RADIUS + 1.0), 1.6, ITEM_GOLD)
+func _draw_item_mark(position: Vector2, scale: float = 1.0) -> void:
+	var r: float = TOKEN_RADIUS * scale
+	draw_circle(position + Vector2(r - 1.0, -r + 1.0), 2.4 * scale, OUTLINE)
+	draw_circle(position + Vector2(r - 1.0, -r + 1.0), 1.6 * scale, ITEM_GOLD)
 
 
 ## A trap room shows one glyph: red while armed, grey when its masterwork uses
@@ -345,7 +664,7 @@ func _draw_item_mark(position: Vector2) -> void:
 ## during the raid so they read as silent.
 func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 	var trap: TrapState = room.trap
-	var center: Vector2 = graph.room_center_px(room.id) + Vector2(0.0, TOKEN_OFFSET_Y)
+	var center: Vector2 = _trap_position(graph, room)
 	var color: Color = TRAP_SPENT if trap.is_exhausted() else TRAP_ARMED
 	if trap.revealed:
 		color = TRAP_REVEALED
@@ -361,17 +680,21 @@ func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 	draw_polyline(points, OUTLINE, 1.5, true)
 
 
-func _draw_token(position: Vector2, monster: MonsterState) -> void:
+func _draw_token(
+	position: Vector2, monster: MonsterState, scale: float = 1.0, flash: float = 0.0
+) -> void:
 	var color: Color = DOWNED_COLOR if not monster.is_alive() else _monster_color(monster.def_id)
-	draw_circle(position, TOKEN_RADIUS + 1.5, OUTLINE)
-	draw_circle(position, TOKEN_RADIUS, color)
+	color = color.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
+	var r: float = TOKEN_RADIUS * scale
+	draw_circle(position, r + 1.5, OUTLINE)
+	draw_circle(position, r, color)
 
 
-func _draw_hp_bar(position: Vector2, hp: int, max_hp: int) -> void:
+func _draw_hp_bar(position: Vector2, hp: int, max_hp: int, radius: float = TOKEN_RADIUS) -> void:
 	if max_hp <= 0:
 		return
 	var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
-	var top_left := position + Vector2(-HP_WIDTH * 0.5, -TOKEN_RADIUS - 8.0)
+	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - 8.0)
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH, HP_HEIGHT)), HP_BACK, true)
 	if ratio <= 0.0:
 		return
@@ -383,16 +706,17 @@ func _draw_hp_bar(position: Vector2, hp: int, max_hp: int) -> void:
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH * ratio, HP_HEIGHT)), fill_color, true)
 
 
-func _draw_downed_mark(position: Vector2) -> void:
+func _draw_downed_mark(position: Vector2, scale: float = 1.0) -> void:
+	var d: float = 3.0 * scale
 	draw_line(
-		position + Vector2(-3.0, -3.0),
-		position + Vector2(3.0, 3.0),
+		position + Vector2(-d, -d),
+		position + Vector2(d, d),
 		OUTLINE,
 		1.5
 	)
 	draw_line(
-		position + Vector2(3.0, -3.0),
-		position + Vector2(-3.0, 3.0),
+		position + Vector2(d, -d),
+		position + Vector2(-d, d),
 		OUTLINE,
 		1.5
 	)

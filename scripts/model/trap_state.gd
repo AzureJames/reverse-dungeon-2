@@ -55,6 +55,14 @@ func is_armed() -> bool:
 	return def != null and not is_exhausted() and cooldown_ticks <= 0
 
 
+## BUILD sell value: 50% of the trap's purchase price, rounded down, 1g floor.
+## Re-arm fees and spent masterwork uses are not refunded.
+func sell_refund() -> int:
+	if def == null or def.cost <= 0:
+		return 0
+	return maxi(1, int(float(def.cost) * 0.5))
+
+
 func consume_use() -> void:
 	if is_limited() and uses_left > 0:
 		uses_left -= 1

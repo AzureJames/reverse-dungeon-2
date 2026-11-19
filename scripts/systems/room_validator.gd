@@ -21,9 +21,6 @@ const CONTENT_EGG: String = "egg"
 ## room's only trap slot, so the XOR rule is unchanged.
 const MONSTER_CAP: int = 4
 
-## A Key Room holds the key plus at most one monster slot (§4.2).
-const KEY_ROOM_MONSTER_CAP: int = 1
-
 
 ## Empty string when the corridor across the [param room_a]-[param room_b] gap
 ## can be bought. The edge must be an orthogonal lattice link with no corridor
@@ -50,6 +47,42 @@ static func corridor_error(graph: DungeonGraph, room_a: int, room_b: int) -> Str
 		return "Neither %s nor %s is open. Connect one of them first." % [
 			a.display_name(), b.display_name()
 		]
+	return ""
+
+
+## Empty string when the corridor between [param room_a] and [param room_b] can
+## be sold during BUILD. The one locked door can never be sold. Removing the link
+## must leave the Entrance on a path to the Hoard; when a lock exists, the Key
+## Room must also stay reachable without crossing the door.
+static func corridor_sale_error(graph: DungeonGraph, room_a: int, room_b: int) -> String:
+	if graph == null:
+		return MESSAGE_NO_BOARD
+	var a: RoomState = graph.get_room(room_a)
+	if a == null:
+		return "There is no room %d." % room_a
+	var b: RoomState = graph.get_room(room_b)
+	if b == null:
+		return "There is no room %d." % room_b
+	if room_a == room_b:
+		return "Pick two different rooms."
+	if not graph.are_adjacent(room_a, room_b):
+		return "%s and %s are not adjacent." % [a.display_name(), b.display_name()]
+	if not graph.has_corridor(room_a, room_b):
+		return "No corridor links %s and %s." % [a.display_name(), b.display_name()]
+	if graph.is_lock_edge(room_a, room_b):
+		return "The locked door cannot be sold."
+	var edge := Vector2i(mini(room_a, room_b), maxi(room_a, room_b))
+	var blocked: Array[Vector2i] = [edge]
+	if not _reachable_without_edges(
+		graph, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID, blocked
+	):
+		return "That corridor is the only path to the Hoard."
+	if graph.has_lock() and graph.key_room_id >= 0:
+		var key_blocked: Array[Vector2i] = [edge, graph.lock_edge]
+		if not _reachable_without_edges(
+			graph, DungeonGraph.ENTRANCE_ID, graph.key_room_id, key_blocked
+		):
+			return "That corridor is the only path to the Key Room."
 	return ""
 
 
@@ -84,9 +117,9 @@ static func lock_error(graph: DungeonGraph, room_a: int, room_b: int) -> String:
 ## Chooses the Key Room for a candidate lock: the eligible unlocked, non-fixed
 ## room nearest the entrance on the entrance side without crossing the door
 ## (fewest corridor hops, ties to the lowest room id). That is farthest from the
-## lock, so the key run re-walks every room before the door. Key rooms hold at
-## most one monster slot and no trap, so a crowded room is skipped. Returns -1
-## when none is legal.
+## lock, so the key run re-walks every room before the door. The key is a free
+## marker, so a crowded room or a trap room can still hold it. Returns -1 when
+## none is legal.
 static func key_room_for_lock(graph: DungeonGraph, room_a: int, room_b: int) -> int:
 	if graph == null or not graph.are_adjacent(room_a, room_b):
 		return -1
@@ -107,14 +140,10 @@ static func key_room_for_lock(graph: DungeonGraph, room_a: int, room_b: int) -> 
 	return best_id
 
 
-## True when a room can hold the key: open, normal, trap-free, and at most one
-## monster slot already in use.
+## True when a room can hold the key: open and normal. Contents never matter;
+## the key does not use a monster or trap slot.
 static func is_key_room_candidate(room: RoomState) -> bool:
-	if room == null or not room.unlocked or room.is_fixed():
-		return false
-	if room.has_trap():
-		return false
-	return room.content_slot_count() <= KEY_ROOM_MONSTER_CAP
+	return room != null and room.unlocked and not room.is_fixed()
 
 
 ## Corridor-hop distance from the entrance to every room reachable without
@@ -137,6 +166,33 @@ static func _entrance_hops_without_edge(
 	return distances
 
 
+## True when [param to_id] is reachable from [param from_id] while every edge in
+## [param blocked] is treated as missing.
+static func _reachable_without_edges(
+	graph: DungeonGraph,
+	from_id: int,
+	to_id: int,
+	blocked: Array[Vector2i]
+) -> bool:
+	if from_id == to_id:
+		return true
+	var seen: Dictionary = {from_id: true}
+	var frontier: Array[int] = [from_id]
+	var head: int = 0
+	while head < frontier.size():
+		var current: int = frontier[head]
+		head += 1
+		for next_id in graph.corridor_neighbors(current):
+			var pair := Vector2i(mini(current, next_id), maxi(current, next_id))
+			if blocked.has(pair) or seen.has(next_id):
+				continue
+			if next_id == to_id:
+				return true
+			seen[next_id] = true
+			frontier.append(next_id)
+	return false
+
+
 ## Empty string when [param content] can be placed in [param room_id].
 ## Content is [constant CONTENT_MONSTER], [constant CONTENT_EGG], or
 ## [constant CONTENT_TRAP]. Guards and eggs share the four monster slots.
@@ -150,11 +206,6 @@ static func content_error(graph: DungeonGraph, room_id: int, content: String) ->
 		return "Buy a corridor to %s first." % room.display_name()
 	if room.is_fixed():
 		return "%s cannot hold monsters, eggs, or traps." % room.display_name()
-	if graph.is_key_room(room_id):
-		if content == CONTENT_TRAP:
-			return "%s holds the key and cannot take a trap." % room.display_name()
-		if room.content_slot_count() >= KEY_ROOM_MONSTER_CAP:
-			return "%s holds the key and one monster slot; it is full." % room.display_name()
 	if content == CONTENT_TRAP:
 		if room.has_trap():
 			return "%s already holds a trap." % room.display_name()
@@ -198,9 +249,8 @@ static func board_errors(graph: DungeonGraph) -> PackedStringArray:
 			errors.append("Starting room %d is missing." % room_id)
 		elif not starting_room.unlocked:
 			errors.append("Starting room %d must be open." % room_id)
-	for edge in DungeonGraph.STARTING_CORRIDORS:
-		if not graph.has_corridor(edge.x, edge.y):
-			errors.append("Starting corridor %d-%d is missing." % [edge.x, edge.y])
+	# Starting corridors are sellable like any other link; only the rooms are
+	# permanent. Reachability below keeps a sale from cutting the Hoard off.
 	if not graph.is_reachable(DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID):
 		errors.append("Hoard is not reachable from the entrance.")
 	_append_lock_errors(graph, errors)
@@ -237,12 +287,6 @@ static func _append_lock_errors(graph: DungeonGraph, errors: PackedStringArray) 
 		errors.append("The Key Room is sealed.")
 	if key_room.is_fixed():
 		errors.append("The Key Room cannot be the entrance or hoard.")
-	if key_room.has_trap():
-		errors.append("The Key Room holds a trap.")
-	if key_room.content_slot_count() > KEY_ROOM_MONSTER_CAP:
-		errors.append("The Key Room holds %d monster slots (cap %d)." % [
-			key_room.content_slot_count(), KEY_ROOM_MONSTER_CAP
-		])
 	var distances: Dictionary = _entrance_hops_without_edge(graph, graph.lock_edge)
 	if not distances.has(graph.key_room_id):
 		errors.append("The Key Room is not reachable without crossing the lock.")
@@ -250,7 +294,7 @@ static func _append_lock_errors(graph: DungeonGraph, errors: PackedStringArray) 
 
 ## Room-content invariants: fixed rooms stay empty, locked rooms hold nothing,
 ## and every room is either <=4 monster slots (guards + eggs) OR one trap. The
-## Key Room is the exception: it holds the key plus at most one monster slot.
+## Key Room follows the same content rules; the key itself takes no slot.
 static func _append_content_errors(graph: DungeonGraph, errors: PackedStringArray) -> void:
 	var seen_units: Dictionary = {}
 	var seen_eggs: Dictionary = {}

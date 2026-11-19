@@ -32,6 +32,23 @@ func _run() -> void:
 		scene.queue_free()
 		_finish()
 		return
+	var bus = root.get_node_or_null("EventBus")
+	var unit_damaged_events: Array = []
+	var hero_damaged_events: Array = []
+	var bounty_events: Array = []
+	if bus != null:
+		bus.unit_damaged.connect(
+			func(unit_id: int, room_id: int, damage: int, source: String) -> void:
+				unit_damaged_events.append([unit_id, room_id, damage, source])
+		)
+		bus.hero_damaged.connect(
+			func(hero_id: int, room_id: int, damage: int, source: String) -> void:
+				hero_damaged_events.append([hero_id, room_id, damage, source])
+		)
+		bus.bounty_paid.connect(
+			func(amount: int, room_id: int, hero_id: int) -> void:
+				bounty_events.append([amount, room_id, hero_id])
+		)
 	var controller: Node = scene
 	controller.set_process(false)
 	var hud = scene.get_node_or_null("UI/HUD")
@@ -187,6 +204,21 @@ func _run() -> void:
 		state.raid.step()
 		guard += 1
 	_check(state.phase == state.Phase.RESULTS, "the fight ends in results")
+	_check(unit_damaged_events.size() > 0, "hero hits emit unit_damaged for VFX")
+	_check(hero_damaged_events.size() > 0, "monster hits emit hero_damaged for VFX")
+	var ultimate_hits: int = 0
+	for event in hero_damaged_events:
+		if str(event[3]) == "ultimate":
+			ultimate_hits += 1
+	_check(ultimate_hits >= 1, "the ultimate emits a gold damage event")
+	_check(bounty_events.size() == 2, "each downed hero emits a bounty coin event")
+	var vfx = scene.get_node_or_null("VfxLayer")
+	_check(vfx != null and vfx.get_child_count() > 0, "damage labels are spawned during the raid")
+	# Hit flash/squash: damage signals populate short-lived visual state.
+	unit_view._on_unit_damaged(999001, 1, 5, "hero")
+	_check(unit_view.get("_monster_hits").has(999001), "a monster hit records flash state")
+	raid_view._on_hero_damaged(999002, 1, 5, "monster")
+	_check(raid_view.get("_hero_hits").has(999002), "a hero hit records flash state")
 	_check(state.run.gold == 75, "two 10g bounties refill the hoard")
 	_check(int(state.last_raid_summary.get("downed", 0)) == 2, "both peasants are downed")
 	_check(int(state.last_raid_summary.get("bounty", 0)) == 20, "the summary reports the bounty")

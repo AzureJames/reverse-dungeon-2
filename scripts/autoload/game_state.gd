@@ -76,11 +76,13 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	run.gold_changed.connect(_on_gold_changed)
 	build.room_unlocked.connect(_on_room_unlocked)
 	build.corridor_bought.connect(_on_corridor_bought)
+	build.corridor_sold.connect(_on_corridor_sold)
 	build.lock_placed.connect(_on_lock_placed)
 	build.purchase_made.connect(_on_purchase_made)
 	build.purchase_refunded.connect(_on_purchase_refunded)
 	build.monster_placed.connect(_on_monster_placed)
 	build.monster_sold.connect(_on_monster_sold)
+	build.trap_sold.connect(_on_trap_sold)
 	build.reserve_placed.connect(_on_reserve_placed)
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
@@ -167,6 +169,10 @@ func start_raid() -> bool:
 	raid.trap_activated.connect(_on_trap_activated)
 	raid.trap_triggered.connect(_on_trap_triggered)
 	raid.trap_revealed.connect(_on_trap_revealed)
+	raid.unit_damaged.connect(_on_unit_damaged)
+	raid.hero_damaged.connect(_on_hero_damaged)
+	raid.bounty_paid.connect(_on_bounty_paid)
+	raid.theft_taken.connect(_on_theft_taken)
 	raid.lock_blocked.connect(_on_lock_blocked)
 	raid.lock_picked.connect(_on_lock_picked)
 	raid.key_retrieved.connect(_on_key_retrieved)
@@ -247,6 +253,10 @@ func _on_corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int
 	EventBus.corridor_bought.emit(room_a, room_b, unlocked_room, cost)
 
 
+func _on_corridor_sold(room_a: int, room_b: int, refund: int) -> void:
+	EventBus.corridor_sold.emit(room_a, room_b, refund)
+
+
 func _on_lock_placed(room_a: int, room_b: int, key_room_id: int, cost: int) -> void:
 	EventBus.lock_placed.emit(room_a, room_b, key_room_id, cost)
 
@@ -261,6 +271,10 @@ func _on_purchase_refunded(kind: String, room_id: int, amount: int) -> void:
 
 func _on_monster_sold(monster_id: int, room_id: int, refund: int) -> void:
 	EventBus.monster_sold.emit(monster_id, room_id, refund)
+
+
+func _on_trap_sold(room_id: int, refund: int) -> void:
+	EventBus.trap_sold.emit(room_id, refund)
 
 
 ## Run totals for the Souls award: paid placements and free reserve deploys
@@ -307,6 +321,22 @@ func _on_trap_triggered(
 
 func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 	EventBus.trap_revealed.emit(room_id, trap_id, hero_id)
+
+
+func _on_unit_damaged(unit_id: int, room_id: int, damage: int, source: String) -> void:
+	EventBus.unit_damaged.emit(unit_id, room_id, damage, source)
+
+
+func _on_hero_damaged(hero_id: int, room_id: int, damage: int, source: String) -> void:
+	EventBus.hero_damaged.emit(hero_id, room_id, damage, source)
+
+
+func _on_bounty_paid(amount: int, room_id: int, hero_id: int) -> void:
+	EventBus.bounty_paid.emit(amount, room_id, hero_id)
+
+
+func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
+	EventBus.theft_taken.emit(amount, room_id, hero_id)
 
 
 func _on_lock_blocked(hero_id: int, room_id: int) -> void:

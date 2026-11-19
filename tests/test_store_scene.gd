@@ -24,6 +24,18 @@ func _run() -> void:
 	if state == null:
 		_finish()
 		return
+	var bus = root.get_node_or_null("EventBus")
+	var theft_events: Array = []
+	var bounty_events: Array = []
+	if bus != null:
+		bus.theft_taken.connect(
+			func(amount: int, room_id: int, hero_id: int) -> void:
+				theft_events.append([amount, room_id, hero_id])
+		)
+		bus.bounty_paid.connect(
+			func(amount: int, room_id: int, hero_id: int) -> void:
+				bounty_events.append([amount, room_id, hero_id])
+		)
 	state.new_run(17)
 	var phases: Dictionary = state.Phase
 	_check(phases.size() == 5 and not phases.has("STORE"), "the phase table has no STORE phase")
@@ -51,6 +63,60 @@ func _run() -> void:
 	if hud == null:
 		_finish()
 		return
+	var vfx = dungeon.get_node_or_null("VfxLayer")
+	_check(vfx != null, "a VfxLayer sits above the raid views")
+	_check(
+		vfx != null and vfx.get_index() == dungeon.get_node("RaidView").get_index() + 1,
+		"the VFX layer sits directly after the raid view"
+	)
+	_check(
+		vfx != null and vfx.z_index > dungeon.get_node("RaidView").z_index,
+		"the VFX layer draws above the z-indexed raid view"
+	)
+	var hoard_anchor: Vector2 = hud.hoard_screen_position()
+	_check(
+		hoard_anchor.x > 0.0 and hoard_anchor.y > 0.0,
+		"the Hoard plate exposes a screen-space anchor for coin flights"
+	)
+	_check(
+		is_finite((vfx.get_global_transform_with_canvas().affine_inverse() * hoard_anchor).x),
+		"the Hoard anchor converts into VFX layer space"
+	)
+	vfx.spawn_damage(Vector2(100.0, 100.0), 12, "ultimate")
+	_check(vfx.get_child_count() == 1, "spawn_damage adds a transient label")
+	var damage_label: Label = vfx.get_child(0)
+	_check(damage_label.text == "-12!", "the ultimate number is gold-stamped")
+	_check(
+		damage_label.get_theme_color("font_color") == Color(1.0, 0.88, 0.32, 1.0),
+		"the ultimate number uses the gold palette"
+	)
+	vfx.spawn_coin(Vector2(100.0, 100.0), 10, true, hoard_anchor)
+	_check(vfx.get_child_count() == 2, "spawn_coin adds a coin label")
+	var coin_label: Label = vfx.get_child(1)
+	_check(coin_label.text == "+10g", "bounty coins read +Ng")
+	_check(
+		coin_label.get_theme_color("font_color") == Color(0.55, 0.95, 0.55, 1.0),
+		"income coins use the green palette"
+	)
+	# Hoard plate pulse: green on income, red on theft, red danger at <= 20g.
+	hud.pulse_hoard(true)
+	_check(
+		hud.hoard_style.border_color == Color(0.35, 0.9, 0.45, 1.0),
+		"income pulses the Hoard plate green"
+	)
+	hud.pulse_hoard(false)
+	_check(
+		hud.hoard_style.border_color == Color(1.0, 0.32, 0.24, 1.0),
+		"theft pulses the Hoard plate red"
+	)
+	hud.set_hoard(15)
+	_check(hud.get("_hoard_danger"), "a Hoard at or below 20g is in the danger state")
+	_check(
+		hud.hoard_style.border_color == Color(0.95, 0.28, 0.22, 1.0),
+		"a near-empty Hoard pulses red"
+	)
+	hud.set_hoard(50)
+	_check(not hud.get("_hoard_danger"), "recovering above 20g clears the danger pulse")
 	var slime_buy_initial: Button = hud.monster_buttons["slime"]
 	_check(slime_buy_initial.focus_mode == Control.FOCUS_NONE, "Buy Monster never takes keyboard focus")
 	_check(
@@ -92,6 +158,11 @@ func _run() -> void:
 		guard += 1
 	_check(state.phase == state.Phase.RESULTS, "the level-1 raid ends in results")
 	_check(state.run.gold == 106, "two peasants loot 14g by the end of the raid")
+	_check(theft_events.size() == 2, "both looting peasants emit a theft coin event")
+	for event in theft_events:
+		_check(int(event[0]) == 7, "the theft readout is 7g per level-1 hero")
+	_check(bounty_events.is_empty(), "no bounty coins are paid without defenders")
+	_check(vfx.get_child_count() > 2, "coin labels are spawned for the theft events")
 	_check("Raid over" in status_label.text, "the results line is visible")
 	_check(not hud.action_button.is_visible_in_tree(), "the results HUD hides the action button")
 	_check(help_label.text.strip_edges().is_empty(), "the results help stays quiet")
@@ -205,6 +276,49 @@ func _run() -> void:
 	var title_price: Label = title.get_node("Price")
 	_check(title_name.text == "Slime", "the row title names the monster")
 	_check(title_price.text == "15g", "the row title shows its price")
+
+	# Every row ends with a full-width footer: ATK/HP/SPD, INT/REGEN, then the
+	# placeholder description copy.
+	var descriptions: Dictionary = hud.monster_descriptions
+	_check(descriptions.size() == 12, "every roster row has a description footer")
+	var slime_description: Label = descriptions.get("slime", null)
+	_check(
+		slime_description != null and slime_description.is_visible_in_tree(),
+		"the slime footer is visible"
+	)
+	_check(
+		slime_description != null
+		and "ATK: 3" in slime_description.text
+		and "HP: 25" in slime_description.text
+		and "SPD: slow" in slime_description.text
+		and "INT: 1.2s" in slime_description.text
+		and "REGEN: 0.5/s" in slime_description.text,
+		"the footer lists the slime's combat stats"
+	)
+	_check(
+		slime_description != null and slime_description.text.ends_with("placeholder"),
+		"the footer ends with the placeholder description"
+	)
+	var footer_actions: Control = slime_row.find_child("Actions", true, false)
+	_check(
+		slime_description != null and footer_actions != null
+		and slime_description.get_global_rect().position.y
+			>= footer_actions.get_global_rect().end.y - 0.5,
+		"the description sits below the Buy buttons"
+	)
+	_check(
+		slime_description != null
+		and slime_description.size.x >= slime_row.size.x - 2.0,
+		"the description spans the card width"
+	)
+	for def_id in descriptions:
+		var footer: Label = descriptions[def_id]
+		_check(
+			"ATK:" in footer.text
+			and "HP:" in footer.text
+			and footer.text.ends_with("placeholder"),
+			"%s footer carries stats and the placeholder" % def_id
+		)
 	_check(
 		slime_buy.text.replace("\n", " ") == "BUY MONSTER",
 		"the inline action reads BUY MONSTER"

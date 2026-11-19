@@ -3,7 +3,8 @@ extends SceneTree
 ## Headless M6 acceptance check: the one lock sits on a built corridor, the Key
 ## Room is the entrance-side room farthest from the lock, wizards get a
 ## deterministic 25% pick, everyone else backtracks for the key and re-walks the
-## gauntlet, the door regenerates every raid, and the Key Room content cap holds.
+## gauntlet, the door regenerates every raid, corridor sale guards keep the
+## board connected, and the Key Room follows the normal room content rules.
 ## Run: godot --headless --path . --script res://tests/test_m6.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -36,10 +37,12 @@ func _run() -> void:
 	_check(_data.get_cost("lock_and_key") == 60, "the lock + key pair costs 60g")
 	_test_lock_state_helpers()
 	_test_lock_purchase_and_key_room()
-	_test_key_room_content_cap()
+	_test_key_room_content_rules()
+	_test_corridor_sale_rules()
 	_test_blocked_edge_pathfinding()
 	_test_board_errors()
 	_test_peasant_backtracks()
+	_test_mid_corridor_reroute()
 	_test_wizard_pick()
 	_test_boss_cannot_pick()
 	_test_lock_regenerates_each_raid()
@@ -106,36 +109,112 @@ func _test_lock_purchase_and_key_room() -> void:
 	_check(graph2.key_room_id == 1, "the top-row lock hides its key in room 1")
 
 
-func _test_key_room_content_cap() -> void:
+## The key is a free marker: a Key Room keeps the normal content rules (<=4
+## monster slots XOR one trap), so crowded and trapped rooms still qualify.
+func _test_key_room_content_rules() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 200)
 	var build = _build(graph, run)
 	_check(build.buy_lock(8, 11), "buy the test lock")
 	var key_room: RoomState = graph.get_room(1)
-	_check(build.place_monster(1, "slime"), "the Key Room takes one monster")
-	_check(key_room.content_slot_count() == 1, "the guard uses the Key Room's one slot")
-	_check(not build.place_monster(1, "slime"), "a second monster is refused")
-	_check("holds the key and one monster slot" in build.last_error, "the Key Room cap is explained")
-	_check(not build.place_trap(1, "spike_pit"), "the Key Room refuses a trap")
-	_check("cannot take a trap" in build.last_error, "the trap refusal explains the key")
-	_check(key_room.monsters.size() == 1 and key_room.trap == null, "the rejected trap changed nothing")
-	_check(RoomValidatorScript.board_errors(graph).is_empty(), "the guarded Key Room is legal")
+	_check(build.place_monster(1, "slime"), "the Key Room takes a guard")
+	for _index in 3:
+		_check(build.place_monster(1, "slime"), "the Key Room takes normal monster slots")
+	_check(key_room.monsters.size() == 4, "the Key Room fills its normal four slots")
+	_check(not build.place_monster(1, "slime"), "a fifth monster is refused")
+	_check("already holds 4 monster slots" in build.last_error, "the normal room cap is explained")
+	_check(not build.place_trap(1, "spike_pit"), "a monster room refuses a trap")
+	_check("already holds monsters" in build.last_error, "the normal XOR rule is explained")
+	_check(key_room.monsters.size() == 4 and key_room.trap == null, "the rejected trap changed nothing")
+	_check(RoomValidatorScript.board_errors(graph).is_empty(), "the crowded Key Room is legal")
 	_check(not RoomValidatorScript.content_error(
 		graph, 1, RoomValidatorScript.CONTENT_TRAP
-	).is_empty(), "content_error agrees with the Key Room trap rule")
-	_check(build.split_slimes().is_empty(), "the Key Room slime does not split past its cap")
-	_check(key_room.monsters.size() == 1, "the Key Room stays at one slot after the split pass")
+	).is_empty(), "content_error applies the normal trap XOR rule")
+	_check(RoomValidatorScript.is_key_room_candidate(key_room), "a crowded room still qualifies for the key")
+
+	# A lone guard in the Key Room splits under the same cap as anywhere else.
+	var split_graph = DungeonGraphScript.new()
+	var split_run = DungeonRunScript.new(0, 120)
+	var split_build = _build(split_graph, split_run)
+	_check(split_build.buy_lock(8, 11), "the split test has its lock")
+	_check(split_build.place_monster(1, "slime"), "the split test places a lone guard")
+	var split_rooms: Array[int] = split_build.split_slimes()
+	_check(
+		split_rooms.size() == 1 and split_rooms[0] == 1,
+		"a lone slime splits in the Key Room like any room"
+	)
+	_check(split_graph.get_room(1).monsters.size() == 2, "the Key Room ends with two slimes")
+	_check(
+		RoomValidatorScript.board_errors(split_graph).is_empty(),
+		"the split pass leaves the Key Room legal"
+	)
+
+
+## Corridors are sellable in BUILD. The one locked door can never be sold, and
+## a link that is the only route to the Hoard or the Key Room is refused. A
+## starting corridor can go once a purchased cycle replaces its route.
+func _test_corridor_sale_rules() -> void:
+	var graph = DungeonGraphScript.new()
+	var run = DungeonRunScript.new(0, 120)
+	var build = _build(graph, run)
+	_check(
+		"only path to the Hoard" in RoomValidatorScript.corridor_sale_error(graph, 0, 1),
+		"a starting cut edge is refused while it is the only Hoard route"
+	)
+	_check(not build.sell_corridor(0, 1), "the only Hoard route cannot be sold")
+	_check(run.gold == 120 and graph.has_corridor(0, 1), "the refused sale changes nothing")
+
+	# 0-3-4-1 closes a cycle, so the starting 0-1 corridor becomes redundant.
+	_check(build.buy_corridor(0, 3), "buy the 0-3 branch")
+	_check(build.buy_corridor(3, 4), "buy the 3-4 shortcut")
+	_check(build.buy_corridor(1, 4), "buy the 1-4 shortcut that closes the cycle")
+	_check(
+		RoomValidatorScript.corridor_sale_error(graph, 0, 1).is_empty(),
+		"a redundant starting corridor can be sold"
+	)
+	_check(build.sell_corridor(0, 1), "sell the starting 0-1 corridor")
+	_check(not graph.has_corridor(0, 1), "the sold corridor is gone")
+	_check(run.gold == 82, "the corridor sale refunds 7g")
+	_check(graph.is_reachable(0, 11), "the Hoard still has a route through the cycle")
 	_check(
 		RoomValidatorScript.board_errors(graph).is_empty(),
-		"the split pass leaves the guarded Key Room legal"
+		"the board stays legal after selling a starting corridor"
 	)
-	_check(build.place_monster(2, "slime"), "a normal room still takes guards")
-	var split_rooms: Array[int] = build.split_slimes()
+
+	# The one locked door is never a sale target, even on a redundant leaf.
+	var lock_graph = DungeonGraphScript.new()
+	var lock_run = DungeonRunScript.new(0, 120)
+	var lock_build = _build(lock_graph, lock_run)
+	_check(lock_build.buy_corridor(4, 5), "buy the lock test's 4-5 shortcut")
+	_check(lock_build.buy_corridor(3, 4), "buy the lock test's 3-4 leaf")
+	_check(lock_build.buy_lock(3, 4), "place the lock on the redundant 3-4 corridor")
 	_check(
-		split_rooms.size() == 1 and split_rooms[0] == 2,
-		"the Key Room cap does not block normal splits"
+		"locked door cannot be sold" in RoomValidatorScript.corridor_sale_error(lock_graph, 3, 4),
+		"the locked door is refused"
 	)
-	_check(graph.get_room(2).monsters.size() == 2, "the normal room's lone slime still splits")
+	_check(not lock_build.sell_corridor(3, 4), "BuildSystem refuses the locked door")
+	_check(
+		lock_graph.has_corridor(3, 4) and lock_graph.has_lock(),
+		"the locked corridor and door stay"
+	)
+
+	# A sale may not strand the Key Room on the far side of the door, even when
+	# the Hoard has another route. Setup: sell 1-2 first, then build a detour.
+	var key_graph = DungeonGraphScript.new()
+	_check(key_graph.remove_corridor(1, 2), "the key-path setup removes 1-2")
+	var key_run = DungeonRunScript.new(0, 120)
+	var key_build = _build(key_graph, key_run)
+	_check(key_build.buy_corridor(0, 3), "the key-path detour buys 0-3")
+	_check(key_build.buy_corridor(3, 4), "the key-path detour buys 3-4")
+	_check(key_build.buy_corridor(4, 5), "the key-path detour buys 4-5")
+	_check(key_build.buy_lock(8, 11), "the key-path test installs its lock")
+	_check(key_graph.key_room_id == 1, "the key waits in room 1")
+	_check(
+		"only path to the Key Room" in RoomValidatorScript.corridor_sale_error(key_graph, 0, 1),
+		"a corridor that strands the Key Room is refused"
+	)
+	_check(not key_build.sell_corridor(0, 1), "BuildSystem refuses the Key Room route")
+	_check(key_graph.has_corridor(0, 1), "the Key Room keeps its only route")
 
 
 func _test_blocked_edge_pathfinding() -> void:
@@ -179,8 +258,8 @@ func _test_board_errors() -> void:
 	graph.key_room_id = 1
 	graph.get_room(1).trap = TrapStateScript.new(_data.get_trap_def("spike_pit"), 1)
 	_check(
-		_errors_contain(RoomValidatorScript.board_errors(graph), "holds a trap"),
-		"a trapped Key Room is a board error"
+		RoomValidatorScript.board_errors(graph).is_empty(),
+		"a trapped Key Room is legal; the key takes no slot"
 	)
 	graph.get_room(1).trap = null
 	graph.lock_edge = Vector2i(0, 3)
@@ -240,6 +319,67 @@ func _test_peasant_backtracks() -> void:
 	_check(sim.summary().get("keys_fetched", 0) == 1, "the summary reports the key run")
 	_check(sim.summary().get("lock_picks", 0) == 0, "the summary reports no pick")
 	_check(sim.summary().get("escaped", 0) == 1, "the peasant loots after the key run")
+
+
+## Regression: when one hero grabs the key, an ally already backtracking must
+## not reroute mid-corridor. Rerouting from a point between two rooms points the
+## hero diagonally across the board, straight through walls, instead of along
+## corridors. Delaying the reroute until the next room centre keeps movement on
+## the corridor graph (PLAN §4.1 key run).
+func _test_mid_corridor_reroute() -> void:
+	var graph = DungeonGraphScript.new()
+	var run = DungeonRunScript.new(0, 120)
+	var build = _build(graph, run)
+	_check(build.buy_lock(8, 11), "the mid-corridor test has its lock")
+	var fast = HeroStateScript.peasant(1)
+	var slow = HeroStateScript.peasant(2)
+	# Desync the pair so the slow hero is still between rooms 2 and 1 when the
+	# fast hero reaches the Key Room and grabs the key.
+	fast.speed_tiles = 1.4
+	slow.speed_tiles = 1.27
+	var heroes: Array[HeroState] = [fast, slow]
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
+	_check(sim.start(), "the mid-corridor raid starts")
+	var key_hero: Array[int] = [-1]
+	sim.key_retrieved.connect(func(hero_id: int, _room_id: int) -> void:
+		key_hero[0] = hero_id
+	)
+	var mid_next: Dictionary = {}
+	var checked: bool = false
+	var guard: int = 0
+	while not sim.is_finished() and guard < 20000:
+		mid_next.clear()
+		for hero in heroes:
+			if hero.state != HeroStateScript.State.FETCH_KEY:
+				continue
+			if hero.position_px.distance_to(graph.room_center_px(hero.room_id)) <= 1.0:
+				continue
+			if hero.route_index + 1 < hero.route.size():
+				mid_next[hero.id] = hero.route[hero.route_index + 1]
+		sim.step()
+		if not checked and sim.keys_fetched_total > 0:
+			checked = true
+			_check(key_hero[0] > 0, "the key-retrieval signal names the fetcher")
+			var stayed: int = 0
+			for hero in heroes:
+				if hero.id == key_hero[0] or not mid_next.has(hero.id):
+					continue
+				_check(
+					hero.state == HeroStateScript.State.FETCH_KEY,
+					"a mid-corridor ally keeps backtracking until the next room"
+				)
+				_check(
+					hero.route_index + 1 < hero.route.size()
+					and hero.route[hero.route_index + 1] == int(mid_next[hero.id]),
+					"a mid-corridor ally does not reroute before a room centre"
+				)
+				stayed += 1
+			_check(stayed >= 1, "the key opens while an ally is still mid-corridor")
+		guard += 1
+	_check(guard < 20000, "the mid-corridor raid terminates")
+	_check(checked, "the mid-corridor scenario reaches a key retrieval")
+	_check(sim.keys_fetched_total == 1, "a delayed ally never counts a second key run")
+	_check(sim.summary().get("escaped", 0) == 2, "both heroes still loot after the key")
 
 
 func _test_wizard_pick() -> void:
@@ -366,7 +506,7 @@ func _errors_contain(errors: PackedStringArray, needle: String) -> bool:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M6 logic checks passed (lock pair, entrance-side Key Room farthest from the lock, cap, blocked path, wizard pick, key backtrack, regeneration).")
+		print("M6 logic checks passed (lock pair, entrance-side Key Room farthest from the lock, content rules, corridor sales, blocked path, wizard pick, key backtrack, regeneration).")
 		quit(0)
 	else:
 		push_error("M6 logic checks failed: %d" % _failures)

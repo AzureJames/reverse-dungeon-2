@@ -36,6 +36,9 @@ var double_damage: bool = false
 var fog: bool = false
 var tier: String = TIER_CHEAP
 var trait_text: String = ""
+## Purchase price from economy.json, filled by [DataDB]. Zero until attached.
+## Refunds use this base price rather than any re-arm fees.
+var cost: int = 0
 
 
 static func from_dict(data: Dictionary) -> TrapDef:
