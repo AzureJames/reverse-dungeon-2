@@ -59,6 +59,9 @@ const PHASE_IDLE: Color = Color(0.55, 0.55, 0.55, 1.0)
 const SOULS: Color = Color(0.72, 0.60, 1.0, 1.0)
 const DISABLED_FILL: Color = Color(0.14, 0.13, 0.12, 0.9)
 const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
+## One enabled/disabled tint shared by every stock card across all four tabs.
+const CARD_ENABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 1.0)
+const CARD_DISABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 0.45)
 
 const CARD_HEIGHT: float = 48.0
 ## Every roster row carries a full-width footer under the buttons: two short stat
@@ -129,6 +132,9 @@ const HATCHED_HEADER_DROP_OFFSET: float = -12.0
 ## Egg status pulse: the incubation line swells briefly when a raid hatches eggs.
 const EGG_STATUS_PULSE_SECONDS: float = 0.36
 const EGG_STATUS_PULSE_SCALE: Vector2 = Vector2(1.14, 1.14)
+
+## Souls count-up: a run-end award rolls the HUD total upward instead of snapping.
+const SOULS_ROLL_SECONDS: float = 0.7
 
 var gold_label: Label
 var hoard_panel: Panel
@@ -216,6 +222,8 @@ var _hatched_header_tween: Tween = null
 var _hatched_header_base_y: float = 0.0
 var _hatched_header_has_base: bool = false
 var _egg_status_pulse_tween: Tween = null
+var _souls_roll_tween: Tween = null
+var _souls_roll_target: int = 0
 var _sidebar_visible: bool = true
 var _seen_tutorials: Dictionary = {}
 var _tutorial_tween: Tween = null
@@ -352,9 +360,42 @@ func _stop_hoard_tween() -> void:
 
 func set_souls(souls: int) -> void:
 	_soul_balance = maxi(souls, 0)
-	if souls_label != null:
-		souls_label.text = "SOULS · %d" % _soul_balance
+	# An explicit update (a purchase, a fresh run) cancels any in-flight roll so
+	# a stale animation can never overwrite the real total.
+	if _souls_roll_tween != null and _souls_roll_tween.is_valid():
+		_souls_roll_tween.kill()
+	_souls_roll_tween = null
+	_set_visible_souls(float(_soul_balance))
 	_refresh_soul_cards()
+
+
+## Presentation-only run-end count-up. The controller supplies the pre-award and
+## post-award totals from [member GameState.last_souls_award], so no rule reads
+## this animation; only the HUD plate's text changes.
+func roll_souls(from: int, to: int) -> void:
+	if souls_label == null or to <= from:
+		return
+	if _souls_roll_tween != null and _souls_roll_tween.is_valid():
+		_souls_roll_tween.kill()
+	_souls_roll_tween = null
+	_souls_roll_target = maxi(to, 0)
+	# Show the starting total this frame; tween_method only steps next frame.
+	_set_visible_souls(float(maxi(from, 0)))
+	_souls_roll_tween = create_tween()
+	_souls_roll_tween.tween_method(
+		_set_visible_souls, float(maxi(from, 0)), float(_souls_roll_target), SOULS_ROLL_SECONDS
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_souls_roll_tween.tween_callback(_finish_souls_roll)
+
+
+func _set_visible_souls(value: float) -> void:
+	if souls_label != null:
+		souls_label.text = "SOULS · %d" % roundi(value)
+
+
+func _finish_souls_roll() -> void:
+	_set_visible_souls(float(_souls_roll_target))
+	_souls_roll_tween = null
 
 
 ## Feeds the Souls tab its session unlocks and the run's shareable seed card.
@@ -422,19 +463,13 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	for id in monster_buttons:
 		var card: Button = monster_buttons[id]
 		card.disabled = _egg_only_ids.has(id) or not sidebar_visible
-		card.modulate = (
-			Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
-			else Color(1.0, 1.0, 1.0, 0.45)
-		)
+		_apply_card_enabled(card)
 	for id in monster_egg_buttons:
 		var egg_button: Button = monster_egg_buttons[id]
 		var egg_def: EggDef = DataDB.get_egg_def("%s_egg" % str(id))
 		var level_ok: bool = egg_def != null and egg_def.is_offered_at(_level)
 		egg_button.disabled = not sidebar_visible or not level_ok
-		egg_button.modulate = (
-			Color(1.0, 1.0, 1.0, 1.0) if not egg_button.disabled
-			else Color(1.0, 1.0, 1.0, 0.45)
-		)
+		_apply_card_enabled(egg_button)
 		var monster_def: MonsterDef = DataDB.get_monster_def(str(id))
 		var display_name: String = (
 			str(id).capitalize() if monster_def == null else monster_def.display_name
@@ -443,18 +478,15 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	for id in trap_buttons:
 		var trap_card: Button = trap_buttons[id]
 		trap_card.disabled = not sidebar_visible
-		trap_card.modulate = Color(1.0, 1.0, 1.0, 1.0) if not trap_card.disabled else Color(1.0, 1.0, 1.0, 0.45)
+		_apply_card_enabled(trap_card)
 	for id in item_buttons:
 		var item_card: Button = item_buttons[id]
 		item_card.disabled = not sidebar_visible
-		item_card.modulate = Color(1.0, 1.0, 1.0, 1.0) if not item_card.disabled else Color(1.0, 1.0, 1.0, 0.45)
+		_apply_card_enabled(item_card)
 	for id in reserve_buttons:
 		var reserve_card: Button = reserve_buttons[id]
 		reserve_card.disabled = not sidebar_visible
-		reserve_card.modulate = (
-			Color(1.0, 1.0, 1.0, 1.0) if not reserve_card.disabled
-			else Color(1.0, 1.0, 1.0, 0.45)
-		)
+		_apply_card_enabled(reserve_card)
 	# Re-apply the Souls gates after the generic style pass above so a locked
 	# card's purple Souls price wins over the neutral price tint. Buy Egg is
 	# never gated by Souls.
@@ -1325,10 +1357,7 @@ func _refresh_soul_cards() -> void:
 		var owned: bool = _soul_vault != null and _soul_vault.is_unlocked(unlock_id)
 		var affordable: bool = _soul_balance >= def.cost
 		card.disabled = not _sidebar_visible or owned or not affordable
-		card.modulate = (
-			Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
-			else Color(1.0, 1.0, 1.0, 0.45)
-		)
+		_apply_card_enabled(card)
 		var price_label: Label = card.get_node_or_null("Price")
 		if price_label != null:
 			price_label.text = "OWNED" if owned else "%dS" % def.cost
@@ -1386,10 +1415,7 @@ func _apply_gate_to_card(
 	soul_cost: int, visible_price: Label = null
 ) -> void:
 	card.disabled = locked or not _sidebar_visible
-	card.modulate = (
-		Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
-		else Color(1.0, 1.0, 1.0, 0.45)
-	)
+	_apply_card_enabled(card)
 	var price_text: String = ("%dS" % soul_cost) if locked else unlocked_price
 	var price_color: Color = SOULS if locked else GOLD
 	var price_label: Label = card.get_node_or_null("Price")
@@ -1730,10 +1756,7 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 		reserve_list.add_child(card)
 		reserve_buttons[monster.instance_id] = card
 		card.disabled = not _sidebar_visible
-		card.modulate = (
-			Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
-			else Color(1.0, 1.0, 1.0, 0.45)
-		)
+		_apply_card_enabled(card)
 		_apply_card_style(
 			card,
 			_selected_kind == SELECT_RESERVE and _selected_reserve_id == monster.instance_id
@@ -1944,6 +1967,12 @@ func _monster_ids_by_cost(defs: Dictionary) -> Array[String]:
 		return a_def.cost < b_def.cost
 	)
 	return ids
+
+
+## Keeps every stock card's enabled/disabled tint in one place. Callers only
+## set `disabled`; this owns the matching visual dimming.
+func _apply_card_enabled(card: Button) -> void:
+	card.modulate = CARD_DISABLED_MODULATE if card.disabled else CARD_ENABLED_MODULATE
 
 
 func _apply_card_style(card: Button, selected: bool) -> void:

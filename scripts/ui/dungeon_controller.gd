@@ -1188,6 +1188,11 @@ func _on_raid_ended(summary: Dictionary) -> void:
 		_reset_results_exit()
 		_set_status(_run_over_text(summary))
 		_refresh()
+		# Presentation only: roll the Souls plate from the pre-award total up to
+		# the new one. The award is already banked; this only animates its label.
+		var award: int = GameState.last_souls_award
+		if award > 0:
+			hud.roll_souls(GameState.run.souls - award, GameState.run.souls)
 		return
 	_set_status(_summary_text(summary))
 	_begin_results_exit()
