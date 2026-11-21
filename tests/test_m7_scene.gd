@@ -122,8 +122,9 @@ func _run() -> void:
 	_check(phase_label.text == "VICTORY · 20", "the phase chip reads VICTORY")
 	_check("Victory" in help_label.text, "the help points at R after a win")
 	_check(
-		souls_label.text == "SOULS · %d" % state.run.souls,
-		"the HUD shows the new Souls total"
+		souls_label.text == "SOULS · %d" % state.run.souls
+			or (hud._souls_roll_tween != null and hud._soul_balance == state.run.souls),
+		"the HUD shows (or is rolling toward) the new Souls total"
 	)
 	_check(not controller.get("_results_exiting"), "victory never starts the results fade")
 	controller._advance_results_exit(2.0)

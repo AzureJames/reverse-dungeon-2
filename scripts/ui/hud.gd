@@ -136,6 +136,10 @@ const EGG_STATUS_PULSE_SCALE: Vector2 = Vector2(1.14, 1.14)
 ## Souls count-up: a run-end award rolls the HUD total upward instead of snapping.
 const SOULS_ROLL_SECONDS: float = 0.7
 
+## Seed copy flash: the COPY button flashes and the card briefly reads COPIED.
+const SEED_COPY_FLASH_SECONDS: float = 0.8
+const SEED_COPY_FLASH_COLOR: Color = Color(0.72, 0.60, 1.0, 1.0)
+
 var gold_label: Label
 var hoard_panel: Panel
 var hoard_style: StyleBoxFlat
@@ -224,6 +228,8 @@ var _hatched_header_has_base: bool = false
 var _egg_status_pulse_tween: Tween = null
 var _souls_roll_tween: Tween = null
 var _souls_roll_target: int = 0
+var _seed_copy_tween: Tween = null
+var _seed_copy_active: bool = false
 var _sidebar_visible: bool = true
 var _seen_tutorials: Dictionary = {}
 var _tutorial_tween: Tween = null
@@ -406,7 +412,9 @@ func set_soul_vault(
 	_soul_balance = maxi(souls, 0)
 	if soul_status_label != null:
 		soul_status_label.text = "SOULS · %d (spent permanently for this session)" % _soul_balance
-	if seed_card_label != null:
+	if seed_card_label != null and not _seed_copy_active:
+		# While COPIED is showing, the flash owns the label; a routine refresh
+		# must not snap it back to the seed text mid-animation.
 		seed_card_label.text = "SEED · %d" % maxi(run_seed, 0)
 	if last_run_label != null:
 		var outcome: String = "—"
@@ -418,6 +426,38 @@ func set_soul_vault(
 			outcome = "LOSS"
 		last_run_label.text = "LAST RUN · %s · +%d Souls" % [outcome, maxi(last_award, 0)]
 	_refresh_soul_cards()
+
+
+## Presentation-only confirmation for the seed COPY button. The controller calls
+## this after the clipboard write; it changes only the button flash and the card
+## label. No copy, seed, or share rule reads the animation.
+func flash_seed_copy() -> void:
+	if seed_copy_button == null or seed_card_label == null:
+		return
+	if _seed_copy_tween != null and _seed_copy_tween.is_valid():
+		_seed_copy_tween.kill()
+	_seed_copy_tween = null
+	_seed_copy_active = true
+	seed_copy_button.text = "COPIED"
+	seed_card_label.text = "COPIED"
+	seed_copy_button.modulate = SEED_COPY_FLASH_COLOR
+	_seed_copy_tween = create_tween()
+	_seed_copy_tween.tween_property(
+		seed_copy_button, "modulate", Color.WHITE, SEED_COPY_FLASH_SECONDS
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_seed_copy_tween.tween_callback(_finish_seed_copy_flash)
+
+
+func _finish_seed_copy_flash() -> void:
+	_seed_copy_active = false
+	_seed_copy_tween = null
+	if seed_copy_button != null:
+		seed_copy_button.text = "COPY"
+		seed_copy_button.modulate = Color.WHITE
+	# The seed label is restored by the next refresh/set_soul_vault call; restore
+	# it here too so the card never lingers on COPIED outside a refresh.
+	if seed_card_label != null:
+		seed_card_label.text = "SEED · %d" % maxi(GameState.run.run_seed, 0) if GameState.run != null else "SEED · 0"
 
 
 func set_phase(phase: int, level: int = 1, won: bool = false) -> void:

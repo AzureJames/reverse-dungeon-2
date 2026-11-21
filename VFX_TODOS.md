@@ -75,9 +75,10 @@ rest are queued.
 - [x] **`HATCHED MONSTERS!` entrance** — header drops in when the first reserve
   appears; disappears cleanly when empty.
 - [x] **Incubation pip tick** — egg count pulse when a raid completes incubation.
-- [ ] **Souls count-up** — Souls total rolls upward on win/loss instead of snapping.
-- [ ] **Seed copy flash** — COPY button flashes and the card briefly reads `COPIED`.
-- [ ] **Live Hoard danger state** — plate edge turns red/pulses when `gold <= 20g`.
+- [x] **Souls count-up** — Souls total rolls upward on win/loss instead of snapping.
+- [x] **Seed copy flash** — COPY button flashes and the card briefly reads `COPIED`.
+- [x] **Live Hoard danger state** — plate edge turns red/pulses when `gold <= 20g`.
+  (Same effect already covered by the checked Hoard plate pulse above.)
 
 ## Build-board juice
 
@@ -93,8 +94,9 @@ rest are queued.
 - [ ] **Room unlock reveal** — tile wipe/bright flash when a corridor opens a room.
 - [x] **Corridor purchase trail** — short gold streak runs the bought gap while
   the connector tiles fade in, then cleans itself up.
-- [ ] **Lock glint** — padlock shines periodically; locked corridor faintly pulses red.
-- [ ] **Key Room marker** — floating key glyph with a gentle gold bob.
+- [x] **Lock glint** — padlock shines periodically; locked corridor faintly pulses red.
+- [x] **Key Room marker** — floating key glyph with a gentle gold bob and a soft
+  pulsing halo.
 - [ ] **Sell button forge gleam** — BUILD-only SELL button sweeps on hover.
 - [ ] **Reserve deploy arrow** — dotted arc from reserve card to the chosen room.
 
@@ -106,6 +108,7 @@ rest are queued.
 - [ ] **Attack arcs** — melee slash, wizard bolt, cleric sparkle, dwarf thud ring.
 - [ ] **Bat trail** — faint wing streak while roaming; stronger flutter on landing.
 - [ ] **Boss entrance** — nameplate slam, red aura ring, short camera zoom/shake.
+  The short camera shake ships (checked Camera shake); nameplate and aura do not.
 - [ ] **Elite outline** — thin gold/white rim plus slow ember spark.
 - [ ] **Death puff + coin burst** — hero dissolves into pixels + coins; monster
   puffs into dust.
@@ -117,20 +120,30 @@ rest are queued.
 
 - [ ] **Shell shimmer** while incubating.
 - [ ] **Crack pips** — shell cracks increase as `raids_left` decreases.
-- [ ] **Ready glow** — gold ring when incubation completes.
-- [ ] **Hatch burst** — shell fragments fly out on hatch (the reserve-card pop in
-  the sidebar is already shipped above).
+- [ ] **Ready glow** — gold ring when incubation completes. The ring is drawn in
+  `UnitView` for `raids_left <= 0`, but `advance_eggs()` hatches and removes the
+  egg the moment it reaches 0, so no BUILD frame ever shows it. Needs a lifecycle
+  decision (rule change) before this can read as a VFX.
+- [x] **Hatch burst** — shell fragments fly out on hatch (the reserve-card pop in
+  the sidebar is already shipped above). Covered by the checked Egg hatch/shatter
+  burst: `VfxLayer.spawn_egg_hatch()` is fired from the controller.
 - [ ] **Destroyed egg** — sharp crack, dark puff, no coins/credit; red `NO HATCH`
-      flash near the room.
+      flash near the room. The dark puff ships (`spawn_egg_shatter()`); only the
+      red `NO HATCH` room flash remains.
 
 ## Ultimate juice
 
-- [ ] **`ULT!` button heartbeat** during the 4s ready window.
-- [ ] **Windup ring** tightening toward the preview.
-- [ ] **Preview band sweep** with a distinct perfect-centre marker.
+- [x] **`ULT!` button heartbeat** during the 4s ready window. The already-shipped
+  ready signal pulses the beveled button gold/white on a sine.
+- [x] **Windup ring** tightening toward the preview. Covered by the checked
+  Ultimate windup VFX: `RaidView._draw_windup_ring()` fills the ring.
+- [x] **Preview band sweep** with a distinct perfect-centre marker. Covered by the
+  checked Ultimate windup VFX: the pale preview sweep plus the cyan perfect band
+  in `_draw_timing_meter()`.
 - [ ] **Sweeping slash arc** across the room.
 - [ ] **Impact freeze** — 1–2 frame hold on perfect timing.
-- [ ] **Verdict stamps** — `PERFECT`, `GOOD`, or `MISS` over the room.
+- [x] **Verdict stamps** — `PERFECT`, `GOOD`, or `MISS` over the room. Covered by
+  the checked Ultimate verdict stamp plus `RaidView._draw_last_ultimate()`.
 - [ ] **Gold vignette** on perfect; muted gray flash on miss.
 
 ## Results / transition juice
@@ -140,12 +153,16 @@ rest are queued.
 - [ ] **Level banner** — `LEVEL 2` slams in before the fade back to BUILD.
 - [ ] **VICTORY burst** — gold particles + pulsing victory chip at L20.
 - [ ] **Fade motes** — tiny drifting embers during the 2s black fade.
-- [ ] **Board reveal** — rooms fade in row-by-row when BUILD returns.
+- [ ] **Board reveal** — rooms fade in row-by-row when BUILD returns. A whole-board
+  0.4 s fade from black already ships; only the row-by-row stagger is missing.
 
 ## Guardrails
 
-- [ ] Keep all VFX **presentation-only** — `EventBus`/view scripts only; never feed
-  back into `RaidSim`, pathing, or build legality.
-- [ ] Keep the central `VfxLayer` above board units but below the HUD; cap
-  particles and shake so 30 Hz + many units stays readable.
+- [x] Keep all VFX **presentation-only** — `EventBus`/view scripts only; never feed
+  back into `RaidSim`, pathing, or build legality. Verified across shipped items;
+  every animation is driven by view/HUD state, not sim or build rules.
+- [x] Keep the central `VfxLayer` above board units but below the HUD; cap
+  particles and shake so 30 Hz + many units stays readable. `VfxLayer` sits at
+  z-index 5 under the HUD's CanvasLayer and caps labels at `MAX_LABELS = 80`;
+  shake uses fixed pixel/duration constants in `camera_rig.gd`.
 - [ ] Add a **Reduce Motion** option later — disable shake/squash, keep color/text cues.

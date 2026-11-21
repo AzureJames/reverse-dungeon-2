@@ -343,6 +343,9 @@ func _copy_seed() -> void:
 		_set_status("Seed %d copied — share it to replay this run." % seed_value)
 	else:
 		_set_status("Seed %d — clipboard unavailable; share it to replay this run." % seed_value)
+	# Presentation only: the button/card confirm the press. The clipboard state
+	# above is unchanged by this flash.
+	hud.flash_seed_copy()
 
 
 func _place_selected_monster(room: RoomState) -> void:

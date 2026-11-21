@@ -182,7 +182,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── CorridorSprites (Node2D, z_index=3)  ← corridor_sprite_layer.gd (bought gaps only)
 ├── TileMapLayer (TileMapLayer)    ← floors (existing art; never hand-edited)
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
-├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd
+├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints)
 ├── UnitView (Node2D, z_index=3)      ← unit_view.gd (placed monsters + HP)
 ├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ULT windup ring/preview sweep/button/meter)
 ├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts, egg bursts, trap activation bursts)
@@ -191,7 +191,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 │	└── HUD (Control)              ← hud.gd owns every widget below
 │		├── Hoard + Souls plate  ← caption + "120g", right-justified Souls readout
 │		├── Phase chip           ← BUILD / RAID / RESULTS / RUN_END
-│		├── Sidebar              ← Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, newly hatched reserve-card pop, hatched-header drop, egg-status pulse on hatch, START NEXT WAVE (BUILD only)
+│		├── Sidebar              ← Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, newly hatched reserve-card pop, hatched-header drop, egg-status pulse on hatch, run-end Souls count-up, seed-copy flash (COPIED card), START NEXT WAVE (BUILD only)
 │		├── TutorialBanner       ← centre-screen one-shot onboarding card (click-through, fades)
 │		├── Status strip         ← one short last-event line
 │		└── help_label           ← one short contextual hint
@@ -201,7 +201,10 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 
 Later milestones add `Rooms`, `RaidHUD`, and `ResultsPanel`; the tilemap stays
 untouched, `BuildOverlay` draws build state (room tints only during BUILD, so
-raids read against the raw tilemap), `CorridorSprites` reconciles from
+raids read against the raw tilemap) and bobs the free Key Room glyph in a soft
+pulsing gold halo from its `_time` clock (pure `key_marker_bob()` /
+`key_marker_glow_alpha()` / `key_marker_position()` helpers, no rule reads them),
+`CorridorSprites` reconciles from
 `GameState.graph` to spawn one reusable square-tile `CorridorSprite` per bought
 corridor with a brief gold gap streak (the starting L's connectors are already
 baked into `TileMapLayerTop`; side-by-side uses 3 rows, stacked adds a top
@@ -269,8 +272,10 @@ re-popping existing cards. The HATCHED MONSTERS! header slides down from
 resets on the last-hatch -> empty edge; a refresh or a deploy that keeps a card
 never re-arms it. When a raid hatches eggs, the controller calls
 `hud.pulse_egg_status()` after the refresh so the incubation line swells and
-settles; a plain count update never pulses. This is presentation-only — no
-gold, phase, or stock rule reads it. BUILD
+settles; a plain count update never pulses. On RUN_END the controller calls
+`hud.roll_souls(total - award, total)` so the Souls plate counts up from the
+pre-award value; an explicit `set_souls()` snaps and cancels any in-flight roll.
+This is presentation-only — no gold, phase, or stock rule reads it. BUILD
 placements call `BuildSystem.place_monster()` / `place_egg()` / `place_reserve()` directly, so
 spending works on the map; corridors are still bought by clicking board gaps.
 Each monster row's **Buy Egg** button buys that monster's egg when
@@ -346,14 +351,16 @@ VFX-only facts ride the bus too: `RaidSim` emits `unit_damaged`, `hero_damaged`,
 so the `VfxLayer` can spawn floating numbers, coin flights, and trap bursts.
 `RaidView` reads `RhythmUltimate.windup_progress()` / `preview_progress()` for
 the ULT ring and preview sweep. The HUD tab wipe, card hover lift, selected
-sheen, press squash, reserve pop, hatched-header drop, and egg-status pulse need no bus event:
+sheen, press squash, reserve pop, hatched-header drop, egg-status pulse, Souls count-up, and seed-copy flash need no bus event:
 `hud.gd` animates the
 list `_select_tab()` has already made visible, the cards already created by its
 factories, the button already marked selected by `_refresh_selection_styles()`,
 the three buttons whose `pressed()` handlers are untouched, reserve cards
 `_known_reserve_ids` has just identified as new, the header `set_reserve()`
-has just revealed on the empty -> hatched edge, and the incubation line the
-controller just flagged with a hatch. These are
+has just revealed on the empty -> hatched edge, the incubation line the
+controller just flagged with a hatch, and the Souls range the run-end handler
+just passed from `last_souls_award`, and the seed press the controller forwarded
+after the clipboard write. These are
 presentation feeds only — the sim never reads the layer, and damage/economy
 rules stay unchanged. The bought
 corridor sprite needs no bus event: `CorridorSpriteLayer._process()` reconciles
@@ -362,6 +369,10 @@ sprites without extra state. The sprite reuses `dungeon_tiles.png` atlas columns
 2/4 (rows 10-12 for side-by-side gaps, rows 10-11 for stacked gaps so the
 one-tile gap gets a top lintel). `play_spawn()` fades the connector in while a
 short gold `Line2D` streak runs the gap and frees itself; no bus event is needed.
+The Key Room bob and lock glint need no bus event either:
+`BuildOverlay._process()` advances `_time` in BUILD, and pure helpers turn that
+into the glyph's bob/halo and the closed gate's red breath plus the padlock
+shine — the lock/key board state is untouched. The open gate stays steady gold.
 See `VFX_TODOS.md` for the remaining queued juice ideas.
 
 ### 4.3 Dependency direction
@@ -763,6 +774,8 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows with full-width stat/description footers, placement spending, START NEXT WAVE starts the raid directly) |
 | Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only forged SELL button on monster/trap/corridor hover, token/glyph/gap click pins it, button click refunds 50% base price with 1g floor, disabled cut-edge corridor, item loss, eggs non-sellable, no affordance in RAID) |
 | Bought corridor sprite (shipped) | `tests/test_corridor_sprite_scene.gd` (starting L gets no sprite; one sprite per bought corridor at the gap centre; side-by-side 3-row and stacked 2-row lintel variants snapped to the tile grid; gold purchase streak fades and cleans up; sale removes just that sprite; new run clears all) |
+| Key Room marker bob (shipped) | `tests/test_key_marker_bob_scene.gd` (symmetric bounded sine bob loops on its period, halo breathes between min/max alpha, glyph stays in-room and vertical-only, live `_time` driver changes the drawn bob in BUILD, no lock/key/gold/phase changes) |
+| Lock glint (shipped) | `tests/test_lock_glint_scene.gd` (closed gate breathes between min/max alpha and stays red, open gate stays steady gold, glint sweep stays in [0,1) and wraps with faded ends, live `_time` driver changes both in BUILD, no lock edge/open/gold/phase changes) |
 | Egg UX (shipped) | `tests/test_egg_ux_scene.gd` (Buy Egg hover grows the row and expands/collapses the days-till-hatch + fragile/no-refund/no-hatch warning, tooltips keep it after level refresh, BUILD room tooltip/help repeat it, empty rooms do not, eggs remain non-sellable, RAID clears the row detail) |
 | Tutorial banner (shipped) | `tests/test_tutorial_scene.gd` (centre-screen click-through card, welcome copy, one-shot keys, controller triggers for stock/corridor/egg/lock/routing/ULT/traps/low Hoard, timed fade, reset on fresh run) |
 | Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT windup/preview progress feeds and one drawn frame in each state) |
@@ -774,6 +787,8 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Reserve card pop (shipped) | `tests/test_reserve_pop_scene.gd` (fresh reserve card scales in from overshoot and bounces to 1, same-signature/deploy rebuilds never re-pop, only scale/pivot animate, no stock/phase/gold changes) |
 | Hatched header drop (shipped) | `tests/test_hatched_header_scene.gd` (header drops in from above and fades up on the first hatch, settles back to its resting y/alpha, no re-arm on refresh or partial deploy, clean hide + re-arm when the reserve empties, no stock/phase/gold changes) |
 | Egg status pulse (shipped) | `tests/test_egg_status_pulse_scene.gd` (incubation line swells and restores, plain count update never pulses, hatch at RESULTS -> BUILD fires it through the controller, no stock/phase/gold changes) |
+| Souls count-up (shipped) | `tests/test_souls_roll_scene.gd` (award rolls from pre-award to final total, explicit update snaps and cancels the roll, no down-roll, run-end handler passes the award range, banked Souls/phases unchanged) |
+| Seed copy flash (shipped) | `tests/test_seed_copy_flash_scene.gd` (COPY button + card read COPIED then restore, routine refresh never stomps the flash, re-flash settles cleanly, button press fires it through the controller with seed/gold/phase unchanged) |
 | M3 (shipped) | `tests/test_m3.gd` (bounty math, combat bounty, escape pays nothing, deterministic bounty) + `tests/test_m3_scene.gd` (hoard-empty loss at L1, L2/L3 majority escapes stay safe with breach disabled, RUN_END blocks the store, R restart) |
 | M5 (shipped) | `tests/test_m5.gd` (egg pool + prices + `min_level` gate, HP formula, targetable destruction/no credit, slot sharing/XOR/cap, incubation timing, reserve deploy, no hatch on loss) + `tests/test_m5_scene.gd` (Buy Egg rows + repeat purchases, min-level gate, Souls never gates eggs, smashed eggs removed, hatch in BUILD, reserve card deploy, loss keeps eggs, R reset) |
 | M6 (shipped) | `tests/test_m6.gd` (lock state helpers, 60g pair on a built corridor, entrance-side Key Room farthest from the lock, normal Key Room content rules, corridor sale guards incl. lock edge and Key Room route, blocked-edge A*, board errors, peasant backtrack, mid-corridor ally reroute guard, seeded wizard pick/miss, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in the Traps tab, corridor gating, status feed, Key Room content rules, RESULTS→BUILD re-lock, R reset) |

@@ -17,6 +17,20 @@ const LOCK_CLOSED_COLOR: Color = Color(0.96, 0.34, 0.26, 1.0)
 const LOCK_OPEN_COLOR: Color = Color(1.0, 0.84, 0.34, 0.95)
 const KEY_COLOR: Color = Color(1.0, 0.86, 0.36, 1.0)
 const LOCK_SHADOW: Color = Color(0.02, 0.02, 0.03, 0.62)
+## Key Room marker: the gold key floats with a gentle vertical bob and a soft
+## pulsing halo. Both are driven by _time; no board or lock rule reads them.
+const KEY_BOB_AMPLITUDE: float = 2.5
+const KEY_BOB_PERIOD_SECONDS: float = 1.6
+const KEY_GLOW_RADIUS: float = 9.0
+const KEY_GLOW_MIN_ALPHA: float = 0.08
+const KEY_GLOW_MAX_ALPHA: float = 0.20
+## Lock glint: a slow shine sweeps the padlock and the closed gate bar breathes
+## faintly red. Both come from _time; the lock's board state is never read by them.
+const LOCK_GLINT_PERIOD_SECONDS: float = 2.4
+const LOCK_GLINT_ALPHA: float = 0.85
+const LOCK_PULSE_PERIOD_SECONDS: float = 1.3
+const LOCK_PULSE_MIN_ALPHA: float = 0.55
+const LOCK_PULSE_MAX_ALPHA: float = 1.0
 const EGG_TOOLTIP_FONT_SIZE: int = 9
 const EGG_TOOLTIP_HEIGHT: float = 38.0
 const EGG_TOOLTIP_INSET: float = 4.0
@@ -50,7 +64,7 @@ func _draw() -> void:
 	# reads against the raw tilemap, then restore it when the build phase returns.
 	var show_room_fills: bool = GameState.phase == GameState.Phase.BUILD
 	_draw_corridors(graph)
-	_draw_lock(graph)
+	_draw_lock(graph, _time)
 	if show_room_fills:
 		_draw_corridor_offers(graph)
 	for room_id in graph.room_ids():
@@ -63,7 +77,7 @@ func _draw() -> void:
 		draw_rect(rect, Color(0.0, 0.0, 0.0, 0.55), false, 1.0)
 		if graph.is_key_room(room_id):
 			draw_rect(rect, Color(KEY_COLOR, 0.55), false, 1.5)
-			_draw_key_marker(rect)
+			_draw_key_marker(rect, _time)
 		if room_id == hovered_room:
 			draw_rect(rect, Color(1.0, 1.0, 1.0, 0.95), false, 2.0)
 		_draw_room_labels(rect, room)
@@ -81,7 +95,32 @@ func _draw_corridors(graph: DungeonGraph) -> void:
 
 ## The one locked door: a gate bar across the corridor gap plus a padlock. Red
 ## while the raid must pick or fetch the key; gold once the door is open.
-func _draw_lock(graph: DungeonGraph) -> void:
+## While closed, the bar breathes faintly and a shine sweeps the padlock.
+func lock_gate_pulse(time: float) -> float:
+	var wave: float = 0.5 + 0.5 * sin(time * TAU / LOCK_PULSE_PERIOD_SECONDS)
+	return LOCK_PULSE_MIN_ALPHA + (LOCK_PULSE_MAX_ALPHA - LOCK_PULSE_MIN_ALPHA) * wave
+
+
+func lock_gate_color(open: bool, time: float) -> Color:
+	if open:
+		return LOCK_OPEN_COLOR
+	return Color(
+		LOCK_CLOSED_COLOR.r, LOCK_CLOSED_COLOR.g, LOCK_CLOSED_COLOR.b,
+		LOCK_CLOSED_COLOR.a * lock_gate_pulse(time)
+	)
+
+
+## A short slash travels left-to-right across the padlock, fading at both ends
+## so the wrap back to the start is invisible.
+func lock_glint_progress(time: float) -> float:
+	return fposmod(time, LOCK_GLINT_PERIOD_SECONDS) / LOCK_GLINT_PERIOD_SECONDS
+
+
+func lock_glint_alpha(time: float) -> float:
+	return sin(lock_glint_progress(time) * PI) * LOCK_GLINT_ALPHA
+
+
+func _draw_lock(graph: DungeonGraph, time: float) -> void:
 	if not graph.has_lock():
 		return
 	var edge: Vector2i = graph.lock_edge
@@ -90,22 +129,23 @@ func _draw_lock(graph: DungeonGraph) -> void:
 		return
 	var center: Vector2 = gap.get_center()
 	var color: Color = LOCK_OPEN_COLOR if graph.lock_open else LOCK_CLOSED_COLOR
+	var gate_color: Color = lock_gate_color(graph.lock_open, time)
 	if graph.edge_is_horizontal(edge.x, edge.y):
 		draw_line(
 			Vector2(center.x, gap.position.y),
 			Vector2(center.x, gap.end.y),
-			color, 3.0, true
+			gate_color, 3.0, true
 		)
 	else:
 		draw_line(
 			Vector2(gap.position.x, center.y),
 			Vector2(gap.end.x, center.y),
-			color, 3.0, true
+			gate_color, 3.0, true
 		)
-	_draw_padlock(center, color, graph.lock_open)
+	_draw_padlock(center, color, graph.lock_open, time)
 
 
-func _draw_padlock(center: Vector2, color: Color, open: bool) -> void:
+func _draw_padlock(center: Vector2, color: Color, open: bool, time: float) -> void:
 	draw_circle(center, 8.0, LOCK_SHADOW)
 	var body := Rect2(center - Vector2(4.0, 1.0), Vector2(8.0, 6.0))
 	draw_rect(body, Color(0.05, 0.04, 0.03, 0.95), true)
@@ -115,11 +155,43 @@ func _draw_padlock(center: Vector2, color: Color, open: bool) -> void:
 		shackle_center.x += 2.5
 	draw_arc(shackle_center, 3.0, PI, TAU, 8, color, 1.5, true)
 	draw_circle(center + Vector2(0.0, 2.0), 1.0, color)
+	if not open:
+		var progress: float = lock_glint_progress(time)
+		var alpha: float = lock_glint_alpha(time)
+		if alpha > 0.01:
+			var glint_x: float = body.position.x - 2.0 + progress * (body.size.x + 4.0)
+			draw_line(
+				Vector2(glint_x - 1.5, body.end.y - 1.0),
+				Vector2(glint_x + 1.5, body.position.y + 1.0),
+				Color(1.0, 1.0, 1.0, alpha), 1.2, true
+			)
 
 
 ## The Key Room marker: a small gold key in the room's bottom-right corner.
-func _draw_key_marker(rect: Rect2) -> void:
-	var position := Vector2(rect.end.x - 13.0, rect.end.y - 9.0)
+## It floats with a gentle sine bob and sits in a soft pulsing halo so the free
+## key marker reads at a glance. All three helpers are pure functions of time,
+## so the bob is presentation-only and trivially checkable.
+func key_marker_bob(time: float) -> float:
+	return sin(time * TAU / KEY_BOB_PERIOD_SECONDS) * KEY_BOB_AMPLITUDE
+
+
+func key_marker_glow_alpha(time: float) -> float:
+	var wave: float = 0.5 + 0.5 * sin(time * TAU / KEY_BOB_PERIOD_SECONDS)
+	return KEY_GLOW_MIN_ALPHA + (KEY_GLOW_MAX_ALPHA - KEY_GLOW_MIN_ALPHA) * wave
+
+
+func key_marker_position(rect: Rect2, time: float) -> Vector2:
+	var base := Vector2(rect.end.x - 13.0, rect.end.y - 9.0)
+	return base + Vector2(0.0, key_marker_bob(time))
+
+
+func _draw_key_marker(rect: Rect2, time: float) -> void:
+	var position: Vector2 = key_marker_position(rect, time)
+	# Soft gold halo behind the glyph, breathing in step with the bob.
+	draw_circle(
+		position, KEY_GLOW_RADIUS,
+		Color(KEY_COLOR.r, KEY_COLOR.g, KEY_COLOR.b, key_marker_glow_alpha(time))
+	)
 	draw_circle(position, 6.0, LOCK_SHADOW)
 	draw_arc(position + Vector2(-2.0, 0.0), 3.0, 0.0, TAU, 12, KEY_COLOR, 1.6, true)
 	draw_line(
