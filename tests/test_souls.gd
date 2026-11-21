@@ -106,7 +106,10 @@ func _test_purchase(data: Node, state: Node) -> void:
 	state.run.gold = 200
 	_check(state.soul_vault.unlock("unlock_wraith"), "the Wraith option opens in the vault")
 	_check(state.build.place_monster(2, "wraith"), "an unlocked monster can be bought")
-	_check(state.run.gold == 145, "the unlocked monster costs its roster price")
+	_check(
+		state.run.gold == 0,
+		"the unlocked monster costs its 200g roster price"
+	)
 
 
 func _finish() -> void:

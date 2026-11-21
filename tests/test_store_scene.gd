@@ -98,6 +98,24 @@ func _run() -> void:
 		coin_label.get_theme_color("font_color") == Color(0.55, 0.95, 0.55, 1.0),
 		"income coins use the green palette"
 	)
+	# A callable target is re-resolved on each tick, so a moving raid camera
+	# cannot leave coins short of the HUD plate.
+	var moving_target: Array[Vector2] = [Vector2(120.0, 140.0)]
+	vfx.spawn_coin(
+		Vector2(100.0, 100.0), 5, true, func() -> Vector2: return moving_target[0]
+	)
+	var tracked_coin: Label = vfx.get_child(2)
+	moving_target[0] = Vector2(300.0, 240.0)
+	vfx._move_coin(tracked_coin, Vector2(100.0, 80.0), (
+		func() -> Vector2: return moving_target[0]
+	), 1.0)
+	var tracked_target: Vector2 = (
+		vfx.get_global_transform_with_canvas().affine_inverse() * moving_target[0]
+	)
+	_check(
+		tracked_coin.position.distance_to(tracked_target) < 0.01,
+		"coin flights can retarget against the live HUD anchor"
+	)
 	# Hoard plate pulse: green on income, red on theft, red danger at <= 20g.
 	hud.pulse_hoard(true)
 	_check(
@@ -127,6 +145,31 @@ func _run() -> void:
 		hud.get("_selected_kind") == "" and hud.get("_selected_monster_id") == "",
 		"no stock card is selected on init"
 	)
+	_check(
+		controller.selected_kind == hud.SELECT_NONE
+		and controller.selected_monster_id.is_empty()
+		and controller.selected_trap_id.is_empty()
+		and controller.selected_egg_id.is_empty()
+		and controller.selected_reserve_id == -1,
+		"the controller has no silent Slime selection on init"
+	)
+	_check(
+		dungeon.get_node("BuildOverlay").ghost_kind == hud.SELECT_NONE,
+		"the build ghost stays empty until a stock pick"
+	)
+	var start_gold: int = state.run.gold
+	controller.hovered_room = 1
+	controller.hovered_edge = DungeonGraph.INVALID_EDGE
+	controller._handle_click()
+	_check(
+		hud.status_label.text == "Pick a monster, trap, egg, or item first.",
+		"clicking a room with no stock pick gives a hint"
+	)
+	_check(
+		state.run.gold == start_gold and state.graph.get_room(1).monsters.is_empty(),
+		"the no-selection room click buys nothing"
+	)
+	controller.hovered_room = -1
 	slime_buy_initial.pressed.emit()
 	_check(
 		hud.get("_selected_kind") == "monster" and hud.get("_selected_monster_id") == "slime",
@@ -172,12 +215,22 @@ func _run() -> void:
 	controller._advance_results_exit(1.0)
 	_check(state.phase == state.Phase.RESULTS, "the results screen holds for one second")
 	_check(fade != null and is_zero_approx(fade.color.a), "the hold is still fully visible")
-	controller._advance_results_exit(2.0)
+	for step in 8:
+		controller._advance_results_exit(0.25)
 	_check(state.phase == state.Phase.BUILD, "the fade returns directly to BUILD")
+	_check(fade != null and fade.color.a > 0.99, "the board starts fully black behind the fade")
+	_check(controller.get("_results_exiting"), "the board reveal still runs after BUILD")
 	_check(current_scene == dungeon, "the board never switches scenes")
 	_check(state.run.level == 2, "the fade advances the run level")
 	_check(state.raid == null, "the finished raid is cleared")
+	controller._advance_results_exit(0.2)
+	_check(
+		fade != null and is_equal_approx(fade.color.a, 0.5),
+		"the board fades back in over 0.4s"
+	)
+	controller._advance_results_exit(0.2)
 	_check(not controller.get("_results_exiting"), "the transition is done")
+	_check(fade != null and is_zero_approx(fade.color.a), "the reveal ends fully clear")
 	_check(sidebar != null and sidebar.is_visible_in_tree(), "the sidebar returns with the board")
 	_check(
 		hud.action_button.is_visible_in_tree() and hud.action_button.text == "START NEXT WAVE",
@@ -190,6 +243,11 @@ func _run() -> void:
 		"the sidebar names the next raid level"
 	)
 	_check(hud.gold_label.text == "106g", "the sidebar shows the live Hoard")
+	_check(
+		controller.selected_kind == hud.SELECT_NONE
+		and hud.get("_selected_kind") == hud.SELECT_NONE,
+		"the results fade clears both controller and HUD stock selection"
+	)
 
 	var tab_buttons: Dictionary = hud.tab_buttons
 	var monster_list: VBoxContainer = hud.monster_rows["slime"].get_parent()
@@ -275,10 +333,10 @@ func _run() -> void:
 	var title_name: Label = title.get_node("Name")
 	var title_price: Label = title.get_node("Price")
 	_check(title_name.text == "Slime", "the row title names the monster")
-	_check(title_price.text == "15g", "the row title shows its price")
+	_check(title_price.text == "20g", "the row title shows its price")
 
-	# Every row ends with a full-width footer: ATK/HP/SPD, INT/REGEN, then the
-	# placeholder description copy.
+	# Every row ends with a full-width footer: ATK/HP/SPD, ROF/REGEN, then the
+	# roster description copy.
 	var descriptions: Dictionary = hud.monster_descriptions
 	_check(descriptions.size() == 12, "every roster row has a description footer")
 	var slime_description: Label = descriptions.get("slime", null)
@@ -291,13 +349,17 @@ func _run() -> void:
 		and "ATK: 3" in slime_description.text
 		and "HP: 25" in slime_description.text
 		and "SPD: slow" in slime_description.text
-		and "INT: 1.2s" in slime_description.text
-		and "REGEN: 0.5/s" in slime_description.text,
+		and "ROF: 1.2s · REGEN: 1" in slime_description.text,
 		"the footer lists the slime's combat stats"
 	)
 	_check(
-		slime_description != null and slime_description.text.ends_with("placeholder"),
-		"the footer ends with the placeholder description"
+		slime_description != null
+		and slime_description.text.ends_with("Splits if it survives."),
+		"the footer ends with the slime description"
+	)
+	_check(
+		slime_description != null and slime_description.get_visible_line_count() == 3,
+		"the footer shows all three lines without clipping"
 	)
 	var footer_actions: Control = slime_row.find_child("Actions", true, false)
 	_check(
@@ -313,11 +375,13 @@ func _run() -> void:
 	)
 	for def_id in descriptions:
 		var footer: Label = descriptions[def_id]
+		var def = root.get_node("DataDB").get_monster_def(def_id)
 		_check(
-			"ATK:" in footer.text
+			def != null
+			and "ATK:" in footer.text
 			and "HP:" in footer.text
-			and footer.text.ends_with("placeholder"),
-			"%s footer carries stats and the placeholder" % def_id
+			and footer.text.ends_with(def.desc),
+			"%s footer carries stats and its description" % def_id
 		)
 	_check(
 		slime_buy.text.replace("\n", " ") == "BUY MONSTER",
@@ -434,7 +498,7 @@ func _run() -> void:
 	slime_buy.pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(1).monsters.size() == 1, "a build click places a slime")
-	_check(state.run.gold == 91, "the placement charges 15g")
+	_check(state.run.gold == 86, "the placement charges 20g")
 	_check("Slime placed" in status_label.text, "the HUD confirms the placement")
 
 	hud.action_button.pressed.emit()

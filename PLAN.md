@@ -170,22 +170,22 @@ sprites → 72 monster frames available; 12 types at MVP). **Role coverage is
 mandatory:** every roster must include at least one tank, one glass cannon, and
 one healer (same rule for heroes, §10).
 
-| ID | Name        | Role        | HP | ATK | Speed | Atk Spd (s) | Regen/s | Trait                                   | Cost |
-|----|-------------|-------------|----|-----|-------|-------------|---------|-----------------------------------------|------|
-| m1 | Slime       | growth      | 25 |  3  | slow  | 1.2 | 0.5 | If it survives a level (day) alone in its room, splits into 2 | 15 |
-| m2 | Bat         | harasser    | 12 |  2  | fast  | 0.7 | 0   | Flies a random path through unlocked rooms | 20   |
-| m3 | Skeleton    | tank        | 30 |  5  | med   | 1.0 | 1.0 | Revives once if room not cleared        | 35   |
-| m4 | Goblin      | harasser    | 25 |  2  | fast  | 0.7 | 0.5 | Fast, low-ATK harasser (was a gold-thief) | 25   |
-| m5 | Spider      | controller  | 18 |  3  | med   | 1.0 | 0.5 | Webs hero: slow in this room            | 30   |
-| m6 | Zombie      | tank        | 40 |  4  | slow  | 1.2 | 2.0 | Grapples: hero can't retreat            | 45   |
-| m7 | Wraith      | glass cannon| 22 |  6  | fast  | 0.7 | 0.5 | Phase: 50% dodge (evasive, high damage) | 55   |
-| m8 | Golem       | tank        | 70 |  8  | slow  | 1.2 | 0.5 | Blocks the room's exit until killed     | 110  |
-| m9 | Mimic       | trap        | 35 |  7  | med   | 1.0 | 0.5 | Disguises as a **trap chest** (§8)      | 75   |
-| m10| Dragon whelp| artillery   | 50 | 10 | med   | 1.0 | 1.0 | Room-scale burn, unlocks via egg only   | 150* |
-| m11| Shaman      | healer      | 25 |  2  | med   | 1.0 | 0.5 | Heals all monsters in its room 3 HP/s   | 90   |
-| m12| Imp         | glass cannon| 12 | 10 | fast  | 0.7 | 0.5 | Ranged; hits from the back row          | 65   |
+| ID | Name        | Role        | HP  | ATK | Speed | Atk Spd (s) | Regen/s | Trait                                   | Cost |
+|----|-------------|-------------|-----|-----|-------|-------------|---------|-----------------------------------------|------|
+| m1 | Slime       | growth      | 25  |  3  | slow  | 1.2 | 1.0 | If it survives a level (day) alone in its room, splits into 2 | 20 |
+| m2 | Bat         | harasser    | 20  |  4  | fast  | 0.7 | 1.0 | Flies a random path through unlocked rooms | 25 |
+| m3 | Skeleton    | fighter     | 45  |  6  | med   | 0.7 | 1.0 | Revives once if room not cleared        | 60 |
+| m4 | Goblin      | harasser    | 15  |  2  | fast  | 0.7 | 0   | Fast, low-ATK harasser                  | 10 |
+| m5 | Spider      | controller  | 30  |  4  | med   | 1.0 | 1.0 | Webs hero: slow in this room            | 45 |
+| m6 | Zombie      | tank        | 75  |  5  | slow  | 1.2 | 3.5 | Grapples: hero can't retreat            | 100 |
+| m7 | Wraith      | glass cannon| 100 | 11  | fast  | 0.7 | 1.0 | Phases: 50% dodge (evasive, high damage)| 200 |
+| m8 | Golem       | tank        | 200 | 11  | slow  | 1.2 | 2.0 | Blocks the room's exit until killed     | 250 |
+| m9 | Mimic       | trap        | 80  |  8  | med   | 1.0 | 1.5 | Disguises as a **trap chest** (§8)      | 110 |
+| m10| Dragon whelp| artillery   | 250 | 22  | med   | 1.2 | 3.0 | Room-scale burn, unlocks via egg only   | 400* |
+| m11| Shaman      | healer      | 100 |  4  | med   | 1.2 | 1.5 | Heals all monsters in its room 3 HP/s   | 150 |
+| m12| Imp         | glass cannon| 55  | 14  | fast  | 1.0 | 1.0 | Ranged; hits from the back row          | 150 |
 
-\* Dragon whelp is **egg-only**: its 150g is the value used for egg pricing
+\* Dragon whelp is **egg-only**: its 400g is the value used for egg pricing
 (§7), never a direct store purchase.
 
 `Atk Spd (s)` mirrors the hero table: **slow = 1.2 s, med = 1.0 s, fast =
@@ -202,13 +202,13 @@ wound carries between raids. This is separate from the Shaman's 3 HP/s room heal
   ladder (§6.1) is what retires chaff. *(Raised 2→4 by directive; wave and trap
   balance have not been re-tuned for four-body rooms — flagged.)*
 - **The price ladder is the progression.** With no levelling (§15), power comes
-  from a bigger body: the roster runs **15g chaff → 150g egg-only elite** (a 10×
+  from a bigger body: the roster runs **10g chaff → 400g egg-only elite** (a 40×
   spread). Cheap bodies stay useful as item carriers and chaff; the expensive
   tail is the late-run purchase, which is what soaks late bounty income (§6.3)
   instead of letting the 12-room cap cap your wallet.
 - **Cheap tier must trade (L1–3):** the onboarding window (§6.2) must be
   winnable with a pair of cheap monsters — L1's cheapest clears are
-  **slime + slime (30g)** and **slime + bat (35g)**. A *single* cheap body loses
+  **slime + slime (40g)** and **slime + bat (45g)**. A *single* cheap body loses
   to a pair of peasants by design: the second body is the purchase.
 - Monsters are **stationary guards** that engage when a hero enters their room.
   **Bats are the exception:** they lair in a room but **fly a random path along
@@ -294,7 +294,7 @@ wound carries between raids. This is separate from the Shaman's 3 HP/s room heal
 - **Refunds:** during BUILD, hovering or clicking a placed monster, trap, **or
   built corridor** pops a forged **SELL 50%** button like the raid ULT button;
   clicking it refunds **50% of the base purchase price, rounded down to whole
-  gold with a 1g floor** (monster 15g → 7g, 35g → 17g; trap 20g → 10g, 40g → 20g,
+  gold with a 1g floor** (monster 20g → 10g, 60g → 30g; trap 20g → 10g, 40g → 20g,
   35g → 17g; corridor 15g → 7g). Clicking the token, glyph, or gap itself
   **pins** the button so it stays reachable. Corridor sales are disabled when the
   link is the one locked door or the only board path to the Hoard or Key Room.
@@ -313,7 +313,7 @@ Single source of truth for prices. Numbers are targets, not final.
 | Starting gold | **120g** | beginning of a run — buys the §6.2 opening + one growth step |
 | Corridor link | 15g | fixed price, no length scaling (§4.3); one specific gap between adjacent rooms; **the only board purchase — room slots already exist** |
 | Lock + key (pair) | 60g | the one allowed lock + its Key Room |
-| Monster | **15–150g** | per-monster column in §5; the wide ladder is the late-game sink (§6.3) |
+| Monster | **10–400g** | per-monster column in §5; the wide ladder is the late-game sink (§6.3) |
 | Egg | **50% of the monster it hatches into** (rounded, 1g floor) | bought from its monster's **Buy Egg** row (`min_level` gates it); occupies a **monster slot** and is a fragile, destructible defender for 1–2 raids (§7) |
 | Item | **20–45g per copy** | 1 per monster, no purchase cap (§8) |
 | Trap: Spike pit (t1) | 20g | permanent, single-hero |
@@ -324,7 +324,7 @@ Single source of truth for prices. Numbers are targets, not final.
 
 **Sell refund:** a placed monster returns 50% of its roster price, a placed trap
 returns 50% of its base price, and a built corridor returns 50% of its 15g price,
-each rounded down with a 1g floor (Slime 15g → 7g, Skeleton 35g → 17g; Spike pit
+each rounded down with a 1g floor (Slime 20g → 10g, Skeleton 60g → 30g; Spike pit
 20g → 10g, Boulder 40g → 20g; corridor 15g → 7g). This is a BUILD-only
 hover/click affordance; items are lost, eggs cannot be sold, trap re-arm fees /
 spent uses are not refunded, and a corridor sale is refused for the locked door
@@ -351,26 +351,26 @@ luck. The window's job is to *bank* for L4–L5, not to force spending.
 
 | Level | Party | Party HP / DPS | Cheapest clear (one room) | Clear cost | Pays out | Bank at level start |
 |-------|-------|----------------|---------------------------|-----------|----------|---------------------|
-| 1 | 2 peasants | 40 / 3.3 | slime + slime (30g) or slime + bat (35g) | **30g** | 20g | ~70g |
-| 2 | 3 peasants | 60 / 5.0 | skeleton + slime (the L1 room holds) | **50g** | 60g | ~90g |
-| 3 | **dwarf + peasant** | 85 / 6.7 | skeleton + slime (+ a second room is comfortable) | **50g** | 60g | ~150g |
+| 1 | 2 peasants | 40 / 3.3 | slime + slime (40g) or slime + bat (45g) | **40g** | 20g | ~40g |
+| 2 | 3 peasants | 60 / 5.0 | skeleton + slime (the L1 room holds) | **80g** | 60g | ~60g |
+| 3 | **dwarf + peasant** | 85 / 6.7 | skeleton + slime (+ a second room is comfortable) | **80g** | 60g | ~120g |
 
-Bank column = the bank-first line: start 120g − opening (skeleton 35 + slime
-15 = 50g), then the wave is held each level. The starting top-row/right-column
+Bank column = the bank-first line: start 120g − opening (skeleton 60 + slime
+20 = 80g), then the wave is held each level. The starting top-row/right-column
 L is free. ("Clear cost" = gold of the cheapest 2-monster room that **holds**
 the wave — no majority breach, no trap, no ultimate; survivors may be wounded.
 The L3 minimum line lets the dwarf limp through for 21g, which is why the
-~150g bank matters: it stocks the second room that stops him.)
+~120g bank matters: it stocks the second room that stops him.)
 
 **Budget rules (the window's invariants):**
 
-- **L1 has no wrong first buy:** the two cheapest pairs — 2 slimes (30g) and
-  slime + bat (35g) — both clear it. A single 15g slime does not, and neither
-  does a double-bat swarm (40g): cheap is not free, and bats are harassers,
-  not a wall (§5).
-- **One growth step per level from L2 on:** a 60g payout buys a **45–55g
+- **L1 has no wrong first buy:** the two cheapest pairs — 2 slimes (40g) and
+  slime + bat (45g) — both clear it. A single 20g slime does not, and a lone
+  10g goblin does not either: cheap is not free, and one body is not a wall
+  (§5).
+- **One growth step per level from L2 on:** a 60g payout buys a **45–60g
   monster**; if you want another room slot, 15g of it buys a corridor and the
-  remaining 35–45g buys the body. L1's 20g buys one cheap body; start gold is
+  remaining 45g buys the body. L1's 20g buys one cheap body; start gold is
   120g because the opening *is* the first step (two monsters).
 - **No trap requirement:** every L1–3 wave clears with monsters alone. The L3
   dwarf's 75% `detect` makes a trap-first opening a wasted 20–40g — the
@@ -379,14 +379,14 @@ The L3 minimum line lets the dwarf limp through for 21g, which is why the
   never a tax; a passive-defense clear must always exist.
 - **Banking is the point:** the minimum opening holds L1–L2 outright and holds
   L3 (leaking the dwarf for 21g), so a competent player reaches L4 with
-  **~210g** and a stocked room. That is the budget answer to "can you build by
+  **~180g** and a stocked room. That is the budget answer to "can you build by
   the L5 boss?" — yes, if L1–3 are banked.
 
 **Why these numbers** (targets, not sacred — §15 holds the rules): **start gold
 120g** is the only lever that makes the first growth step affordable before L2;
-slime **25 HP** and bat **12 HP** keep the two cheapest pairs (30g / 35g) able to
-trade with a peasant pair without making either a wall; skeleton **35g** keeps it
-the best early tank rather than the only correct buy; and L1–3 skip the hero
+slime **25 HP** and bat **20 HP** keep the two cheapest pairs (40g / 45g) able to
+trade with a peasant pair without making either a wall; skeleton **60g** is the
+first real body rather than the only correct buy; and L1–3 skip the hero
 level scalar (§10) so the window teaches the graph, not the math. Breach
 majority counts the wave **as spawned** (§6, §10), so killing heroes can never
 make the fail state stricter.
@@ -400,9 +400,9 @@ out-threaten L3's dwarf rather than undercut it (§10).
 A fixed 12-room board caps *space*, so the buyable pool has to absorb the income
 instead. Three levers do that:
 
-1. **A widened monster ladder.** Prices run **15g → 150g** (10×, §5), so late
-   bounties buy a *bigger body*, not another slime. Elite bodies (Golem 110g,
-   Shaman 90g, Mimic 75g, Imp 65g) are the second half of the run's shopping.
+1. **A widened monster ladder.** Prices run **10g → 400g** (40×, §5), so late
+   bounties buy a *bigger body*, not another slime. Elite bodies (Golem 250g,
+   Shaman 150g, Mimic 110g, Imp 150g) are the second half of the run's shopping.
 2. **Repeatable items.** Items cost **20–45g per copy** with **no purchase cap**
    — one per monster, so a fully stocked board holds up to **40 copies**
    (10 placeable rooms × 4 monster slots, §8). Item
@@ -452,8 +452,8 @@ takes away.
 	strip, so the slot you are filling reads as a fragile defender, not a
 	refundable monster.
   - **Price = 50% of the hatch monster's roster cost**, rounded to the nearest
-	gold with a **1g floor** (`economy.egg_price_percent`): a 15g Slime egg is 8g,
-	a 150g Dragon Whelp egg is 75g. Souls never gate Buy Egg.
+	gold with a **1g floor** (`economy.egg_price_percent`): a 20g Slime egg is 10g,
+	a 400g Dragon Whelp egg is 200g. Souls never gate Buy Egg.
 - Hatched monsters are auto-stocked into a **reserve**. Click a reserve card, then
   an open room, to deploy one **for free** (same ≤4 cap and trap XOR as a bought
   monster). Unhatched eggs **die on dungeon wipe** — they never hatch on a lost
@@ -598,8 +598,8 @@ trap-room trap.
 `Atk Spd (s)` = seconds between attacks (Wizard/Cleric fastest, Peasant slowest).
 
 **Mandatory role coverage:** tank = **Dwarf**, glass cannon = **Wizard**,
-healer = **Cleric**. The monster roster mirrors this in §5 (Skeleton/Zombie/
-Golem = tank, Wraith/Imp = glass cannon, Shaman = healer).
+healer = **Cleric**. The monster roster mirrors this in §5 (Zombie/Golem =
+tank, Skeleton = fighter, Wraith/Imp = glass cannon, Shaman = healer).
 
 **Module-ready:** optional fields (`armor`, `resistances`, `statuses`) attach
 to this table only when the relevant combat module is enabled (§16.2); the base
@@ -767,8 +767,10 @@ premium monsters demand precision:
   new art: **Boulder (8 Souls)**, **Gas Vent (10)**, **Wraith (16)**, and
   **Mimic (18)**. An unlock adds that row to **direct stock only**; stats, gold
   prices, and the egg pool are unchanged, and a bought option stays owned across
-  **R/new runs** in the session. Gated rows stay visible as "SOUL LOCK" until
-  bought. **The four rows and their costs are flagged for confirmation** — they
+  **R/new runs** in the session. Gated rows stay visible with their **Souls
+  unlock price in purple** (`8S` / `10S` / `16S` / `18S`) in place of a gold price
+  until bought, so the unlock cost reads directly on the store card. **The four
+  rows and their costs are flagged for confirmation** — they
   were chosen to ship the options-only loop, not derived from a balance pass.
 - Run seed visible + shareable (the graph layout is the replay hook). The SOULS
   tab's **seed card** shows `SEED · <n>` with a **COPY** button, plus the last
@@ -887,6 +889,14 @@ identity in the game is the dungeon.
   in the build).
 - **Starting layout:** the top row + right column (0-1-2-5-8-11) are open and
   linked for free; the other six rooms need purchased corridors (M0).
+- **Bought-corridor sprite:** the starting L's square connector tiles are baked
+  into `TileMapLayerTop`, but bought gaps were only a faint overlay line. A
+  reusable `CorridorSprites` layer now spawns one square-tile sprite per purchased
+  corridor at its gap, using the same atlas halves as the starting connectors
+  (3 rows for side-by-side rooms, 2 rows for stacked rooms so the one-tile gap
+  gets a top lintel) with a brief fade-in and a short gold gap streak. Starting
+  links get no sprite; sales and new runs clear them. Presentation-only: the
+  graph still owns the link and the sim never reads the sprite.
 - **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — a combined
   Hoard + Souls plate (Souls right-justified), phase
   chip, the four-tab **store sidebar**
@@ -896,13 +906,14 @@ identity in the game is the dungeon.
   cheapest-first as per-monster rows with **Buy Monster** and **Buy Egg**
   buttons inline to the right of the title, then the incubation count and free
   reserve. Every roster row ends with a full-width footer that lists `ATK` /
-  `HP` / `SPD` / `INT` / `REGEN` and the placeholder monster description.
+  `HP` / `SPD` / `ROF` / `REGEN` and the roster description copy.
   Traps lists the six §6.1 trap cards; Items lists the four §8 items;
   Souls holds the session vault cards and the seed card. No numeric hotkey chip
   is drawn in the store; the starter **1/2/3** shortcuts stay active but
   unlabelled. The egg-only Dragon Whelp Buy Monster button stays disabled while its Buy Egg
-  button unlocks at level 12, and Souls-gated direct-stock rows show "SOUL LOCK"
-  until bought (Buy Egg is never Souls-gated). Hovering Buy Egg expands the
+  button unlocks at level 12, and Souls-gated direct-stock rows show their Souls
+  unlock price in purple (`8S` / `10S` / `16S` / `18S`) until bought (Buy Egg is
+  never Souls-gated). Hovering Buy Egg expands the
   fragile/no-refund/no-hatch warning beneath it; a hovered egg room draws the
   same warning on the board. The action button reads **START NEXT WAVE**. The
   controller feeds it state and reacts to its signals; UI is
@@ -983,7 +994,7 @@ strip; the sidebar shows in BUILD only. Acceptance is headless
 (`tests/test_m0*.gd` … `tests/test_m6*.gd`, `tests/test_store_scene.gd`): the
 five-wave parties and boss statlines, slime + skeleton down a peasant, a lone
 slime splits at RESULTS→BUILD, a bat roams a seeded path and returns to its
-lair, a perfect skeleton ultimate lands for 34, and results hold/fade directly
+lair, a perfect skeleton ultimate lands for 41, and results hold/fade directly
 into a level-2 build with the same four-tab sidebar. M3 adds the Hoard
 economy: a downed hero pays `10g × hero level` into the same pile as theft
 (`7g × hero level`), and an empty Hoard ends the run at any level. The
@@ -1096,7 +1107,7 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   and is never weaker for lack of grinding.
 - **Monsters do not level:** no XP, no veteran pips. A maxed room upgrades by
   **selling a monster for 50% of its roster price (rounded down, 1g floor:
-  15g → 7g, 35g → 17g) and buying a bigger body** — the roster is the ladder.
+  20g → 10g, 60g → 30g) and buying a bigger body** — the roster is the ladder.
   The BUILD-only affordance appears on hover/click of a placed monster; clicking
   the token pins the forged **SELL** button so it stays reachable. Traps use the
   same affordance and refund 50% of their base price. Items are lost, eggs are
@@ -1112,7 +1123,7 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   the roster. With no hatched monsters the whole section stays hidden. Clicking
   a reserve card then an open room still deploys free. Layout/copy only — egg
   rules are unchanged.
-- **Buyable depth:** monster prices span **15–150g**; items cost **20–45g per
+- **Buyable depth:** monster prices span **10–400g**; items cost **20–45g per
   copy with no purchase cap** (max 1 per monster, so up to 40 copies). Late
   income always has a home — a bigger body, another item copy, a masterwork +
   its re-arm, or an egg. The 12-room cap limits *space*, never the wallet
@@ -1170,10 +1181,17 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   remains a tab only — never a header card. There is no
   separate store scene, store phase, or BACK step (the separate `store.tscn` is
   removed). Raid sim / meta UI are overlays.
-- **No startup stock focus:** the sidebar opens with **no stock card
-  highlighted** — not even Slime. The silent Slime fallback still arms room
-  clicks and the starter 1/2/3 shortcuts until a Buy button, tab, or hotkey
-  makes an explicit pick.
+- **No startup stock selection:** the sidebar and controller open with **no
+  stock card selected** — not even Slime. Clicking a room before an explicit
+  Buy button, hotkey, or stock pick gives a hint instead of buying a silent
+  default; the starter 1/2/3 shortcuts and reset paths stay explicit.
+- **Centre-screen tutorial cards:** a small, translucent, click-through banner
+  at screen centre teaches the easy-to-miss rules **once per scene** (re-armed
+  on a fresh run): the player is the dungeon and the Hoard is health, stock must
+  be picked before a room click, corridors are bought on room gaps, eggs are
+  fragile, the lock needs a built corridor and a wizard, heroes follow the
+  cheapest path, traps cannot be disarmed, ULT waits for the bar centre, and a
+  low Hoard ends the run at 0g. Presentation-only: the sim never reads it.
 - **Top-left readouts:** the Hoard and Souls totals share one plate; Souls is
   right-justified inside it and stays a live readout, never a separate chip.
 - **Graph archetypes:** The Gauntlet (linear, max exposure) vs. The Labyrinth
@@ -1301,13 +1319,13 @@ a 30 s sim.
   a **4 s ready window**, a seeded **0–1 s windup**, a **0.6 s preview** (bar
   visible, taps ignored), and a **1 s sweep** (centre at 0.5 s) — playtest all
   four lengths alongside the reset rule.
-- **Buyable depth:** §6.3 answers the fixed-board surplus (15–150g monster
+- **Buyable depth:** §6.3 answers the fixed-board surplus (10–400g monster
   ladder, repeatable 20–45g items, recurring masterwork re-arms). Still to
   validate in the harness (§13): does ~11k gross actually convert into a
   ~2–2.5k board + re-arms without the player sitting on idle gold late? If not,
   widen the elite tail further rather than raise bounties.
 - **Free starting L vs. start gold:** the top row + right column are now free,
-  so the §6.2 opening is 50g and L1 banks ~70g. Is 120g too loose? Try 95–105g
+  so the §6.2 opening is 80g and L1 banks ~40g. Is 120g too tight? Try 135–150g
   in the harness before touching monster prices.
 - **Monster perma-death:** settled — every placed monster restores to full HP at
   the next build phase, no re-buy. If perma-death is wanted, it's a deliberate
@@ -1353,17 +1371,17 @@ economy:
   kill_bounty: "10g * hero level (linear)"
   loss_check: "at raid end; hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 (50% is not a majority)"
   loot_recovery: none
-  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 15g->7g, 35g->17g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open"
+  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 20g->10g, 60g->30g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open"
   diegetic_store: false
   costs:
-    start_gold: 120
-    corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
-    lock_and_key: 60
+	start_gold: 120
+	corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
+	lock_and_key: 60
 	egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
-	monsters: "15-150 (see monsters.prices)"
+	monsters: "10-400 (see monsters.prices)"
 	items: "20-45 per copy; no purchase cap"
-    traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
-    trap_rearm: {silent_maw: 10, skullsplitter: 15}
+	traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
+	trap_rearm: {silent_maw: 10, skullsplitter: 15}
   buyable_depth: "widened monster ladder + repeatable items + recurring re-arms absorb late bounty income; board size limits space, not spend"
 
 run:
@@ -1384,6 +1402,7 @@ souls:
   display: "right-justified inside the combined top-left Hoard + Souls plate"
   spends_on: "unlocks/options only (monster types, trap varieties, egg slot, layouts)"
   spend_tab: "in; four-tab sidebar with a session-wide SoulVault and gated direct stock"
+  gated_display: "locked direct-stock cards show their Souls unlock price in purple (e.g. 16S) instead of a gold price until bought"
   seed_card: "SEED + COPY button + last-run outcome/award"
   unlocks: {unlock_boulder: 8, unlock_gas_vent: 10, unlock_wraith: 16, unlock_mimic: 18}  # rows/costs flagged
   sells_power: false
@@ -1414,13 +1433,13 @@ monsters:
   full_heal_between_raids: true
   regen: "passive HP/s during raids; fractional carries; capped at max HP; downed monsters do not regen"
   room_cap: 4          # monsters per room; traps still take the room's only trap slot
-  price_range: [15, 150]   # 10x ladder; top is egg-only
-  prices: {slime: 15, bat: 20, skeleton: 35, goblin: 25, spider: 30, zombie: 45, wraith: 55, golem: 110, mimic: 75, dragon_whelp: 150, shaman: 90, imp: 65}
+  price_range: [10, 400]   # 40x ladder; top is egg-only
+  prices: {slime: 20, bat: 25, skeleton: 60, goblin: 10, spider: 45, zombie: 100, wraith: 200, golem: 250, mimic: 110, dragon_whelp: 400, shaman: 150, imp: 150}
   roster: [slime, bat, skeleton, goblin, spider, zombie, wraith, golem, mimic, dragon_whelp, shaman, imp]
-  roles: {tank: [golem, zombie, skeleton], glass_cannon: [wraith, imp], healer: [shaman]}
+  roles: {tank: [golem, zombie], fighter: [skeleton], glass_cannon: [wraith, imp], healer: [shaman]}
   slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->BUILD, before every monster is restored to full HP; downed slimes never split"
   upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
-  sell_refund: "max(1, floor(base_cost * 0.5)); monsters 15g->7g, 35g->17g; traps 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g; equipped items lost; eggs refused; trap re-arm fees/spent uses not refunded"
+  sell_refund: "max(1, floor(base_cost * 0.5)); monsters 20g->10g, 60g->30g; traps 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g; equipped items lost; eggs refused; trap re-arm fees/spent uses not refunded"
   sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; corridor button greys out when the sale would cut the only Hoard or Key Room route or the locked door; clears in RAID/RESULTS"
 
 eggs:
@@ -1449,8 +1468,8 @@ traps:
   whole_room_less_each: [t2_choke_vent, t4_gas_vent]
   hits: {t1: 25, t2: "6/s x3s", t3: 45, t4: "10/s x3s"}
   masterworks:
-    silent_maw: {flag: "stealth+", price: 130, uses: 2, rearm: 10, effect: "50% max HP, single hero"}
-    skullsplitter: {flag: double, price: 100, uses: 3, rearm: 15, effect: "2x base trap hit, single hero"}
+	silent_maw: {flag: "stealth+", price: 130, uses: 2, rearm: 10, effect: "50% max HP, single hero"}
+	skullsplitter: {flag: double, price: 100, uses: 3, rearm: 15, effect: "2x base trap hit, single hero"}
   stealth_plus_cap: 1
   disarming: false
   trap_chests: "openable props (poison chest); Mimic disguises as one"
@@ -1491,8 +1510,9 @@ board:
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four-tab sidebar (Monsters/Traps/Items/Souls; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 12-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, Souls gates direct stock only; SoulVault cards + seed card), action START NEXT WAVE, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four-tab sidebar (Monsters/Traps/Items/Souls; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 12-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, Souls gates direct stock only with the locked price shown in purple; SoulVault cards + seed card), centre-screen one-shot tutorial banner (click-through, re-armed on new run), action START NEXT WAVE, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
+  bought_corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per bought corridor gap (starting L connectors stay baked into TileMapLayerTop); side-by-side uses 3 rows, stacked adds a top lintel row; brief gold purchase streak fades in; sales/new runs clear them; presentation-only, graph owns the link"
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
   egg_ux: "Buy Egg hover expands the fragile/no-refund/no-hatch warning under the button; tooltips and BUILD room hover repeat it"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
@@ -1520,7 +1540,7 @@ decisions:
   - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused, re-arm fees lost) + buy bigger; no perma-death"
   - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
-  - "buyable depth: monster prices 15-150g + repeatable items (20-45g, no cap) + re-arms absorb late income"
+  - "buyable depth: monster prices 10-400g + repeatable items (20-45g, no cap) + re-arms absorb late income"
   - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"
   - "items: hero bait + ATK/attack-speed/HP"
   - "eggs: 50% price, share the 4 monster slots, bought per monster via Buy Egg (min_level gated, Souls never gates, no offer), fragile destructible defenders at max(5, roundi(0.5 * base HP)), surviving eggs hatch at RESULTS->BUILD into a free-deploy reserve; destroyed/unhatched/lost-run eggs never hatch"
@@ -1541,7 +1561,8 @@ decisions:
   - "between-raid cleanup on RESULTS->BUILD: roamer return, slime split, surviving-egg hatch, full-HP monster restore, level advance"
   - "merged store: one real scene (dungeon); the shop is the same four-tab Monsters/Traps/Items/Souls sidebar used in BUILD, with Buy Monster/Buy Egg rows and corridors bought on board gaps; store.tscn removed"
   - "store row layout: monster title on the left with Buy Monster and Buy Egg inline to its right; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
-  - "no initial stock selection: sidebar starts with no highlighted Buy Monster/Buy Egg card; the silent Slime fallback still applies to room clicks/hotkeys until an explicit pick"
+  - "no initial stock selection: sidebar and controller start with no selected stock card; room clicks stay inert until an explicit Buy button, hotkey, or stock pick, and resets clear both sides"
+  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard); re-armed by a fresh run; presentation-only"
   - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"
   - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
   - "rhythm ultimate: activation starts a seeded 0-1 s randf windup before the timing bar; the hardcoded preview drops from 1 s to 0.6 s; the 4 s ready window and 1 s sweep stay unchanged"

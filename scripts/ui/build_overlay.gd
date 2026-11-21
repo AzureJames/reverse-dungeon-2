@@ -27,6 +27,20 @@ const EGG_TOOLTIP_TEXT: Color = Color(1.0, 0.90, 0.62, 1.0)
 var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
 
+var _time: float = 0.0
+var ghost_kind: String = ""
+var ghost_id: String = ""
+var ghost_valid: bool = false
+
+
+func _process(delta: float) -> void:
+	_time += maxf(delta, 0.0)
+	if GameState == null:
+		return
+	# Animate purchasable-gap shimmer and ghost feedback in BUILD.
+	if GameState.phase == GameState.Phase.BUILD:
+		queue_redraw()
+
 
 func _draw() -> void:
 	var graph: DungeonGraph = GameState.graph
@@ -54,6 +68,7 @@ func _draw() -> void:
 			draw_rect(rect, Color(1.0, 1.0, 1.0, 0.95), false, 2.0)
 		_draw_room_labels(rect, room)
 		if room_id == hovered_room and show_room_fills:
+			_draw_ghost_preview(graph, room_id)
 			_draw_room_egg_tooltip(room_id)
 
 
@@ -118,6 +133,7 @@ func _draw_key_marker(rect: Rect2) -> void:
 ## Faint marks in every legal purchase gap. Gold buys an unlock (one endpoint
 ## sealed); blue is an open-to-open routing shortcut. The hovered gap is bright.
 func _draw_corridor_offers(graph: DungeonGraph) -> void:
+	var pulse: float = 0.65 + 0.35 * (0.5 + 0.5 * sin(_time * 5.0))
 	for room_id in graph.room_ids():
 		for neighbor_id in graph.neighbors(room_id):
 			if neighbor_id < room_id:
@@ -128,31 +144,34 @@ func _draw_corridor_offers(graph: DungeonGraph) -> void:
 				graph.get_room(room_id).unlocked and graph.get_room(neighbor_id).unlocked
 			)
 			var color: Color = OFFER_SHORTCUT_COLOR if both_open else OFFER_UNLOCK_COLOR
-			var width: float = 15.0
+			var width: float = 5.0
+			var dash: float = 6.0
 			if Vector2i(room_id, neighbor_id) == hovered_edge:
 				color = OFFER_HOVER_COLOR
 				width = 7.0
-			_draw_gap_segment(graph, room_id, neighbor_id, color, width)
+				dash = 4.0
+			color.a *= pulse
+			_draw_gap_segment(graph, room_id, neighbor_id, color, width, dash)
 
 
 func _draw_gap_segment(
-	graph: DungeonGraph, room_a: int, room_b: int, color: Color, width: float
+	graph: DungeonGraph, room_a: int, room_b: int, color: Color, width: float, dash: float = 6.0
 ) -> void:
 	var gap: Rect2 = graph.edge_rect_px(room_a, room_b)
 	if gap.size == Vector2.ZERO:
 		return
 	var center: Vector2 = gap.get_center()
 	if graph.edge_is_horizontal(room_a, room_b):
-		draw_line(
+		draw_dashed_line(
 			Vector2(gap.position.x - 2.0, center.y),
 			Vector2(gap.end.x + 2.0, center.y),
-			color, width, true
+			color, width, dash, true, true
 		)
 	else:
-		draw_line(
+		draw_dashed_line(
 			Vector2(center.x, gap.position.y - 2.0),
 			Vector2(center.x, gap.end.y + 2.0),
-			color, width, true
+			color, width, dash, true, true
 		)
 
 
@@ -192,6 +211,48 @@ func room_tooltip(room_id: int) -> String:
 	if room == null or room.eggs.is_empty():
 		return ""
 	return "FRAGILE DEFENDER\nNO REFUND\nDESTROYED = NO HATCH"
+
+
+## Translucent placement preview for the hovered room. The controller keeps the
+## selection and validity in sync; this is presentation-only.
+func _draw_ghost_preview(graph: DungeonGraph, room_id: int) -> void:
+	if ghost_kind.is_empty() or ghost_id.is_empty():
+		return
+	if ghost_kind == HUD.SELECT_RESERVE or ghost_kind == HUD.SELECT_LOCK:
+		return
+	var room: RoomState = graph.get_room(room_id)
+	if room == null:
+		return
+	var center: Vector2 = graph.room_center_px(room_id)
+	var color: Color = Color(0.35, 0.95, 0.45, 0.55) if ghost_valid else Color(0.95, 0.35, 0.3, 0.55)
+	var edge: Color = color.lightened(0.25)
+	edge.a = 0.9
+	match ghost_kind:
+		HUD.SELECT_TRAP:
+			draw_circle(center, 7.5, color)
+			draw_arc(center, 7.5, 0.0, TAU, 16, edge, 1.5, true)
+		HUD.SELECT_EGG:
+			var shell := PackedVector2Array([
+				center + Vector2(0.0, -8.0),
+				center + Vector2(5.0, -3.0),
+				center + Vector2(4.0, 4.0),
+				center + Vector2(0.0, 7.0),
+				center + Vector2(-4.0, 4.0),
+				center + Vector2(-5.0, -3.0),
+			])
+			draw_colored_polygon(shell, color)
+			draw_polyline(shell, edge, 1.2, true)
+		HUD.SELECT_MONSTER:
+			var offset := Vector2(0.0, 8.0)
+			if not room.monsters.is_empty() or not room.eggs.is_empty():
+				offset.x += 8.0
+			draw_circle(center + offset, 6.0, color)
+			draw_arc(center + offset, 6.0, 0.0, TAU, 16, edge, 1.5, true)
+		_:
+			return
+	if ghost_kind == HUD.SELECT_MONSTER or ghost_kind == HUD.SELECT_EGG or ghost_kind == HUD.SELECT_TRAP:
+		var rect: Rect2 = graph.room_rect_px(room_id)
+		draw_rect(rect, Color(color.r, color.g, color.b, 0.10), true)
 
 
 func room_tooltip_rect(room_id: int) -> Rect2:

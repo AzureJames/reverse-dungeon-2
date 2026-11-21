@@ -80,12 +80,12 @@ func _run() -> void:
 	_check(roles.has("tank"), "roster covers tank")
 	_check(roles.has("glass_cannon"), "roster covers glass cannon")
 	_check(roles.has("healer"), "roster covers healer")
-	_check(data.get_monster_def("slime").cost == 15, "slime costs 15g")
-	_check(data.get_monster_def("skeleton").cost == 35, "skeleton costs 35g")
+	_check(data.get_monster_def("slime").cost == 20, "slime costs 20g")
+	_check(data.get_monster_def("skeleton").cost == 60, "skeleton costs 60g")
 	_check(data.get_monster_def("dragon_whelp").egg_only, "dragon whelp is egg-only")
-	_check(data.get_monster_def("slime").regen == 0.5, "slime regenerates 0.5 HP/s")
-	_check(data.get_monster_def("zombie").regen == 2.0, "zombie regenerates 2 HP/s")
-	_check(data.get_monster_def("bat").regen == 0.0, "bat does not regenerate")
+	_check(data.get_monster_def("slime").regen == 1.0, "slime regenerates 1 HP/s")
+	_check(data.get_monster_def("zombie").regen == 3.5, "zombie regenerates 3.5 HP/s")
+	_check(data.get_monster_def("bat").regen == 1.0, "bat regenerates 1 HP/s")
 
 	_check(state.phase == state.Phase.BUILD, "the scene starts in build")
 	_check(state.run.gold == 120, "the run starts with 120g")
@@ -113,9 +113,9 @@ func _run() -> void:
 	var slime_price: Label = hud.monster_buttons["slime"].get_node("Price")
 	var skeleton_price: Label = hud.monster_buttons["skeleton"].get_node("Price")
 	var golem_price: Label = hud.monster_buttons["golem"].get_node("Price")
-	_check(slime_price.text == "15g", "the slime card shows its price")
-	_check(skeleton_price.text == "35g", "the skeleton card shows its price")
-	_check(golem_price.text == "110g", "the golem card shows its price")
+	_check(slime_price.text == "20g", "the slime card shows its price")
+	_check(skeleton_price.text == "60g", "the skeleton card shows its price")
+	_check(golem_price.text == "250g", "the golem card shows its price")
 	var whelp_card: Button = hud.monster_buttons["dragon_whelp"]
 	var whelp_price: Label = whelp_card.get_node("Price")
 	_check(whelp_card.disabled, "the egg-only row's Buy Monster button is disabled")
@@ -129,9 +129,10 @@ func _run() -> void:
 		hud.monster_egg_buttons["dragon_whelp"].text.begins_with("BUY EGG"),
 		"the egg-only row sells the whelp through Buy Egg"
 	)
+	controller._select_monster("slime")
 	controller._select_monster("dragon_whelp")
 	_check("egg-only" in status_label.text, "the HUD refuses direct egg-only selection")
-	_check(controller.selected_monster_id == "slime", "the egg-only refusal keeps the selection")
+	_check(controller.selected_monster_id == "slime", "the egg-only refusal keeps the prior pick")
 	_check(help_label.text.strip_edges().is_empty(), "the help bar stays quiet in build")
 	_check(hud.action_button.text == "START NEXT WAVE", "the action button starts the next wave")
 
@@ -139,31 +140,31 @@ func _run() -> void:
 	hud.monster_buttons["slime"].pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(1).monsters.size() == 1, "a click places a slime")
-	_check(state.run.gold == 105, "the slime charges 15g")
+	_check(state.run.gold == 100, "the slime charges 20g")
 	_check("Slime placed" in status_label.text, "the HUD confirms the placement")
 	hud.monster_buttons["skeleton"].pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(1).monsters.size() == 2, "a second click places a skeleton")
-	_check(state.run.gold == 70, "the skeleton charges 35g")
+	_check(state.run.gold == 40, "the skeleton charges 60g")
 	_check("Skeleton" in state.graph.get_room(1).content_label(), "the room reports its guards")
 
 	controller.hovered_room = 2
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(state.graph.get_room(2).monsters.size() == 1, "a lone slime is placed in room 3")
-	_check(state.run.gold == 55, "the side slime charges 15g")
+	_check(state.run.gold == 20, "the side slime charges 20g")
 
 	controller.hovered_room = 0
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(state.graph.get_room(0).monsters.is_empty(), "the entrance cannot hold a monster")
 	_check("cannot hold" in status_label.text, "the HUD explains fixed rooms")
-	_check(state.run.gold == 55, "the fixed-room refusal costs nothing")
+	_check(state.run.gold == 20, "the fixed-room refusal costs nothing")
 
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "Space starts the raid")
 	_check(state.raid != null and state.raid.heroes.size() == 2, "the L1 wave has two peasants")
-	_check(gold_label.text == "55g", "the raid keeps the spent hoard")
+	_check(gold_label.text == "20g", "the raid keeps the spent hoard")
 	if state.raid == null:
 		scene.queue_free()
 		_finish()
@@ -181,9 +182,13 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.raid.ultimate.active_room() == 1, "a click starts the ultimate windup")
 	_check(state.raid.ultimate.is_winding_up(), "the bar waits for the seeded delay")
+	raid_view.queue_redraw()
+	await process_frame  # draw the windup ring once while the sim is paused
 	for _index in state.raid.ultimate.windup_ticks(1):
 		state.raid.step()
 	_check(state.raid.ultimate.is_previewing(), "the bar is visible before the sweep")
+	raid_view.queue_redraw()
+	await process_frame  # draw the preview sweep once while the sim is paused
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
 		state.raid.step()
 	controller._handle_click()
@@ -196,7 +201,7 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.raid.ultimate.perfects == 1, "a click at the centre lands the perfect band")
 	_check("PERFECT!" in status_label.text, "the HUD reports the perfect")
-	_check(int(state.raid.last_ultimate.get("damage", 0)) == 34, "the skeleton ultimate deals 34")
+	_check(int(state.raid.last_ultimate.get("damage", 0)) == 41, "the skeleton ultimate deals 41")
 	_check(state.raid.input_log.size() == 2, "the activation and tap are logged")
 
 	guard = 0
@@ -219,7 +224,7 @@ func _run() -> void:
 	_check(unit_view.get("_monster_hits").has(999001), "a monster hit records flash state")
 	raid_view._on_hero_damaged(999002, 1, 5, "monster")
 	_check(raid_view.get("_hero_hits").has(999002), "a hero hit records flash state")
-	_check(state.run.gold == 75, "two 10g bounties refill the hoard")
+	_check(state.run.gold == 40, "two 10g bounties refill the hoard")
 	_check(int(state.last_raid_summary.get("downed", 0)) == 2, "both peasants are downed")
 	_check(int(state.last_raid_summary.get("bounty", 0)) == 20, "the summary reports the bounty")
 	_check(int(state.last_raid_summary.get("theft", -1)) == 0, "no theft reaches the hoard")
@@ -269,7 +274,7 @@ func _run() -> void:
 	_check(state.graph.get_room(5).monsters.size() == 1, "a late-roster card places a goblin")
 	var goblin: MonsterState = state.graph.get_room(5).monsters[0]
 	_check(goblin.def_id == "goblin", "the placed mid-roster monster is a goblin")
-	_check(state.run.gold == 50, "the goblin charges 25g")
+	_check(state.run.gold == 30, "the goblin charges 10g")
 	_check("Goblin placed" in status_label.text, "the HUD confirms the late-roster placement")
 
 	controller._select_monster("bat")
@@ -278,7 +283,7 @@ func _run() -> void:
 	var bat: MonsterState = state.graph.get_room(5).monsters[1]
 	_check(bat.roams_between_rooms, "the placed bat carries the roaming trait")
 	_check(bat.position_px == state.graph.room_center_px(5), "the bat token starts at the room centre")
-	_check(state.run.gold == 30, "the bat charges 20g")
+	_check(state.run.gold == 5, "the bat charges 25g")
 
 	# The four-monster cap, checked on the live scene after the raid. Two more
 	# tokens are seeded directly so the spent hoard does not block the check.
@@ -292,7 +297,7 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.graph.get_room(5).monsters.size() == 4, "a fifth placement is rejected")
 	_check("already holds 4 monster slots" in status_label.text, "the HUD explains the cap")
-	_check(state.run.gold == 30, "the rejected fifth placement costs nothing")
+	_check(state.run.gold == 5, "the rejected fifth placement costs nothing")
 
 	scene.queue_free()
 	_finish()

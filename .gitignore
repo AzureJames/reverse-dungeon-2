@@ -7,6 +7,9 @@
 export.cfg
 export_credentials.cfg
 
+# macOS AppleDouble resource forks (noise on --import; never source files)
+._*
+
 # Imported translations (automatically generated from CSV files)
 *.translation
 

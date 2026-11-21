@@ -82,7 +82,11 @@ func _run() -> void:
 	_check(hud.seed_copy_button != null, "the seed card has a copy button")
 	if hud.seed_copy_button != null:
 		hud.seed_copy_button.pressed.emit()
-		_check("Seed 4242 copied" in status_label.text, "the copy button reports the shareable seed")
+		var clipboard: bool = DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
+		var expected: String = (
+			"Seed 4242 copied" if clipboard else "Seed 4242 — clipboard unavailable"
+		)
+		_check(expected in status_label.text, "the copy button reports the shareable seed honestly")
 
 	if souls_tab != null:
 		souls_tab.pressed.emit()
@@ -92,15 +96,30 @@ func _run() -> void:
 	var wraith_card: Button = hud.monster_buttons["wraith"]
 	var boulder_card: Button = hud.trap_buttons["boulder"]
 	var slime_card: Button = hud.monster_buttons["slime"]
+	var soul_purple: Color = Color(0.72, 0.60, 1.0, 1.0)
 	_check(wraith_card.disabled, "a Souls-locked monster card is disabled")
 	_check(
-		wraith_card.get_node("Price").text == "SOUL LOCK",
-		"the locked monster card names its gate"
+		wraith_card.get_node("Price").text == "16S",
+		"the locked monster card shows its Souls unlock price"
+	)
+	_check(
+		wraith_card.get_node("Price").get_theme_color("font_color").is_equal_approx(soul_purple),
+		"the locked monster price is written in purple"
+	)
+	var wraith_visible_price: Label = hud.monster_price_labels["wraith"]
+	_check(
+		wraith_visible_price.text == "16S"
+			and wraith_visible_price.get_theme_color("font_color").is_equal_approx(soul_purple),
+		"the visible monster price shows the purple Souls cost"
 	)
 	_check(boulder_card.disabled, "a Souls-locked trap card is disabled")
 	_check(
-		boulder_card.get_node("Price").text == "SOUL LOCK",
-		"the locked trap card names its gate"
+		boulder_card.get_node("Price").text == "8S",
+		"the locked trap card shows its Souls unlock price"
+	)
+	_check(
+		boulder_card.get_node("Price").get_theme_color("font_color").is_equal_approx(soul_purple),
+		"the locked trap price is written in purple"
 	)
 	_check(not slime_card.disabled, "ungated stock stays buyable")
 	var slime_egg_card: Button = hud.monster_egg_buttons["slime"]

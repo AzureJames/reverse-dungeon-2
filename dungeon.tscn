@@ -8,6 +8,7 @@
 [ext_resource type="Script" uid="uid://bv5u0hj75ulws" path="res://scripts/ui/unit_view.gd" id="7_unit_view"]
 [ext_resource type="Script" uid="uid://bap2i28e8y0sd" path="res://scripts/ui/hud.gd" id="8_hud"]
 [ext_resource type="Script" uid="uid://l1lte8t0cxn5" path="res://scripts/ui/camera_rig.gd" id="9_camera"]
+[ext_resource type="Script" uid="uid://c7dir1qtu2atq" path="res://scripts/ui/corridor_sprite_layer.gd" id="10_corridor_layer"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_qu0b2"]
 texture = ExtResource("1_6elmv")
@@ -292,6 +293,10 @@ z_index = 2
 y_sort_enabled = true
 tile_map_data = PackedByteArray("AAAKAAcAAAAIAA0AAAAKAAgAAAAIAA4AAAALAAcAAAAJAA0AAAALAAgAAAAJAA4AAAAQAAoAAAACAAoAAAAQAAsAAAACAAsAAAARAAoAAAAEAAoAAAARAAsAAAAEAAsAAAAbAAoAAAACAAoAAAAbAAsAAAACAAsAAAAcAAoAAAAEAAoAAAAcAAsAAAAEAAsAAAAQAAwAAAACAAwAAAAbAAwAAAACAAwAAAARAAwAAAAEAAwAAAAcAAwAAAAEAAwAAAAgABQAAAACAAoAAAAgABUAAAACAAsAAAAgAA0AAAACAAoAAAAgAA4AAAACAAsAAAAgABsAAAACAAoAAAAgABwAAAACAAsAAAAhABsAAAAEAAoAAAAhABwAAAAEAAsAAAAhABQAAAAEAAoAAAAhABUAAAAEAAsAAAAhAA0AAAAEAAoAAAAhAA4AAAAEAAsAAAAPAAcAAAAEAAwAAAAaAAcAAAAEAAwAAAAlAAcAAAAEAAwAAAAHAAcAAAACAAwAAAASAAcAAAACAAwAAAAdAAcAAAACAAwAAAAIAAcAAAADAAwAAAAJAAcAAAADAAwAAAAMAAcAAAADAAwAAAANAAcAAAADAAwAAAAOAAcAAAADAAwAAAATAAcAAAADAAwAAAAUAAcAAAADAAwAAAAVAAcAAAADAAwAAAAWAAcAAAADAAwAAAAXAAcAAAADAAwAAAAYAAcAAAADAAwAAAAZAAcAAAADAAwAAAAeAAcAAAADAAwAAAAfAAcAAAADAAwAAAAgAAcAAAADAAwAAAAhAAcAAAADAAwAAAAiAAcAAAADAAwAAAAjAAcAAAADAAwAAAAkAAcAAAADAAwAAAA=")
 tile_set = SubResource("TileSet_b2g4w")
+
+[node name="CorridorSprites" type="Node2D" parent="."]
+z_index = 3
+script = ExtResource("10_corridor_layer")
 
 [node name="TileMapLayer" type="TileMapLayer" parent="." unique_id=616993448]
 y_sort_enabled = true

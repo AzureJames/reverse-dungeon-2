@@ -23,6 +23,50 @@ const MONSTER_HOTKEYS: Dictionary = {
 	KEY_2: "bat",
 	KEY_3: "skeleton",
 }
+## One-shot centre-screen hints for the rules that are easy to miss. The HUD
+## owns the widget/fade; this table only pairs a stable key with short copy.
+const TUTORIALS: Dictionary = {
+	"welcome": [
+		"YOU ARE THE DUNGEON",
+		"No player to move. Pick a stock card, click an open room, then START NEXT WAVE. The Hoard is your health."
+	],
+	"pick_first": [
+		"PICK A STOCK CARD FIRST",
+		"Buy Monster/Buy Egg, choose a tab, or press 1/2/3. Then click an open room to place it."
+	],
+	"corridor_gaps": [
+		"BUY CORRIDORS ON THE GAPS",
+		"Click the gap between two rooms for 15g. A sealed room opens; two open rooms gain a shortcut."
+	],
+	"egg_gamble": [
+		"EGGS ARE FRAGILE DEFENDERS",
+		"They hatch after 1-2 raids, but heroes can smash them first. No refund, no hatch."
+	],
+	"lock_key": [
+		"LOCK + KEY NEEDS A BUILT CORRIDOR",
+		"Buy the gap first. Only wizards can pick the 25% lock; everyone else backtracks to the Key Room."
+	],
+	"wizard_key": [
+		"ONLY WIZARDS PICK THE LOCK",
+		"A seeded 25% roll opens it party-wide. A miss or another hero sends the party back for the key."
+	],
+	"hero_routing": [
+		"HEROES FOLLOW THE CHEAPEST PATH",
+		"Monsters repel them, traps deter locally, and roaming bats fight wherever they land."
+	],
+	"trap_detect": [
+		"TRAPS CANNOT BE DISARMED",
+		"Detection only lets a hero step around it; a trap room cannot also hold monsters."
+	],
+	"ultimate_window": [
+		"ULTIMATE: WAIT FOR THE CENTRE",
+		"Press Space or click ULT!. A tap in the gold centre deals 225%; early taps are ignored."
+	],
+	"low_hoard": [
+		"THE HOARD IS YOUR HEALTH",
+		"Heroes steal gold and leave instantly. At 0g the run ends, even at level 1."
+	],
+}
 
 @onready var overlay: BuildOverlay = $BuildOverlay
 @onready var unit_view: UnitView = $UnitView
@@ -34,8 +78,8 @@ var vfx_layer: VfxLayer = null
 
 var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
-var selected_kind: String = HUD.SELECT_MONSTER
-var selected_monster_id: String = "slime"
+var selected_kind: String = HUD.SELECT_NONE
+var selected_monster_id: String = ""
 var selected_trap_id: String = ""
 var selected_item_id: String = ""
 var selected_egg_id: String = ""
@@ -85,12 +129,13 @@ func _ready() -> void:
 	hud.seed_copy_pressed.connect(_copy_seed)
 	hud.action_pressed.connect(_handle_space)
 	hud.new_run_pressed.connect(_start_new_run)
-	# No stock card is highlighted at startup; the Slime fallback stays silent
-	# until a Buy button, tab, or 1/2/3 hotkey is used.
-	hud.clear_stock_selection()
+	# No stock card is selected at startup; only an explicit Buy button, tab,
+	# or 1/2/3 hotkey arms a placement.
+	clear_stock_selection()
 	_reset_results_exit()
 	_refresh()
 	_set_status("Place monsters/traps, build room connections")
+	_show_tutorial("welcome")
 
 
 func _process(delta: float) -> void:
@@ -151,6 +196,7 @@ func _handle_space() -> void:
 			_set_status("Level %d raid — %s." % [
 				GameState.run.level, _party_text(heroes)
 			])
+			_show_tutorial("hero_routing")
 		else:
 			_set_status(GameState.last_error)
 		return
@@ -246,7 +292,10 @@ func _handle_click_at(mouse: Vector2) -> void:
 		_set_status("No room there.")
 		return
 	if not room.unlocked:
-		_set_status("Sealed — click the gap beside it for a 15g corridor.")
+		_set_status("Sealed — click the gap beside it for a %dg corridor." % [
+			DataDB.get_cost("corridor")
+		])
+		_show_tutorial("corridor_gaps")
 		return
 	match selected_kind:
 		HUD.SELECT_LOCK:
@@ -259,8 +308,14 @@ func _handle_click_at(mouse: Vector2) -> void:
 			_place_selected_egg(room)
 		HUD.SELECT_RESERVE:
 			_place_selected_reserve(room)
-		_:
+		HUD.SELECT_MONSTER:
 			_place_selected_monster(room)
+		HUD.SELECT_NONE:
+			_set_status("Pick a monster, trap, egg, or item first.")
+			_show_tutorial("pick_first")
+		_:
+			_set_status("Pick a stock card first.")
+			_show_tutorial("pick_first")
 
 
 ## Buys a session-wide store option with Souls (§11). The vault is meta-only:
@@ -282,9 +337,12 @@ func _copy_seed() -> void:
 	if GameState.run == null:
 		return
 	var seed_value: int = GameState.run.run_seed
-	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+	var copied: bool = DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
+	if copied:
 		DisplayServer.clipboard_set(str(seed_value))
-	_set_status("Seed %d copied — share it to replay this run." % seed_value)
+		_set_status("Seed %d copied — share it to replay this run." % seed_value)
+	else:
+		_set_status("Seed %d — clipboard unavailable; share it to replay this run." % seed_value)
 
 
 func _place_selected_monster(room: RoomState) -> void:
@@ -368,13 +426,13 @@ func _place_selected_reserve(room: RoomState) -> void:
 	var monster: MonsterState = GameState.build.find_reserve(selected_reserve_id)
 	if monster == null:
 		_set_status("That monster is no longer in the reserve.")
-		select_stock(HUD.SELECT_MONSTER, "slime")
+		clear_stock_selection()
 		return
 	var monster_name: String = monster.display_name
 	if not GameState.build.place_reserve(selected_reserve_id, room.id):
 		_set_status(GameState.build.last_error)
 		return
-	select_stock(HUD.SELECT_MONSTER, "slime")
+	clear_stock_selection()
 	_set_status("%s deployed to %s from the reserve." % [monster_name, room.display_name()])
 	_refresh()
 
@@ -453,7 +511,7 @@ func _advance_results_exit(delta: float) -> void:
 		var reveal: float = clampf(_board_reveal_elapsed / BOARD_REVEAL_SECONDS, 0.0, 1.0)
 		_set_fade_alpha(1.0 - reveal)
 		if reveal >= 1.0:
-			_results_exiting = false
+			_reset_results_exit()
 		return
 	_results_elapsed += maxf(delta, 0.0)
 	if _results_elapsed < RESULTS_HOLD_SECONDS:
@@ -466,6 +524,12 @@ func _advance_results_exit(delta: float) -> void:
 		_board_restored = true
 		_board_reveal_elapsed = 0.0
 		_finish_results()
+		# Manual headless stepping can span the whole reveal in one tick; normal
+		# frames keep `_results_exiting` set so the fade-in renders over 0.4 s.
+		if _results_exiting and delta >= BOARD_REVEAL_SECONDS:
+			_board_reveal_elapsed = BOARD_REVEAL_SECONDS
+			_set_fade_alpha(0.0)
+			_reset_results_exit()
 
 
 func _begin_results_exit() -> void:
@@ -491,10 +555,31 @@ func _finish_results() -> void:
 		_reset_results_exit()
 		_set_status("The build board could not be restored.")
 		return
-	select_stock(HUD.SELECT_MONSTER, "slime")
+	if vfx_layer != null and GameState.graph != null:
+		for hatch in GameState.last_hatched:
+			var room_id: int = int(hatch.get("room_id", -1))
+			if room_id >= 0:
+				vfx_layer.spawn_egg_hatch(GameState.graph.room_center_px(room_id))
+	clear_stock_selection()
 	hud.select_tab(HUD.TAB_MONSTERS)
 	_set_status("Wave %d — place guards or eggs, then START NEXT WAVE." % GameState.run.level)
 	_refresh()
+	# Presentation only: pulse the incubation line when this raid hatched eggs.
+	if not GameState.last_hatched.is_empty():
+		hud.pulse_egg_status()
+
+
+## Clears every stock selection and the build ghost. Used on startup, new runs,
+## and phase resets so a room click can never buy a silent default monster.
+func clear_stock_selection() -> void:
+	selected_kind = HUD.SELECT_NONE
+	selected_trap_id = ""
+	selected_item_id = ""
+	selected_monster_id = ""
+	selected_egg_id = ""
+	selected_reserve_id = -1
+	hud.clear_stock_selection()
+	_update_build_ghost()
 
 
 ## Resets the sidebar selection without running a purchase. Used after tab /
@@ -516,6 +601,7 @@ func select_stock(kind: String, stock_id: String) -> void:
 		hud.set_selected_egg(stock_id)
 	else:
 		hud.set_selected_monster(stock_id)
+	_update_build_ghost()
 
 
 func _set_fade_alpha(alpha: float) -> void:
@@ -525,6 +611,84 @@ func _set_fade_alpha(alpha: float) -> void:
 	color.a = clampf(alpha, 0.0, 1.0)
 	fade_rect.color = color
 	fade_rect.visible = color.a > 0.0
+
+
+## Keeps the build overlay's ghost preview in sync with the current selection and
+## hovered room. Presentation-only: it mirrors placement legality but never gates
+## actions (BuildSystem/RoomValidator remain authoritative).
+func _update_build_ghost() -> void:
+	if overlay == null:
+		return
+	var kind: String = ""
+	var stock_id: String = ""
+	var valid: bool = false
+	if GameState.phase == GameState.Phase.BUILD and hovered_room >= 0:
+		kind = selected_kind
+		match kind:
+			HUD.SELECT_MONSTER:
+				stock_id = selected_monster_id
+				valid = _ghost_monster_valid(hovered_room, selected_monster_id)
+			HUD.SELECT_TRAP:
+				stock_id = selected_trap_id
+				valid = _ghost_trap_valid(hovered_room, selected_trap_id)
+			HUD.SELECT_EGG:
+				stock_id = selected_egg_id
+				valid = _ghost_egg_valid(hovered_room, selected_egg_id)
+			_:
+				kind = ""
+				stock_id = ""
+	overlay.ghost_kind = kind
+	overlay.ghost_id = stock_id
+	overlay.ghost_valid = valid
+
+
+func _ghost_monster_valid(room_id: int, def_id: String) -> bool:
+	if GameState.graph == null or GameState.run == null or def_id.is_empty():
+		return false
+	if not RoomValidator.content_error(
+		GameState.graph, room_id, RoomValidator.CONTENT_MONSTER
+	).is_empty():
+		return false
+	var def: MonsterDef = DataDB.get_monster_def(def_id)
+	if def == null:
+		return false
+	if GameState.soul_vault != null and not GameState.soul_vault.is_content_unlocked(
+		"monster", def_id
+	):
+		return false
+	return GameState.run.can_afford(def.cost)
+
+
+func _ghost_trap_valid(room_id: int, trap_id: String) -> bool:
+	if GameState.graph == null or GameState.run == null or trap_id.is_empty():
+		return false
+	if not RoomValidator.content_error(
+		GameState.graph, room_id, RoomValidator.CONTENT_TRAP
+	).is_empty():
+		return false
+	var def: TrapDef = DataDB.get_trap_def(trap_id)
+	if def == null:
+		return false
+	if GameState.soul_vault != null and not GameState.soul_vault.is_content_unlocked(
+		"trap", trap_id
+	):
+		return false
+	return GameState.run.can_afford(DataDB.get_trap_price(trap_id))
+
+
+func _ghost_egg_valid(room_id: int, egg_id: String) -> bool:
+	if GameState.graph == null or GameState.run == null or egg_id.is_empty():
+		return false
+	if not RoomValidator.content_error(
+		GameState.graph, room_id, RoomValidator.CONTENT_EGG
+	).is_empty():
+		return false
+	var def: EggDef = DataDB.get_egg_def(egg_id)
+	if def == null:
+		return false
+	if not def.is_offered_at(GameState.run.level):
+		return false
+	return GameState.run.can_afford(def.price)
 
 
 func _handle_raid_space() -> void:
@@ -596,6 +760,7 @@ func _select_monster(def_id: String) -> void:
 	selected_egg_id = ""
 	selected_reserve_id = -1
 	hud.set_selected_monster(selected_monster_id)
+	_update_build_ghost()
 	_set_status("%s — %dg. Click a room." % [def.display_name, def.cost])
 
 
@@ -614,6 +779,7 @@ func _select_trap(trap_id: String) -> void:
 	selected_egg_id = ""
 	selected_reserve_id = -1
 	hud.set_selected_trap(trap_id)
+	_update_build_ghost()
 	_set_status("%s — %dg. Click an empty room." % [
 		def.display_name, DataDB.get_trap_price(trap_id)
 	])
@@ -634,6 +800,7 @@ func _select_item(item_id: String) -> void:
 	selected_egg_id = ""
 	selected_reserve_id = -1
 	hud.set_selected_item(item_id)
+	_update_build_ghost()
 	_set_status("%s — %dg. Click a room to equip a monster." % [
 		def.display_name, def.price
 	])
@@ -659,9 +826,11 @@ func _select_egg(egg_id: String) -> void:
 	selected_item_id = ""
 	selected_reserve_id = -1
 	hud.set_selected_egg(egg_id)
+	_update_build_ghost()
 	_set_status("%s — %dg. Click a room with a free monster slot." % [
 		def.display_name, def.price
 	])
+	_show_tutorial("egg_gamble")
 
 
 ## Arms the one lock + key card. The next click must land on a built corridor
@@ -685,7 +854,9 @@ func _select_lock() -> void:
 	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
 	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
 	hud.set_selected_lock()
+	_update_build_ghost()
 	_set_status("Lock + key — %dg. Click a built corridor gap." % DataDB.get_cost("lock_and_key"))
+	_show_tutorial("lock_key")
 
 
 func _select_reserve(monster_id: int) -> void:
@@ -703,13 +874,15 @@ func _select_reserve(monster_id: int) -> void:
 	selected_item_id = ""
 	selected_egg_id = ""
 	hud.set_selected_reserve(monster_id)
+	_update_build_ghost()
 	_set_status("%s is ready — click a room with a free monster slot." % monster.display_name)
 
 
 func _start_new_run() -> void:
 	_sim_accumulator = 0.0
 	GameState.new_run()
-	select_stock(HUD.SELECT_MONSTER, "slime")
+	clear_stock_selection()
+	hud.reset_tutorials()
 	hud.select_tab(HUD.TAB_MONSTERS)
 	hovered_room = -1
 	hovered_edge = DungeonGraph.INVALID_EDGE
@@ -738,11 +911,18 @@ func _update_hover_at(mouse: Vector2) -> void:
 	var edge: Vector2i = DungeonGraph.INVALID_EDGE
 	if room_id < 0:
 		edge = graph.edge_at_tile(tile)
+	if (
+		GameState.phase == GameState.Phase.BUILD
+		and edge != DungeonGraph.INVALID_EDGE
+		and not graph.has_corridor(edge.x, edge.y)
+	):
+		_show_tutorial("corridor_gaps")
 	if room_id != hovered_room or edge != hovered_edge:
 		hovered_room = room_id
 		hovered_edge = edge
 		overlay.hovered_room = room_id
 		overlay.hovered_edge = edge
+		_update_build_ghost()
 		overlay.queue_redraw()
 		hud.set_help(_help_text())
 	# Keep the sell button alive while the pointer moves from the token to it,
@@ -786,10 +966,10 @@ func _refresh() -> void:
 		and GameState.build != null
 		and GameState.build.find_reserve(selected_reserve_id) == null
 	):
-		select_stock(HUD.SELECT_MONSTER, "slime")
+		clear_stock_selection()
 	var lock_placed: bool = GameState.graph != null and GameState.graph.has_lock()
 	if selected_kind == HUD.SELECT_LOCK and lock_placed:
-		select_stock(HUD.SELECT_MONSTER, "slime")
+		clear_stock_selection()
 	hud.set_lock_placed(lock_placed)
 	hud.set_hoard(GameState.run.gold)
 	hud.set_souls(GameState.run.souls)
@@ -809,6 +989,7 @@ func _refresh() -> void:
 			GameState.build.incubating_count(), GameState.build.reserve.size()
 		)
 		hud.set_reserve(GameState.build.reserve)
+	_update_build_ghost()
 	overlay.queue_redraw()
 	unit_view.queue_redraw()
 	raid_view.queue_redraw()
@@ -850,6 +1031,13 @@ func _help_text() -> String: #usually unnecc.
 
 func _set_status(message: String) -> void:
 	hud.set_status(message)
+
+
+func _show_tutorial(key: String) -> void:
+	var entry: Array = TUTORIALS.get(key, [])
+	if entry.size() < 2:
+		return
+	hud.show_tutorial(key, str(entry[0]), str(entry[1]))
 
 
 func _room_name(room_id: int) -> String:
@@ -940,7 +1128,13 @@ func _party_text(heroes: Array[HeroState]) -> String:
 	return " + ".join(parts) if not parts.is_empty() else "no heroes"
 
 
-func _on_hoard_changed(_gold: int) -> void:
+func _on_hoard_changed(gold: int) -> void:
+	if (
+		GameState.run != null
+		and GameState.phase != GameState.Phase.RUN_END
+		and gold <= HUD.HOARD_DANGER_GOLD
+	):
+		_show_tutorial("low_hoard")
 	_refresh()
 
 
@@ -949,7 +1143,14 @@ func _on_room_changed(_room_id: int) -> void:
 
 
 func _on_phase_changed(_from_phase: int, to_phase: int) -> void:
-	if (
+	# The RESULTS hand-off emits BUILD behind the black fade; keep the reveal
+	# state alive there, but clear it on any normal BUILD/RUN_END transition.
+	var preserving_reveal: bool = (
+		to_phase == GameState.Phase.BUILD
+		and _results_exiting
+		and _board_restored
+	)
+	if not preserving_reveal and (
 		to_phase == GameState.Phase.BUILD
 		or to_phase == GameState.Phase.RAID
 		or to_phase == GameState.Phase.RUN_END
@@ -1002,22 +1203,27 @@ func _on_unit_downed(_unit_id: int, room_id: int) -> void:
 
 
 func _on_egg_destroyed(_egg_id: int, room_id: int) -> void:
+	if vfx_layer != null and GameState.graph != null:
+		vfx_layer.spawn_egg_shatter(GameState.graph.room_center_px(room_id))
 	_set_status("Egg smashed — %s. No hatch." % _room_name(room_id))
 
 
 func _on_ultimate_ready(room_id: int) -> void:
 	_set_status("ULT ready — %s!" % _room_name(room_id))
+	_show_tutorial("ultimate_window")
 
 
 func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
+	if vfx_layer != null and GameState.graph != null:
+		vfx_layer.spawn_verdict(GameState.graph.room_center_px(room_id), band)
 	var room_name: String = _room_name(room_id)
 	match band:
 		RhythmUltimate.BAND_PERFECT:
-			_set_status("PERFECT! %s — %dg (225%%)." % [room_name, damage])
+			_set_status("PERFECT! %s — %d dmg (225%%)." % [room_name, damage])
 		RhythmUltimate.BAND_GOOD:
-			_set_status("Good — %s, %dg (125%%)." % [room_name, damage])
+			_set_status("Good — %s, %d dmg (125%%)." % [room_name, damage])
 		RhythmUltimate.BAND_BASELINE:
-			_set_status("Hit — %s, %dg (100%%)." % [room_name, damage])
+			_set_status("Hit — %s, %d dmg (100%%)." % [room_name, damage])
 		_:
 			_set_status("ULT lapsed in %s." % room_name)
 
@@ -1027,6 +1233,7 @@ func _on_lock_blocked(hero_id: int, _room_id: int) -> void:
 	if GameState.graph != null and GameState.graph.lock_open:
 		return
 	_set_status("%s hits the locked door — backtracking for the key." % hero_name)
+	_show_tutorial("wizard_key")
 	raid_view.queue_redraw()
 
 
@@ -1042,6 +1249,8 @@ func _on_key_retrieved(hero_id: int, _room_id: int) -> void:
 
 func _on_trap_activated(room_id: int, trap_id: String) -> void:
 	_set_status("%s fires — %s." % [_trap_name(trap_id), _room_name(room_id)])
+	if vfx_layer != null and GameState.graph != null:
+		vfx_layer.spawn_trap_effect(GameState.graph.room_center_px(room_id), trap_id)
 	unit_view.queue_redraw()
 	raid_view.queue_redraw()
 
@@ -1049,7 +1258,7 @@ func _on_trap_activated(room_id: int, trap_id: String) -> void:
 func _on_trap_triggered(
 	room_id: int, trap_id: String, hero_id: int, damage: int
 ) -> void:
-	_set_status("%s hits %s for %dg — %s." % [
+	_set_status("%s hits %s for %d dmg — %s." % [
 		_trap_name(trap_id), _hero_name(hero_id), damage, _room_name(room_id)
 	])
 	raid_view.queue_redraw()
@@ -1059,6 +1268,7 @@ func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 	_set_status("%s spots a %s in %s — avoided." % [
 		_hero_name(hero_id), _trap_name(trap_id), _room_name(room_id)
 	])
+	_show_tutorial("trap_detect")
 	raid_view.queue_redraw()
 
 
@@ -1079,7 +1289,10 @@ func _on_bounty_paid(amount: int, room_id: int, hero_id: int) -> void:
 	if vfx_layer == null:
 		return
 	vfx_layer.spawn_coin(
-		_hero_world_position(hero_id, room_id), amount, true, hud.hoard_screen_position()
+		_hero_world_position(hero_id, room_id),
+		amount,
+		true,
+		Callable(hud, "hoard_screen_position")
 	)
 
 
@@ -1088,7 +1301,10 @@ func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
 	if vfx_layer == null:
 		return
 	vfx_layer.spawn_coin(
-		_hero_world_position(hero_id, room_id), amount, false, hud.hoard_screen_position()
+		_hero_world_position(hero_id, room_id),
+		amount,
+		false,
+		Callable(hud, "hoard_screen_position")
 	)
 
 

@@ -71,10 +71,13 @@ board gaps.
 
 | Path | What it is |
 |------|------------|
+| `README.md` | Short human-facing orientation: setup, run, tests, where the design lives. |
+| `run_tests.ps1` | Auto-discovering headless test runner; `-Import`, `-Filter`, `-VerboseOutput`. |
+| `tests/support/test_base.gd` | `TestBase` harness for new scene tests: `_check`, `_finish`, `boot_dungeon`, `at_rest`. |
 | `PLAN.md` | **The design doc.** Prose + tables + a fenced YAML block at the end. |
 | `CODE_PLAN.md` | Implementation map: target tree, systems, data shapes, build order, conventions. |
 | `PROMPT.md` | Standing agent pre-prompt (the code-quality contract, fenced JSON). |
-| `VFX_TODOS.md` | Brainstorm checklist of UI/VFX juice ideas; the first two (floating damage numbers, coin fly-to-Hoard) are done, the rest queued. Presentation-only. |
+| `VFX_TODOS.md` | **Source of truth** for the UI/VFX juice checklist: checked = shipped, unchecked = queued. Read it directly; do not mirror the item list here. Presentation-only. |
 | `dungeon.tscn` | Main scene (set in `project.godot`): build + raids + the four-tab sidebar on the same board. 4×3 room grid = the fixed 12-room board. |
 | `data/economy.json` | §6.1 prices; loaded and validated by `DataDB` at boot. |
 | `data/monsters.json` | §5 12-row monster roster (stats, traits, prices); validated by `DataDB`. |
@@ -86,9 +89,9 @@ board gaps.
 | `scripts/autoload/` | `EventBus` (signals), `DataDB` (JSON + validated optional module data), `GameState` (phase/gold/board/active raid/egg lifecycle/run end + Souls/vault purchases + per-run module flags). |
 | `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level + carried Souls + run totals), `HeroState` (five archetypes, scaling, bosses), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen), `TrapDef`/`TrapState`, `ItemDef`, `EggDef`/`EggState` (M5 eggs), `SoulUnlockDef` (§11 option row). |
 | `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection + corridor sale path guards), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair + Soul gating), `Pathfinder` (priority-weighted A*, optional blocked edge), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection), `RaidSim` (30 Hz combat + lock encounter/pick/key run + one `damage_calc` hook), `CombatModules` (per-run flags, optional-field attach), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1–L5 scripted + seeded L6–20 draws + elites), `SoulVault` (session-wide unlocks). |
-| `scripts/ui/` | `hud.gd` (contained HUD: panels, four-tab sidebar, per-monster Buy Monster/Buy Egg rows with hover-expanded egg warning, stock cards with Souls locks, incubating count + reserve, lock card, Soul cards + seed card, START NEXT WAVE action, status), `dungeon_controller.gd` (clicks/raid stepping/ultimate/results fade back to BUILD/egg deploy/lock purchase/Soul purchase/seed copy/egg-room help), `camera_rig.gd` (build framing + raid zoom/follow), `build_overlay.gd` (room overlays, locked gate/padlock, Key Room border + key glyph, BUILD egg hover tooltip), `unit_view.gd` (monster/egg tokens + trap glyphs + HP + egg glyphs/pips + BUILD-only hover/click SELL button for monsters, traps, and built corridors), `raid_view.gd` (heroes, route, meter), `vfx_layer.gd` (runtime-created transient floating damage numbers + coin flights above the views, below the HUD). |
-| `scripts/tools/` | `balance_harness.gd` (headless CLI: N seeds × fixed `balanced`/`monsters`/`traps` policies → per-level win/breach/theft/gold rows, JSON report, invariant failures). |
-| `tests/` | Headless checks: `test_m0.gd` / `test_m0_scene.gd` (board + build), `test_m1.gd` / `test_m1_scene.gd` (A* + waves + raid + level advance + no-continue results), `test_m2.gd` / `test_m2_scene.gd` (monsters + regen + priority routing + combat + roaming + ultimate + four-tab/Buy Egg roster + damage/coin signal assertions), `test_m3.gd` / `test_m3_scene.gd` (bounties + hoard-empty loss + disabled breach + R restart), `test_m5.gd` / `test_m5_scene.gd` (egg pool + HP/destruction + min-level Buy Egg rows + incubation + reserve + no hatch on loss), `test_m6.gd` / `test_m6_scene.gd` (lock pair + entrance-side Key Room farthest from the lock + normal content rules + corridor sale guards + blocked-edge A* + wizard pick/boss refusal + re-lock), `test_m7.gd` (seeded L6–20 draws + fixed bosses + L16–19 elites), `test_m7_scene.gd` (fresh seed vs. explicit replay + L20 win vs. boss escape + Souls award/carry + VICTORY HUD), `test_store_scene.gd` (1 s hold → 2 s fade → same four-tab BUILD board → direct raid start + VFX layer/coin-label checks), `test_sell_scene.gd` (BUILD hover/click SELL button for monsters, traps, and built corridors, 50% base-price refund, disabled cut-edge corridors, item loss, eggs non-sellable, no RAID affordance), `test_egg_ux_scene.gd` (Buy Egg hover expands fragile/no-refund/no-hatch copy, tooltips and BUILD room hover repeat it, eggs non-sellable, RAID clears the detail), `test_souls.gd` / `test_souls_scene.gd` (vault data, Souls-only purchases, four tabs, seed card, gated stock, eggs never Souls-gated), `test_m9.gd` (module data/default-off flags + per-run toggle + `damage_calc` chip damage/pierce), `test_balance_harness.gd` (CLI parsing, strategy expansion, aggregate rows, RESULTS→BUILD). |
+| `scripts/ui/` | `hud.gd` (contained HUD: panels, four-tab sidebar with a gold tab-switch wipe, 2px card hover lift/glow, a looping selected-card sheen, press-squash on Buy Monster/Buy Egg/START NEXT WAVE, a bounce pop on newly hatched reserve cards, a drop-in HATCHED MONSTERS! header, and an incubation-line pulse on hatch, per-monster Buy Monster/Buy Egg rows with hover-expanded egg warning, stock cards with Souls locks, incubating count + reserve, lock card, Soul cards + seed card, centre-screen one-shot tutorial banner, START NEXT WAVE action, status), `dungeon_controller.gd` (clicks/raid stepping/ultimate/results fade back to BUILD/egg deploy/lock purchase/Soul purchase/seed copy/egg-room help/one-shot tutorial triggers), `camera_rig.gd` (build framing + raid zoom/follow + tiny event-driven offset shake), `build_overlay.gd` (room overlays, locked gate/padlock, Key Room border + key glyph, BUILD egg hover tooltip), `unit_view.gd` (monster/egg tokens + trap glyphs + HP + egg glyphs/pips + BUILD-only hover/click SELL button for monsters, traps, and built corridors), `corridor_sprite.gd` / `corridor_sprite_layer.gd` (reusable square-tile sprite spawned on bought corridor gaps with a stacked-room top lintel and a fading gold purchase streak; starting L stays baked into the tilemap; sales/new runs clear them), `raid_view.gd` (heroes, route, ULT windup ring + preview sweep + meter), `vfx_layer.gd` (runtime-created floating damage/coin labels, ULT verdicts, egg hatch/shatter, and trap activation bursts above the views, below the HUD). |
+| `scripts/tools/` | `balance_harness.gd` (headless CLI: N seeds × fixed `balanced`/`monsters`/`traps` policies → per-level win/breach/theft/gold rows, JSON report, invariant failures), `validate_data.gd` (standalone JSON-table check: exit 0 when all tables + combat modules validate, non-zero with the error list otherwise). |
+| `tests/` | Headless checks, one file per milestone/system. The per-test coverage table lives in `CODE_PLAN.md` §11; run everything with `.\run_tests.ps1`. Shared helpers are in `tests/support/`. |
 | `dungeon_tiles.png` | 16×16 tileset used by `dungeon.tscn` (23×24 tiles). |
 | `roguelikecreatures.png` | 8×9 @16px creature sheet; also the hoard sprite. |
 | `egg.png`, `wolf_pup.png`, `painting-16.jpg` | Loose assets, not yet wired into scenes. |
@@ -174,8 +177,8 @@ living artifact and follow these rules:
   Base tables are never rewritten and the module's retuned numbers are confirmed.
 - **Heroes do not level up mid-raid.**
 - **Monsters and traps do not level** — no XP/veteran pips; sell either in BUILD
-  for **50% of its base price** (rounded down, 1g floor: monster 15g → 7g,
-  35g → 17g; trap 20g → 10g, 40g → 20g) and buy a bigger body or change the
+  for **50% of its base price** (rounded down, 1g floor: monster 20g → 10g,
+  60g → 30g; trap 20g → 10g, 40g → 20g) and buy a bigger body or change the
   room's role. Equipped items are lost, eggs are not sellable, and trap re-arm
   fees / spent uses are not refunded. Every placed monster **restores to 100% HP
   next build phase**, downed or wounded (no perma-death).
@@ -188,11 +191,19 @@ living artifact and follow these rules:
 
 ## Build, combat & systems quick reference
 
-- **Build UI:** the starter **1/2/3** shortcuts still select Slime (15g) / Bat
-  (20g) / Skeleton (35g) silently, but the store draws no numeric badges; click
-  an open room to place. Click the **gap between two adjacent rooms** to
+- **Build UI:** the starter **1/2/3** shortcuts still select Slime (20g) / Bat
+  (25g) / Skeleton (60g) silently, but the store draws no numeric badges; the
+  sidebar and controller open with **no stock selected** (not even Slime), and
+  a room click before an explicit pick just gives a hint. Small **centre-screen
+  tutorial cards** teach the easy-to-miss rules once per scene (re-armed on a
+  fresh run) and never eat board clicks. Click an open room to
+  place a picked stock card. Click the **gap between two adjacent rooms** to
   buy that specific 15g corridor — a sealed endpoint unlocks, two open endpoints
-  add a routing shortcut. Hover a **built** corridor gap for the forged SELL
+  add a routing shortcut. A bought gap immediately gets a reusable **square-tile
+  connector sprite** (the same baked tile halves as the free starting L, with a
+  top lintel row on stacked-room gaps and a short gold streak during the fade-in);
+  starting links keep their tilemap art, and a sale or new run clears the sprite.
+  Hover a **built** corridor gap for the forged SELL
   button (click the gap to pin it); the button is grey and inert when the sale
   would cut the only Hoard/Key Room route or is the locked door. The right-hand
   sidebar has exactly **Monsters / Traps /
@@ -201,16 +212,18 @@ living artifact and follow these rules:
   rows with **Buy Monster** and **Buy Egg** buttons inline to the right of the
   title and no visible hotkey badges: Dragon Whelp is Buy Egg only (unlocks at
   level 12), and `min_level` disables other Buy Egg rows. Every row ends with a
-  full-width stat footer (`ATK` / `HP` / `SPD` / `INT` / `REGEN`) followed by the
-  placeholder description copy. The incubation line
-  leads; a **HATCHED MONSTERS!** header, the reserve list, and a **MONSTERS**
-  divider appear only once something has hatched. Click a reserve card, then an
-  open room, to deploy one **free**. There is no EGGS tab or deterministic offer.
+  full-width stat footer (`ATK` / `HP` / `SPD` / `ROF` / `REGEN`) followed by the
+  roster description copy. The incubation line
+  leads (it pulses when a raid hatches eggs); a **HATCHED MONSTERS!** header, the reserve list, and a **MONSTERS**
+  divider appear only once something has hatched (the header drops in when the
+  first reserve arrives and resets when the last one leaves). Click a reserve
+  card, then an open room, to deploy one **free**. There is no EGGS tab or deterministic offer.
   The
   **Traps** tab also holds the one **LOCK + KEY** card: select it, then click an
   already-built corridor gap. The **SOULS** tab (tab only, no header card) shows
   the seed/outcome card and buys session-wide store options; gated direct-stock
-  cards stay visible as "SOUL LOCK" until bought, while Buy Egg is never gated.
+  cards stay visible with their Souls unlock price in purple until bought, while
+  Buy Egg is never gated.
   The action button reads **START NEXT WAVE** and starts the raid immediately.
   Hovering **Buy Egg** grows that row and expands a warning under the button
   led by **N DAY(S) TILL HATCH** (one day = one completed raid) and then
@@ -226,15 +239,25 @@ living artifact and follow these rules:
   corridor sales remove only the link and leave rooms open, and the affordance
   clears outside BUILD.
 - **HUD:** `scripts/ui/hud.gd` owns every overlay widget — a combined
-  Hoard + Souls plate (Souls right-justified), phase chip, the four-tab sidebar
-  (`monster_rows` with Buy Monster/Buy Egg buttons
+  Hoard + Souls plate (Souls right-justified), phase chip, a centre-screen
+  one-shot tutorial banner (`tutorial_panel` / `tutorial_title` /
+  `tutorial_body`, driven by `show_tutorial()` / `reset_tutorials()`), the
+  four-tab sidebar (`monster_rows` with Buy Monster/Buy Egg buttons
   inline beside each title and no hotkey badges, `monster_buttons`,
   `monster_egg_buttons`, `monster_egg_details` hover warnings, no stock card
   selected on init, an incubation line, and a conditional **HATCHED MONSTERS!**
   header + `reserve_list` / `reserve_buttons` + **MONSTERS** divider, lock card,
   Soul cards + seed card, "SOUL
   LOCK" stock cards), `START NEXT WAVE` + new-run buttons, and one short status
-  strip. It exposes
+  strip. Tab changes swap the stock at once, then sweep a thin gold wipe and fade
+  the incoming list; stock buttons and monster rows lift 2px with a warm gold
+  glow on hover, then restore on exit (disabled cards do nothing), and the one
+  selected card carries a slow looping gold sheen, Buy Monster/Buy Egg/
+  START NEXT WAVE compress briefly on press, newly hatched reserve cards
+  scale in with a bounce, and the HATCHED MONSTERS! header drops in from above
+  and fades up on the first hatch (resetting when the reserve empties), and the
+  incubation line pulses when a raid hatches eggs. No build rule reads any of it.
+  It exposes
   `gold_label` / `souls_label` / `status_label` / `help_label` / `phase_label`
   and emits
   `monster_pressed`, `trap_pressed`, `item_pressed`, `egg_pressed`,
@@ -258,17 +281,19 @@ living artifact and follow these rules:
   runs, and shown in the HUD chip (formula flagged).
 - **Results → BUILD:** when the raid ends, the results screen holds for **1 s**,
   a full-screen black overlay fades in over **2 s**, then the same board and
-  four-tab sidebar return with START NEXT WAVE armed (no scene switch, store
-  phase, or Back button). `GameState.finish_results()` owns the between-raid
-  cleanup (**lock re-lock → roamer return → slime splits → surviving-egg
-  advance/hatch → full-HP monster restore → level advance**) behind the fade. The
-  sidebar shows the live Hoard and the next raid level; placement spends gold in
-  BUILD, except a reserve deploy which is free.
+  four-tab sidebar fade back in over **0.4 s** with START NEXT WAVE armed (no
+  scene switch, store phase, or Back button). `GameState.finish_results()`
+  owns the between-raid cleanup (**lock re-lock → roamer return → slime splits →
+  surviving-egg advance/hatch → full-HP monster restore → level advance**) behind
+  the fade. The sidebar shows the live Hoard and the next raid level; placement
+  spends gold in BUILD, except a reserve deploy which is free.
 - **Camera:** `scripts/ui/camera_rig.gd` is presentation-only. BUILD/RESULTS
   show the whole board at **1.2×**; RAID zooms to **2.0×** (about half the
   board) and follows the **centroid of living heroes**, clamped to the board.
   It snaps on phase changes, then smooth-follows during RAID; the 30 Hz sim
-  never reads camera state.
+  never reads camera state. A tiny **0.18 s offset shake** fires on hero/unit
+  downs, with a larger kick on boss spawn and a perfect ULT; it drives only
+  `Camera2D.offset` and clears on phase snap, never the followed position.
 - **Combat VFX (presentation-only):** `scripts/ui/vfx_layer.gd` is a runtime
   `VfxLayer` created above `RaidView` and below the HUD. `RaidSim` emits
   `unit_damaged` / `hero_damaged` / `bounty_paid` / `theft_taken` (including trap
@@ -276,9 +301,12 @@ living artifact and follow these rules:
   controller spawns short-lived floating numbers (white monster/egg hits, red
   hero hits, orange traps, gold ultimate) and `+Ng`/`-Ng` coins that arc into
   `HUD.hoard_screen_position()` while `HUD.pulse_hoard()` flashes the plate
-  (green income, red shake on theft, red pulse at ≤20g). `UnitView`/`RaidView`
-  apply a brief white flash + squash/stretch on hits. The sim never reads the
-  layer; remaining ideas are tracked in `VFX_TODOS.md`.
+  (green income, red shake on theft, red pulse at ≤20g). `trap_activated` also
+  spawns a short trap burst (rising spikes, blooming gas, or a boulder dust
+  ring), and `RaidView` draws the ULT **windup ring** and **preview sweep** from
+  read-only `RhythmUltimate` progress. `UnitView`/`RaidView` apply a brief white
+  flash + squash/stretch on hits. The sim never reads the layer; remaining ideas
+  are tracked in `VFX_TODOS.md`.
 - **Hero pathing:** `Pathfinder` is priority-weighted A*. Entering a room costs
   `1 - priority`: monster **-1**, nothing **-0.1**, trap **-0.1**, baited
   monster **+0.2**. A living baited monster overrides the monster penalty;
@@ -335,15 +363,17 @@ living artifact and follow these rules:
   credit**. `BuildSystem.advance_eggs()` runs at RESULTS→BUILD **after** slime
   splits and **before** the full-HP monster restore, so only surviving eggs
   hatch and a lost run never hatches. Hatches join `BuildSystem.reserve` and
-  deploy free via `place_reserve()`; the egg glyph shows one pip per remaining
-  raid, an HP bar during RAID/RESULTS, and a gold ring when ready.
+  deploy free via `place_reserve()` (`last_hatched` records each hatch's name and
+  room). The egg glyph shows one pip per remaining raid, an HP bar during
+  RAID/RESULTS, and a gold ring when ready.
 - **Souls spend (M7/options only):** `data/souls.json` defines four first-pass
   unlocks — **Boulder 8S**, **Gas Vent 10S**, **Wraith 16S**, **Mimic 18S**
   (rows/costs flagged). `GameState.soul_vault` survives `new_run()`;
   `buy_soul_unlock()` spends Souls in BUILD without touching gold or
   stats. `BuildSystem` gates only direct monster/trap purchases; Buy Egg and egg
   hatches are never gated. The SOULS tab shows the `SEED · <n>` COPY card and the
-  last-run outcome/award, and gated stock cards read "SOUL LOCK" until bought.
+  last-run outcome/award, and gated stock cards read their Souls unlock price in
+  purple until bought.
 - **Ultimate:** the first hero entry into a room with a living monster opens a
   **4 s ready window**; a beveled **ULT! button flashes gold/white** over the
   room. Space/click starts a seeded **0–1 s windup**, then a **0.6 s bar preview**,
@@ -376,15 +406,15 @@ All prices live in §6.1 (`data/economy.json` in the plan). Key numbers:
 start **120g**, corridor **15g** (fixed; one specific gap between adjacent rooms
 — the only board purchase, since room slots already exist; the starting
 top-row/right-column L is free), lock+key **60g**, monsters
-**15–150g** (wide ladder = late-game sink), items **20–45g per copy** (no
+**10–400g** (wide ladder = late-game sink), items **20–45g per copy** (no
 purchase cap, 1 per monster), **monster sell = 50% of roster price**,
 **trap sell = 50% of base price**, and **corridor sell = 50% of its 15g price
-(7g)** (rounded down, 1g floor: Slime 15g → 7g, Skeleton 35g → 17g; Spike pit
+(7g)** (rounded down, 1g floor: Slime 20g → 10g, Skeleton 60g → 30g; Spike pit
 20g → 10g, Boulder 40g → 20g; corridor 15g → 7g; items lost, eggs refused, trap
 re-arm fees lost; corridor sales refused if they cut the only Hoard/Key Room
 path or hit the locked door),
-**eggs = 50% of the monster** they hatch into (rounded, 1g floor: Slime egg 8g,
-Dragon Whelp egg 75g), incubating **1–2 completed raids** in a monster slot.
+**eggs = 50% of the monster** they hatch into (rounded, 1g floor: Slime egg 10g,
+Dragon Whelp egg 200g), incubating **1–2 completed raids** in a monster slot.
 Traps **20/20/40/35g**
 (spike/choke/boulder/gas). Kill bounty =
 `10g × hero level`. Theft = `7g × hero level` per looting hero. Run = **20
@@ -407,45 +437,42 @@ still replays deterministically.
 
 - **OS:** Windows; the shell is **PowerShell**.
 - **Engine:** Godot **4.7**, GL Compatibility renderer.
-- **Godot binary:** `C:\Users\azure\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe`
-  (the `.exe`-named item is a **directory**; the console build is not on PATH).
+- **Godot binary:** set `$env:GODOT` to the **console** build
+  (`C:\Users\azure\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe`
+  here — the `.exe`-named item is a **directory**; the console build is not on
+  PATH). `run_tests.ps1` also checks that fallback path and `godot`/`godot4` on
+  PATH, so no per-command `$godot` variable is needed.
 - Prefer the pre-approved temp dir for scratch files:
   `C:\Users\azure\AppData\Local\Temp\opencode`.
 
 Headless commands (PowerShell, repo root):
 
 ```powershell
-$godot = 'C:\Users\azure\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe'
-& $godot --headless --path . --import              # first run / new assets
-& $godot --headless --path . --script res://tests/test_m0.gd
-& $godot --headless --path . --script res://tests/test_m0_scene.gd
-& $godot --headless --path . --script res://tests/test_m1.gd
-& $godot --headless --path . --script res://tests/test_m1_scene.gd
-& $godot --headless --path . --script res://tests/test_m2.gd
-& $godot --headless --path . --script res://tests/test_m2_scene.gd
-& $godot --headless --path . --script res://tests/test_m3.gd
-& $godot --headless --path . --script res://tests/test_m3_scene.gd
-& $godot --headless --path . --script res://tests/test_m5.gd
-& $godot --headless --path . --script res://tests/test_m5_scene.gd
-& $godot --headless --path . --script res://tests/test_m6.gd
-& $godot --headless --path . --script res://tests/test_m6_scene.gd
-& $godot --headless --path . --script res://tests/test_m7.gd
-& $godot --headless --path . --script res://tests/test_m7_scene.gd
-& $godot --headless --path . --script res://tests/test_store_scene.gd
-& $godot --headless --path . --script res://tests/test_sell_scene.gd
-& $godot --headless --path . --script res://tests/test_egg_ux_scene.gd
-& $godot --headless --path . --script res://tests/test_souls.gd
-& $godot --headless --path . --script res://tests/test_souls_scene.gd
-& $godot --headless --path . --script res://tests/test_m9.gd
-& $godot --headless --path . --script res://tests/test_balance_harness.gd
-& $godot --headless --path . --script res://scripts/tools/balance_harness.gd -- --seeds=3 --strategy=all --out=build/report.json
-& $godot --headless --path . --quit-after 10       # boot smoke test
+.\run_tests.ps1                 # all tests, auto-discovered, PASS/FAIL per test
+.\run_tests.ps1 -Import         # import first, then all tests (fresh clone/assets)
+.\run_tests.ps1 -Filter tab_wipe -VerboseOutput   # subset by filename
+
+# Other one-offs still use $env:GODOT directly:
+& $env:GODOT --headless --path . --import
+& $env:GODOT --headless --path . --script res://scripts/tools/balance_harness.gd -- --seeds=3 --strategy=all --out=build/report.json
+& $env:GODOT --headless --path . --quit-after 10       # boot smoke test
 ```
+
+`run_tests.ps1` auto-discovers every `tests/test_*.gd`; when you add a test you
+do **not** edit any command list. It exits non-zero if any test fails.
+
+New tests should `extends TestBase` (`tests/support/test_base.gd`) instead of
+`SceneTree`. It supplies `_failures`, `_check()`, `_finish(message)`, the
+deferred `_run()` start, `await boot_dungeon()` (fresh run + scene + `state` /
+`data` / `dungeon` / `hud`), and `at_rest()` — see
+`tests/test_reserve_pop_scene.gd` or `tests/test_button_press_squash_scene.gd`.
+Older tests still `extends SceneTree` and define their own harness; both work.
+Keep helpers in `tests/support/` so the runner does not discover them as tests.
 
 - Harness options must follow Godot's `--` separator; defaults are
   `--seeds=20 --strategy=balanced`, and no JSON is written without `--out`.
-- `--import` prints pre-existing `._*.wav` errors from `rpg_sound_pack`; they
-  are harmless macOS resource-fork files.
+- macOS `._*` AppleDouble files were removed from the asset packs and are
+  gitignored, so `--import` should not print resource-fork warnings.
 - **Never hand-edit `tile_map_data`** in a `.tscn`: it is a base64
   `PackedByteArray`. Decode it with a headless `SceneTree` script instead.
 - Tests and tools are `extends SceneTree` scripts using `_initialize()` and

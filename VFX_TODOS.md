@@ -2,8 +2,8 @@
 
 Brainstorm captured from the UI/VFX ideas session. Presentation-only: every item
 must stay visual and be driven from `EventBus` signals or view scripts — never
-from sim rules, build legality, or 30 Hz timing. The first two items are done;
-the rest are queued.
+from sim rules, build legality, or 30 Hz timing. Done items are checked; the
+rest are queued.
 
 ## Done
 
@@ -14,6 +14,9 @@ the rest are queued.
 - [x] **Coin popups + fly-to-Hoard** — `+Ng` bounty and `-Ng` theft readouts arc
   from the hero toward the Hoard plate. `VfxLayer.spawn_coin()` is fed by
   `bounty_paid` / `theft_taken` and anchored by `HUD.hoard_screen_position()`.
+- [x] **Ultimate verdict stamp** — `PERFECT!`, `GOOD`, `HIT`, or `MISS` stamp pops
+  over the room when the sweep resolves (`VfxLayer.spawn_verdict()`, driven by
+  `ultimate_resolved`).
 
 ## Highest impact / low risk
 
@@ -24,26 +27,54 @@ the rest are queued.
   do a brief scale punch on hit, driven by `unit_damaged` / `hero_damaged` in
   `UnitView` and `RaidView` (including trap damage, now re-emitted as
   `hero_damaged`).
-- [ ] **Build ghost preview** — monster/trap/egg follows the cursor with a green
+- [x] **Build ghost preview** — monster/trap/egg follows the cursor with a green
   valid / red invalid tint.
-- [ ] **Corridor gap shimmer** — dashed animated highlight on purchasable gaps.
-- [ ] **Ultimate windup VFX** — gold ring fills during windup, preview bar sweeps,
-  `PERFECT!` stamp.
-- [ ] **Egg hatch/shatter burst** — shell fragments + sparkle on hatch, dark dust
+- [x] **Corridor gap shimmer** — dashed animated highlight on purchasable gaps.
+- [x] **Ultimate windup VFX** — a gold ring fills around the room during the
+  seeded windup, then a pale sweep crosses the 0.6 s preview bar before the real
+  tap marker appears; the `PERFECT!` verdict stamp stays. `RaidView` reads
+  `RhythmUltimate.windup_progress()` / `preview_progress()`; the sim never reads
+  the view.
+- [x] **Egg hatch/shatter burst** — shell fragments + sparkle on hatch, dark dust
   on destruction.
-- [ ] **Trap trigger VFX** — spikes shoot, gas clouds bloom, boulder dust ring.
-- [ ] **Camera shake** — tiny shake on heavy hits, boss spawn, perfect ultimate.
+- [x] **Trap trigger VFX** — `VfxLayer.spawn_trap_effect()` draws rising spikes
+  for step/threshold traps, blooming fog for vents, and a rolling boulder with a
+  dust ring. Fed by `trap_activated`; the 0.5 s effect frees itself.
+- [x] **Camera shake** — a tiny 0.18 s `Camera2D.offset` kick on hero/unit downs,
+  a larger one on boss spawn and a perfect ULT. `camera_rig.gd` listens to the
+  existing EventBus facts, decays the offset, and clears on phase snap; followed
+  position/zoom and the sim never change.
 
 ## HUD / sidebar juice
 
-- [ ] **Tab switch wipe** — small slide/fade when changing Monsters/Traps/Items/Souls.
-- [ ] **Card hover lift** — stock cards raise 1–2px and gain a warm edge glow.
-- [ ] **Selected card sheen** — slow gold shimmer across the selected card.
-- [ ] **Button press squash** — Buy Monster/Buy Egg/START NEXT WAVE compress on click.
-- [ ] **Reserve card pop** — newly hatched monsters scale in with a bounce.
-- [ ] **`HATCHED MONSTERS!` entrance** — header drops in when the first reserve
+- [x] **Centre-screen tutorial card** — a small translucent, click-through card
+  teaches the easy-to-miss rules once per scene (Hoard-as-health, stock picking,
+  corridor gaps, fragile eggs, lock/wizard, routing, traps, ULT timing, 0g loss)
+  and re-arms on a fresh run. The HUD owns copy/fade; the controller picks the
+  moment; no sim or build rule reads it.
+- [x] **Tab switch wipe** — a thin gold band sweeps across the sidebar while the
+  incoming Monsters/Traps/Items/Souls list fades up. `hud.gd` swaps the stock at
+  once and owns the 0.18 s sweep; rapid switches restore every list to full alpha
+  first. No gold, phase, or stock rule reads it.
+- [x] **Card hover lift** — stock cards and monster rows tween up 2px and gain a
+  warm gold edge glow. `hud.gd` shares one 0.12 s lift helper, restores the
+  container's y on exit, and ignores disabled cards; hover selects no stock and
+  touches no gold or phase.
+- [x] **Selected card sheen** — a soft gold band loops across the one selected
+  stock card. `hud.gd` adds a click-through gradient overlay lazily, moves it on
+  a 1.6 s loop, and hides/stops it when selection clears or changes; the
+  selection and stock rules never read it.
+- [x] **Button press squash** — Buy Monster, Buy Egg, and START NEXT WAVE briefly
+  compress toward their baseline on `button_down` and spring back on `button_up`.
+  `hud.gd` tweens scale/pivot only; the existing `pressed()` handlers still own
+  every build/raid rule.
+- [x] **Reserve card pop** — a genuinely new reserve card scales in from a small
+  overshoot and bounces back to 1 with a short back-ease. `hud.gd` tracks known
+  reserve ids so a same-signature refresh or a deploy rebuild never re-pops old
+  cards; only scale/pivot animate, so no build rule reads it.
+- [x] **`HATCHED MONSTERS!` entrance** — header drops in when the first reserve
   appears; disappears cleanly when empty.
-- [ ] **Incubation pip tick** — egg count pulse when a raid completes incubation.
+- [x] **Incubation pip tick** — egg count pulse when a raid completes incubation.
 - [ ] **Souls count-up** — Souls total rolls upward on win/loss instead of snapping.
 - [ ] **Seed copy flash** — COPY button flashes and the card briefly reads `COPIED`.
 - [ ] **Live Hoard danger state** — plate edge turns red/pulses when `gold <= 20g`.
@@ -54,9 +85,14 @@ the rest are queued.
   locked rim.
 - [ ] **Placement stamp** — monster appears with a dust ring and quick down-squash.
 - [ ] **Invalid placement shake** — small red wobble when a room is full or trap-XOR blocks it.
+- [x] **Bought corridor connector sprite** — bought gaps spawn the baked
+  square-tile connector halves from `dungeon_tiles.png` with a brief fade-in;
+  side-by-side gaps use the 3-row art, stacked gaps add a top lintel row so the
+  one-tile link is not short. Starting links keep their tilemap art and sales/new
+  runs clear the sprites.
 - [ ] **Room unlock reveal** — tile wipe/bright flash when a corridor opens a room.
-- [ ] **Corridor purchase trail** — light streak between endpoints, then corridor
-  tiles fade in.
+- [x] **Corridor purchase trail** — short gold streak runs the bought gap while
+  the connector tiles fade in, then cleans itself up.
 - [ ] **Lock glint** — padlock shines periodically; locked corridor faintly pulses red.
 - [ ] **Key Room marker** — floating key glyph with a gentle gold bob.
 - [ ] **Sell button forge gleam** — BUILD-only SELL button sweeps on hover.
@@ -82,7 +118,8 @@ the rest are queued.
 - [ ] **Shell shimmer** while incubating.
 - [ ] **Crack pips** — shell cracks increase as `raids_left` decreases.
 - [ ] **Ready glow** — gold ring when incubation completes.
-- [ ] **Hatch burst** — shell fragments fly out; reserve card pops in the sidebar.
+- [ ] **Hatch burst** — shell fragments fly out on hatch (the reserve-card pop in
+  the sidebar is already shipped above).
 - [ ] **Destroyed egg** — sharp crack, dark puff, no coins/credit; red `NO HATCH`
       flash near the room.
 

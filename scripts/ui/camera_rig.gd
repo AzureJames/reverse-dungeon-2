@@ -10,13 +10,26 @@ const BUILD_ZOOM: float = 1.2
 const RAID_ZOOM: float = 2.0
 const FOLLOW_RATE: float = 8.0
 const BOARD_MARGIN_PX: float = 16.0
+## Tiny screen-space kick on kill blows; a larger one for boss spawns and a
+## perfect ULT. Drives `offset` only, so follow/clamp state stays untouched.
+const HIT_SHAKE_PX: float = 1.6
+const EVENT_SHAKE_PX: float = 3.0
+const SHAKE_SECONDS: float = 0.18
+const SHAKE_RATE: float = 42.0
 
 var _board_rect: Rect2 = Rect2()
+var _shake_time: float = 0.0
+var _shake_duration: float = 0.0
+var _shake_amplitude: float = 0.0
 
 
 func _ready() -> void:
 	_board_rect = board_rect_px()
 	EventBus.phase_changed.connect(_on_phase_changed)
+	EventBus.hero_downed.connect(_on_hero_downed)
+	EventBus.unit_downed.connect(_on_unit_downed)
+	EventBus.wave_spawned.connect(_on_wave_spawned)
+	EventBus.ultimate_resolved.connect(_on_ultimate_resolved)
 	_snap_to_phase()
 
 
@@ -27,6 +40,7 @@ func _process(delta: float) -> void:
 	var blend: float = 1.0 - exp(-FOLLOW_RATE * delta)
 	zoom = zoom.lerp(Vector2(target_zoom, target_zoom), blend)
 	position = _clamp_to_board(position.lerp(target_position, blend), zoom.x)
+	_apply_shake(delta)
 
 
 ## Full-board framing in BUILD/RESULTS, party framing in RAID. Called on every
@@ -41,6 +55,69 @@ func _snap_to_phase() -> void:
 	var target_position: Vector2 = _party_center() if raiding else _board_rect.get_center()
 	zoom = Vector2(target_zoom, target_zoom)
 	position = _clamp_to_board(target_position, target_zoom)
+	_clear_shake()
+
+
+## Kicks `offset` only. The followed `position` and zoom keep their own smooth
+## path, so a shake can never change framing, routing, or sim timing.
+func shake(amplitude: float) -> void:
+	var active: bool = _shake_duration > 0.0 and _shake_time < _shake_duration
+	_shake_duration = SHAKE_SECONDS
+	_shake_time = 0.0
+	_shake_amplitude = maxf(amplitude, _shake_amplitude) if active else amplitude
+
+
+func _apply_shake(delta: float) -> void:
+	if _shake_duration <= 0.0:
+		return
+	_shake_time += maxf(delta, 0.0)
+	if _shake_time >= _shake_duration:
+		_clear_shake()
+		return
+	var decay: float = 1.0 - _shake_time / _shake_duration
+	var phase: float = _shake_time * SHAKE_RATE
+	offset = Vector2(
+		sin(phase * 1.7), cos(phase * 2.3)
+	) * _shake_amplitude * decay
+
+
+func _clear_shake() -> void:
+	_shake_time = 0.0
+	_shake_duration = 0.0
+	_shake_amplitude = 0.0
+	offset = Vector2.ZERO
+
+
+func _on_hero_downed(_hero_id: int, _room_id: int) -> void:
+	_raid_shake(HIT_SHAKE_PX)
+
+
+func _on_unit_downed(_unit_id: int, _room_id: int) -> void:
+	_raid_shake(HIT_SHAKE_PX)
+
+
+func _on_ultimate_resolved(_room_id: int, band: String, _damage: int) -> void:
+	if band == RhythmUltimate.BAND_PERFECT:
+		_raid_shake(EVENT_SHAKE_PX)
+
+
+## Only boss entries get the larger kick. GameState sets the RAID phase before
+## emitting this, so the camera has already snapped to the new framing.
+func _on_wave_spawned(_count: int) -> void:
+	if GameState.phase != GameState.Phase.RAID:
+		return
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return
+	for hero in raid.heroes:
+		if hero != null and hero.is_boss:
+			shake(EVENT_SHAKE_PX)
+			return
+
+
+func _raid_shake(amplitude: float) -> void:
+	if GameState.phase == GameState.Phase.RAID:
+		shake(amplitude)
 
 
 ## Centre of every living, non-exiting hero. If the party is gone, hold the

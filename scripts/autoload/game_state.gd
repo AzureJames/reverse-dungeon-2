@@ -19,8 +19,9 @@ var soul_vault: SoulVault = null
 var last_raid_summary: Dictionary = {}
 ## Rooms where a lone slime split on the last RESULTS -> BUILD transition.
 var last_split_rooms: Array[int] = []
-## Monsters that hatched out of eggs on the last RESULTS -> BUILD transition.
-var last_hatched: Array[String] = []
+## Eggs that hatched on the last RESULTS -> BUILD transition. Each entry is a
+## {name, room_id, monster_id, monster_instance_id} dictionary from BuildSystem.
+var last_hatched: Array[Dictionary] = []
 ## True after a run ends; [member end_reason] is "hoard_empty", "win", or the
 ## legacy "breach" (currently disabled, see [method _run_end_reason]).
 var run_over: bool = false

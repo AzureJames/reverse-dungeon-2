@@ -28,6 +28,10 @@ const METER_EDGE: Color = Color(1.0, 1.0, 1.0, 0.9)
 const METER_MARKER: Color = Color(1.0, 1.0, 1.0, 1.0)
 const METER_WIDTH: float = 96.0
 const METER_HEIGHT: float = 10.0
+## Windup ring and the pale preview sweep that telegraphs the real tap bar.
+const WINDUP_RADIUS: float = 20.0
+const WINDUP_WIDTH: float = 3.0
+const PREVIEW_SWEEP_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
 
 const BUTTON_FONT = preload("res://MedievalSharp-Regular.ttf")
 const BUTTON_WIDTH: float = 54.0
@@ -203,8 +207,11 @@ func _draw_ultimate(raid: RaidSim) -> void:
 		for room_id in raid.ultimate.ready_rooms():
 			_draw_ready_signal(room_id, raid.tick)
 		var active_room: int = raid.ultimate.active_room()
-		if active_room >= 0 and not raid.ultimate.is_winding_up():
-			_draw_timing_meter(active_room, raid.ultimate, raid.tick)
+		if active_room >= 0:
+			if raid.ultimate.is_winding_up():
+				_draw_windup_ring(active_room, raid.ultimate, raid.tick)
+			else:
+				_draw_timing_meter(active_room, raid.ultimate, raid.tick)
 	_draw_last_ultimate(raid)
 
 
@@ -316,6 +323,37 @@ func _draw_button_label(button: Rect2, glow: Color) -> void:
 	)
 
 
+## Fills a gold ring around the room during the seeded windup. The meter is
+## deliberately hidden until this ring completes, matching the sim's ignored
+## taps during windup.
+func _draw_windup_ring(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	var center: Vector2 = graph.room_center_px(room_id)
+	var progress: float = ultimate.windup_progress(now)
+	var glow: Color = READY_COLOR.lerp(READY_WHITE, 0.2 + 0.6 * progress)
+	draw_arc(
+		center, WINDUP_RADIUS, 0.0, TAU, 32,
+		Color(0.02, 0.03, 0.05, 0.72), WINDUP_WIDTH, true
+	)
+	if progress > 0.0:
+		draw_arc(
+			center, WINDUP_RADIUS, -PI * 0.5, -PI * 0.5 + TAU * progress, 32,
+			glow, WINDUP_WIDTH + 1.0, true
+		)
+	draw_circle(center, 2.0 + 3.0 * progress, Color(glow.r, glow.g, glow.b, 0.3 + 0.5 * progress))
+	var label: String = "WIND UP"
+	var label_size: Vector2 = ThemeDB.fallback_font.get_string_size(
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9
+	)
+	draw_string(
+		ThemeDB.fallback_font,
+		center + Vector2(-label_size.x * 0.5, -WINDUP_RADIUS - 12.0),
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, glow
+	)
+
+
 func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
@@ -337,16 +375,32 @@ func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> voi
 	draw_rect(Rect2(
 		Vector2(center.x - perfect_half, top), Vector2(perfect_half * 2.0, METER_HEIGHT)
 	), METER_PERFECT, true)
-	draw_rect(bar, METER_EDGE, false, 1.0)
-	var marker_x: float = left + ultimate.meter_progress(now) * METER_WIDTH
-	draw_line(
-		Vector2(marker_x, top - 3.0),
-		Vector2(marker_x, top + METER_HEIGHT + 3.0),
-		METER_MARKER,
-		2.0
-	)
 	var previewing: bool = ultimate.is_previewing()
-	var label: String = "READY" if previewing else "TAP/SPACE"
+	if previewing:
+		# A pale pass shows the rhythm once; taps are still ignored until the
+		# white marker starts its real sweep.
+		var sweep_x: float = left + ultimate.preview_progress(now) * METER_WIDTH
+		draw_rect(
+			Rect2(Vector2(left, top), Vector2(sweep_x - left, METER_HEIGHT)),
+			Color(PREVIEW_SWEEP_COLOR.r, PREVIEW_SWEEP_COLOR.g, PREVIEW_SWEEP_COLOR.b, 0.14),
+			true
+		)
+		draw_line(
+			Vector2(sweep_x, top - 2.0),
+			Vector2(sweep_x, top + METER_HEIGHT + 2.0),
+			PREVIEW_SWEEP_COLOR,
+			2.0
+		)
+	draw_rect(bar, METER_EDGE, false, 1.0)
+	if not previewing:
+		var marker_x: float = left + ultimate.meter_progress(now) * METER_WIDTH
+		draw_line(
+			Vector2(marker_x, top - 3.0),
+			Vector2(marker_x, top + METER_HEIGHT + 3.0),
+			METER_MARKER,
+			2.0
+		)
+	var label: String = "WATCH" if previewing else "TAP/SPACE"
 	var label_size: Vector2 = ThemeDB.fallback_font.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10
 	)

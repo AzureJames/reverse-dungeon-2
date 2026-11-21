@@ -117,6 +117,8 @@ func _run_bounty_raid() -> Dictionary:
 	return {"summary": sim.summary(), "gold": run.gold}
 
 
+## Synthetic fixture for the bounty/combat check; the live §5 statline is
+## validated by the scene tests, and this stays small for a deterministic fight.
 func _defs() -> Dictionary:
 	var defs: Dictionary = {}
 	defs["skeleton"] = MonsterDefScript.from_dict({

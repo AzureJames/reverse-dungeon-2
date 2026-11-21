@@ -58,8 +58,8 @@ func _test_module_data() -> void:
 	_check(bool(trap_pierce.get("skullsplitter", false)), "skullsplitter keeps pierce")
 	_check(db.get_combat_module("status_engine").is_empty(), "unshipped modules have no data")
 	var golem_def = db.get_monster_def("golem")
-	_check(golem_def != null and golem_def.max_hp == 70, "base golem statline is unchanged")
-	_check(golem_def != null and golem_def.attack == 8, "base golem attack is unchanged")
+	_check(golem_def != null and golem_def.max_hp == 200, "base golem statline is unchanged")
+	_check(golem_def != null and golem_def.attack == 11, "base golem attack is unchanged")
 	_check(golem_def.get("armor") == null, "module data never rewrites the base monster def")
 
 

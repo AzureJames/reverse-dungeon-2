@@ -305,10 +305,11 @@ func place_reserve(monster_id: int, room_id: int) -> bool:
 	return true
 
 
-## Hatches every egg whose incubation completed this raid. Returns the display
-## names of the monsters added to the reserve.
-func advance_eggs() -> Array[String]:
-	var hatched: Array[String] = []
+## Hatches every egg whose incubation completed this raid. Returns one entry per
+## hatch with the monster display name and room so callers can record or present
+## it without re-scanning the board.
+func advance_eggs() -> Array[Dictionary]:
+	var hatched: Array[Dictionary] = []
 	if graph == null:
 		return hatched
 	for room_id in graph.room_ids():
@@ -329,7 +330,12 @@ func advance_eggs() -> Array[String]:
 			_next_monster_id += 1
 			monster.position_px = Vector2.ZERO
 			reserve.append(monster)
-			hatched.append(monster.display_name)
+			hatched.append({
+				"name": monster.display_name,
+				"room_id": room.id,
+				"monster_id": monster_def.id,
+				"monster_instance_id": monster.instance_id,
+			})
 			egg_hatched.emit(monster.instance_id, monster_def.id)
 	return hatched
 

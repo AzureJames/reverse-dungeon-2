@@ -289,6 +289,28 @@ func meter_progress(now: int) -> float:
 	return clampf(float(elapsed) / float(METER_TICKS), 0.0, 1.0)
 
 
+## 0.0 at activation, 1.0 when the preview bar appears. Read-only view feed.
+func windup_progress(now: int) -> float:
+	if _meter_room == -1:
+		return 0.0
+	var entry: Dictionary = _entries[_meter_room]
+	if int(entry["state"]) != RoomState.WINDUP:
+		return 0.0
+	var total: int = maxi(1, int(entry["windup_ticks"]))
+	return clampf(float(now - int(entry["meter_tick"])) / float(total), 0.0, 1.0)
+
+
+## 0.0 at the left edge of the preview bar, 1.0 when the tap sweep starts.
+func preview_progress(now: int) -> float:
+	if _meter_room == -1:
+		return 0.0
+	var entry: Dictionary = _entries[_meter_room]
+	if int(entry["state"]) != RoomState.PREVIEW:
+		return 0.0
+	var elapsed: int = now - int(entry["meter_tick"])
+	return clampf(float(elapsed) / float(PREVIEW_TICKS), 0.0, 1.0)
+
+
 static func multiplier_for(band: String) -> float:
 	return float(BAND_MULTIPLIERS.get(band, 0.0))
 

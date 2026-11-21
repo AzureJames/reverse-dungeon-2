@@ -97,7 +97,10 @@ func _run() -> void:
 	_check(state.graph.key_room_id == 1, "the key waits farthest from the lock, beside the entrance")
 	_check(state.run.gold == 60, "the lock + key pair costs 60g")
 	_check("Key waits in Room 2" in status_label.text, "the HUD names the Key Room")
-	_check(controller.selected_kind == hud.SELECT_MONSTER, "the card resets after the purchase")
+	_check(
+		controller.selected_kind == hud.SELECT_NONE,
+		"the card clears after the purchase instead of arming a default monster"
+	)
 	_check(lock_button.disabled, "the used lock card is disabled")
 	_check(lock_button.get_node("Name").text == "LOCK PLACED", "the card becomes a readout")
 	_check(lock_button.get_node("Price").text == "—", "the used card has no price")
@@ -122,18 +125,23 @@ func _run() -> void:
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 1, "the Key Room takes a guard")
-	_check(state.run.gold == 35, "the guard costs 15g")
+	_check(state.run.gold == 30, "the guard costs 20g")
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 2, "the Key Room takes a second guard; the key uses no monster slot")
-	_check(state.run.gold == 20, "the second guard costs 15g")
+	_check(state.run.gold == 10, "the second guard costs 20g")
 	_check(state.build.sell_monster(key_room.monsters[1].instance_id), "the extra guard sells back")
-	_check(state.run.gold == 27, "the guard refunds 7g")
+	_check(state.run.gold == 20, "the guard refunds 10g")
 	controller._select_trap("spike_pit")
 	controller._handle_click()
 	_check(key_room.trap == null, "a monster-filled Key Room still refuses a trap")
 	_check("already holds monsters" in status_label.text, "the normal room XOR rule is explained")
-	_check(state.run.gold == 27, "the refused trap costs nothing")
+	_check(state.run.gold == 20, "the refused trap costs nothing")
+
+	# The new slime statline can hold the Key Room against two peasants; clear the
+	# guard so the raid is guaranteed to reach the door and fetch the key.
+	_check(state.build.sell_monster(key_room.monsters[0].instance_id), "the last guard sells before the raid")
+	_check(state.run.gold == 30, "the last guard refunds 10g")
 
 	# A peasant raid must hit the door, backtrack for the key, and re-walk to the
 	# Hoard. Signals drive the status strip while the sim steps.

@@ -478,6 +478,14 @@ func _test_perfect_ultimate() -> void:
 		windup_ticks >= 1 and windup_ticks <= RhythmUltimateScript.TICKS_PER_SECOND,
 		"the windup stays within 0-1 s"
 	)
+	_check(
+		sim.ultimate.windup_progress(activation_tick) == 0.0,
+		"the windup ring starts empty at activation"
+	)
+	_check(
+		sim.ultimate.windup_progress(activation_tick + windup_ticks) == 1.0,
+		"the windup ring fills by the preview transition"
+	)
 	_check(sim.tap_ultimate().is_empty(), "a tap during windup is ignored")
 	_check(sim.input_log.size() == 1, "an ignored windup tap is not logged")
 	var windup_guard: int = 0
@@ -489,6 +497,16 @@ func _test_perfect_ultimate() -> void:
 	_check(
 		preview_started == activation_tick + windup_ticks,
 		"the bar starts after the seeded windup"
+	)
+	_check(
+		sim.ultimate.preview_progress(preview_started) == 0.0,
+		"the preview sweep starts at the left edge"
+	)
+	_check(
+		sim.ultimate.preview_progress(
+			preview_started + RhythmUltimateScript.PREVIEW_TICKS - 1
+		) > 0.9,
+		"the preview sweep reaches the right edge before the tap window"
 	)
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
 		sim.step()
@@ -627,6 +645,9 @@ func _trap_def(trap_id: String) -> TrapDef:
 	})
 
 
+## Compact synthetic fixtures for the mechanics checks. They are deliberately
+## smaller than the live §5 roster (data/monsters.json); the scene tests validate
+## the real numbers, while stable fixtures keep these unit checks about behavior.
 func _defs() -> Dictionary:
 	var defs: Dictionary = {}
 	defs["slime"] = MonsterDefScript.from_dict({

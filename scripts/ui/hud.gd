@@ -62,9 +62,9 @@ const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
 
 const CARD_HEIGHT: float = 48.0
 ## Every roster row carries a full-width footer under the buttons: two short stat
-## lines plus the description copy (a placeholder for now). The height is fixed
-## so the pre-wrapped label cannot overlap the next card.
-const MONSTER_DESCRIPTION_HEIGHT: float = 38.0
+## lines plus the roster's description copy. The height is fixed so the
+## pre-wrapped label cannot overlap the next card (3 lines x 15px at font 12).
+const MONSTER_DESCRIPTION_HEIGHT: float = 45.0
 const MONSTER_ROW_HEIGHT: float = CARD_HEIGHT + 3.0 + MONSTER_DESCRIPTION_HEIGHT
 ## The hover-expanded Buy Egg warning is three short lines; the row grows by this
 ## much while it is visible so the next roster row is pushed down, not covered.
@@ -75,10 +75,60 @@ const EGG_DETAIL_SEPARATION: float = 3.0
 ## near-empty Hoard pulses red until it recovers. Presentation-only.
 const HOARD_DANGER_GOLD: int = 20
 const HOARD_FLASH_SECONDS: float = 0.35
+const HOARD_PANEL_X: float = 14.0
 const HOARD_SHAKE_PX: float = 3.0
 const HOARD_DANGER_COLOR: Color = Color(0.95, 0.28, 0.22, 1.0)
 const HOARD_GAIN_COLOR: Color = Color(0.35, 0.9, 0.45, 1.0)
 const HOARD_LOSS_COLOR: Color = Color(1.0, 0.32, 0.24, 1.0)
+
+## One-shot centre-screen onboarding cards. They are presentation-only: the
+## controller picks the key/moment, the HUD owns the copy widget and fade.
+const TUTORIAL_SECONDS: float = 3.6
+const TUTORIAL_FADE_SECONDS: float = 0.25
+const TUTORIAL_WIDTH: float = 560.0
+const TUTORIAL_HEIGHT: float = 92.0
+const TUTORIAL_FILL: Color = Color(0.07, 0.055, 0.045, 0.96)
+
+## Tab switch wipe: a thin gold band sweeps across the sidebar while the new tab
+## fades up. The tab swap itself is already done; this is presentation-only.
+const SIDEBAR_WIDTH: float = 244.0
+const TAB_WIPE_WIDTH: float = 24.0
+const TAB_WIPE_SECONDS: float = 0.18
+const TAB_FADE_START: float = 0.35
+const TAB_WIPE_COLOR: Color = Color(1.0, 0.86, 0.45, 0.30)
+
+## Stock card hover: a 2px lift plus a warm gold edge/shadow. Buttons already
+## have a built-in hover style; roster rows are Panels and swap their panel style.
+const CARD_HOVER_LIFT_PX: float = 2.0
+const CARD_LIFT_SECONDS: float = 0.12
+const CARD_GLOW_COLOR: Color = Color(1.0, 0.82, 0.30, 0.45)
+
+## Selected-card sheen: a soft gold band loops across the one selected card.
+## It is a child overlay on the already-selected Button; selection rules never
+## read it.
+const SHEEN_WIDTH: float = 52.0
+const SHEEN_SECONDS: float = 1.6
+const SHEEN_ALPHA: float = 0.55
+
+## Button press squash: a brief downward compress on Buy Monster/Buy Egg and the
+## START NEXT WAVE action. The press handlers still own every rule.
+const BUTTON_SQUASH_X: float = 0.96
+const BUTTON_SQUASH_Y: float = 0.92
+const BUTTON_SQUASH_DOWN_SECONDS: float = 0.05
+const BUTTON_SQUASH_UP_SECONDS: float = 0.09
+
+## Reserve pop: a newly hatched reserve card scales in with a small overshoot.
+const RESERVE_POP_SECONDS: float = 0.28
+const RESERVE_POP_START: Vector2 = Vector2(0.62, 0.62)
+
+## Hatched header entrance: the HATCHED MONSTERS! label slides down from just
+## above its laid-out spot and fades up when the first reserve appears.
+const HATCHED_HEADER_DROP_SECONDS: float = 0.3
+const HATCHED_HEADER_DROP_OFFSET: float = -12.0
+
+## Egg status pulse: the incubation line swells briefly when a raid hatches eggs.
+const EGG_STATUS_PULSE_SECONDS: float = 0.36
+const EGG_STATUS_PULSE_SCALE: Vector2 = Vector2(1.14, 1.14)
 
 var gold_label: Label
 var hoard_panel: Panel
@@ -86,6 +136,9 @@ var hoard_style: StyleBoxFlat
 var souls_label: Label
 var status_label: Label
 var help_label: Label
+var tutorial_panel: Panel
+var tutorial_title: Label
+var tutorial_body: Label
 var phase_label: Label
 var store_level_label: Label
 var action_button: Button
@@ -98,6 +151,10 @@ var monster_buttons: Dictionary = {}
 var monster_egg_buttons: Dictionary = {}
 ## def_id -> full-width stat + description footer at the bottom of the row.
 var monster_descriptions: Dictionary = {}
+## def_id -> the visible price label in the row title. The hidden "Price" child
+## on the Buy button is kept for the shared card API; a Souls gate recolours this
+## visible label (and the hidden one) into the purple Souls price.
+var monster_price_labels: Dictionary = {}
 ## def_id -> hover-only warning label beneath the Buy Egg button. It expands the
 ## row to spell out the fragile/no-refund/no-hatch gamble (§7 PLAN.md).
 var monster_egg_details: Dictionary = {}
@@ -150,18 +207,55 @@ var _egg_only_ids: Dictionary = {}
 ## "kind:ref_id" -> unlock id, so gated stock cards can show their Souls price.
 var _soul_gates: Dictionary = {}
 var _reserve_signature: String = "<unset>"
+## instance ids already shown in the reserve; only genuinely new cards pop.
+var _known_reserve_ids: Dictionary = {}
+var _reserve_pop_tweens: Dictionary = {}
+## Presentation-only HATCHED MONSTERS! header drop. The base y is captured when
+## the first hatch arrives so a later empty/refresh reset restores the exact spot.
+var _hatched_header_tween: Tween = null
+var _hatched_header_base_y: float = 0.0
+var _hatched_header_has_base: bool = false
+var _egg_status_pulse_tween: Tween = null
 var _sidebar_visible: bool = true
+var _seen_tutorials: Dictionary = {}
+var _tutorial_tween: Tween = null
+var _tab_wipe: ColorRect = null
+var _tab_tween: Tween = null
+## instance id -> tween/base y for the presentation-only card hover lift.
+var _card_lift_tweens: Dictionary = {}
+var _card_lift_bases: Dictionary = {}
+var _selected_sheen_card: Button = null
+var _sheen_tween: Tween = null
+var _button_squash_tweens: Dictionary = {}
 var _hoard_tween: Tween = null
 var _hoard_danger: bool = false
+var _body_font: Font = null
 
 
 func _ready() -> void:
+	_ensure_body_font()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hoard()
 	_build_phase_chip()
 	_build_status_strip()
 	_build_sidebar()
+	_build_tutorial()
+
+
+func _ensure_body_font() -> void:
+	if _body_font != null:
+		return
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray([
+		"Times New Roman", "Times New Roman MT", "Georgia", "Noto Serif", "serif"
+	])
+	_body_font = font
+
+
+func _get_body_font() -> Font:
+	_ensure_body_font()
+	return _body_font
 
 
 func _exit_tree() -> void:
@@ -214,17 +308,18 @@ func pulse_hoard(positive: bool) -> void:
 			gold_label, "modulate", Color(1.0, 1.0, 1.0, 1.0), HOARD_FLASH_SECONDS
 		)
 	if not positive and hoard_panel != null:
-		var base_x: float = hoard_panel.position.x
 		_hoard_tween.tween_property(
-			hoard_panel, "position:x", base_x + HOARD_SHAKE_PX, 0.05
+			hoard_panel, "position:x", HOARD_PANEL_X + HOARD_SHAKE_PX, 0.05
 		)
 		_hoard_tween.tween_property(
-			hoard_panel, "position:x", base_x - HOARD_SHAKE_PX, 0.05
+			hoard_panel, "position:x", HOARD_PANEL_X - HOARD_SHAKE_PX, 0.05
 		).set_delay(0.05)
 		_hoard_tween.tween_property(
-			hoard_panel, "position:x", base_x, 0.06
+			hoard_panel, "position:x", HOARD_PANEL_X, 0.06
 		).set_delay(0.10)
-	_hoard_tween.tween_callback(_after_hoard_pulse)
+	# Chain the callback after the flash/shake step; in parallel it fires at t=0
+	# and a danger pulse would kill the flash tween before it restores color.
+	_hoard_tween.chain().tween_callback(_after_hoard_pulse)
 
 
 func _resting_hoard_border() -> Color:
@@ -250,6 +345,9 @@ func _stop_hoard_tween() -> void:
 	if _hoard_tween != null and _hoard_tween.is_valid():
 		_hoard_tween.kill()
 	_hoard_tween = null
+	# An interrupted shake must not become the origin of the next one.
+	if hoard_panel != null:
+		hoard_panel.position.x = HOARD_PANEL_X
 
 
 func set_souls(souls: int) -> void:
@@ -312,6 +410,12 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 		_sidebar.visible = sidebar_visible
 	if not sidebar_visible:
 		_hide_egg_details()
+		_clear_card_lifts()
+		_stop_card_sheen()
+		_clear_button_squashes()
+		_clear_reserve_pops()
+		_reset_hatched_header()
+		_clear_egg_status_pulse()
 	for tab_id in tab_buttons:
 		var tab: Button = tab_buttons[tab_id]
 		tab.disabled = not sidebar_visible
@@ -351,10 +455,11 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 			Color(1.0, 1.0, 1.0, 1.0) if not reserve_card.disabled
 			else Color(1.0, 1.0, 1.0, 0.45)
 		)
-	# Re-apply the Souls gates after the generic enable pass above: locked direct
-	# stock stays dim, while Buy Egg is never gated by Souls.
-	_refresh_soul_cards()
+	# Re-apply the Souls gates after the generic style pass above so a locked
+	# card's purple Souls price wins over the neutral price tint. Buy Egg is
+	# never gated by Souls.
 	_refresh_selection_styles()
+	_refresh_soul_cards()
 	if store_level_label != null:
 		store_level_label.visible = sidebar_visible
 		store_level_label.text = "NEXT RAID · LEVEL %d" % _level
@@ -375,9 +480,54 @@ func set_help(text: String) -> void:
 		help_label.text = text
 
 
-## Leaves every stock card unselected on a fresh HUD. The controller keeps its
-## silent Slime fallback for room clicks; only a real button/hotkey pick lights
-## a card up.
+## Shows a short centre-screen onboarding card once per scene lifetime. The key
+## keeps repeated triggers from nagging; `reset_tutorials()` re-arms on a fresh
+## run. Returns false when the key was already shown so callers can chain hints.
+func show_tutorial(
+	key: String, title: String, body: String, duration: float = TUTORIAL_SECONDS
+) -> bool:
+	if key.is_empty() or _seen_tutorials.has(key) or tutorial_panel == null:
+		return false
+	_seen_tutorials[key] = true
+	tutorial_title.text = title
+	tutorial_body.text = body
+	tutorial_panel.visible = true
+	if _tutorial_tween != null and _tutorial_tween.is_valid():
+		_tutorial_tween.kill()
+	tutorial_panel.modulate.a = 0.0
+	_tutorial_tween = create_tween()
+	_tutorial_tween.tween_property(
+		tutorial_panel, "modulate:a", 1.0, TUTORIAL_FADE_SECONDS
+	)
+	_tutorial_tween.tween_interval(
+		maxf(0.0, duration - TUTORIAL_FADE_SECONDS * 2.0)
+	)
+	_tutorial_tween.tween_property(
+		tutorial_panel, "modulate:a", 0.0, TUTORIAL_FADE_SECONDS
+	)
+	_tutorial_tween.tween_callback(_hide_tutorial)
+	return true
+
+
+func reset_tutorials() -> void:
+	_seen_tutorials.clear()
+	if _tutorial_tween != null and _tutorial_tween.is_valid():
+		_tutorial_tween.kill()
+	_tutorial_tween = null
+	if tutorial_panel != null:
+		tutorial_panel.modulate.a = 0.0
+		tutorial_panel.visible = false
+
+
+func _hide_tutorial() -> void:
+	if tutorial_panel != null:
+		tutorial_panel.visible = false
+		tutorial_panel.modulate.a = 0.0
+	_tutorial_tween = null
+
+
+## Leaves every stock card unselected on a fresh HUD. Only a real button/hotkey
+## pick arms a placement and lights a card up.
 func clear_stock_selection() -> void:
 	_selected_kind = SELECT_NONE
 	_selected_monster_id = ""
@@ -515,6 +665,156 @@ func _refresh_selection_styles() -> void:
 			reserve_buttons[id],
 			_selected_kind == SELECT_RESERVE and int(id) == _selected_reserve_id
 		)
+	_set_selected_sheen(_selected_card())
+
+
+## The one Button whose gold selection style is active, across all four tabs.
+func _selected_card() -> Button:
+	match _selected_kind:
+		SELECT_MONSTER:
+			return monster_buttons.get(_selected_monster_id, null)
+		SELECT_EGG:
+			var monster_id: String = _selected_egg_id.trim_suffix("_egg")
+			return monster_egg_buttons.get(monster_id, null)
+		SELECT_TRAP:
+			return trap_buttons.get(_selected_trap_id, null)
+		SELECT_ITEM:
+			return item_buttons.get(_selected_item_id, null)
+		SELECT_RESERVE:
+			return reserve_buttons.get(_selected_reserve_id, null)
+		SELECT_LOCK:
+			return lock_button
+		_:
+			return null
+
+
+## Presentation-only shimmer on the selected stock card. The overlay is created
+## lazily so only cards that actually get selected carry a texture.
+func _set_selected_sheen(card: Button) -> void:
+	if _selected_sheen_card == card and _sheen_tween != null and _sheen_tween.is_valid():
+		return
+	_stop_card_sheen()
+	if not _sidebar_visible or card == null or not is_instance_valid(card):
+		return
+	var sheen: TextureRect = _ensure_card_sheen(card)
+	sheen.visible = true
+	sheen.offset_left = -SHEEN_WIDTH
+	sheen.offset_right = 0.0
+	var end_x: float = maxf(card.size.x, 1.0)
+	_selected_sheen_card = card
+	_sheen_tween = create_tween()
+	_sheen_tween.set_loops()
+	_sheen_tween.tween_property(sheen, "offset_left", end_x, SHEEN_SECONDS)
+	_sheen_tween.parallel().tween_property(
+		sheen, "offset_right", end_x + SHEEN_WIDTH, SHEEN_SECONDS
+	)
+
+
+func _ensure_card_sheen(card: Button) -> TextureRect:
+	var existing: Node = card.get_node_or_null("Sheen")
+	if existing is TextureRect:
+		return existing
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, SHEEN_ALPHA),
+		Color(1.0, 1.0, 1.0, 0.0)
+	])
+	gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill_from = Vector2.ZERO
+	texture.fill_to = Vector2(1.0, 0.0)
+	texture.width = 64
+	texture.height = 1
+	var sheen := TextureRect.new()
+	sheen.name = "Sheen"
+	sheen.texture = texture
+	sheen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sheen.stretch_mode = TextureRect.STRETCH_SCALE
+	sheen.modulate = GOLD_HOVER
+	sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sheen.anchor_left = 0.0
+	sheen.anchor_right = 0.0
+	sheen.anchor_top = 0.0
+	sheen.anchor_bottom = 1.0
+	sheen.offset_left = -SHEEN_WIDTH
+	sheen.offset_right = 0.0
+	sheen.offset_top = 0.0
+	sheen.offset_bottom = 0.0
+	sheen.z_index = 1
+	sheen.visible = false
+	card.add_child(sheen)
+	return sheen
+
+
+func _stop_card_sheen() -> void:
+	if _sheen_tween != null and _sheen_tween.is_valid():
+		_sheen_tween.kill()
+	_sheen_tween = null
+	if _selected_sheen_card != null and is_instance_valid(_selected_sheen_card):
+		var sheen: Node = _selected_sheen_card.get_node_or_null("Sheen")
+		if sheen is TextureRect:
+			sheen.visible = false
+			sheen.offset_left = -SHEEN_WIDTH
+			sheen.offset_right = 0.0
+	_selected_sheen_card = null
+
+
+## Presentation-only click compress for the three main action buttons. Hooking
+## button_down/up keeps the existing pressed() handlers — and every rule — as-is.
+func _connect_button_squash(button: Button) -> void:
+	button.button_down.connect(_on_button_press_down.bind(button))
+	button.button_up.connect(_on_button_press_up.bind(button))
+
+
+func _on_button_press_down(button: Button) -> void:
+	if not is_instance_valid(button) or button.disabled:
+		return
+	_tween_button_squash(button, true)
+
+
+func _on_button_press_up(button: Button) -> void:
+	if not is_instance_valid(button):
+		return
+	_tween_button_squash(button, false)
+
+
+func _tween_button_squash(button: Button, pressed: bool) -> void:
+	var id: int = button.get_instance_id()
+	var old_tween: Tween = _button_squash_tweens.get(id, null)
+	if old_tween != null and old_tween.is_valid():
+		old_tween.kill()
+	# Compress toward the button's baseline so the bottom edge stays put.
+	button.pivot_offset = Vector2(button.size.x * 0.5, button.size.y)
+	var target: Vector2 = (
+		Vector2(BUTTON_SQUASH_X, BUTTON_SQUASH_Y) if pressed else Vector2.ONE
+	)
+	var duration: float = (
+		BUTTON_SQUASH_DOWN_SECONDS if pressed else BUTTON_SQUASH_UP_SECONDS
+	)
+	var tween: Tween = create_tween()
+	tween.tween_property(button, "scale", target, duration)
+	tween.tween_callback(_finish_button_squash.bind(id, button, tween))
+	_button_squash_tweens[id] = tween
+
+
+func _finish_button_squash(id: int, button: Button, tween: Tween) -> void:
+	if is_instance_valid(button) and _button_squash_tweens.get(id, null) == tween:
+		_button_squash_tweens.erase(id)
+
+
+## Used when the sidebar hides so no button stays compressed between phases.
+func _clear_button_squashes() -> void:
+	for id in _button_squash_tweens:
+		var tween: Tween = _button_squash_tweens[id]
+		if tween != null and tween.is_valid():
+			tween.kill()
+	for id in _button_squash_tweens:
+		var button: Button = instance_from_id(int(id)) as Button
+		if button != null:
+			button.scale = Vector2.ONE
+	_button_squash_tweens.clear()
 
 
 ## Switches the merged store sidebar to one of TAB_MONSTERS / TAB_TRAPS /
@@ -578,11 +878,48 @@ func _build_status_strip() -> void:
 	panel.add_child(accent)
 
 	status_label = _make_label(
-		panel, "", Vector2(16.0, 4.0), Vector2(430.0, 42.0), 14, TEXT
+		panel, "", Vector2(16.0, 4.0), Vector2(430.0, 42.0), 14, TEXT, _get_body_font()
 	)
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.clip_text = true
+
+
+func _build_tutorial() -> void:
+	var panel := Panel.new()
+	panel.name = "TutorialBanner"
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -TUTORIAL_WIDTH * 0.5
+	panel.offset_right = TUTORIAL_WIDTH * 0.5
+	panel.offset_top = -TUTORIAL_HEIGHT * 0.5
+	panel.offset_bottom = TUTORIAL_HEIGHT * 0.5
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override(
+		"panel", _style(TUTORIAL_FILL, GOLD, 2, 5)
+	)
+	add_child(panel)
+	tutorial_panel = panel
+
+	tutorial_title = _make_label(
+		panel, "", Vector2(16.0, 8.0), Vector2(TUTORIAL_WIDTH - 32.0, 24.0),
+		17, GOLD
+	)
+	tutorial_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tutorial_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tutorial_body = _make_label(
+		panel, "", Vector2(16.0, 36.0),
+		Vector2(TUTORIAL_WIDTH - 32.0, TUTORIAL_HEIGHT - 44.0),
+		13, TEXT, _get_body_font()
+	)
+	tutorial_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tutorial_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tutorial_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	panel.visible = false
+	panel.modulate.a = 0.0
 
 
 func _build_sidebar() -> void:
@@ -653,7 +990,7 @@ func _build_sidebar() -> void:
 	help_label.custom_minimum_size = Vector2(0.0, 42.0)
 	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	help_label.add_theme_font_override("font", UI_FONT)
+	help_label.add_theme_font_override("font", _get_body_font())
 	help_label.add_theme_font_size_override("font_size", 13)
 	help_label.add_theme_color_override("font_color", MUTED)
 	help_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -663,6 +1000,7 @@ func _build_sidebar() -> void:
 	action_button.name = "ActionButton"
 	action_button.custom_minimum_size = Vector2(0.0, 48.0)
 	action_button.pressed.connect(func() -> void: action_pressed.emit())
+	_connect_button_squash(action_button)
 	column.add_child(action_button)
 
 	new_run_button = _make_button("NEW RUN", false)
@@ -671,6 +1009,24 @@ func _build_sidebar() -> void:
 	new_run_button.pressed.connect(func() -> void: new_run_pressed.emit())
 	#generally not a good idea
 	#column.add_child(new_run_button)
+
+	# A thin gold band above the cards; it ignores clicks so the tab swap stays
+	# reachable while the purely visual sweep plays.
+	_tab_wipe = ColorRect.new()
+	_tab_wipe.name = "TabWipe"
+	_tab_wipe.color = TAB_WIPE_COLOR
+	_tab_wipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tab_wipe.anchor_left = 0.0
+	_tab_wipe.anchor_right = 0.0
+	_tab_wipe.anchor_top = 0.0
+	_tab_wipe.anchor_bottom = 1.0
+	_tab_wipe.offset_left = -TAB_WIPE_WIDTH
+	_tab_wipe.offset_right = 0.0
+	_tab_wipe.offset_top = 0.0
+	_tab_wipe.offset_bottom = 0.0
+	_tab_wipe.z_index = 20
+	_tab_wipe.visible = false
+	panel.add_child(_tab_wipe)
 
 
 func _make_list_scroll(parent: VBoxContainer, scroll_name: String) -> ScrollContainer:
@@ -717,6 +1073,7 @@ func _add_tab(parent: HBoxContainer, tab_id: String, text: String) -> void:
 func _select_tab(tab_id: String) -> void:
 	if not tab_buttons.has(tab_id):
 		return
+	var changed: bool = tab_id != _tab
 	_tab = tab_id
 	if _card_scroll != null:
 		_card_scroll.visible = tab_id == TAB_MONSTERS
@@ -727,6 +1084,65 @@ func _select_tab(tab_id: String) -> void:
 	if _soul_scroll != null:
 		_soul_scroll.visible = tab_id == TAB_SOULS
 	_style_tabs()
+	if changed:
+		_play_tab_wipe()
+
+
+func _active_tab_scroll() -> Control:
+	match _tab:
+		TAB_MONSTERS:
+			return _card_scroll
+		TAB_TRAPS:
+			return _trap_scroll
+		TAB_ITEMS:
+			return _items_scroll
+		TAB_SOULS:
+			return _soul_scroll
+		_:
+			return null
+
+
+## The stock swap is already visible; this only animates a gold band and the
+## incoming tab's alpha. Rapid re-switches kill the old tween and restore every
+## scroll to full alpha before starting a fresh sweep.
+func _play_tab_wipe() -> void:
+	var target: Control = _active_tab_scroll()
+	if target == null or _tab_wipe == null or not is_inside_tree():
+		return
+	if _tab_tween != null and _tab_tween.is_valid():
+		_tab_tween.kill()
+	_reset_tab_scrolls()
+	target.modulate.a = TAB_FADE_START
+	_tab_wipe.visible = true
+	_tab_wipe.modulate.a = 1.0
+	_tab_wipe.offset_left = -TAB_WIPE_WIDTH
+	_tab_wipe.offset_right = 0.0
+	_tab_tween = create_tween()
+	_tab_tween.set_parallel(true)
+	_tab_tween.tween_property(
+		_tab_wipe, "offset_left", SIDEBAR_WIDTH, TAB_WIPE_SECONDS
+	)
+	_tab_tween.tween_property(
+		_tab_wipe, "offset_right", SIDEBAR_WIDTH + TAB_WIPE_WIDTH, TAB_WIPE_SECONDS
+	)
+	_tab_tween.tween_property(_tab_wipe, "modulate:a", 0.0, TAB_WIPE_SECONDS)
+	_tab_tween.tween_property(target, "modulate:a", 1.0, TAB_WIPE_SECONDS)
+	_tab_tween.tween_callback(_finish_tab_wipe).set_delay(TAB_WIPE_SECONDS)
+
+
+func _finish_tab_wipe() -> void:
+	_reset_tab_scrolls()
+	if _tab_wipe != null:
+		_tab_wipe.visible = false
+		_tab_wipe.modulate.a = 1.0
+		_tab_wipe.offset_left = -TAB_WIPE_WIDTH
+		_tab_wipe.offset_right = 0.0
+
+
+func _reset_tab_scrolls() -> void:
+	for scroll in [_card_scroll, _trap_scroll, _items_scroll, _soul_scroll]:
+		if scroll != null:
+			scroll.modulate.a = 1.0
 
 
 func _style_tabs() -> void:
@@ -835,7 +1251,7 @@ func _build_soul_rows() -> void:
 	seed_card_label.tooltip_text = "Share this seed to replay L6+ draws and seeded events."
 	run_card.add_child(seed_card_label)
 	last_run_label = _small_label_at(
-		"LAST RUN · — · +0 Souls", "LastRunLabel", 10.0, 31.0, 210.0, 20.0, 11, MUTED
+		"LAST RUN · — · +0 Souls", "LastRunLabel", 10.0, 31.0, 210.0, 20.0, 11, MUTED, _get_body_font()
 	)
 	run_card.add_child(last_run_label)
 
@@ -868,7 +1284,7 @@ func _build_soul_rows() -> void:
 		var card: Button = _make_stock_card(
 			unlock_id,
 			def.display_name,
-			"%dS" % def.cost,
+			"%d souls" % def.cost,
 			def.subtitle_text,
 			"Spend %d Souls to add the %s to the %s tab for this session." % [
 				def.cost, def.display_name, kind_label
@@ -935,12 +1351,15 @@ func _refresh_soul_cards() -> void:
 		var monster_card: Button = monster_buttons[monster_id]
 		var monster_def: MonsterDef = DataDB.get_monster_def(str(monster_id))
 		var unlocked: bool = _soul_vault != null and _soul_vault.is_unlocked(gate_id)
+		var gate_def: SoulUnlockDef = DataDB.get_soul_unlock(gate_id)
 		_apply_gate_to_card(
 			monster_card,
 			not unlocked,
 			"EGG ONLY" if monster_def != null and monster_def.egg_only
 			else "%dg" % (0 if monster_def == null else monster_def.cost),
-			"" if monster_def == null else monster_def.trait_text
+			"" if monster_def == null else monster_def.trait_text,
+			0 if gate_def == null else gate_def.cost,
+			monster_price_labels.get(monster_id, null)
 		)
 	for trap_id in trap_buttons:
 		var trap_gate_id: String = str(_soul_gates.get("trap:%s" % str(trap_id), ""))
@@ -949,29 +1368,42 @@ func _refresh_soul_cards() -> void:
 		var trap_card: Button = trap_buttons[trap_id]
 		var trap_def: TrapDef = DataDB.get_trap_def(str(trap_id))
 		var trap_unlocked: bool = _soul_vault != null and _soul_vault.is_unlocked(trap_gate_id)
+		var trap_gate_def: SoulUnlockDef = DataDB.get_soul_unlock(trap_gate_id)
 		_apply_gate_to_card(
 			trap_card,
 			not trap_unlocked,
 			"%dg" % DataDB.get_trap_price(str(trap_id)),
-			"" if trap_def == null else trap_def.trait_text
+			"" if trap_def == null else trap_def.trait_text,
+			0 if trap_gate_def == null else trap_gate_def.cost
 		)
 
 
 ## A Souls-locked card stays in the stock list but is dim and cannot be armed.
+## Its price reads as the Souls unlock cost in purple (e.g. "16S") instead of a
+## gold price, so the unlock price is visible without opening the Souls tab.
 func _apply_gate_to_card(
-	card: Button, locked: bool, unlocked_price: String, effect_text: String
+	card: Button, locked: bool, unlocked_price: String, effect_text: String,
+	soul_cost: int, visible_price: Label = null
 ) -> void:
 	card.disabled = locked or not _sidebar_visible
 	card.modulate = (
 		Color(1.0, 1.0, 1.0, 1.0) if not card.disabled
 		else Color(1.0, 1.0, 1.0, 0.45)
 	)
+	var price_text: String = ("%dS" % soul_cost) if locked else unlocked_price
+	var price_color: Color = SOULS if locked else GOLD
 	var price_label: Label = card.get_node_or_null("Price")
 	if price_label != null:
-		price_label.text = "SOUL LOCK" if locked else unlocked_price
-		price_label.add_theme_color_override("font_color", SOULS if locked else GOLD)
+		price_label.text = price_text
+		price_label.add_theme_color_override("font_color", price_color)
+	# Monster rows keep the visible price in the row title, not on the Button.
+	if visible_price != null and visible_price != price_label:
+		visible_price.text = price_text
+		visible_price.add_theme_color_override("font_color", price_color)
 	if locked:
-		card.tooltip_text = "%s — locked; unlock it in the SOULS tab with Souls." % effect_text
+		card.tooltip_text = "%s — locked; unlock for %d Souls in the SOULS tab." % [
+			effect_text, soul_cost
+		]
 	else:
 		var name_label: Label = card.get_node_or_null("Name")
 		card.tooltip_text = "%s — %s" % [
@@ -1008,7 +1440,7 @@ func _build_monster_rows(card_list: VBoxContainer) -> void:
 
 	reserve_list = _make_list(card_list, "ReserveList", 4)
 	reserve_list.visible = false
-	var empty_label := _small_label("No monsters waiting.", 11, MUTED)
+	var empty_label := _small_label("No monsters waiting.", 11, MUTED, _get_body_font())
 	empty_label.name = "EmptyReserve"
 	reserve_list.add_child(empty_label)
 
@@ -1073,11 +1505,11 @@ func _hide_egg_details() -> void:
 
 
 ## Full-width footer text for one roster row: ATK/HP/SPD on the first line,
-## INT/REGEN on the second, then the description. "placeholder" stands in until
-## the roster carries real flavor copy; the newlines keep the row height exact.
+## ROF/REGEN on the second, then the roster description. The newlines keep the
+## row height exact.
 func _monster_description_text(def: MonsterDef) -> String:
 	if def == null:
-		return "ATK: — · HP: — · SPD: —\nINT: — · REGEN: —\nplaceholder"
+		return "ATK: — · HP: — · SPD: —\nROF: — · REGEN: —\n—"
 	return "ATK: %d · HP: %d · SPD: %s\nROF: %ss · REGEN: %s\n%s" % [
 		def.attack,
 		def.max_hp,
@@ -1108,6 +1540,7 @@ func _make_monster_row(def_id: String) -> Panel:
 	row.custom_minimum_size = Vector2(0.0, MONSTER_ROW_HEIGHT)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_theme_stylebox_override("panel", _style(CARD_FILL, PANEL_EDGE, 1))
+	_connect_card_lift(row)
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column.add_theme_constant_override("separation", 3)
@@ -1144,6 +1577,7 @@ func _make_monster_row(def_id: String) -> Panel:
 	title_price.offset_top = 25.0
 	title_price.offset_right = 80.0
 	title_price.offset_bottom = 39.0
+	monster_price_labels[def_id] = title_price
 
 	var buy := _make_button("BUY EGG\nONLY" if egg_only else "BUY\nMONSTER", false)
 	buy.name = "BuyMonsterButton"
@@ -1152,6 +1586,7 @@ func _make_monster_row(def_id: String) -> Panel:
 	buy.add_theme_font_size_override("font_size", 10)
 	buy.disabled = egg_only
 	buy.pressed.connect(func() -> void: monster_pressed.emit(def_id))
+	_connect_button_squash(buy)
 	buy.tooltip_text = (
 		"Buy a %s for %dg" % [display_name, cost]
 		if not egg_only else "%s is Buy Egg only." % display_name
@@ -1186,10 +1621,11 @@ func _make_monster_row(def_id: String) -> Panel:
 	egg_button.disabled = egg_def == null
 	var egg_id: String = "..." if egg_def == null else egg_def.id
 	egg_button.pressed.connect(func() -> void: egg_pressed.emit(egg_id))
+	_connect_button_squash(egg_button)
 	egg_button.tooltip_text = _egg_tooltip(egg_def, display_name)
 	actions.add_child(egg_button)
 
-	var egg_detail := _small_label(_egg_detail_text(egg_def), 10, MUTED)
+	var egg_detail := _small_label(_egg_detail_text(egg_def), 10, MUTED, _get_body_font())
 	egg_detail.name = "EggDetail"
 	egg_detail.custom_minimum_size = Vector2(0.0, EGG_DETAIL_HEIGHT)
 	egg_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1203,9 +1639,9 @@ func _make_monster_row(def_id: String) -> Panel:
 	column.add_child(egg_detail)
 
 	# Full-width footer at the bottom of the card: stats first, then the
-	# placeholder description. It stays visible in every phase; only the Buy Egg
-	# warning above it expands.
-	var description := _small_label(_monster_description_text(def), 12, MUTED)
+	# description. It stays visible in every phase; only the Buy Egg warning
+	# above it expands.
+	var description := _small_label(_monster_description_text(def), 12, MUTED, _get_body_font())
 	description.name = "Description"
 	description.custom_minimum_size = Vector2(0.0, MONSTER_DESCRIPTION_HEIGHT)
 	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1237,11 +1673,19 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 	# No hatched monsters means no HATCHED MONSTERS! section and no divider to
 	# separate it from the roster. Incubation stays visible via set_egg_status().
 	var has_reserve: bool = not monsters.is_empty()
+	var was_visible: bool = reserve_header != null and reserve_header.visible
 	if reserve_header != null:
 		reserve_header.visible = has_reserve
 	reserve_list.visible = has_reserve
 	if monsters_header != null:
 		monsters_header.visible = has_reserve
+	# Presentation-only: the header drops in on the empty -> first-hatch edge and
+	# resets on the last-hatch -> empty edge. A refresh or deploy that keeps at
+	# least one reserve card never re-arms the entrance.
+	if has_reserve and not was_visible:
+		_play_hatched_header_drop()
+	elif not has_reserve:
+		_reset_hatched_header()
 	var signature_parts := PackedStringArray()
 	for monster in monsters:
 		signature_parts.append("0" if monster == null else str(monster.instance_id))
@@ -1249,12 +1693,23 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 	if signature == _reserve_signature:
 		return
 	_reserve_signature = signature
+	# Compare before the rebuild so a deploy/sort does not re-pop old cards.
+	var incoming_ids: Dictionary = {}
+	for monster in monsters:
+		if monster != null:
+			incoming_ids[monster.instance_id] = true
+	var fresh_ids: Dictionary = {}
+	for id in incoming_ids:
+		if not _known_reserve_ids.has(id):
+			fresh_ids[id] = true
+	_known_reserve_ids = incoming_ids
+	_clear_reserve_pops()
 	for child in reserve_list.get_children():
 		reserve_list.remove_child(child)
 		child.queue_free()
 	reserve_buttons.clear()
 	if monsters.is_empty():
-		var empty_label := _small_label("No monsters waiting.", 11, MUTED)
+		var empty_label := _small_label("No monsters waiting.", 11, MUTED, _get_body_font())
 		empty_label.name = "EmptyReserve"
 		reserve_list.add_child(empty_label)
 		return
@@ -1283,10 +1738,136 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 			card,
 			_selected_kind == SELECT_RESERVE and _selected_reserve_id == monster.instance_id
 		)
+		if fresh_ids.has(monster.instance_id):
+			_play_reserve_pop(card)
 
 
 func _on_reserve_pressed(monster_id: int) -> void:
 	reserve_pressed.emit(monster_id)
+
+
+## Presentation-only pop for a freshly hatched reserve card. The card scales
+## from a small overshoot back to 1 with a soft back-ease bounce; the card's
+## click/pressed handler and every reserve rule stay untouched.
+func _play_reserve_pop(card: Button) -> void:
+	if not _sidebar_visible or card == null or not is_instance_valid(card):
+		return
+	var id: int = card.get_instance_id()
+	var old_tween: Tween = _reserve_pop_tweens.get(id, null)
+	if old_tween != null and old_tween.is_valid():
+		old_tween.kill()
+	card.pivot_offset = card.size * 0.5
+	card.scale = RESERVE_POP_START
+	var tween: Tween = create_tween()
+	tween.tween_property(card, "scale", Vector2.ONE, RESERVE_POP_SECONDS) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(_finish_reserve_pop.bind(id, card, tween))
+	_reserve_pop_tweens[id] = tween
+
+
+func _finish_reserve_pop(id: int, card: Button, tween: Tween) -> void:
+	if is_instance_valid(card):
+		card.scale = Vector2.ONE
+	if _reserve_pop_tweens.get(id, null) == tween:
+		_reserve_pop_tweens.erase(id)
+
+
+## Kills any in-flight pops and restores every popped card to normal scale.
+## Used before a reserve rebuild and when the sidebar hides between phases.
+func _clear_reserve_pops() -> void:
+	for id in _reserve_pop_tweens:
+		var tween: Tween = _reserve_pop_tweens[id]
+		if tween != null and tween.is_valid():
+			tween.kill()
+	for id in _reserve_pop_tweens:
+		var card: Button = instance_from_id(int(id)) as Button
+		if card != null and is_instance_valid(card):
+			card.scale = Vector2.ONE
+	_reserve_pop_tweens.clear()
+
+
+## Presentation-only entrance for the HATCHED MONSTERS! header. It slides down
+## from just above its laid-out spot and fades up; no build/raid rule reads it.
+func _play_hatched_header_drop() -> void:
+	if not _sidebar_visible or reserve_header == null or not is_instance_valid(reserve_header):
+		return
+	# If a prior drop is somehow still running, restore it to its base first so
+	# the captured y is the real resting spot, not a mid-animation offset.
+	if _hatched_header_tween != null and _hatched_header_tween.is_valid():
+		_hatched_header_tween.kill()
+		if _hatched_header_has_base:
+			reserve_header.position.y = _hatched_header_base_y
+	_hatched_header_tween = null
+	_hatched_header_base_y = reserve_header.position.y
+	_hatched_header_has_base = true
+	reserve_header.position.y = _hatched_header_base_y + HATCHED_HEADER_DROP_OFFSET
+	reserve_header.modulate.a = 0.0
+	_hatched_header_tween = create_tween()
+	_hatched_header_tween.set_parallel(true)
+	_hatched_header_tween.tween_property(
+		reserve_header, "position:y", _hatched_header_base_y, HATCHED_HEADER_DROP_SECONDS
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_hatched_header_tween.tween_property(
+		reserve_header, "modulate:a", 1.0, HATCHED_HEADER_DROP_SECONDS
+	)
+	# Parallel callbacks run at t=0 unless delayed; hold this to the drop's end.
+	_hatched_header_tween.tween_callback(_finish_hatched_header_drop) \
+		.set_delay(HATCHED_HEADER_DROP_SECONDS)
+
+
+func _finish_hatched_header_drop() -> void:
+	if reserve_header != null and is_instance_valid(reserve_header):
+		reserve_header.position.y = _hatched_header_base_y
+		reserve_header.modulate.a = 1.0
+	_hatched_header_tween = null
+
+
+## Kills any in-flight drop and restores the header to its resting transform.
+## Also used when the sidebar hides so the next first hatch starts clean.
+func _reset_hatched_header() -> void:
+	if _hatched_header_tween != null and _hatched_header_tween.is_valid():
+		_hatched_header_tween.kill()
+	_hatched_header_tween = null
+	if reserve_header != null and is_instance_valid(reserve_header):
+		reserve_header.modulate.a = 1.0
+		if _hatched_header_has_base:
+			reserve_header.position.y = _hatched_header_base_y
+
+
+## Presentation-only pulse for the incubation line when a raid hatches eggs.
+## Only the label's pivot/scale animate; the counts and every build rule are
+## already updated by set_egg_status() and stay untouched here.
+func pulse_egg_status() -> void:
+	if not _sidebar_visible or egg_status_label == null or not is_instance_valid(egg_status_label):
+		return
+	if _egg_status_pulse_tween != null and _egg_status_pulse_tween.is_valid():
+		_egg_status_pulse_tween.kill()
+	_egg_status_pulse_tween = null
+	egg_status_label.pivot_offset = Vector2(0.0, egg_status_label.size.y * 0.5)
+	egg_status_label.scale = Vector2.ONE
+	_egg_status_pulse_tween = create_tween()
+	_egg_status_pulse_tween.tween_property(
+		egg_status_label, "scale", EGG_STATUS_PULSE_SCALE, EGG_STATUS_PULSE_SECONDS * 0.4
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_egg_status_pulse_tween.tween_property(
+		egg_status_label, "scale", Vector2.ONE, EGG_STATUS_PULSE_SECONDS * 0.6
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_egg_status_pulse_tween.tween_callback(_finish_egg_status_pulse)
+
+
+func _finish_egg_status_pulse() -> void:
+	if egg_status_label != null and is_instance_valid(egg_status_label):
+		egg_status_label.scale = Vector2.ONE
+	_egg_status_pulse_tween = null
+
+
+## Kills any in-flight pulse and restores the incubation line to normal scale.
+func _clear_egg_status_pulse() -> void:
+	if _egg_status_pulse_tween != null and _egg_status_pulse_tween.is_valid():
+		_egg_status_pulse_tween.kill()
+	_egg_status_pulse_tween = null
+	if egg_status_label != null and is_instance_valid(egg_status_label):
+		egg_status_label.scale = Vector2.ONE
 
 
 ## Shared stock card: name top-left, price top-right, effect/uses below.
@@ -1312,12 +1893,13 @@ func _make_stock_card(
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	card.add_child(price_label)
 	var sub_label: Label = _small_label_at(
-		subtitle, "Subtitle", 10.0, 25.0, 206.0, 18.0, 12, MUTED
+		subtitle, "Subtitle", 10.0, 25.0, 206.0, 18.0, 12, MUTED, _get_body_font()
 	)
 	sub_label.clip_text = true
 	card.add_child(sub_label)
 
 	_apply_card_style(card, false)
+	_connect_card_lift(card)
 	return card
 
 
@@ -1329,19 +1911,20 @@ func _small_label_at(
 	width: float,
 	height: float,
 	font_size: int,
-	color: Color
+	color: Color,
+	font: Font = null
 ) -> Label:
-	var label := _small_label(text, font_size, color)
+	var label := _small_label(text, font_size, color, font)
 	label.name = node_name
 	label.position = Vector2(x, y)
 	label.size = Vector2(width, height)
 	return label
 
 
-func _small_label(text: String, font_size: int, color: Color) -> Label:
+func _small_label(text: String, font_size: int, color: Color, font: Font = null) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_override("font", UI_FONT)
+	label.add_theme_font_override("font", UI_FONT if font == null else font)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1368,7 +1951,7 @@ func _apply_card_style(card: Button, selected: bool) -> void:
 	var hover: Color = GOLD_HOVER if selected else CARD_HOVER
 	var edge: Color = GOLD_HOVER if selected else PANEL_EDGE
 	card.add_theme_stylebox_override("normal", _style(fill, edge, 2))
-	card.add_theme_stylebox_override("hover", _style(hover, edge, 2))
+	card.add_theme_stylebox_override("hover", _style_glow(hover, GOLD_HOVER, 2))
 	card.add_theme_stylebox_override("pressed", _style(fill.darkened(0.12), edge, 2))
 	card.add_theme_stylebox_override("disabled", _style(DISABLED_FILL, DISABLED_EDGE, 1))
 	var egg_action: bool = card.text.begins_with("BUY EGG")
@@ -1393,6 +1976,78 @@ func _apply_card_style(card: Button, selected: bool) -> void:
 	var action_label: Label = card.get_node_or_null("Action")
 	if action_label != null:
 		action_label.add_theme_color_override("font_color", INK if selected else GOLD)
+
+
+## Shared presentation-only hover lift for stock buttons and roster Panels. The
+## stock swap/selection is untouched; only y and the visual style are tweened.
+func _connect_card_lift(card: Control) -> void:
+	card.mouse_entered.connect(_on_card_hover_enter.bind(card))
+	card.mouse_exited.connect(_on_card_hover_exit.bind(card))
+
+
+func _on_card_hover_enter(card: Control) -> void:
+	if not is_instance_valid(card) or not card.visible:
+		return
+	if card is Button and (card as Button).disabled:
+		return
+	var id: int = card.get_instance_id()
+	if not _card_lift_bases.has(id):
+		_card_lift_bases[id] = card.position.y
+	_apply_card_hover_style(card, true)
+	_tween_card_lift(card, true)
+
+
+func _on_card_hover_exit(card: Control) -> void:
+	if not is_instance_valid(card):
+		return
+	_apply_card_hover_style(card, false)
+	_tween_card_lift(card, false)
+
+
+## Buttons already carry a glowing hover StyleBoxFlat via _apply_card_style();
+## roster rows are Panels, so swap their panel style instead.
+func _apply_card_hover_style(card: Control, hovered: bool) -> void:
+	if card is Panel:
+		var style: StyleBoxFlat = (
+			_style_glow(CARD_HOVER, GOLD_HOVER, 1) if hovered
+			else _style(CARD_FILL, PANEL_EDGE, 1)
+		)
+		card.add_theme_stylebox_override("panel", style)
+
+
+func _tween_card_lift(card: Control, lifted: bool) -> void:
+	var id: int = card.get_instance_id()
+	var old_tween: Tween = _card_lift_tweens.get(id, null)
+	if old_tween != null and old_tween.is_valid():
+		old_tween.kill()
+	var base_y: float = _card_lift_bases.get(id, card.position.y)
+	var target_y: float = base_y - CARD_HOVER_LIFT_PX if lifted else base_y
+	var tween: Tween = create_tween()
+	tween.tween_property(card, "position:y", target_y, CARD_LIFT_SECONDS)
+	tween.tween_callback(_finish_card_lift.bind(id, card, base_y, lifted))
+	_card_lift_tweens[id] = tween
+
+
+func _finish_card_lift(id: int, card: Control, base_y: float, lifted: bool) -> void:
+	if is_instance_valid(card):
+		card.position.y = base_y - CARD_HOVER_LIFT_PX if lifted else base_y
+	_card_lift_tweens.erase(id)
+	if not lifted:
+		_card_lift_bases.erase(id)
+
+
+## Used when the sidebar hides so no card stays visually lifted between phases.
+func _clear_card_lifts() -> void:
+	for id in _card_lift_tweens:
+		var tween: Tween = _card_lift_tweens[id]
+		if tween != null and tween.is_valid():
+			tween.kill()
+	for id in _card_lift_bases:
+		var node: Control = instance_from_id(int(id)) as Control
+		if node != null:
+			node.position.y = float(_card_lift_bases[id])
+	_card_lift_tweens.clear()
+	_card_lift_bases.clear()
 
 
 func _make_button(text: String, primary: bool) -> Button:
@@ -1448,13 +2103,14 @@ func _make_label(
 	position: Vector2,
 	size: Vector2,
 	font_size: int,
-	color: Color
+	color: Color,
+	font: Font = null
 ) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.position = position
 	label.size = size
-	label.add_theme_font_override("font", UI_FONT)
+	label.add_theme_font_override("font", UI_FONT if font == null else font)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
@@ -1470,4 +2126,14 @@ func _style(fill: Color, edge: Color, border: int, radius: int = 3) -> StyleBoxF
 	style.border_color = edge
 	style.set_border_width_all(border)
 	style.set_corner_radius_all(radius)
+	return style
+
+
+## Warm gold halo used only on hovered cards. The shadow is centred so it reads
+## as an edge glow rather than a drop shadow; no simulation state is involved.
+func _style_glow(fill: Color, edge: Color, border: int, radius: int = 3) -> StyleBoxFlat:
+	var style := _style(fill, edge, border, radius)
+	style.shadow_color = CARD_GLOW_COLOR
+	style.shadow_size = 3
+	style.shadow_offset = Vector2.ZERO
 	return style

@@ -211,8 +211,12 @@ func _run() -> void:
 	_check(state.build.incubating_count() == 0, "nothing is left incubating")
 	_check(state.build.reserve.size() == 4, "four monsters wait in the reserve")
 	_check(state.last_hatched.size() == 4, "the transition records four hatches")
-	for hatch_name in state.last_hatched:
-		_check(str(hatch_name) == "Slime", "each untouched slime egg hatches into a slime")
+	for hatch in state.last_hatched:
+		_check(
+			str(hatch.get("name", "")) == "Slime"
+			and int(hatch.get("room_id", -1)) >= 0,
+			"each untouched slime egg hatches into a slime with a room"
+		)
 	_check(egg_status_label.text == "0 incubating · 4 reserve", "the tab counts the reserve")
 	_check(hud.reserve_buttons.size() == 4, "the reserve lists four deployable cards")
 	_check(

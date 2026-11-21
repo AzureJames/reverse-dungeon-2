@@ -71,9 +71,9 @@ func _test_egg_data(data) -> void:
 			"a placed egg starts at its full hatch HP"
 		)
 		_check(egg_state.is_alive(), "a fresh egg is alive")
-	_check(data.get_egg_def("slime_egg").price == 8, "a 15g slime egg costs 8g")
-	_check(data.get_egg_def("skeleton_egg").price == 18, "a 35g skeleton egg costs 18g")
-	_check(data.get_egg_def("dragon_whelp_egg").price == 75, "a 150g whelp egg costs 75g")
+	_check(data.get_egg_def("slime_egg").price == 10, "a 20g slime egg costs 10g")
+	_check(data.get_egg_def("skeleton_egg").price == 30, "a 60g skeleton egg costs 30g")
+	_check(data.get_egg_def("dragon_whelp_egg").price == 200, "a 400g whelp egg costs 200g")
 	_check(data.get_egg_def("slime_egg").raids_text() == "1 raid", "a one-raid egg reads singular")
 	_check(data.get_egg_def("zombie_egg").raids_text() == "2 raids", "a deep egg reads plural")
 	_check(data.get_egg_def("dragon_whelp_egg").min_level == 12, "the whelp egg waits for level 12")
@@ -119,7 +119,7 @@ func _test_egg_placement_and_slots() -> void:
 	)
 	var priority_before: int = PathfinderScript.priority_for(graph.get_room(1))
 	_check(build.place_egg(1, "slime_egg"), "an affordable egg is placed in an open room")
-	_check(run.gold == 112, "the slime egg costs 8g")
+	_check(run.gold == 110, "the slime egg costs 10g")
 	var room: RoomState = graph.get_room(1)
 	_check(room.eggs.size() == 1, "the room tracks one egg")
 	_check(room.content_slot_count() == 1, "the egg uses one monster slot")
@@ -148,11 +148,11 @@ func _test_egg_placement_and_slots() -> void:
 	for index in 3:
 		_check(build.place_egg(1, "slime_egg"), "repeat purchases fill the room")
 	_check(room.content_slot_count() == 4, "four eggs fill all four slots")
-	_check(run.gold == 88, "four slime eggs cost 32g")
+	_check(run.gold == 80, "four slime eggs cost 40g")
 	_check(not build.place_egg(1, "slime_egg"), "a fifth egg is rejected")
 	_check("already holds 4 monster slots" in build.last_error, "the slot cap is explained")
 	_check(not build.place_monster(1, "slime"), "a guard cannot join a full egg room")
-	_check(run.gold == 88, "rejected content costs nothing")
+	_check(run.gold == 80, "rejected content costs nothing")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "four eggs are a legal board")
 	_check(room.content_label() == "Slime Egg ×4", "the label collapses repeated eggs")
 
@@ -204,8 +204,11 @@ func _test_incubation_and_hatch() -> void:
 	_check(zombie_egg.hp == zombie_egg.max_hp, "the deep egg is untouched at full HP")
 	_check(zombie_egg.raids_left == 2, "the deep egg starts with two raids left")
 
-	var first: Array[String] = build.advance_eggs()
-	_check(first.size() == 1 and first[0] == "Slime", "one completed raid hatches the cheap egg")
+	var first: Array[Dictionary] = build.advance_eggs()
+	_check(
+		first.size() == 1 and str(first[0].get("name", "")) == "Slime",
+		"one completed raid hatches the cheap egg"
+	)
 	_check(graph.get_room(1).eggs.is_empty(), "the hatched egg leaves its room")
 	_check(
 		slime_egg.hp == slime_egg.max_hp and not graph.get_room(1).eggs.has(slime_egg),
@@ -220,8 +223,11 @@ func _test_incubation_and_hatch() -> void:
 	_check(build.find_reserve(slime.instance_id) == slime, "the reserve is searchable by id")
 	_check(build.find_reserve(-5) == null, "an unknown reserve id returns null")
 
-	var second: Array[String] = build.advance_eggs()
-	_check(second.size() == 1 and second[0] == "Zombie", "the second raid hatches the deep egg")
+	var second: Array[Dictionary] = build.advance_eggs()
+	_check(
+		second.size() == 1 and str(second[0].get("name", "")) == "Zombie",
+		"the second raid hatches the deep egg"
+	)
 	_check(
 		zombie_egg.hp == zombie_egg.max_hp and not graph.get_room(2).eggs.has(zombie_egg),
 		"the untouched deep egg also hatches whole"
@@ -230,7 +236,10 @@ func _test_incubation_and_hatch() -> void:
 	_check(build.reserve.size() == 2, "two monsters wait in the reserve")
 	_check(build.advance_eggs().is_empty(), "hatching again changes nothing")
 	_check(
-		run.level == 4 and run.gold == 500 - 8 - _data.get_egg_def("zombie_egg").price,
+		run.level == 4
+		and run.gold == 500
+			- _data.get_egg_def("slime_egg").price
+			- _data.get_egg_def("zombie_egg").price,
 		"eggs were the only spending"
 	)
 
@@ -374,9 +383,15 @@ func _test_game_state_cleanup_and_loss() -> void:
 	)
 	_check(state.last_split_rooms.has(5) and state.graph.get_room(5).monsters.size() == 2, "the lone living slime splits")
 	_check(room.eggs.is_empty() and state.build.reserve.size() == 1, "the surviving egg hatches")
-	_check(state.last_hatched.size() == 1 and state.last_hatched[0] == "Slime", "the hatch is recorded")
+	_check(
+		state.last_hatched.size() == 1
+		and str(state.last_hatched[0].get("name", "")) == "Slime",
+		"the hatch is recorded"
+	)
 	_check(skeleton.is_alive() and skeleton.hp == skeleton.max_hp, "downed guards restore after hatching")
 
+	# The §5 roster is expensive; top up so the wipe-test egg is affordable.
+	state.run.gold = 40
 	_check(state.build.place_egg(2, "slime_egg"), "the post-build run buys another egg")
 	_check(state.build.incubating_count() == 1, "the wipe-test egg incubates")
 	state.run.gold = 0
