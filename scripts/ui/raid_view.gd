@@ -6,6 +6,11 @@ extends Node2D
 ## GameState directly; dungeon_controller advances the sim and requests redraws.
 ## BuildOverlay owns rooms/corridors, UnitView owns monster tokens.
 
+## Hero tokens sit in a two-column stagger so a stacked room stays readable.
+## VFX origins share this offset through hero_world_position(), so numbers, coins,
+## and attack arcs start at the token the player actually sees.
+const HERO_FORMATION_SPACING_X: float = 10.0
+const HERO_FORMATION_SPACING_Y: float = 9.0
 const HERO_RADIUS: float = 5.0
 const HERO_COLOR: Color = Color(0.88, 0.95, 1.0, 1.0)
 const HERO_OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.9)
@@ -41,11 +46,8 @@ const BUTTON_FILL: Color = Color(0.16, 0.12, 0.05, 0.97)
 const BUTTON_FILL_DARK: Color = Color(0.07, 0.05, 0.02, 0.97)
 const READY_WHITE: Color = Color(1.0, 1.0, 1.0, 1.0)
 
-## Hero hit feedback mirrors the monster tokens: a quick white flash and a
-## short scale punch, driven by hero_damaged signals.
-const HIT_FLASH_SECONDS: float = 0.1
-const HIT_PUNCH_SECONDS: float = 0.14
-const HIT_PUNCH_SCALE: float = 1.28
+## Hero hit feedback mirrors the defender tokens through HitFx: a quick white
+## flash and a short scale punch, driven by hero_damaged signals only.
 
 ## Target bracket + boss entrance. All driven by RaidFx time math and read-only
 ## hero state; neither touches combat, targeting, spawning, or phase rules.
@@ -80,22 +82,14 @@ func _process(delta: float) -> void:
 	if GameState.phase == GameState.Phase.RAID:
 		_raid_time += maxf(delta, 0.0)
 		animating = not _boss_entries.is_empty()
-	if not _hero_hits.is_empty():
-		for id in _hero_hits.keys():
-			var entry: Dictionary = _hero_hits[id]
-			var flash: float = maxf(0.0, float(entry.get("flash", 0.0)) - delta)
-			var punch: float = maxf(0.0, float(entry.get("punch", 0.0)) - delta)
-			if flash <= 0.0 and punch <= 0.0:
-				_hero_hits.erase(id)
-			else:
-				_hero_hits[id] = {"flash": flash, "punch": punch}
+	if HitFx.decay_hits(_hero_hits, delta):
 		animating = true
 	if animating:
 		queue_redraw()
 
 
 func _on_hero_damaged(hero_id: int, _room_id: int, _damage: int, _source: String) -> void:
-	_hero_hits[hero_id] = {"flash": HIT_FLASH_SECONDS, "punch": HIT_PUNCH_SECONDS}
+	_hero_hits[hero_id] = HitFx.new_hit()
 	queue_redraw()
 
 
@@ -125,14 +119,6 @@ func raid_clock() -> float:
 	return _raid_time
 
 
-func _hit_scale(entry: Dictionary) -> float:
-	var punch: float = float(entry.get("punch", 0.0))
-	if punch <= 0.0:
-		return 1.0
-	var t: float = punch / HIT_PUNCH_SECONDS
-	return 1.0 + (HIT_PUNCH_SCALE - 1.0) * t
-
-
 func _draw() -> void:
 	if GameState.phase != GameState.Phase.RAID and GameState.phase != GameState.Phase.RESULTS:
 		return
@@ -142,10 +128,10 @@ func _draw() -> void:
 	for hero in raid.heroes:
 		if hero.state == HeroState.State.EXIT:
 			continue
-		var visual_position: Vector2 = _hero_visual_position(hero)
+		var visual_position: Vector2 = hero_world_position(hero)
 		var hit: Dictionary = _hero_hits.get(hero.id, {})
 		if hero.state == HeroState.State.DOWNED:
-			_draw_downed_hero(visual_position, _hit_scale(hit))
+			_draw_downed_hero(visual_position, HitFx.scale(hit))
 			continue
 		_draw_route(hero, visual_position)
 		_draw_hero(hero, visual_position, hit)
@@ -157,11 +143,31 @@ func _draw() -> void:
 		_draw_theft_marker()
 
 
-func _hero_visual_position(hero: HeroState) -> Vector2:
+## Authoritative world-space anchor for a drawn hero. Views and VFX callers both
+## use this, so floating numbers, coins, and attack arcs never drift off-token.
+func hero_world_position(hero: HeroState) -> Vector2:
+	if hero == null:
+		return Vector2.ZERO
 	var index: int = maxi(0, hero.id - 1)
 	var column: int = index % 2
 	var row: int = floori(float(index) / 2.0)
-	return hero.position_px + Vector2((float(column) - 0.5) * 10.0, float(row) * 9.0)
+	var offset := Vector2(
+		(float(column) - 0.5) * HERO_FORMATION_SPACING_X,
+		float(row) * HERO_FORMATION_SPACING_Y
+	)
+	return hero.position_px + offset
+
+
+## Id-based form used by controller VFX handlers after the raid has cleared.
+func hero_world_position_for_id(hero_id: int, fallback_room: int) -> Vector2:
+	var raid: RaidSim = GameState.raid
+	if raid != null:
+		for hero in raid.heroes:
+			if hero != null and hero.id == hero_id:
+				return hero_world_position(hero)
+	if fallback_room >= 0 and GameState.graph != null:
+		return GameState.graph.room_center_px(fallback_room)
+	return Vector2.ZERO
 
 
 func _draw_route(hero: HeroState, start: Vector2) -> void:
@@ -177,8 +183,8 @@ func _draw_route(hero: HeroState, start: Vector2) -> void:
 
 
 func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> void:
-	var scale: float = _hit_scale(hit)
-	var flash: float = clampf(float(hit.get("flash", 0.0)) / HIT_FLASH_SECONDS, 0.0, 1.0)
+	var scale: float = HitFx.scale(hit)
+	var flash: float = HitFx.flash_alpha(hit)
 	var r: float = HERO_RADIUS * scale
 	var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
 	draw_circle(position, r + 1.5, HERO_OUTLINE)
@@ -231,9 +237,7 @@ func _draw_target_reticle(raid: RaidSim) -> void:
 			continue
 		if hero.target_kind == HeroState.TargetKind.NONE or hero.target_unit_id <= 0:
 			continue
-		var kind: String = (
-			"monster" if hero.target_kind == HeroState.TargetKind.MONSTER else "egg"
-		)
+		var kind: String = UnitView.target_kind_string(hero.target_kind)
 		var point: Vector2 = _unit_view.defender_position(hero.target_unit_id, kind)
 		if point == Vector2.ZERO:
 			continue
@@ -252,7 +256,7 @@ func _draw_boss_entries(raid: RaidSim) -> void:
 		if hero == null or not hero.is_boss or not _boss_entries.has(hero.id):
 			continue
 		var elapsed: float = maxf(0.0, _raid_time - float(_boss_entries[hero.id]))
-		var position: Vector2 = _hero_visual_position(hero)
+		var position: Vector2 = hero_world_position(hero)
 		var aura: Color = BOSS_AURA_COLOR
 		aura.a = RaidFx.boss_aura_alpha(_raid_time)
 		draw_arc(position, BOSS_AURA_RADIUS, 0.0, TAU, 28, aura, 2.4, true)

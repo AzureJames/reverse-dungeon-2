@@ -218,10 +218,16 @@ damage/coin labels, verdicts, a style-driven ULT sweep arc, a screen-edge ULT
 vignette, egg bursts, and trap activation flourishes above the views but below
 the HUD. The same registry pattern drives the new egg/raid cues:
 `scripts/ui/egg_fx.gd` (`EggFx`) holds pure shimmer/crack/ready-glow/NO-HATCH
-envelopes, and `scripts/ui/raid_fx.gd` (`RaidFx`) holds `ATTACK_STYLES` /
-`BOSS_ATTACK_STYLES` plus reticle, boss-entry, death, and coin math. A new hero
-variation is one registry row, never a new draw path; the about-to-hatch ring
-shows at `raids_left == 1` because `advance_eggs()` hatches immediately at 0.
+envelopes, and `scripts/ui/raid_fx.gd` (`RaidFx`) holds one `ATTACK_STYLES` table
+whose rows carry `boss_color` / `boss_sparks` overrides plus reticle, boss-entry,
+death, and coin math. `scripts/ui/fx_math.gd` (`FxMath`) owns the shared pulse,
+loop, overshoot, and particle primitives; `scripts/ui/hit_fx.gd` (`HitFx`) owns
+the one hit-entry shape, decay, scale, and flash envelope used by both views.
+`RaidView.hero_world_position()` is the authoritative hero anchor for draws and
+VFX, and `UnitView.target_kind_string()` / `hero_target_position()` are the one
+target-anchor mapping shared by the reticle and controller. A new hero variation
+is one registry row, never a new draw path; the about-to-hatch ring shows at
+`raids_left == 1` because `advance_eggs()` hatches immediately at 0.
 `scripts/ui/ultimate_fx.gd` (`UltimateFx`) is the modular presentation
 registry: `MONSTER_STYLES` maps each monster id to a `STYLES` recipe (one of six
 shared shapes, tint, sparks, rings) and `BANDS` maps each timing band to
@@ -845,7 +851,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT windup/preview progress feeds and one drawn frame in each state) |
 | Ultimate VFX (shipped) | `tests/test_ultimate_fx.gd` (all 12 monster->style/shape rows, null/unknown fallback, living-carrier selection, perfect/good/miss band profiles, gold vs muted gray vignette, pure band coverage + alpha helpers, style-driven burst + vignette spawns, miss draws no arc, controller `ultimate_resolved` wiring, two-frame perfect hold consumed without touching gold/phase, style captured at charge, run-boundary clear, self-cleanup) |
 | Results / transition VFX (shipped) | `tests/test_results_fx.gd` (pure summary/ticker/banner/particle/row envelopes, sequential HUD readouts and next-level banner, purple Souls award flip + VICTORY pulse, motes on the layer above the fade, VICTORY burst, staggered board shutters tracking the reveal clock, `raid_ended` controller wiring for RESULTS/RUN_END, cleanup on reset/fresh run, no gold/phase/summary changes) |
-| Egg / raid VFX (shipped) | `tests/test_egg_raid_fx.gd` (EggFx shimmer/crack/ready-glow/NO-HATCH envelopes, RaidFx archetype + boss registry and reticle/boss/death/coin math, typed VFX spawns and clock advancement, `wave_spawned` boss entry tracking and clock reset, `hero_attacked` GameState re-emission, controller wiring for attack arcs/hero+monster deaths/egg NO HATCH, reticle anchor fallback, no gold/level/phase changes) |
+| Egg / raid VFX (shipped) | `tests/test_egg_raid_fx.gd` (EggFx shimmer/crack/ready-glow/NO-HATCH envelopes, RaidFx archetype rows + boss overrides and reticle/boss/death/coin math, shared FxMath pulses/loops/overshoot/particles and HitFx entry/decay/scale/flash delegates, typed VFX spawns and clock advancement, `wave_spawned` boss entry tracking and clock reset, `hero_attacked` GameState re-emission, controller wiring for attack arcs/hero+monster deaths/egg NO HATCH, shared hero/target anchors and reticle fallback, no gold/level/phase changes) |
 | Camera shake (shipped) | `tests/test_camera_shake_scene.gd` (offset-only event kicks, perfect-only ULT, boss vs. ordinary waves, offset decay, phase-snap reset) |
 | Tab wipe (shipped) | `tests/test_tab_wipe_scene.gd` (gold band slides/fades, rapid re-switch restores alpha, same-tab no-op, no gold/phase changes) |
 | Card hover lift (shipped) | `tests/test_card_hover_lift_scene.gd` (roster row and stock card lift 2px with a warm gold glow, exit restores y/style, disabled card no-op, no stock/phase/gold changes) |

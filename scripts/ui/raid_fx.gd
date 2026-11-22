@@ -4,25 +4,32 @@ extends RefCounted
 ## Pure presentation data for the raid cues: target brackets, per-archetype
 ## attack shapes, boss entrance envelopes, and death/coin particle points. The
 ## sim never reads it; RaidView and VfxLayer turn these values into draw calls.
-## A new hero variation is one ATTACK_STYLES row, never a new animation path.
+## Shared envelope math lives in FxMath, and a new hero variation is one
+## ATTACK_STYLES row (with its boss override), never a new animation path.
 
 ## Four shared primitives, keyed by hero def_id (§10: h1..h5). Bosses inherit
-## their archetype's shape; the controller passes the def_id straight through.
+## the archetype's shape and swap in the row's hotter tint / extra sparks.
 const ATTACK_STYLES: Dictionary = {
-	"h1": {"shape": "slash", "color": Color(0.95, 0.95, 1.0, 1.0), "sparks": 2},
-	"h2": {"shape": "slash", "color": Color(1.0, 0.78, 0.42, 1.0), "sparks": 4},
-	"h3": {"shape": "bolt", "color": Color(0.62, 0.72, 1.0, 1.0), "sparks": 3},
-	"h4": {"shape": "sparkle", "color": Color(1.0, 0.94, 0.62, 1.0), "sparks": 5},
-	"h5": {"shape": "thud", "color": Color(0.92, 0.62, 0.38, 1.0), "sparks": 3},
-}
-## Boss variants reuse the same four primitives with a hotter tint and more
-## sparks. A new variation is one registry row, never a new draw path.
-const BOSS_ATTACK_STYLES: Dictionary = {
-	"h1": {"shape": "slash", "color": Color(1.0, 0.46, 0.24, 1.0), "sparks": 5},
-	"h2": {"shape": "slash", "color": Color(1.0, 0.36, 0.18, 1.0), "sparks": 6},
-	"h3": {"shape": "bolt", "color": Color(0.78, 0.44, 1.0, 1.0), "sparks": 5},
-	"h4": {"shape": "sparkle", "color": Color(1.0, 0.66, 0.3, 1.0), "sparks": 7},
-	"h5": {"shape": "thud", "color": Color(1.0, 0.3, 0.22, 1.0), "sparks": 5},
+	"h1": {
+		"shape": "slash", "color": Color(0.95, 0.95, 1.0, 1.0), "sparks": 2,
+		"boss_color": Color(1.0, 0.46, 0.24, 1.0), "boss_sparks": 5,
+	},
+	"h2": {
+		"shape": "slash", "color": Color(1.0, 0.78, 0.42, 1.0), "sparks": 4,
+		"boss_color": Color(1.0, 0.36, 0.18, 1.0), "boss_sparks": 6,
+	},
+	"h3": {
+		"shape": "bolt", "color": Color(0.62, 0.72, 1.0, 1.0), "sparks": 3,
+		"boss_color": Color(0.78, 0.44, 1.0, 1.0), "boss_sparks": 5,
+	},
+	"h4": {
+		"shape": "sparkle", "color": Color(1.0, 0.94, 0.62, 1.0), "sparks": 5,
+		"boss_color": Color(1.0, 0.66, 0.3, 1.0), "boss_sparks": 7,
+	},
+	"h5": {
+		"shape": "thud", "color": Color(0.92, 0.62, 0.38, 1.0), "sparks": 3,
+		"boss_color": Color(1.0, 0.3, 0.22, 1.0), "boss_sparks": 5,
+	},
 }
 const DEFAULT_ATTACK_STYLE: String = "h1"
 
@@ -41,10 +48,17 @@ const COIN_BURST_LIFETIME: float = 0.5
 const COIN_BURST_RADIUS: float = 13.0
 
 
+## Resolves one style row; `attack_style(def_id, is_boss)` is the stable API even
+## though bosses are now override fields on the base row instead of a second table.
 static func attack_style(def_id: String, is_boss: bool = false) -> Dictionary:
-	if is_boss and BOSS_ATTACK_STYLES.has(def_id):
-		return BOSS_ATTACK_STYLES[def_id]
-	return ATTACK_STYLES.get(def_id, ATTACK_STYLES[DEFAULT_ATTACK_STYLE])
+	var base: Dictionary = ATTACK_STYLES.get(def_id, ATTACK_STYLES[DEFAULT_ATTACK_STYLE])
+	if not is_boss:
+		return base
+	return {
+		"shape": base["shape"],
+		"color": base["boss_color"],
+		"sparks": base["boss_sparks"],
+	}
 
 
 static func attack_shape(def_id: String, is_boss: bool = false) -> String:
@@ -52,14 +66,13 @@ static func attack_shape(def_id: String, is_boss: bool = false) -> String:
 
 
 static func attack_alpha(progress: float) -> float:
-	return sin(clampf(progress, 0.0, 1.0) * PI)
+	return FxMath.pulse_alpha(progress)
 
 
 ## Eight bracket corners around a target, in clockwise order: four L-shaped
 ## pairs. Pure so a headless check can verify the reticle stays symmetrical.
 static func reticle_corners(center: Vector2, radius: float) -> Array[Vector2]:
 	var inner: float = radius + RETICLE_GAP
-	var outer: float = inner + RETICLE_ARM
 	var corners: Array[Vector2] = []
 	for quadrant in 4:
 		var sx: float = 1.0 if quadrant == 0 or quadrant == 3 else -1.0
@@ -104,14 +117,14 @@ static func attack_points(
 			for index in 11:
 				var angle: float = TAU * float(index) / 11.0
 				var radius: float = 5.0 if index % 2 == 0 else 2.2
-				points.append(centre + Vector2(cos(angle), sin(angle)) * radius)
+				points.append(centre + FxMath.radial_point(angle, radius))
 			points.append(points[0])
 		"thud":
 			var centre: Vector2 = from + direction * (reach * 0.5)
 			var radius: float = 4.0 + 9.0 * p
 			for index in 17:
 				var angle: float = TAU * float(index) / 16.0
-				points.append(centre + Vector2(cos(angle), sin(angle)) * radius)
+				points.append(centre + FxMath.radial_point(angle, radius))
 		_:
 			points.append(from)
 	return points
@@ -131,10 +144,7 @@ static func boss_nameplate_scale(elapsed: float) -> float:
 	var p: float = boss_entry_progress(elapsed)
 	if p >= 0.35:
 		return 1.0
-	var k: float = p / 0.35
-	var c1: float = 1.7
-	var c3: float = c1 + 1.0
-	var back: float = 1.0 + c3 * pow(k - 1.0, 3.0) + c1 * pow(k - 1.0, 2.0)
+	var back: float = FxMath.back_overshoot(p / 0.35)
 	return 0.45 + 0.55 * back
 
 
@@ -143,17 +153,17 @@ static func boss_nameplate_alpha(elapsed: float) -> float:
 	return clampf(p / 0.18, 0.0, 1.0)
 
 
-## Deterministic 0..1 seed per particle, shared by puffs and coin bursts.
+## Kept as a delegate because death/coin callers and headless checks use it.
 static func particle_seed(index: int) -> float:
-	return fmod(float(index) * 0.6180339887498949, 1.0)
+	return FxMath.particle_seed(index)
 
 
 static func death_point(index: int, progress: float, kind: String) -> Vector2:
-	var seed: float = particle_seed(index)
-	var angle: float = TAU * seed
+	var seed: float = FxMath.particle_seed(index)
+	var angle: float = FxMath.particle_angle(index)
 	var radius: float = DEATH_RADIUS * (0.35 + 0.65 * seed) * clampf(progress, 0.0, 1.0)
 	var drift: float = -8.0 * progress if kind == "monster" else 0.0
-	return Vector2(cos(angle), sin(angle)) * radius + Vector2(0.0, drift)
+	return FxMath.radial_point(angle, radius) + Vector2(0.0, drift)
 
 
 static func death_alpha(progress: float) -> float:
@@ -161,11 +171,11 @@ static func death_alpha(progress: float) -> float:
 
 
 static func coin_burst_point(index: int, progress: float) -> Vector2:
-	var seed: float = particle_seed(index)
-	var angle: float = TAU * seed
+	var seed: float = FxMath.particle_seed(index)
+	var angle: float = FxMath.particle_angle(index)
 	var radius: float = COIN_BURST_RADIUS * (0.4 + 0.6 * seed) * clampf(progress, 0.0, 1.0)
-	return Vector2(cos(angle), sin(angle) * 0.7) * radius - Vector2(0.0, 10.0 * progress)
+	return FxMath.radial_point(angle, radius, 0.7) - Vector2(0.0, 10.0 * progress)
 
 
 static func coin_burst_alpha(progress: float) -> float:
-	return sin(clampf(progress, 0.0, 1.0) * PI)
+	return FxMath.pulse_alpha(progress)

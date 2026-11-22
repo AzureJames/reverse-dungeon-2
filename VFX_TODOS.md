@@ -131,8 +131,9 @@ rest are queued.
 - [x] **Attack arcs** — slash, bolt, sparkle, and thud ring drawn from four shared
   primitives. `EventBus.hero_attacked` (a VFX-only fact re-emitted by GameState)
   feeds `VfxLayer.spawn_attack_arc()`; `RaidFx.ATTACK_STYLES` keys all five
-  archetypes and `BOSS_ATTACK_STYLES` their boss variants, so a new hero is one
-  registry row, never a new animation path.
+  archetypes and each row carries its boss tint/spark overrides, so a new hero is
+  one registry row, never a new animation path. Arcs start at
+  `RaidView.hero_world_position()` and land on the shared `UnitView` target anchor.
 - [ ] **Bat trail** — faint wing streak while roaming; stronger flutter on landing.
 - [x] **Boss entrance** — nameplate slam and pulsing red aura ring in
   `RaidView._draw_boss_entries()`, tracked from `wave_spawned` and driven by pure

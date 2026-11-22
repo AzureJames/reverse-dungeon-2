@@ -29,7 +29,7 @@ const NO_HATCH_RISE: float = 12.0
 
 
 static func shimmer_progress(time: float) -> float:
-	return fposmod(maxf(time, 0.0), SHIMMER_PERIOD) / SHIMMER_PERIOD
+	return FxMath.loop_progress(time, SHIMMER_PERIOD)
 
 
 ## Horizontal sweep position relative to the shell centre, in local pixels.
@@ -39,7 +39,7 @@ static func shimmer_center_x(time: float) -> float:
 
 ## The glint fades in and out so its wrap back to the left is invisible.
 static func shimmer_alpha(time: float) -> float:
-	return sin(shimmer_progress(time) * PI) * SHIMMER_ALPHA
+	return FxMath.pulse_alpha(shimmer_progress(time)) * SHIMMER_ALPHA
 
 
 ## How many incubation raids this egg has already completed (pure ints).
@@ -78,13 +78,12 @@ static func crack_points(
 
 ## Breathing gold ring alpha for an egg with one raid left.
 static func ready_glow_alpha(time: float) -> float:
-	var pulse: float = sin(fposmod(maxf(time, 0.0), READY_PULSE_PERIOD)
-		/ READY_PULSE_PERIOD * TAU)
+	var pulse: float = sin(FxMath.loop_progress(time, READY_PULSE_PERIOD) * TAU)
 	return clampf(READY_GLOW_MIN + READY_GLOW_RANGE * pulse, 0.0, 1.0)
 
 
 static func no_hatch_alpha(progress: float) -> float:
-	return sin(clampf(progress, 0.0, 1.0) * PI)
+	return FxMath.pulse_alpha(progress)
 
 
 static func no_hatch_offset(progress: float) -> Vector2:

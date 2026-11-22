@@ -100,9 +100,7 @@ static func banner_scale(progress: float) -> float:
 	if p >= BANNER_SLAM_FRACTION:
 		return 1.0
 	var k: float = p / BANNER_SLAM_FRACTION
-	var c1: float = 1.70158
-	var c3: float = c1 + 1.0
-	var back: float = 1.0 + c3 * pow(k - 1.0, 3.0) + c1 * pow(k - 1.0, 2.0)
+	var back: float = FxMath.back_overshoot(k)
 	return 0.35 + 0.65 * back
 
 
@@ -119,7 +117,7 @@ static func banner_alpha(progress: float) -> float:
 ## Deterministic 0..1 seed from an index (golden-ratio fractional), so motes and
 ## burst specks replay identically without storing per-particle RNG state.
 static func particle_seed(index: int) -> float:
-	return fmod(float(index) * 0.6180339887498949, 1.0)
+	return FxMath.particle_seed(index)
 
 
 ## Screen-space point for one drifting ember. Rises from the bottom edge with a
@@ -138,16 +136,16 @@ static func mote_alpha(progress: float, index: int) -> float:
 	var twinkle: float = 0.6 + 0.4 * sin(
 		progress * TAU * (2.0 + seed * 3.0) + seed * TAU
 	)
-	return clampf(sin(clampf(progress, 0.0, 1.0) * PI), 0.0, 1.0) * twinkle
+	return FxMath.pulse_alpha(progress) * twinkle
 
 
 ## Local-space point for one VICTORY speck radiating from the burst centre.
 static func burst_point(index: int, progress: float, radius: float) -> Vector2:
 	var seed: float = particle_seed(index)
-	var angle: float = TAU * seed
+	var angle: float = FxMath.particle_angle(index)
 	var eased: float = 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 2.0)
 	var dist: float = radius * eased * (0.55 + 0.45 * seed)
-	return Vector2(cos(angle), sin(angle)) * dist
+	return FxMath.radial_point(angle, dist)
 
 
 static func burst_alpha(progress: float) -> float:

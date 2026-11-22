@@ -193,11 +193,11 @@ func lock_gate_color(open: bool, time: float) -> Color:
 ## A short slash travels left-to-right across the padlock, fading at both ends
 ## so the wrap back to the start is invisible.
 func lock_glint_progress(time: float) -> float:
-	return fposmod(time, LOCK_GLINT_PERIOD_SECONDS) / LOCK_GLINT_PERIOD_SECONDS
+	return FxMath.loop_progress(time, LOCK_GLINT_PERIOD_SECONDS)
 
 
 func lock_glint_alpha(time: float) -> float:
-	return sin(lock_glint_progress(time) * PI) * LOCK_GLINT_ALPHA
+	return FxMath.pulse_alpha(lock_glint_progress(time)) * LOCK_GLINT_ALPHA
 
 
 func _draw_lock(graph: DungeonGraph, time: float) -> void:

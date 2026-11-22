@@ -195,7 +195,7 @@ static func ultimate_alpha(progress: float) -> float:
 
 ## Smooth in/out pulse for the vignette flash.
 static func vignette_alpha(progress: float) -> float:
-	return sin(clampf(progress, 0.0, 1.0) * PI)
+	return FxMath.pulse_alpha(progress)
 
 
 ## Spawns drifting embers for the RESULTS -> BUILD black fade. They live on a
@@ -486,8 +486,7 @@ static func room_reveal_width(room_width: float, progress: float) -> float:
 
 
 static func room_reveal_alpha(progress: float) -> float:
-	var p: float = clampf(progress, 0.0, 1.0)
-	return sin(p * PI) * ROOM_REVEAL_ALPHA
+	return FxMath.pulse_alpha(progress) * ROOM_REVEAL_ALPHA
 
 
 ## Spawns the unlock wipe over a room the corridor purchase just opened.
@@ -527,7 +526,7 @@ static func deploy_arc_point(start: Vector2, end: Vector2, t: float, lift: float
 
 
 static func deploy_arrow_alpha(progress: float) -> float:
-	return sin(clampf(progress, 0.0, 1.0) * PI)
+	return FxMath.pulse_alpha(progress)
 
 
 ## Spawns the dotted deploy arc. `screen_start` comes from the HUD reserve card

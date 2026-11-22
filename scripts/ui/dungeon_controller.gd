@@ -1363,28 +1363,18 @@ func _on_hero_attacked(
 ## Defender anchor for a hero's current target, falling back to the room centre.
 ## Uses UnitView's token layout so the arc lands on the body the reticle brackets.
 func _hero_target_position(hero_id: int, room_id: int) -> Vector2:
-	if GameState.raid != null:
+	if GameState.raid != null and unit_view != null:
 		for hero in GameState.raid.heroes:
-			if hero.id != hero_id:
-				continue
-			if hero.target_kind == HeroState.TargetKind.NONE or hero.target_unit_id <= 0:
-				break
-			var kind: String = (
-				"monster" if hero.target_kind == HeroState.TargetKind.MONSTER else "egg"
-			)
-			var point: Vector2 = unit_view.defender_position(hero.target_unit_id, kind)
-			if point != Vector2.ZERO:
-				return point
-			break
+			if hero != null and hero.id == hero_id:
+				return unit_view.hero_target_position(hero, room_id)
 	if GameState.graph != null:
 		return GameState.graph.room_center_px(room_id)
 	return Vector2.ZERO
 
 
 func _defender_world_position(unit_id: int, room_id: int, kind: String) -> Vector2:
-	var point: Vector2 = unit_view.defender_position(unit_id, kind)
-	if point != Vector2.ZERO:
-		return point
+	if unit_view != null:
+		return unit_view.defender_world_position(unit_id, kind, room_id)
 	if GameState.graph != null:
 		return GameState.graph.room_center_px(room_id)
 	return Vector2.ZERO
@@ -1503,13 +1493,12 @@ func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
 	)
 
 
-## World-space anchor for a hero token, falling back to its room if the raid has
-## already cleared. The VFX layer shares the Dungeon Node2D's coordinate space.
+## Delegates to RaidView's authoritative token anchor so VFX origins match the
+## drawn hero, including its stagger offset. The room centre is the fallback once
+## the raid has cleared. The VFX layer shares the Dungeon Node2D's coordinate space.
 func _hero_world_position(hero_id: int, room_id: int) -> Vector2:
-	if GameState.raid != null:
-		for hero in GameState.raid.heroes:
-			if hero.id == hero_id:
-				return hero.position_px
+	if raid_view != null:
+		return raid_view.hero_world_position_for_id(hero_id, room_id)
 	if GameState.graph != null:
 		return GameState.graph.room_center_px(room_id)
 	return Vector2.ZERO

@@ -45,11 +45,9 @@ const SELL_DISABLED_GLOW: Color = Color(0.62, 0.64, 0.68, 0.9)
 const SELL_DISABLED_FACE: Color = Color(0.14, 0.14, 0.15, 0.97)
 const SELL_DISABLED_EDGE: Color = Color(0.28, 0.29, 0.31, 0.95)
 
-## Hit feedback: a short white flash and a brief squash/stretch punch. Timers
-## are presentation-only and decay in _process.
-const HIT_FLASH_SECONDS: float = 0.1
-const HIT_PUNCH_SECONDS: float = 0.14
-const HIT_PUNCH_SCALE: float = 1.28
+## Hit feedback is shared with RaidView in HitFx: a short white flash and a brief
+## squash/stretch punch. Each view keeps its own per-id store; only the envelope
+## is shared, and none of it touches build or combat rules.
 
 ## Placement stamp: a freshly placed token lands flat, overshoots tall, then
 ## settles. The matching dust ring lives in VfxLayer; neither reads build rules.
@@ -88,8 +86,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var active: bool = _decay_hits(_monster_hits, delta)
-	active = _decay_hits(_egg_hits, delta) or active
+	var active: bool = HitFx.decay_hits(_monster_hits, delta)
+	active = HitFx.decay_hits(_egg_hits, delta) or active
 	active = _decay_stamps(delta) or active
 	# Egg shimmer/cracks/ready ring only animate while an incubating egg exists.
 	if _egg_count() > 0:
@@ -104,7 +102,6 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-## Pure time -> sweep phase for the forge gleam, looping over its period.
 func _egg_count() -> int:
 	var total: int = 0
 	if GameState.graph == null:
@@ -116,29 +113,14 @@ func _egg_count() -> int:
 	return total
 
 
+## Pure time -> sweep phase for the forge gleam, looping over its period.
 func sell_gleam_progress(time: float) -> float:
-	return fposmod(time, SELL_GLEAM_PERIOD_SECONDS) / SELL_GLEAM_PERIOD_SECONDS
+	return FxMath.loop_progress(time, SELL_GLEAM_PERIOD_SECONDS)
 
 
 ## The gleam fades at both ends so its wrap back to the start is invisible.
 func sell_gleam_alpha(time: float) -> float:
-	return sin(sell_gleam_progress(time) * PI) * SELL_GLEAM_ALPHA
-
-
-func _decay_hits(store: Dictionary, delta: float) -> bool:
-	if store.is_empty():
-		return false
-	var changed: bool = false
-	for id in store.keys():
-		var entry: Dictionary = store[id]
-		var flash: float = maxf(0.0, float(entry.get("flash", 0.0)) - delta)
-		var punch: float = maxf(0.0, float(entry.get("punch", 0.0)) - delta)
-		if flash <= 0.0 and punch <= 0.0:
-			store.erase(id)
-		else:
-			store[id] = {"flash": flash, "punch": punch}
-		changed = true
-	return changed
+	return FxMath.pulse_alpha(sell_gleam_progress(time)) * SELL_GLEAM_ALPHA
 
 
 func _decay_stamps(delta: float) -> bool:
@@ -173,9 +155,9 @@ func placement_squash(remaining: float) -> float:
 
 func _on_unit_damaged(unit_id: int, _room_id: int, _damage: int, _source: String) -> void:
 	if _find_egg(unit_id) != null:
-		_egg_hits[unit_id] = {"flash": HIT_FLASH_SECONDS, "punch": HIT_PUNCH_SECONDS}
+		_egg_hits[unit_id] = HitFx.new_hit()
 	else:
-		_monster_hits[unit_id] = {"flash": HIT_FLASH_SECONDS, "punch": HIT_PUNCH_SECONDS}
+		_monster_hits[unit_id] = HitFx.new_hit()
 	queue_redraw()
 
 
@@ -191,14 +173,6 @@ func _find_egg(egg_id: int) -> EggState:
 			if egg != null and egg.instance_id == egg_id:
 				return egg
 	return null
-
-
-func _hit_scale(entry: Dictionary) -> float:
-	var punch: float = float(entry.get("punch", 0.0))
-	if punch <= 0.0:
-		return 1.0
-	var t: float = punch / HIT_PUNCH_SECONDS
-	return 1.0 + (HIT_PUNCH_SCALE - 1.0) * t
 
 
 func _draw() -> void:
@@ -283,6 +257,39 @@ func defender_position(unit_id: int, kind: String) -> Vector2:
 			if id == unit_id and str(info["kind"]) == kind:
 				return Vector2(info["position"])
 	return Vector2.ZERO
+
+
+## One mapping from the sim's target kind to UnitView's slot kind. The sim owns
+## the decision; every view/anchor consumer reads this instead of repeating it.
+static func target_kind_string(kind: HeroState.TargetKind) -> String:
+	return "monster" if kind == HeroState.TargetKind.MONSTER else "egg"
+
+
+func _target_fallback(fallback_room: int) -> Vector2:
+	if fallback_room >= 0 and GameState.graph != null:
+		return GameState.graph.room_center_px(fallback_room)
+	return Vector2.ZERO
+
+
+## Defender anchor with the shared room-centre fallback used by every VFX caller.
+func defender_world_position(
+	unit_id: int, kind: String, fallback_room: int = -1
+) -> Vector2:
+	var point: Vector2 = defender_position(unit_id, kind)
+	if point != Vector2.ZERO:
+		return point
+	return _target_fallback(fallback_room)
+
+
+## Full hero-target anchor: no target (or a missing body) falls back to the room.
+func hero_target_position(hero: HeroState, fallback_room: int = -1) -> Vector2:
+	if hero == null or hero.target_kind == HeroState.TargetKind.NONE:
+		return _target_fallback(fallback_room)
+	if hero.target_unit_id <= 0:
+		return _target_fallback(fallback_room)
+	return defender_world_position(
+		hero.target_unit_id, target_kind_string(hero.target_kind), fallback_room
+	)
 
 
 # --- BUILD sell affordance --------------------------------------------------
@@ -720,8 +727,8 @@ func _draw_sell_button(button: Rect2, label: String, enabled: bool = true) -> vo
 ## raid, so it also shows an HP bar; a gold ring means it hatches at the next
 ## RESULTS -> BUILD transition if it survives.
 func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
-	var scale: float = _hit_scale(hit)
-	var flash: float = clampf(float(hit.get("flash", 0.0)) / HIT_FLASH_SECONDS, 0.0, 1.0)
+	var scale: float = HitFx.scale(hit)
+	var flash: float = HitFx.flash_alpha(hit)
 	var rx: float = EGG_RADIUS_X * scale
 	var ry: float = EGG_RADIUS_Y * scale
 	var outline := _ellipse_points(position, rx + 1.4, ry + 1.4, 18)
@@ -779,8 +786,8 @@ func _ellipse_points(
 
 
 func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {}) -> void:
-	var scale: float = _hit_scale(hit)
-	var flash: float = clampf(float(hit.get("flash", 0.0)) / HIT_FLASH_SECONDS, 0.0, 1.0)
+	var scale: float = HitFx.scale(hit)
+	var flash: float = HitFx.flash_alpha(hit)
 	var squash: float = placement_squash(float(_placement_stamps.get(monster.instance_id, 0.0)))
 	_draw_token(position, monster, scale, flash, squash)
 	if not monster.item_id.is_empty():

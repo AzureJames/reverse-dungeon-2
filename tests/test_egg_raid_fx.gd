@@ -93,11 +93,16 @@ func _check_pure_egg_fx() -> void:
 
 
 func _check_pure_raid_fx() -> void:
-	# 5. Attacks are registry-driven: every archetype and boss variant is a row.
+	# 5. Attacks are registry-driven: every archetype has one row with a boss
+	# override, so a new variation never needs a second parallel table.
 	_check(RaidFx.ATTACK_STYLES.size() == 5, "all five archetypes have an attack style")
-	_check(RaidFx.BOSS_ATTACK_STYLES.size() == 5, "boss variants are registry rows too")
 	for def_id in ["h1", "h2", "h3", "h4", "h5"]:
 		var key: String = str(def_id)
+		var row: Dictionary = RaidFx.ATTACK_STYLES[key]
+		_check(
+			row.has("boss_color") and row.has("boss_sparks"),
+			"boss variants are overrides on the base registry row"
+		)
 		var shape: String = RaidFx.attack_shape(key)
 		_check(shape in ["slash", "bolt", "sparkle", "thud"], "style %s uses a shared primitive" % key)
 		_check(RaidFx.attack_shape(key, true) == shape, "a boss keeps its archetype's primitive")
@@ -164,6 +169,21 @@ func _check_pure_raid_fx() -> void:
 	# 8. Death and coin particles are deterministic and bounded.
 	_check(is_equal_approx(RaidFx.particle_seed(0), 0.0), "particle seeds start at zero")
 	_check(is_equal_approx(RaidFx.particle_seed(4), RaidFx.particle_seed(4)), "seeds replay identically")
+	_check(
+		is_equal_approx(RaidFx.particle_seed(4), ResultsFx.particle_seed(4)),
+		"raid and results particles share one deterministic seed"
+	)
+
+	# 8b. Shared pure envelopes and hit feedback delegate to one implementation.
+	_check(is_equal_approx(FxMath.pulse_alpha(0.5), RaidFx.attack_alpha(0.5)), "arcs use the shared pulse")
+	_check(is_equal_approx(FxMath.pulse_alpha(0.5), EggFx.no_hatch_alpha(0.5)), "NO HATCH uses the shared pulse")
+	_check(is_zero_approx(FxMath.loop_progress(-1.0, 2.0)), "loop progress clamps negative time")
+	_check(FxMath.back_overshoot(0.5) > 1.0, "the shared back envelope still overshoots")
+	var hit: Dictionary = HitFx.new_hit()
+	_check(is_equal_approx(HitFx.flash_alpha(hit), 1.0), "a fresh hit flashes fully")
+	_check(HitFx.scale(hit) > 1.0, "a fresh hit punches above rest scale")
+	var store: Dictionary = {1: hit}
+	_check(HitFx.decay_hits(store, 1.0) and store.is_empty(), "a full decay clears the shared hit store")
 	_check(
 		RaidFx.death_point(3, 1.0, "hero").length()
 			> RaidFx.death_point(3, 0.0, "hero").length(),
@@ -270,6 +290,29 @@ func _check_scene_wiring(
 	# 13. Reticle anchoring uses UnitView's token layout, with a safe fallback.
 	_check(unit_view.defender_position(999999, "monster") == Vector2.ZERO, "unknown defenders have no anchor")
 	_check(unit_view.defender_position(999999, "egg") == Vector2.ZERO, "unknown eggs have no anchor")
+	_check(
+		unit_view.call("target_kind_string", HeroState.TargetKind.EGG) == "egg",
+		"target kinds map once for every view"
+	)
+
+	# 14. VFX origins share the drawn hero anchor and hero-target fallback.
+	var hero = state.raid.heroes[0]
+	if hero != null:
+		var anchored: Vector2 = raid_view.call("hero_world_position", hero)
+		_check(anchored != hero.position_px, "the view applies the hero stagger offset")
+		_check(
+			dungeon.call("_hero_world_position", hero.id, hero.room_id) == anchored,
+			"controller VFX originate at the drawn hero, not its raw sim point"
+		)
+	var target_hero := HeroState.new()
+	target_hero.target_kind = HeroState.TargetKind.MONSTER
+	target_hero.target_unit_id = 999999
+	var room_center: Vector2 = state.graph.room_center_px(1)
+	_check(unit_view.hero_target_position(target_hero, 1) == room_center, "missing defenders fall back to the room centre")
+	_check(
+		dungeon.call("_hero_target_position", target_hero.id, 1) == room_center,
+		"controller target VFX use the same shared fallback"
+	)
 	dungeon.set_process(true)
 
 
