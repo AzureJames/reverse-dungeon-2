@@ -68,12 +68,18 @@ rest are queued.
   compress toward their baseline on `button_down` and spring back on `button_up`.
   `hud.gd` tweens scale/pivot only; the existing `pressed()` handlers still own
   every build/raid rule.
-- [x] **Reserve card pop** — a genuinely new reserve card scales in from a small
-  overshoot and bounces back to 1 with a short back-ease. `hud.gd` tracks known
-  reserve ids so a same-signature refresh or a deploy rebuild never re-pops old
-  cards; only scale/pivot animate, so no build rule reads it.
+- [x] **Hatched reserve gold border** — a monster in the reserve (i.e. hatched)
+  carries a distinct gold rim on its card so it reads as earned, not purchasable;
+  the roster's Buy Monster cards keep the neutral edge. `hud.gd` applies the rim
+  in `_apply_card_style(..., hatched=true)` and re-applies it on every selection
+  refresh; purely visual, so no build/gold rule reads it.
+- [x] **Reserve card pop** — a genuinely new reserve card holds at rest for
+  0.5 s (so its gold rim reads first), then scales in from a small overshoot and
+  bounces back to 1 with a short back-ease. `hud.gd` tracks known reserve ids so
+  a same-signature refresh or a deploy rebuild never re-pops old cards; only
+  scale/pivot animate, so no build rule reads it.
 - [x] **`HATCHED MONSTERS!` entrance** — header drops in when the first reserve
-  appears; disappears cleanly when empty.
+  appears (after the same 0.5 s delay); disappears cleanly when empty.
 - [x] **Incubation pip tick** — egg count pulse when a raid completes incubation.
 - [x] **Souls count-up** — Souls total rolls upward on win/loss instead of snapping.
 - [x] **Seed copy flash** — COPY button flashes and the card briefly reads `COPIED`.
@@ -82,54 +88,84 @@ rest are queued.
 
 ## Build-board juice
 
-- [ ] **Room hover rim light** — open rooms glow on hover; fixed rooms show a cool
-  locked rim.
-- [ ] **Placement stamp** — monster appears with a dust ring and quick down-squash.
-- [ ] **Invalid placement shake** — small red wobble when a room is full or trap-XOR blocks it.
+- [x] **Room hover rim light** — an open room gets a warm gold rim and a gently
+  breathing soft fill; a sealed/fixed room gets a cool locked-blue rim. `build_overlay.gd`
+  colours from the room's unlocked flag and `_time`; no room rule reads it.
+- [x] **Placement stamp** — a bought or reserve-deployed monster lands with a
+  flat -> tall -> settle vertical squash and a short expanding dust ring. `unit_view.gd`
+  drives the token squash, `vfx_layer.gd` the ring; both fire only after a
+  successful placement.
+- [x] **Invalid placement shake** — a room that refuses a body (full monster
+  slots or trap-XOR) gets a short damped red wobble. `build_overlay.gd` draws it
+  from pure elapsed-time math; the controller fires it only on a refusal.
 - [x] **Bought corridor connector sprite** — bought gaps spawn the baked
   square-tile connector halves from `dungeon_tiles.png` with a brief fade-in;
   side-by-side gaps use the 3-row art, stacked gaps add a top lintel row so the
   one-tile link is not short. Starting links keep their tilemap art and sales/new
   runs clear the sprites.
-- [ ] **Room unlock reveal** — tile wipe/bright flash when a corridor opens a room.
+- [x] **Room unlock reveal** — a warm bright wipe sweeps a room the corridor
+  purchase just opened. `vfx_layer.gd` draws the expanding/fading wipe from pure
+  time math; the controller spawns it on `corridor_bought` only when a room was
+  actually unlocked (a pure shortcut spawns none).
 - [x] **Corridor purchase trail** — short gold streak runs the bought gap while
   the connector tiles fade in, then cleans itself up.
 - [x] **Lock glint** — padlock shines periodically; locked corridor faintly pulses red.
 - [x] **Key Room marker** — floating key glyph with a gentle gold bob and a soft
   pulsing halo.
-- [ ] **Sell button forge gleam** — BUILD-only SELL button sweeps on hover.
-- [ ] **Reserve deploy arrow** — dotted arc from reserve card to the chosen room.
+- [x] **Sell button forge gleam** — a thin bright slash sweeps the live forged
+  SELL button on a loop. `unit_view.gd` advances the gleam clock only while a
+  sell target is hovered, so nothing animates while idle or during a raid.
+- [x] **Reserve deploy arrow** — a dotted arc flies from the reserve card to the
+  room a hatched monster joins. `hud.gd` exposes the card's screen anchor,
+  `vfx_layer.gd` draws the lifted arc; the spawn is presentation-only after the
+  free deploy has already succeeded.
 
 ## Raid VFX
 
 - [ ] **Hero spawn portal** — entrance ring burst on spawn.
 - [ ] **Route line pulse** — living hero path glows; baited segments shimmer gold.
-- [ ] **Target reticle** — tiny bracket on a hero's targeted defender.
-- [ ] **Attack arcs** — melee slash, wizard bolt, cleric sparkle, dwarf thud ring.
+- [x] **Target reticle** — red corner brackets on a fighting hero's targeted
+  defender. `RaidView._draw_target_reticle()` anchors on `UnitView`'s token slot
+  via `defender_position()` and gets the four symmetric corner pairs from pure
+  `RaidFx.reticle_corners()`; hero target fields are read only.
+- [x] **Attack arcs** — slash, bolt, sparkle, and thud ring drawn from four shared
+  primitives. `EventBus.hero_attacked` (a VFX-only fact re-emitted by GameState)
+  feeds `VfxLayer.spawn_attack_arc()`; `RaidFx.ATTACK_STYLES` keys all five
+  archetypes and `BOSS_ATTACK_STYLES` their boss variants, so a new hero is one
+  registry row, never a new animation path.
 - [ ] **Bat trail** — faint wing streak while roaming; stronger flutter on landing.
-- [ ] **Boss entrance** — nameplate slam, red aura ring, short camera zoom/shake.
-  The short camera shake ships (checked Camera shake); nameplate and aura do not.
+- [x] **Boss entrance** — nameplate slam and pulsing red aura ring in
+  `RaidView._draw_boss_entries()`, tracked from `wave_spawned` and driven by pure
+  `RaidFx` envelopes. The short camera shake already ships (checked Camera
+  shake); the zoom idea remains unshipped.
 - [ ] **Elite outline** — thin gold/white rim plus slow ember spark.
-- [ ] **Death puff + coin burst** — hero dissolves into pixels + coins; monster
-  puffs into dust.
+- [x] **Death puff + coin burst** — hero specks + decorative coin spray, monster
+  dust. `VfxLayer.spawn_death_puff()` is fed by `hero_downed` / `unit_downed`;
+  coins are visual only — bounty/theft were already settled by their own signals.
 - [ ] **Loot teleport** — after stealing, an afterimage ring then instant vanish.
 - [ ] **Monster regen** — tiny green `+1` and soft pulse each regen tick.
 - [ ] **Full-HP restore** — green sweep across every token at RESULTS→BUILD.
 
 ## Egg-specific juice
 
-- [ ] **Shell shimmer** while incubating.
-- [ ] **Crack pips** — shell cracks increase as `raids_left` decreases.
-- [ ] **Ready glow** — gold ring when incubation completes. The ring is drawn in
-  `UnitView` for `raids_left <= 0`, but `advance_eggs()` hatches and removes the
-  egg the moment it reaches 0, so no BUILD frame ever shows it. Needs a lifecycle
-  decision (rule change) before this can read as a VFX.
+- [x] **Shell shimmer** while incubating — a soft glint sweeps the shell on a loop.
+  `UnitView._draw_egg()` reads `EggFx.shimmer_center_x()` / `shimmer_alpha()` from
+  a view-only clock; shimmer stops when the egg leaves the room.
+- [x] **Crack pips** — shell cracks increase as `raids_left` decreases.
+  `EggFx.crack_count()` maps completed incubation raids to a bounded zigzag
+  (`EggFx.crack_points()`), drawn over the shell in `UnitView`.
+- [x] **Ready glow** — gold ring on the final incubation raid (`raids_left == 1`),
+  reading as **about to hatch**. A `raids_left == 0` frame never exists because
+  `advance_eggs()` hatches immediately, so the ring is shown one raid early —
+  a presentation-only choice confirmed by directive, with no lifecycle change.
+  `EggFx.ready_glow_alpha()` drives the breathing pulse.
 - [x] **Hatch burst** — shell fragments fly out on hatch (the reserve-card pop in
   the sidebar is already shipped above). Covered by the checked Egg hatch/shatter
   burst: `VfxLayer.spawn_egg_hatch()` is fired from the controller.
-- [ ] **Destroyed egg** — sharp crack, dark puff, no coins/credit; red `NO HATCH`
-      flash near the room. The dark puff ships (`spawn_egg_shatter()`); only the
-      red `NO HATCH` room flash remains.
+- [x] **Destroyed egg** — sharp crack, dark puff, no coins/credit; red `NO HATCH`
+      flash near the room. `spawn_egg_shatter()` ships the dark puff, and
+      `VfxLayer.spawn_no_hatch_flash()` adds the red room flash + rising caption on
+      `egg_destroyed`; `EggFx.no_hatch_alpha()` / `no_hatch_offset()` own the timing.
 
 ## Ultimate juice
 
@@ -140,21 +176,40 @@ rest are queued.
 - [x] **Preview band sweep** with a distinct perfect-centre marker. Covered by the
   checked Ultimate windup VFX: the pale preview sweep plus the cyan perfect band
   in `_draw_timing_meter()`.
-- [ ] **Sweeping slash arc** across the room.
-- [ ] **Impact freeze** — 1–2 frame hold on perfect timing.
+- [x] **Sweeping slash arc** across the room. `VfxLayer.spawn_ultimate()` draws a
+  style-driven `UltimateBurstFx` arc at the room; `UltimateFx` maps each monster
+  to one of six shared shapes (crescent/wave/fangs/bolt/spiral/ring), so a new
+  monster variation is one registry row and never a new code path.
+- [x] **Impact freeze** — 1–2 frame hold on perfect timing. The controller sets
+  `_ult_freeze_frames` from `UltimateFx.freeze_frames()` and consumes them in
+  `_process()` before stepping the sim; presentation-only, so ticks/gold/rules
+  are untouched.
 - [x] **Verdict stamps** — `PERFECT`, `GOOD`, or `MISS` over the room. Covered by
   the checked Ultimate verdict stamp plus `RaidView._draw_last_ultimate()`.
-- [ ] **Gold vignette** on perfect; muted gray flash on miss.
+- [x] **Gold vignette** on perfect; muted gray flash on miss. `UltimateFx`
+  band profiles tint a four-edge `UltimateVignetteFx` pinned to the screen
+  edges; misses draw no arc/sparks, only the muted gray flash.
 
 ## Results / transition juice
 
-- [ ] **Results stat tickers** — kills, theft, bounty, breaches count in sequentially.
-- [ ] **Souls award card flip** with purple glow.
-- [ ] **Level banner** — `LEVEL 2` slams in before the fade back to BUILD.
-- [ ] **VICTORY burst** — gold particles + pulsing victory chip at L20.
-- [ ] **Fade motes** — tiny drifting embers during the 2s black fade.
-- [ ] **Board reveal** — rooms fade in row-by-row when BUILD returns. A whole-board
-  0.4 s fade from black already ships; only the row-by-row stagger is missing.
+- [x] **Results stat tickers** — kills, theft, bounty, breaches count in sequentially.
+  `ResultsFx.stats_from_summary()`/`ticker_value()` drive four HUD labels on one
+  tween clock; the summary is already final, so this only counts readouts in.
+- [x] **Souls award card flip** with purple glow. `HUD.show_souls_award()` flips
+  the card edge-on to full with a purple shadow that settles to white on RUN_END.
+- [x] **Level banner** — `LEVEL 2` slams in before the fade back to BUILD.
+  `HUD.show_level_banner()` takes the controller's capped `run.level + 1` and
+  uses `ResultsFx.banner_scale()`/`banner_alpha()` for the overshoot slam.
+- [x] **VICTORY burst** — gold particles + pulsing victory chip at L20.
+  `VfxLayer.spawn_victory_burst()` radiates deterministic gold specks from the
+  Hoard while `HUD.pulse_victory()` swells the already-VICTORY phase chip.
+- [x] **Fade motes** — tiny drifting embers during the 2s black fade.
+  `VfxLayer.spawn_fade_motes()` draws them on a CanvasLayer at 101 (above the
+  black `FadeLayer` at 100), started when the fade begins, not during the hold.
+- [x] **Board reveal** — rooms fade in row-by-row when BUILD returns. The whole-
+  board 0.4 s fade from black still ships; `VfxLayer.begin_board_reveal()` adds
+  staggered world-space row shutters whose alpha comes from
+  `ResultsFx.row_reveal_alpha()`.
 
 ## Guardrails
 
@@ -164,5 +219,7 @@ rest are queued.
 - [x] Keep the central `VfxLayer` above board units but below the HUD; cap
   particles and shake so 30 Hz + many units stays readable. `VfxLayer` sits at
   z-index 5 under the HUD's CanvasLayer and caps labels at `MAX_LABELS = 80`;
-  shake uses fixed pixel/duration constants in `camera_rig.gd`.
+  shake uses fixed pixel/duration constants in `camera_rig.gd`. The one deliberate
+  exception is the transition embers: only fade motes use a child CanvasLayer at
+  101 (above the black `FadeLayer` at 100), and they self-clean after the fade.
 - [ ] Add a **Reduce Motion** option later — disable shake/squash, keep color/text cues.

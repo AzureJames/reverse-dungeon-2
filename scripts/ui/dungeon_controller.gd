@@ -89,6 +89,14 @@ var _results_exiting: bool = false
 var _results_elapsed: float = 0.0
 var _board_restored: bool = false
 var _board_reveal_elapsed: float = 0.0
+## Fade embers start when the black fade starts (not during the 1 s hold), so a
+## headless step can drive the hold and fade independently.
+var _fade_motes_started: bool = false
+## Presentation-only ULT hitstop and style snapshot. The charging monster's
+## style is captured when the window opens so a later down cannot swap the
+## effect mid-resolution; the freeze just skips sim steps for a couple of frames.
+var _ult_freeze_frames: int = 0
+var _ult_style_by_room: Dictionary = {}
 
 
 func _ready() -> void:
@@ -114,6 +122,7 @@ func _ready() -> void:
 	EventBus.trap_revealed.connect(_on_trap_revealed)
 	EventBus.unit_damaged.connect(_on_unit_damaged)
 	EventBus.hero_damaged.connect(_on_hero_damaged)
+	EventBus.hero_attacked.connect(_on_hero_attacked)
 	EventBus.bounty_paid.connect(_on_bounty_paid)
 	EventBus.theft_taken.connect(_on_theft_taken)
 	EventBus.lock_blocked.connect(_on_lock_blocked)
@@ -148,6 +157,10 @@ func _process(delta: float) -> void:
 	if GameState.phase != GameState.Phase.RAID:
 		_sim_accumulator = 0.0
 		return
+	# Perfect-timing hitstop: hold the frame before stepping the sim, without
+	# touching raid state, ticks logged, or any economy/build rule.
+	if _consume_ult_freeze():
+		return
 	var raid: RaidSim = GameState.raid
 	if raid == null:
 		return
@@ -161,6 +174,23 @@ func _process(delta: float) -> void:
 		steps += 1
 	raid_view.queue_redraw()
 	unit_view.queue_redraw()
+
+
+## Consumes one frame of the presentation-only perfect-hit hold. Returns true
+## when the frame was held, so `_process` skips sim stepping for that frame.
+func _consume_ult_freeze() -> bool:
+	if _ult_freeze_frames <= 0:
+		return false
+	_ult_freeze_frames -= 1
+	_sim_accumulator = 0.0
+	return true
+
+
+## Drops any pending hitstop and captured styles on a phase/run boundary, so a
+## held frame or stale style can never leak into the next raid.
+func _clear_ult_presentation() -> void:
+	_ult_freeze_frames = 0
+	_ult_style_by_room.clear()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -353,10 +383,17 @@ func _place_selected_monster(room: RoomState) -> void:
 	var display_name: String = selected_monster_id if def == null else def.display_name
 	if not GameState.build.place_monster(room.id, selected_monster_id):
 		_set_status(GameState.build.last_error)
+		overlay.shake_room(room.id)
 		return
 	var cost: int = 0 if def == null else def.cost
 	_set_status("%s placed in %s (%dg)." % [display_name, room.display_name(), cost])
 	_refresh()
+	# Presentation only: the bought token lands with a squash and a dust ring.
+	if not room.monsters.is_empty():
+		var placed: MonsterState = room.monsters.back()
+		unit_view.stamp_placement(placed.instance_id)
+		if vfx_layer != null:
+			vfx_layer.spawn_placement_stamp(unit_view.monster_position(placed.instance_id))
 
 
 ## Sells a placed monster through BuildSystem. The UI pin clears whether the
@@ -416,6 +453,7 @@ func _place_selected_egg(room: RoomState) -> void:
 	var egg_name: String = selected_egg_id if def == null else def.display_name
 	if not GameState.build.place_egg(room.id, selected_egg_id):
 		_set_status(GameState.build.last_error)
+		overlay.shake_room(room.id)
 		return
 	var cost: int = 0 if def == null else def.price
 	_set_status("%s placed in %s (%dg) — hatches in %s." % [
@@ -426,18 +464,31 @@ func _place_selected_egg(room: RoomState) -> void:
 
 ## Deploys a hatched reserve monster for free into a room with a free slot.
 func _place_selected_reserve(room: RoomState) -> void:
-	var monster: MonsterState = GameState.build.find_reserve(selected_reserve_id)
+	var deployed_id: int = selected_reserve_id
+	var monster: MonsterState = GameState.build.find_reserve(deployed_id)
 	if monster == null:
 		_set_status("That monster is no longer in the reserve.")
 		clear_stock_selection()
 		return
 	var monster_name: String = monster.display_name
-	if not GameState.build.place_reserve(selected_reserve_id, room.id):
+	# Capture the card's screen anchor before the deploy removes it from the list.
+	var arrow_from: Vector2 = hud.reserve_card_screen_position(deployed_id)
+	if not GameState.build.place_reserve(deployed_id, room.id):
 		_set_status(GameState.build.last_error)
+		overlay.shake_room(room.id)
 		return
 	clear_stock_selection()
 	_set_status("%s deployed to %s from the reserve." % [monster_name, room.display_name()])
 	_refresh()
+	# A free reserve deploy lands with the same stamp as a bought monster, and a
+	# dotted arc flies from the reserve card to the room it joined.
+	unit_view.stamp_placement(deployed_id)
+	if vfx_layer != null:
+		vfx_layer.spawn_placement_stamp(unit_view.monster_position(deployed_id))
+		if arrow_from != Vector2.ZERO:
+			vfx_layer.spawn_deploy_arrow(
+				arrow_from, GameState.graph.room_center_px(room.id)
+			)
 
 
 ## Placing a spent masterwork card on its own room re-arms it instead of
@@ -458,6 +509,7 @@ func _place_or_rearm_trap(room: RoomState) -> void:
 		return
 	if not GameState.build.place_trap(room.id, selected_trap_id):
 		_set_status(GameState.build.last_error)
+		overlay.shake_room(room.id)
 		return
 	var cost: int = DataDB.get_trap_price(selected_trap_id)
 	_set_status("%s placed in %s (%dg)." % [trap_name, room.display_name(), cost])
@@ -513,12 +565,20 @@ func _advance_results_exit(delta: float) -> void:
 		_board_reveal_elapsed += maxf(delta, 0.0)
 		var reveal: float = clampf(_board_reveal_elapsed / BOARD_REVEAL_SECONDS, 0.0, 1.0)
 		_set_fade_alpha(1.0 - reveal)
+		# Presentation only: staggered row shutters clear top-to-bottom while the
+		# intact whole-board rect keeps its linear fade (headless checks read it).
+		if vfx_layer != null:
+			vfx_layer.advance_board_reveal(reveal)
 		if reveal >= 1.0:
 			_reset_results_exit()
 		return
 	_results_elapsed += maxf(delta, 0.0)
 	if _results_elapsed < RESULTS_HOLD_SECONDS:
 		return
+	if not _fade_motes_started:
+		_fade_motes_started = true
+		if vfx_layer != null:
+			vfx_layer.spawn_fade_motes(RESULTS_FADE_SECONDS)
 	var progress: float = clampf(
 		(_results_elapsed - RESULTS_HOLD_SECONDS) / RESULTS_FADE_SECONDS, 0.0, 1.0
 	)
@@ -540,6 +600,7 @@ func _begin_results_exit() -> void:
 	_results_elapsed = 0.0
 	_board_restored = false
 	_board_reveal_elapsed = 0.0
+	_fade_motes_started = false
 	_set_fade_alpha(0.0)
 
 
@@ -548,7 +609,13 @@ func _reset_results_exit() -> void:
 	_results_elapsed = 0.0
 	_board_restored = false
 	_board_reveal_elapsed = 0.0
+	_fade_motes_started = false
 	_set_fade_alpha(0.0)
+	if vfx_layer != null:
+		vfx_layer.clear_fade_motes()
+		vfx_layer.clear_board_reveal()
+	if hud != null:
+		hud.reset_results_fx()
 
 
 ## RESULTS -> BUILD in place: cleanup runs behind the black fade, the map stays
@@ -558,6 +625,12 @@ func _finish_results() -> void:
 		_reset_results_exit()
 		_set_status("The build board could not be restored.")
 		return
+	if hud != null:
+		hud.hide_results()
+	# Presentation only: the returned BUILD board clears row-by-row under the
+	# still-fading whole-board rect. Row bands come from the live graph.
+	if vfx_layer != null and GameState.graph != null:
+		vfx_layer.begin_board_reveal(_board_row_rects())
 	if vfx_layer != null and GameState.graph != null:
 		for hatch in GameState.last_hatched:
 			var room_id: int = int(hatch.get("room_id", -1))
@@ -614,6 +687,33 @@ func _set_fade_alpha(alpha: float) -> void:
 	color.a = clampf(alpha, 0.0, 1.0)
 	fade_rect.color = color
 	fade_rect.visible = color.a > 0.0
+
+
+## World-space row bands for the staggered BUILD reveal, top row first. Room
+## slots never move, so these stay stable across levels; only the shutter alpha
+## animates. Presentation only — nothing here reads or writes board legality.
+func _board_row_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return rects
+	for row in DungeonGraph.ROWS:
+		var band := Rect2()
+		var found: bool = false
+		for room_id in graph.room_ids():
+			var room: RoomState = graph.get_room(room_id)
+			if room == null or room.cell.y != row:
+				continue
+			var room_rect: Rect2 = graph.room_rect_px(room_id)
+			if not found:
+				band = room_rect
+				found = true
+			else:
+				band = band.merge(room_rect)
+		if found:
+			# A little padding covers the corridor gaps between rooms in a row.
+			rects.append(band.grow(DungeonGraph.TILE_SIZE * 0.5))
+	return rects
 
 
 ## Keeps the build overlay's ghost preview in sync with the current selection and
@@ -883,6 +983,10 @@ func _select_reserve(monster_id: int) -> void:
 
 func _start_new_run() -> void:
 	_sim_accumulator = 0.0
+	_clear_ult_presentation()
+	# A fresh run can interrupt an in-flight fade; drop every results/transition
+	# widget before rebuilding the board so no stale card or mote leaks through.
+	_reset_results_exit()
 	GameState.new_run()
 	clear_stock_selection()
 	hud.reset_tutorials()
@@ -1159,6 +1263,7 @@ func _on_phase_changed(_from_phase: int, to_phase: int) -> void:
 		or to_phase == GameState.Phase.RUN_END
 	):
 		_reset_results_exit()
+		_clear_ult_presentation()
 	if to_phase != GameState.Phase.BUILD:
 		unit_view.clear_sell_target()
 	_refresh()
@@ -1172,6 +1277,10 @@ func _on_corridor_bought(
 		_set_status("Corridor %s — %dg (%s open)." % [
 			link, cost, _room_name(unlocked_room)
 		])
+		# Presentation only: the newly opened room gets a bright wipe. The room
+		# was already unlocked by BuildSystem before this bus event fired.
+		if vfx_layer != null and GameState.graph != null:
+			vfx_layer.spawn_room_reveal(GameState.graph.room_rect_px(unlocked_room))
 	else:
 		_set_status("Corridor %s — %dg shortcut." % [link, cost])
 	_refresh()
@@ -1191,39 +1300,117 @@ func _on_raid_ended(summary: Dictionary) -> void:
 		_reset_results_exit()
 		_set_status(_run_over_text(summary))
 		_refresh()
-		# Presentation only: roll the Souls plate from the pre-award total up to
-		# the new one. The award is already banked; this only animates its label.
+		# Presentation only: roll the Souls plate and flip the award card. The
+		# award is already banked; these only animate HUD widgets.
 		var award: int = GameState.last_souls_award
+		var won: bool = GameState.end_reason == "win"
 		if award > 0:
 			hud.roll_souls(GameState.run.souls - award, GameState.run.souls)
+			hud.show_souls_award(award, won)
+		if won:
+			hud.pulse_victory()
+			if vfx_layer != null and GameState.graph != null:
+				vfx_layer.spawn_victory_burst(
+					GameState.graph.room_center_px(DungeonGraph.HOARD_ID)
+				)
 		return
 	_set_status(_summary_text(summary))
+	# Presentation only: count the final summary in, then slam the next-level
+	# banner before the fade. Both are read-only mirrors of already-settled data.
+	if hud != null:
+		hud.show_results(summary)
+		var next_level: int = mini(GameState.run.level + 1, DungeonRun.MAX_LEVEL)
+		hud.show_level_banner(next_level)
 	_begin_results_exit()
 	_refresh()
 
 
-func _on_hero_downed(_hero_id: int, room_id: int) -> void:
+func _on_hero_downed(hero_id: int, room_id: int) -> void:
+	# Death puff + coin spray are decorative; bounty and theft were already
+	# settled by their own signals. spawn_death_puff adds the coins for heroes.
+	if vfx_layer != null:
+		vfx_layer.spawn_death_puff(_hero_world_position(hero_id, room_id), "hero")
 	_set_status("Hero down — %s." % _room_name(room_id))
 
 
-func _on_unit_downed(_unit_id: int, room_id: int) -> void:
+func _on_unit_downed(unit_id: int, room_id: int) -> void:
+	if vfx_layer != null:
+		vfx_layer.spawn_death_puff(
+			_defender_world_position(unit_id, room_id, "monster"), "monster"
+		)
 	_set_status("Monster down — %s." % _room_name(room_id))
 
 
-func _on_egg_destroyed(_egg_id: int, room_id: int) -> void:
+func _on_egg_destroyed(egg_id: int, room_id: int) -> void:
 	if vfx_layer != null and GameState.graph != null:
 		vfx_layer.spawn_egg_shatter(GameState.graph.room_center_px(room_id))
+		vfx_layer.spawn_no_hatch_flash(GameState.graph.room_rect_px(room_id))
 	_set_status("Egg smashed — %s. No hatch." % _room_name(room_id))
 
 
+## One landed hero attack = one archetype-styled flourish, from the hero token
+## toward the defender it hit. The signal is a VFX-only fact; no sim reads it.
+func _on_hero_attacked(
+	hero_id: int, room_id: int, def_id: String, is_boss: bool
+) -> void:
+	if vfx_layer == null:
+		return
+	var from: Vector2 = _hero_world_position(hero_id, room_id)
+	var to: Vector2 = _hero_target_position(hero_id, room_id)
+	vfx_layer.spawn_attack_arc(from, to, def_id, is_boss)
+
+
+## Defender anchor for a hero's current target, falling back to the room centre.
+## Uses UnitView's token layout so the arc lands on the body the reticle brackets.
+func _hero_target_position(hero_id: int, room_id: int) -> Vector2:
+	if GameState.raid != null:
+		for hero in GameState.raid.heroes:
+			if hero.id != hero_id:
+				continue
+			if hero.target_kind == HeroState.TargetKind.NONE or hero.target_unit_id <= 0:
+				break
+			var kind: String = (
+				"monster" if hero.target_kind == HeroState.TargetKind.MONSTER else "egg"
+			)
+			var point: Vector2 = unit_view.defender_position(hero.target_unit_id, kind)
+			if point != Vector2.ZERO:
+				return point
+			break
+	if GameState.graph != null:
+		return GameState.graph.room_center_px(room_id)
+	return Vector2.ZERO
+
+
+func _defender_world_position(unit_id: int, room_id: int, kind: String) -> Vector2:
+	var point: Vector2 = unit_view.defender_position(unit_id, kind)
+	if point != Vector2.ZERO:
+		return point
+	if GameState.graph != null:
+		return GameState.graph.room_center_px(room_id)
+	return Vector2.ZERO
+
+
 func _on_ultimate_ready(room_id: int) -> void:
+	# Snapshot the charging room's monster style now, so a down between charge
+	# and resolution cannot change the effect's look. Purely presentational.
+	if GameState.graph != null:
+		_ult_style_by_room[room_id] = UltimateFx.style_id_for_room(
+			GameState.graph.get_room(room_id)
+		)
 	_set_status("ULT ready — %s!" % _room_name(room_id))
 	_show_tutorial("ultimate_window")
 
 
 func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 	if vfx_layer != null and GameState.graph != null:
-		vfx_layer.spawn_verdict(GameState.graph.room_center_px(room_id), band)
+		var center: Vector2 = GameState.graph.room_center_px(room_id)
+		vfx_layer.spawn_verdict(center, band)
+		var style_id: String = str(
+			_ult_style_by_room.get(room_id, UltimateFx.DEFAULT_STYLE_ID)
+		)
+		vfx_layer.spawn_ultimate(center, style_id, band)
+	_ult_style_by_room.erase(room_id)
+	_ult_freeze_frames = UltimateFx.freeze_frames(band)
 	var room_name: String = _room_name(room_id)
 	match band:
 		RhythmUltimate.BAND_PERFECT:

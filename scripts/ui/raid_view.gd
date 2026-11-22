@@ -47,7 +47,19 @@ const HIT_FLASH_SECONDS: float = 0.1
 const HIT_PUNCH_SECONDS: float = 0.14
 const HIT_PUNCH_SCALE: float = 1.28
 
+## Target bracket + boss entrance. All driven by RaidFx time math and read-only
+## hero state; neither touches combat, targeting, spawning, or phase rules.
+const RETICLE_COLOR: Color = Color(1.0, 0.42, 0.30, 0.95)
+const RETICLE_RADIUS: float = 6.0
+const BOSS_AURA_COLOR: Color = Color(0.96, 0.2, 0.16, 1.0)
+const BOSS_AURA_RADIUS: float = 16.0
+const BOSS_NAME_COLOR: Color = Color(1.0, 0.86, 0.5, 1.0)
+const BOSS_NAME_SIZE: int = 11
+
 var _hero_hits: Dictionary = {}
+var _raid_time: float = 0.0
+var _boss_entries: Dictionary = {}
+var _unit_view: UnitView = null
 
 
 func _ready() -> void:
@@ -55,25 +67,62 @@ func _ready() -> void:
 	var bus = get_node_or_null("/root/EventBus")
 	if bus != null:
 		bus.hero_damaged.connect(_on_hero_damaged)
+		bus.wave_spawned.connect(_on_wave_spawned)
+	# UnitView is the sibling that owns defender token positions; the reticle
+	# reads it, never the sim. It may be absent in a bare headless view test.
+	_unit_view = get_node_or_null("../UnitView") as UnitView
 
 
 func _process(delta: float) -> void:
-	if _hero_hits.is_empty():
-		return
-	for id in _hero_hits.keys():
-		var entry: Dictionary = _hero_hits[id]
-		var flash: float = maxf(0.0, float(entry.get("flash", 0.0)) - delta)
-		var punch: float = maxf(0.0, float(entry.get("punch", 0.0)) - delta)
-		if flash <= 0.0 and punch <= 0.0:
-			_hero_hits.erase(id)
-		else:
-			_hero_hits[id] = {"flash": flash, "punch": punch}
-	queue_redraw()
+	var animating: bool = false
+	# Raid clock drives the boss aura pulse and entrance slam. Reset on each wave
+	# so a new boss entry always starts its animation at zero.
+	if GameState.phase == GameState.Phase.RAID:
+		_raid_time += maxf(delta, 0.0)
+		animating = not _boss_entries.is_empty()
+	if not _hero_hits.is_empty():
+		for id in _hero_hits.keys():
+			var entry: Dictionary = _hero_hits[id]
+			var flash: float = maxf(0.0, float(entry.get("flash", 0.0)) - delta)
+			var punch: float = maxf(0.0, float(entry.get("punch", 0.0)) - delta)
+			if flash <= 0.0 and punch <= 0.0:
+				_hero_hits.erase(id)
+			else:
+				_hero_hits[id] = {"flash": flash, "punch": punch}
+		animating = true
+	if animating:
+		queue_redraw()
 
 
 func _on_hero_damaged(hero_id: int, _room_id: int, _damage: int, _source: String) -> void:
 	_hero_hits[hero_id] = {"flash": HIT_FLASH_SECONDS, "punch": HIT_PUNCH_SECONDS}
 	queue_redraw()
+
+
+## GameState emits this once the RAID phase is armed. Track every boss present
+## at spawn so the entrance flourish can be drawn from read-only hero state.
+func _on_wave_spawned(_count: int) -> void:
+	if GameState.phase != GameState.Phase.RAID:
+		return
+	_raid_time = 0.0
+	_boss_entries.clear()
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return
+	for hero in raid.heroes:
+		if hero != null and hero.is_boss:
+			_boss_entries[hero.id] = 0.0
+	queue_redraw()
+
+
+## Read-only hooks for headless checks: a boss entry is present only after the
+## wave signal, and the clock restarts for every raid.
+func boss_entry_count() -> int:
+	return _boss_entries.size()
+
+
+func raid_clock() -> float:
+	return _raid_time
 
 
 func _hit_scale(entry: Dictionary) -> float:
@@ -100,6 +149,8 @@ func _draw() -> void:
 			continue
 		_draw_route(hero, visual_position)
 		_draw_hero(hero, visual_position, hit)
+	_draw_target_reticle(raid)
+	_draw_boss_entries(raid)
 	_draw_traps(raid)
 	_draw_ultimate(raid)
 	if GameState.phase == GameState.Phase.RESULTS:
@@ -132,15 +183,18 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 	var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
 	draw_circle(position, r + 1.5, HERO_OUTLINE)
 	draw_circle(position, r, color)
-	draw_string(
-		ThemeDB.fallback_font,
-		position + Vector2(r + 4.0, -r),
-		hero.display_name,
-		HORIZONTAL_ALIGNMENT_LEFT,
-		-1,
-		LABEL_SIZE,
-		Color(1.0, 1.0, 1.0, 0.9)
-	)
+	# Bosses get the dedicated slammed nameplate below instead of the small
+	# inline label, so the two never overlap.
+	if not hero.is_boss:
+		draw_string(
+			ThemeDB.fallback_font,
+			position + Vector2(r + 4.0, -r),
+			hero.display_name,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			LABEL_SIZE,
+			Color(1.0, 1.0, 1.0, 0.9)
+		)
 	_draw_hp_bar(position, hero, r)
 
 
@@ -164,6 +218,69 @@ func _draw_downed_hero(position: Vector2, scale: float = 1.0) -> void:
 	var d: float = 4.0 * scale
 	draw_line(position + Vector2(-d, -d), position + Vector2(d, d), DOWNED_COLOR, 2.0)
 	draw_line(position + Vector2(d, -d), position + Vector2(-d, d), DOWNED_COLOR, 2.0)
+
+
+## Red corner brackets around whatever defender a fighting hero is hitting.
+## The anchor comes from UnitView's token layout and the shape from RaidFx; the
+## sim's target fields are only read, never written.
+func _draw_target_reticle(raid: RaidSim) -> void:
+	if _unit_view == null:
+		return
+	for hero in raid.heroes:
+		if hero == null or hero.state != HeroState.State.FIGHT:
+			continue
+		if hero.target_kind == HeroState.TargetKind.NONE or hero.target_unit_id <= 0:
+			continue
+		var kind: String = (
+			"monster" if hero.target_kind == HeroState.TargetKind.MONSTER else "egg"
+		)
+		var point: Vector2 = _unit_view.defender_position(hero.target_unit_id, kind)
+		if point == Vector2.ZERO:
+			continue
+		var corners: Array[Vector2] = RaidFx.reticle_corners(point, RETICLE_RADIUS)
+		for index in range(0, corners.size(), 4):
+			draw_line(corners[index], corners[index + 1], RETICLE_COLOR, 1.6, true)
+			draw_line(corners[index + 2], corners[index + 3], RETICLE_COLOR, 1.6, true)
+
+
+## Bosses enter under a pulsing red aura and a nameplate that slams down to
+## full size. Both use RaidFx envelopes, so the flourish is pure presentation.
+func _draw_boss_entries(raid: RaidSim) -> void:
+	if GameState.phase != GameState.Phase.RAID:
+		return
+	for hero in raid.heroes:
+		if hero == null or not hero.is_boss or not _boss_entries.has(hero.id):
+			continue
+		var elapsed: float = maxf(0.0, _raid_time - float(_boss_entries[hero.id]))
+		var position: Vector2 = _hero_visual_position(hero)
+		var aura: Color = BOSS_AURA_COLOR
+		aura.a = RaidFx.boss_aura_alpha(_raid_time)
+		draw_arc(position, BOSS_AURA_RADIUS, 0.0, TAU, 28, aura, 2.4, true)
+		var fill: Color = BOSS_AURA_COLOR
+		fill.a = aura.a * 0.16
+		draw_circle(position, BOSS_AURA_RADIUS - 2.0, fill)
+		var plate: Color = BOSS_NAME_COLOR
+		plate.a = RaidFx.boss_nameplate_alpha(elapsed)
+		if plate.a <= 0.0:
+			continue
+		var text: String = "BOSS · %s" % hero.display_name
+		var size: int = maxi(
+			1, int(round(float(BOSS_NAME_SIZE) * RaidFx.boss_nameplate_scale(elapsed)))
+		)
+		var width: float = BUTTON_FONT.get_string_size(
+			text, HORIZONTAL_ALIGNMENT_LEFT, -1, size
+		).x
+		var label_pos := Vector2(
+			position.x - width * 0.5, position.y - BOSS_AURA_RADIUS - 12.0
+		)
+		var shadow: Color = Color(0.05, 0.01, 0.01, plate.a)
+		draw_string_outline(
+			BUTTON_FONT, label_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			size, 3, shadow
+		)
+		draw_string(
+			BUTTON_FONT, label_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, plate
+		)
 
 
 ## Active vents tint their whole room (gas gets a thicker fog), and the last

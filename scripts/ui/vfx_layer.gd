@@ -24,6 +24,32 @@ const DAMAGE_LIFETIME: float = 0.62
 const COIN_FLIGHT: float = 0.5
 const COIN_LIFETIME: float = 0.68
 const TRAP_FX_LIFETIME: float = 0.5
+## BUILD placement dust: a short ring expands and fades where a token lands.
+const PLACEMENT_RING_LIFETIME: float = 0.42
+const PLACEMENT_RING_MIN_RADIUS: float = 3.0
+const PLACEMENT_RING_MAX_RADIUS: float = 17.0
+const PLACEMENT_RING_ALPHA: float = 0.75
+## BUILD room unlock: a warm bright wipe sweeps the newly opened room.
+const ROOM_REVEAL_LIFETIME: float = 0.55
+const ROOM_REVEAL_ALPHA: float = 0.6
+## BUILD reserve deploy: a dotted arc flies from the reserve card to the room.
+const DEPLOY_ARROW_LIFETIME: float = 0.5
+const DEPLOY_ARROW_DOTS: int = 10
+const DEPLOY_ARROW_LIFT: float = 26.0
+const DEPLOY_ARROW_COLOR: Color = Color(1.0, 0.86, 0.36, 1.0)
+## ULT hit flourish: a style-driven sweeping arc plus a screen-edge vignette.
+## Both are transient and driven entirely by UltimateFx data + timing bands.
+const ULTIMATE_BURST_LIFETIME: float = 0.55
+const ULTIMATE_BURST_RADIUS: float = 20.0
+## RESULTS -> BUILD transition: fade embers sit just above the black fade rect
+## (layer 100); the VICTORY burst stays in the world canvas with other transients.
+const FADE_MOTE_CANVAS_LAYER: int = 101
+## Raid cues: archetype-driven attack arcs, death puffs, and celebratory coins.
+## All are short-lived and share the capped transient-child budget.
+const NO_HATCH_FONT_SIZE: int = 12
+
+var _fade_mote_layers: Array[Node] = []
+var _board_reveal_fx: BoardRevealFx = null
 
 
 ## Spawns a floating damage number above a world-space hit. `source` selects
@@ -102,6 +128,165 @@ func spawn_verdict(world_position: Vector2, band: String) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
+## Spawns the ULT hit flourish: a monster-styled sweeping arc at the room plus a
+## band-tinted screen vignette (gold perfect, muted gray miss). `style_id` is the
+## monster style captured when the window charged; the sim has already applied
+## damage and recorded the band before this is called, so nothing here is read
+## by combat, economy, or build rules.
+func spawn_ultimate(world_position: Vector2, style_id: String, band: String) -> void:
+	var recipe: Dictionary = UltimateFx.resolve(null, band, style_id)
+	if bool(recipe.get("arc", false)):
+		var burst := UltimateBurstFx.new()
+		burst.setup(recipe)
+		burst.position = world_position
+		_add_effect(burst)
+		var tween: Tween = create_tween()
+		tween.tween_method(
+			func(progress: float) -> void: _advance_ultimate_burst(burst, progress),
+			0.0, 1.0, ULTIMATE_BURST_LIFETIME
+		).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.chain().tween_callback(func() -> void:
+			if is_instance_valid(burst):
+				burst.queue_free()
+		)
+	spawn_ultimate_vignette(band)
+
+
+## Screen-edge flash for an ultimate resolution. Stays in the world canvas (so
+## it renders below the HUD like the other transients); the effect converts its
+## screen-space bands to local space on each draw, keeping the frame pinned to
+## the viewport even while the raid camera follows heroes.
+func spawn_ultimate_vignette(band: String) -> Node:
+	var profile: Dictionary = UltimateFx.band_profile(band)
+	var fx := UltimateVignetteFx.new()
+	fx.setup(profile["vignette"], get_viewport_rect())
+	_add_effect(fx)
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(progress: float) -> void: _advance_ultimate_vignette(fx, progress),
+		0.0, 1.0, UltimateFx.VIGNETTE_SECONDS
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	)
+	return fx
+
+
+func _advance_ultimate_burst(fx: UltimateBurstFx, progress: float) -> void:
+	if is_instance_valid(fx):
+		fx.progress = progress
+		fx.queue_redraw()
+
+
+func _advance_ultimate_vignette(fx: UltimateVignetteFx, progress: float) -> void:
+	if is_instance_valid(fx):
+		fx.progress = progress
+		fx.queue_redraw()
+
+
+## Fast attack, slow decay for the sweeping arc, so the impact reads instantly.
+static func ultimate_alpha(progress: float) -> float:
+	var p: float = clampf(progress, 0.0, 1.0)
+	if p < 0.12:
+		return p / 0.12
+	return pow(1.0 - (p - 0.12) / 0.88, 1.5)
+
+
+## Smooth in/out pulse for the vignette flash.
+static func vignette_alpha(progress: float) -> float:
+	return sin(clampf(progress, 0.0, 1.0) * PI)
+
+
+## Spawns drifting embers for the RESULTS -> BUILD black fade. They live on a
+## CanvasLayer just above the fade rect so they stay visible on the black, and
+## self-clean after the fade. Presentation only: the fade/cleanup rules live in
+## the controller and GameState.
+func spawn_fade_motes(seconds: float) -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "FadeMotes"
+	layer.layer = FADE_MOTE_CANVAS_LAYER
+	var fx := FadeMotesFx.new()
+	var viewport: Viewport = get_viewport()
+	fx.setup(viewport.get_visible_rect() if viewport != null else Rect2())
+	layer.add_child(fx)
+	add_child(layer)
+	_fade_mote_layers.append(layer)
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(progress: float) -> void: _advance_fade_motes(fx, progress),
+		0.0, 1.0, maxf(seconds, 0.1)
+	).set_trans(Tween.TRANS_LINEAR)
+	tween.chain().tween_callback(func() -> void:
+		_fade_mote_layers.erase(layer)
+		if is_instance_valid(layer):
+			layer.queue_free()
+	)
+
+
+func _advance_fade_motes(fx: FadeMotesFx, progress: float) -> void:
+	if is_instance_valid(fx):
+		fx.progress = progress
+		fx.queue_redraw()
+
+
+## Drops any in-flight mote layers, e.g. when a fresh run interrupts the fade.
+func clear_fade_motes() -> void:
+	for layer in _fade_mote_layers.duplicate():
+		if is_instance_valid(layer):
+			layer.queue_free()
+	_fade_mote_layers.clear()
+
+
+## Spawns the gold VICTORY speck burst from the Hoard on a level-20 win. Stays in
+## the world canvas with the other transients, below the HUD.
+func spawn_victory_burst(world_position: Vector2) -> void:
+	var fx := VictoryBurstFx.new()
+	fx.position = world_position
+	_add_effect(fx)
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(progress: float) -> void: _advance_victory_burst(fx, progress),
+		0.0, 1.0, ResultsFx.VICTORY_BURST_SECONDS
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	)
+
+
+func _advance_victory_burst(fx: VictoryBurstFx, progress: float) -> void:
+	if is_instance_valid(fx):
+		fx.progress = progress
+		fx.queue_redraw()
+
+
+## Starts the staggered board reveal. `row_rects` are world-space row bands in
+## top-to-bottom order (the controller builds them from DungeonGraph). The whole-
+## board fade rect still runs underneath; these shutters add only the stagger.
+func begin_board_reveal(row_rects: Array[Rect2]) -> void:
+	if _board_reveal_fx == null or not is_instance_valid(_board_reveal_fx):
+		_board_reveal_fx = BoardRevealFx.new()
+		_board_reveal_fx.z_index = 10
+		add_child(_board_reveal_fx)
+	_board_reveal_fx.setup(row_rects)
+	_board_reveal_fx.visible = true
+	_board_reveal_fx.queue_redraw()
+
+
+func advance_board_reveal(progress: float) -> void:
+	if _board_reveal_fx != null and is_instance_valid(_board_reveal_fx):
+		_board_reveal_fx.progress = clampf(progress, 0.0, 1.0)
+		_board_reveal_fx.queue_redraw()
+
+
+func clear_board_reveal() -> void:
+	if _board_reveal_fx != null and is_instance_valid(_board_reveal_fx):
+		_board_reveal_fx.visible = false
+		_board_reveal_fx.progress = 1.0
+		_board_reveal_fx.queue_redraw()
+
+
 ## Spawns shell fragments and sparkles where an egg hatches into the reserve.
 func spawn_egg_hatch(world_position: Vector2) -> void:
 	_spawn_burst(
@@ -138,6 +323,106 @@ func spawn_egg_shatter(world_position: Vector2) -> void:
 	)
 
 
+## Red room flash + rising NO HATCH caption when an egg is smashed. Pure EggFx
+## timing drives both; no refund, hatch, bounty, or build state is touched.
+func spawn_no_hatch_flash(room_rect: Rect2) -> void:
+	var fx := NoHatchFx.new()
+	fx.setup(room_rect)
+	_add_effect(fx)
+	_advance_with_lifetime(fx, EggFx.NO_HATCH_LIFETIME)
+
+
+## Archetype-driven attack flourish. `def_id` selects a shared RaidFx style, so
+## new heroes are one registry row and never a new animation code path.
+func spawn_attack_arc(
+	from: Vector2, to: Vector2, def_id: String, is_boss: bool = false
+) -> void:
+	var fx := AttackArcFx.new()
+	fx.setup(from, to, def_id, is_boss)
+	_add_effect(fx)
+	_advance_with_lifetime(fx, RaidFx.ATTACK_LIFETIME)
+
+
+## Hero dissolves into pixels + a small coin spray; monster puffs into dust.
+func spawn_death_puff(world_position: Vector2, kind: String) -> void:
+	var hero: bool = kind == "hero"
+	var glyphs: Array[String] = []
+	if hero:
+		glyphs = ["·", "+", "*"]
+	else:
+		glyphs = ["·", "x", "·"]
+	var colors: Array[Color] = []
+	colors.append(Color(0.92, 0.95, 1.0, 1.0))
+	colors.append(COIN_IN_COLOR if hero else Color(0.48, 0.42, 0.34, 1.0))
+	colors.append(Color(0.7, 0.78, 0.9, 1.0) if hero else Color(0.32, 0.3, 0.28, 1.0))
+	_spawn_burst(
+		world_position,
+		RaidFx.DEATH_PARTICLES,
+		glyphs,
+		colors,
+		10,
+		9.0,
+		RaidFx.DEATH_RADIUS,
+		RaidFx.DEATH_LIFETIME
+	)
+	if hero:
+		spawn_coin_burst(world_position)
+
+
+## Purely decorative coin specks on a hero down; gold was already settled by
+## the bounty signal, so this never adds or reads currency.
+func spawn_coin_burst(world_position: Vector2) -> void:
+	var fx := CoinBurstFx.new()
+	fx.position = world_position
+	_add_effect(fx)
+	_advance_with_lifetime(fx, RaidFx.COIN_BURST_LIFETIME)
+
+
+## Shared tween driver for the short-lived transient draw nodes.
+func _advance_with_lifetime(fx: Node, lifetime: float) -> void:
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(progress: float) -> void:
+			if is_instance_valid(fx) and fx.has_method("set_progress"):
+				fx.set_progress(progress),
+		0.0, 1.0, maxf(lifetime, 0.05)
+	).set_trans(Tween.TRANS_LINEAR)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	)
+
+
+## Read-only counts so a headless check can verify each cue spawned without
+## reaching into the transient child list by index.
+func effect_count() -> int:
+	return get_child_count()
+
+
+func attack_arc_count() -> int:
+	var total: int = 0
+	for child in get_children():
+		if child is AttackArcFx:
+			total += 1
+	return total
+
+
+func no_hatch_flash_count() -> int:
+	var total: int = 0
+	for child in get_children():
+		if child is NoHatchFx:
+			total += 1
+	return total
+
+
+func coin_burst_count() -> int:
+	var total: int = 0
+	for child in get_children():
+		if child is CoinBurstFx:
+			total += 1
+	return total
+
+
 ## Spawns a trap activation flourish: rising spikes for step/threshold traps,
 ## blooming fog for vents, and a rolling boulder with a dust ring. Driven by the
 ## existing `trap_activated` bus event; the sim never reads the effect.
@@ -156,6 +441,121 @@ func spawn_trap_effect(world_position: Vector2, trap_id: String) -> void:
 		if is_instance_valid(fx):
 			fx.queue_free()
 	)
+
+
+## Pure placement-dust math: the ring grows with an ease-out and fades to
+## nothing, so a caller can check the shape without inspecting Canvas calls.
+static func placement_ring_radius(progress: float) -> float:
+	var eased: float = 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 3.0)
+	return lerpf(PLACEMENT_RING_MIN_RADIUS, PLACEMENT_RING_MAX_RADIUS, eased)
+
+
+static func placement_ring_alpha(progress: float) -> float:
+	return (1.0 - clampf(progress, 0.0, 1.0)) * PLACEMENT_RING_ALPHA
+
+
+## Spawns the dust ring under a freshly placed token. Presentation only: the
+## buy/place has already succeeded before the controller calls this.
+func spawn_placement_stamp(world_position: Vector2) -> void:
+	var fx := PlacementRingFx.new()
+	fx.position = world_position
+	_add_effect(fx)
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(progress: float) -> void: _advance_placement_ring(fx, progress),
+		0.0, 1.0, PLACEMENT_RING_LIFETIME
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	)
+
+
+func _advance_placement_ring(fx: PlacementRingFx, progress: float) -> void:
+	if not is_instance_valid(fx):
+		return
+	fx.progress = progress
+	fx.queue_redraw()
+
+
+## Pure room-reveal math: the wipe grows left-to-right across the room and its
+## glow fades after the leading edge passes, so it reads as a bright tile sweep.
+static func room_reveal_width(room_width: float, progress: float) -> float:
+	var eased: float = 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 2.0)
+	return room_width * eased
+
+
+static func room_reveal_alpha(progress: float) -> float:
+	var p: float = clampf(progress, 0.0, 1.0)
+	return sin(p * PI) * ROOM_REVEAL_ALPHA
+
+
+## Spawns the unlock wipe over a room the corridor purchase just opened.
+## Presentation only: the corridor and room were already unlocked by the sim.
+func spawn_room_reveal(room_rect: Rect2) -> void:
+	if room_rect.size == Vector2.ZERO:
+		return
+	var fx := RoomRevealFx.new()
+	fx.room_rect = room_rect
+	_add_effect(fx)
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(progress: float) -> void: _advance_room_reveal(fx, progress),
+		0.0, 1.0, ROOM_REVEAL_LIFETIME
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	)
+
+
+func _advance_room_reveal(fx: RoomRevealFx, progress: float) -> void:
+	if not is_instance_valid(fx):
+		return
+	fx.progress = progress
+	fx.queue_redraw()
+
+
+## Pure quadratic-arc sampler for the deploy arrow: endpoints fixed, the curve
+## lifts above the straight line so the dots read as an arc over the board.
+static func deploy_arc_point(start: Vector2, end: Vector2, t: float, lift: float) -> Vector2:
+	var p: float = clampf(t, 0.0, 1.0)
+	var control: Vector2 = (start + end) * 0.5 + Vector2(0.0, -absf(lift))
+	var a: Vector2 = start.lerp(control, p)
+	var b: Vector2 = control.lerp(end, p)
+	return a.lerp(b, p)
+
+
+static func deploy_arrow_alpha(progress: float) -> float:
+	return sin(clampf(progress, 0.0, 1.0) * PI)
+
+
+## Spawns the dotted deploy arc. `screen_start` comes from the HUD reserve card
+## (screen space); `world_end` is the room centre (world space). Both are local
+## to this layer before drawing, and the sim has already deployed by now.
+func spawn_deploy_arrow(screen_start: Vector2, world_end: Vector2) -> void:
+	if screen_start == Vector2.ZERO:
+		return
+	var fx := DeployArrowFx.new()
+	fx.start = get_global_transform_with_canvas().affine_inverse() * screen_start
+	fx.end = to_local(world_end)
+	_add_effect(fx)
+	var tween: Tween = create_tween()
+	tween.tween_method(
+		func(progress: float) -> void: _advance_deploy_arrow(fx, progress),
+		0.0, 1.0, DEPLOY_ARROW_LIFETIME
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tween.chain().tween_callback(func() -> void:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	)
+
+
+func _advance_deploy_arrow(fx: DeployArrowFx, progress: float) -> void:
+	if not is_instance_valid(fx):
+		return
+	fx.progress = progress
+	fx.queue_redraw()
 
 
 func _advance_trap_fx(fx: TrapFx, progress: float) -> void:
@@ -274,6 +674,100 @@ func _add_effect(effect: Node) -> void:
 	add_child(effect)
 
 
+## Red room flash plus a rising NO HATCH caption. Both use EggFx envelopes, so
+## headless checks can verify the timing without inspecting draw calls.
+class NoHatchFx extends Node2D:
+	var room_rect: Rect2 = Rect2()
+	var progress: float = 0.0
+
+
+	func setup(rect: Rect2) -> void:
+		room_rect = rect
+
+
+	func set_progress(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+
+	func _draw() -> void:
+		var alpha: float = EggFx.no_hatch_alpha(progress)
+		if alpha <= 0.0 or room_rect.size == Vector2.ZERO:
+			return
+		var tint: Color = EggFx.NO_HATCH_COLOR
+		tint.a = alpha * 0.32
+		draw_rect(room_rect, tint, true)
+		tint.a = alpha
+		draw_rect(room_rect, tint, false, 2.0)
+		var center: Vector2 = room_rect.position + room_rect.size * 0.5
+		draw_string(
+			FONT,
+			center + Vector2(-24.0, -8.0) + EggFx.no_hatch_offset(progress),
+			"NO HATCH", HORIZONTAL_ALIGNMENT_CENTER, 48.0,
+			NO_HATCH_FONT_SIZE, tint
+		)
+
+
+## One archetype attack flourish. The style registry supplies shape and tint;
+## the shared RaidFx helpers supply points and alpha.
+class AttackArcFx extends Node2D:
+	var from: Vector2 = Vector2.ZERO
+	var to: Vector2 = Vector2.ZERO
+	var def_id: String = "h1"
+	var is_boss: bool = false
+	var progress: float = 0.0
+
+
+	func setup(
+		p_from: Vector2, p_to: Vector2, p_def_id: String, p_is_boss: bool = false
+	) -> void:
+		from = p_from
+		to = p_to
+		def_id = p_def_id
+		is_boss = p_is_boss
+
+
+	func set_progress(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+
+	func _draw() -> void:
+		var points: PackedVector2Array = RaidFx.attack_points(
+			def_id, from, to, progress, is_boss
+		)
+		if points.size() < 2:
+			return
+		var style: Dictionary = RaidFx.attack_style(def_id, is_boss)
+		var tint: Color = style["color"]
+		tint.a = RaidFx.attack_alpha(progress)
+		draw_polyline(points, tint, 1.6 + float(style["sparks"]) * 0.18, true)
+		for index in mini(int(style["sparks"]), 5):
+			var spark: Vector2 = points[(index * 3) % points.size()]
+			draw_circle(spark, 1.4, tint)
+
+
+## Decorative coin specks on a hero down; no economy state is read.
+class CoinBurstFx extends Node2D:
+	var progress: float = 0.0
+
+
+	func set_progress(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+
+	func _draw() -> void:
+		for index in RaidFx.COIN_PARTICLES:
+			var tint: Color = COIN_IN_COLOR
+			tint.a = RaidFx.coin_burst_alpha(progress)
+			if tint.a <= 0.0:
+				continue
+			draw_circle(
+				RaidFx.coin_burst_point(index, progress), 1.6 + RaidFx.particle_seed(index), tint
+			)
+
+
 ## Short-lived Node2D that draws one trap activation flourish in local space.
 class TrapFx extends Node2D:
 	var trap_id: String = ""
@@ -355,3 +849,307 @@ class TrapFx extends Node2D:
 			Vector2(roll_x, -2.0), 5.0,
 			Color(0.32, 0.29, 0.25, 0.8 * fade)
 		)
+
+
+## Short-lived BUILD dust ring drawn in local space under a placed token. The
+## parent VfxLayer advances `progress`; the shape is pure time math.
+class PlacementRingFx extends Node2D:
+	var progress: float = 0.0
+
+	func _draw() -> void:
+		var radius: float = VfxLayer.placement_ring_radius(progress)
+		var alpha: float = VfxLayer.placement_ring_alpha(progress)
+		if alpha <= 0.0:
+			return
+		var tint := Color(0.86, 0.78, 0.62, alpha)
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 24, tint, 2.0, true)
+		draw_arc(
+			Vector2.ZERO, radius * 0.7, 0.0, TAU, 20,
+			Color(tint.r, tint.g, tint.b, alpha * 0.5), 1.0, true
+		)
+		for index in 6:
+			var angle: float = TAU * float(index) / 6.0 + progress * 0.6
+			var speck: Vector2 = Vector2(cos(angle), sin(angle)) * (radius + 2.0)
+			draw_circle(speck, 1.6, tint)
+
+
+## Short-lived BUILD unlock wipe drawn in world space over the room rect. The
+## parent VfxLayer advances `progress`; the fill/edge shape is pure time math.
+class RoomRevealFx extends Node2D:
+	var room_rect: Rect2 = Rect2()
+	var progress: float = 0.0
+
+	func _draw() -> void:
+		var width: float = VfxLayer.room_reveal_width(room_rect.size.x, progress)
+		var alpha: float = VfxLayer.room_reveal_alpha(progress)
+		if width <= 0.0 or alpha <= 0.0:
+			return
+		var wipe := Rect2(room_rect.position, Vector2(width, room_rect.size.y))
+		var warm := Color(1.0, 0.9, 0.58, alpha * 0.5)
+		draw_rect(wipe, warm, true)
+		var edge_x: float = room_rect.position.x + width
+		draw_line(
+			Vector2(edge_x, room_rect.position.y),
+			Vector2(edge_x, room_rect.end.y),
+			Color(1.0, 0.96, 0.78, alpha),
+			3.0, true
+		)
+
+
+## Short-lived BUILD deploy arc drawn between the reserve card and the room.
+## The parent VfxLayer advances `progress`; dot placement is pure time math.
+class DeployArrowFx extends Node2D:
+	var start: Vector2 = Vector2.ZERO
+	var end: Vector2 = Vector2.ZERO
+	var progress: float = 0.0
+
+	func _draw() -> void:
+		var alpha: float = VfxLayer.deploy_arrow_alpha(progress)
+		if alpha <= 0.0:
+			return
+		var tint := Color(
+			VfxLayer.DEPLOY_ARROW_COLOR.r, VfxLayer.DEPLOY_ARROW_COLOR.g,
+			VfxLayer.DEPLOY_ARROW_COLOR.b, alpha
+		)
+		for index in VfxLayer.DEPLOY_ARROW_DOTS:
+			var t: float = float(index) / float(maxi(VfxLayer.DEPLOY_ARROW_DOTS - 1, 1))
+			var point: Vector2 = VfxLayer.deploy_arc_point(
+				start, end, t, VfxLayer.DEPLOY_ARROW_LIFT
+			)
+			var twinkle: float = 0.6 + 0.4 * sin(progress * PI * 2.0 + float(index) * 0.7)
+			draw_circle(point, 2.2, Color(tint.r, tint.g, tint.b, alpha * twinkle))
+
+
+## Short-lived world-space ULT flourish. The `recipe` is a resolved UltimateFx
+## entry; `shape` picks one of six shared primitives so every monster reads
+## differently without a separate drawing code path. The parent VfxLayer drives
+## `progress`, and all geometry is a pure function of it plus the recipe.
+class UltimateBurstFx extends Node2D:
+	var recipe: Dictionary = {}
+	var progress: float = 0.0
+
+
+	func setup(p_recipe: Dictionary) -> void:
+		recipe = p_recipe
+
+
+	func _draw() -> void:
+		if recipe.is_empty():
+			return
+		var strength: float = float(recipe.get("strength", 0.0))
+		if strength <= 0.0 or not bool(recipe.get("arc", false)):
+			return
+		var alpha: float = VfxLayer.ultimate_alpha(progress) * strength
+		if alpha <= 0.0:
+			return
+		var tint: Color = recipe.get("tint", Color(1.0, 0.88, 0.52, 1.0))
+		var color := Color(tint.r, tint.g, tint.b, alpha)
+		var sweep: float = progress * TAU * 0.55 - PI * 0.2
+		var radius: float = VfxLayer.ULTIMATE_BURST_RADIUS * (0.8 + 0.4 * progress)
+		match str(recipe.get("shape", "crescent")):
+			"wave":
+				_draw_wave(color, radius, sweep)
+			"fangs":
+				_draw_fangs(color, radius, sweep)
+			"bolt":
+				_draw_bolt(color, radius, sweep)
+			"spiral":
+				_draw_spiral(color, radius, sweep)
+			"ring":
+				_draw_ring(color, radius)
+			_:
+				_draw_crescent(color, radius, sweep)
+		_draw_rings(color, radius, int(recipe.get("rings", 1)))
+		_draw_sparks(color, int(recipe.get("sparks", 0)))
+
+
+	func _draw_crescent(color: Color, radius: float, sweep: float) -> void:
+		var start: float = sweep - 1.3
+		var end: float = sweep + 1.3
+		draw_arc(Vector2.ZERO, radius, start, end, 28, color, 6.0, true)
+		draw_arc(
+			Vector2.ZERO, radius + 5.0, start + 0.1, end - 0.1, 28,
+			Color(color.r, color.g, color.b, color.a * 0.4), 2.0, true
+		)
+
+
+	func _draw_wave(color: Color, radius: float, sweep: float) -> void:
+		var points := PackedVector2Array()
+		var samples: int = 24
+		for index in samples + 1:
+			var t: float = float(index) / float(samples)
+			var y: float = sin(t * PI * 3.0 + sweep) * 6.0
+			points.append(Vector2(lerpf(-radius, radius, t), y))
+		draw_polyline(points, color, 4.0, true)
+
+
+	func _draw_fangs(color: Color, radius: float, sweep: float) -> void:
+		var direction := Vector2(cos(sweep), sin(sweep))
+		var side := Vector2(-direction.y, direction.x)
+		for sign in [-1.0, 1.0]:
+			var tip: Vector2 = direction * radius
+			var outer: Vector2 = -direction * radius * 0.5 + side * 8.0 * sign
+			var inner: Vector2 = -direction * radius * 0.5 + side * 2.0 * sign
+			draw_colored_polygon(PackedVector2Array([tip, outer, inner]), color)
+
+
+	func _draw_bolt(color: Color, radius: float, sweep: float) -> void:
+		var direction := Vector2(cos(sweep), sin(sweep))
+		var side := Vector2(-direction.y, direction.x)
+		var points := PackedVector2Array()
+		var segments: int = 6
+		for index in segments + 1:
+			var t: float = float(index) / float(segments)
+			var zig: float = (1.0 if index % 2 == 0 else -1.0) * 5.0
+			points.append(direction * lerpf(-radius, radius, t) + side * zig)
+		draw_polyline(points, color, 3.5, true)
+
+
+	func _draw_spiral(color: Color, radius: float, sweep: float) -> void:
+		var points := PackedVector2Array()
+		var samples: int = 40
+		for index in samples + 1:
+			var t: float = float(index) / float(samples)
+			var angle: float = sweep + t * TAU * 1.8
+			points.append(Vector2(cos(angle), sin(angle)) * (4.0 + radius * t))
+		draw_polyline(points, color, 3.0, true)
+
+
+	func _draw_ring(color: Color, radius: float) -> void:
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32, color, 5.0, true)
+		draw_arc(
+			Vector2.ZERO, radius * 0.6, 0.0, TAU, 28,
+			Color(color.r, color.g, color.b, color.a * 0.5), 2.0, true
+		)
+
+
+	func _draw_rings(color: Color, radius: float, count: int) -> void:
+		for index in count:
+			var scale: float = 0.5 + 0.5 * float(index + 1) / float(maxi(count, 1))
+			draw_arc(
+				Vector2.ZERO, radius * scale, 0.0, TAU, 28,
+				Color(color.r, color.g, color.b, color.a * 0.35), 1.5, true
+			)
+
+
+	func _draw_sparks(color: Color, count: int) -> void:
+		var glyph: String = str(recipe.get("spark", "*"))
+		var spread: float = 26.0 + 8.0 * progress
+		for index in count:
+			var angle: float = TAU * float(index) / float(maxi(count, 1)) + progress * 2.0
+			var dist: float = spread * (0.6 + 0.4 * float(index % 3) / 2.0)
+			var point: Vector2 = Vector2(cos(angle), sin(angle)) * dist
+			draw_string(
+				VfxLayer.FONT, point, glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, 9,
+				Color(color.r, color.g, color.b, color.a * 0.8)
+			)
+
+
+## Short-lived screen-pinned vignette drawn in the world canvas (below the HUD).
+## Four edge bands come from the pure UltimateFx helper so coverage stays
+## testable; each band is converted from screen to local space on every draw,
+## so the frame tracks the viewport as the raid camera follows heroes. The tint
+## is selected by the timing band (gold perfect, muted gray miss).
+class UltimateVignetteFx extends Node2D:
+	var tint: Color = Color(1.0, 1.0, 1.0, 1.0)
+	var screen: Rect2 = Rect2()
+	var progress: float = 0.0
+
+
+	func setup(p_tint: Color, p_screen: Rect2) -> void:
+		tint = p_tint
+		screen = p_screen
+
+
+	func _draw() -> void:
+		var alpha: float = VfxLayer.vignette_alpha(progress) * UltimateFx.VIGNETTE_ALPHA
+		if alpha <= 0.0 or screen.size == Vector2.ZERO:
+			return
+		var bands: Array[Rect2] = UltimateFx.vignette_band_rects(
+			screen, UltimateFx.VIGNETTE_BAND_THICKNESS
+		)
+		var inverse: Transform2D = get_global_transform_with_canvas().affine_inverse()
+		for band in bands:
+			var top_left: Vector2 = inverse * band.position
+			var bottom_right: Vector2 = inverse * band.end
+			draw_rect(
+				Rect2(top_left, bottom_right - top_left),
+				Color(tint.r, tint.g, tint.b, alpha),
+				true
+			)
+
+
+## Short-lived embers drawn in raw screen space on the transition CanvasLayer,
+## just above the black fade rect. Every point/alpha comes from pure ResultsFx
+## helpers, so coverage and timing are testable without inspecting draw calls.
+class FadeMotesFx extends Node2D:
+	var screen: Rect2 = Rect2()
+	var progress: float = 0.0
+
+
+	func setup(p_screen: Rect2) -> void:
+		screen = p_screen
+
+
+	func _draw() -> void:
+		if screen.size == Vector2.ZERO:
+			return
+		for index in ResultsFx.FADE_MOTES:
+			var alpha: float = ResultsFx.mote_alpha(progress, index) * 0.9
+			if alpha <= 0.0:
+				continue
+			var seed: float = ResultsFx.particle_seed(index)
+			var tint := Color(
+				ResultsFx.FADE_MOTE_COLOR.r, ResultsFx.FADE_MOTE_COLOR.g,
+				ResultsFx.FADE_MOTE_COLOR.b, alpha
+			)
+			draw_circle(ResultsFx.mote_point(index, progress, screen), 0.8 + seed * 1.6, tint)
+
+
+## Staggered black row shutters for the BUILD reveal. Pure ResultsFx alpha per
+## row keeps the sweep testable; the controller still owns the whole-board fade.
+class BoardRevealFx extends Node2D:
+	var row_rects: Array[Rect2] = []
+	var progress: float = 1.0
+
+
+	func setup(rects: Array[Rect2]) -> void:
+		row_rects = rects.duplicate()
+		progress = 0.0
+
+
+	func _draw() -> void:
+		if progress >= 1.0:
+			return
+		for row in row_rects.size():
+			var alpha: float = ResultsFx.row_reveal_alpha(row, progress)
+			if alpha <= 0.0:
+				continue
+			draw_rect(row_rects[row], Color(0.0, 0.0, 0.0, alpha), true)
+
+
+## Short-lived gold speck burst drawn in world space at the Hoard. Points and
+## fade come from the pure ResultsFx burst helpers.
+class VictoryBurstFx extends Node2D:
+	var progress: float = 0.0
+	var is_victory_burst: bool = true
+
+
+	func _draw() -> void:
+		for index in ResultsFx.VICTORY_PARTICLES:
+			var alpha: float = ResultsFx.burst_alpha(progress) * (
+				0.6 + 0.4 * ResultsFx.particle_seed(index)
+			)
+			if alpha <= 0.0:
+				continue
+			var seed: float = ResultsFx.particle_seed(index)
+			var tint := Color(
+				ResultsFx.VICTORY_COLOR.r, ResultsFx.VICTORY_COLOR.g,
+				ResultsFx.VICTORY_COLOR.b, alpha
+			)
+			var point: Vector2 = ResultsFx.burst_point(
+				index, progress, ResultsFx.VICTORY_RADIUS
+			)
+			draw_circle(point, 1.4 + seed * 2.2, tint)
+			if index % 4 == 0:
+				draw_line(point, point * 0.82, Color(tint.r, tint.g, tint.b, alpha * 0.5), 1.0)

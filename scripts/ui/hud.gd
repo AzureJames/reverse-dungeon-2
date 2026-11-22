@@ -92,6 +92,15 @@ const TUTORIAL_WIDTH: float = 560.0
 const TUTORIAL_HEIGHT: float = 92.0
 const TUTORIAL_FILL: Color = Color(0.07, 0.055, 0.045, 0.96)
 
+## Results / transition juice. All centre-screen widgets are built once, hidden
+## by default, and driven by ResultsFx helpers; no build or raid rule reads them.
+const RESULTS_PANEL_WIDTH: float = 384.0
+const RESULTS_PANEL_HEIGHT: float = 168.0
+const RESULTS_ROW_HEIGHT: float = 26.0
+const LEVEL_BANNER_SIZE: int = 34
+const AWARD_CARD_WIDTH: float = 348.0
+const AWARD_CARD_HEIGHT: float = 108.0
+
 ## Tab switch wipe: a thin gold band sweeps across the sidebar while the new tab
 ## fades up. The tab swap itself is already done; this is presentation-only.
 const SIDEBAR_WIDTH: float = 244.0
@@ -119,6 +128,16 @@ const BUTTON_SQUASH_X: float = 0.96
 const BUTTON_SQUASH_Y: float = 0.92
 const BUTTON_SQUASH_DOWN_SECONDS: float = 0.05
 const BUTTON_SQUASH_UP_SECONDS: float = 0.09
+
+## Hatched reserve gold border: a monster in the reserve has actually hatched,
+## so its card carries a gold rim to read as earned rather than purchasable.
+const HATCH_BORDER_COLOR: Color = Color(1.0, 0.84, 0.32, 1.0)
+const HATCH_BORDER_WIDTH: int = 3
+
+## Hatch reveal delay: the reserve pop and HATCHED MONSTERS! entrance wait this
+## long before starting, so the gold-bordered card is visible first (and the beat
+## lands just after the RESULTS -> BUILD board fade). Presentation-only.
+const HATCH_REVEAL_DELAY_SECONDS: float = 0.5
 
 ## Reserve pop: a newly hatched reserve card scales in with a small overshoot.
 const RESERVE_POP_SECONDS: float = 0.28
@@ -153,6 +172,14 @@ var phase_label: Label
 var store_level_label: Label
 var action_button: Button
 var new_run_button: Button
+
+## RESULTS beat widgets: a four-stat ticker panel, the LEVEL slam banner, and a
+## run-end Souls award card. Built once, hidden until the controller feeds them.
+var results_panel: Panel
+var results_value_labels: Array[Label] = []
+var level_banner: Label
+var award_panel: Panel
+var award_label: Label
 
 ## def_id -> Panel row. Each row holds a Buy Monster button (with "Name",
 ## "Price", and "Action" children) and an inline sibling Buy Egg button.
@@ -230,6 +257,12 @@ var _souls_roll_tween: Tween = null
 var _souls_roll_target: int = 0
 var _seed_copy_tween: Tween = null
 var _seed_copy_active: bool = false
+## Results/transition tween handles and the ticker targets they animate toward.
+var _results_ticker_tween: Tween = null
+var _results_targets: Dictionary = {}
+var _level_banner_tween: Tween = null
+var _award_tween: Tween = null
+var _victory_pulse_tween: Tween = null
 var _sidebar_visible: bool = true
 var _seen_tutorials: Dictionary = {}
 var _tutorial_tween: Tween = null
@@ -255,6 +288,7 @@ func _ready() -> void:
 	_build_status_strip()
 	_build_sidebar()
 	_build_tutorial()
+	_build_results()
 
 
 func _ensure_body_font() -> void:
@@ -301,6 +335,15 @@ func hoard_screen_position() -> Vector2:
 	if gold_label == null:
 		return Vector2.ZERO
 	return gold_label.get_global_rect().get_center()
+
+
+## Screen-space anchor for the deploy arrow that flies a reserve monster to the
+## room it is deployed into. ZERO when that reserve card is not on screen.
+func reserve_card_screen_position(monster_id: int) -> Vector2:
+	var card: Button = reserve_buttons.get(monster_id, null)
+	if card == null or not is_instance_valid(card) or not card.visible:
+		return Vector2.ZERO
+	return card.get_global_rect().get_center()
 
 
 ## Income flashes the plate green; theft flashes red and gives it a tiny shake.
@@ -598,6 +641,165 @@ func _hide_tutorial() -> void:
 	_tutorial_tween = null
 
 
+# --- Results / transition juice ---------------------------------------------
+
+
+## Presentation-only RESULTS ticker. The raid is already over and the summary
+## final; this counts its four readouts in sequence on one tween clock.
+func show_results(summary: Dictionary) -> void:
+	if results_panel == null:
+		return
+	_results_targets = ResultsFx.stats_from_summary(summary)
+	for index in results_value_labels.size():
+		results_value_labels[index].text = "0"
+	if _results_ticker_tween != null and _results_ticker_tween.is_valid():
+		_results_ticker_tween.kill()
+	results_panel.visible = true
+	results_panel.modulate.a = 1.0
+	var duration: float = ResultsFx.ticker_total_seconds()
+	_results_ticker_tween = create_tween()
+	_results_ticker_tween.tween_method(_advance_results_tickers, 0.0, duration, duration)
+	_results_ticker_tween.tween_callback(_finish_results_tickers)
+
+
+func _advance_results_tickers(elapsed: float) -> void:
+	for index in ResultsFx.TICKER_STATS.size():
+		if index >= results_value_labels.size():
+			break
+		var key: String = str(ResultsFx.TICKER_STATS[index]["key"])
+		var target: int = int(_results_targets.get(key, 0))
+		results_value_labels[index].text = str(ResultsFx.ticker_value(target, elapsed, index))
+
+
+func _finish_results_tickers() -> void:
+	for index in ResultsFx.TICKER_STATS.size():
+		if index >= results_value_labels.size():
+			break
+		var key: String = str(ResultsFx.TICKER_STATS[index]["key"])
+		results_value_labels[index].text = str(int(_results_targets.get(key, 0)))
+	_results_ticker_tween = null
+
+
+func hide_results() -> void:
+	if _results_ticker_tween != null and _results_ticker_tween.is_valid():
+		_results_ticker_tween.kill()
+	_results_ticker_tween = null
+	if results_panel != null:
+		results_panel.visible = false
+
+
+## LEVEL banner slam for the next wave, shown during the RESULTS hold before the
+## fade back to BUILD. The level is supplied by the controller; no rule reads it.
+func show_level_banner(level: int) -> void:
+	if level_banner == null:
+		return
+	level_banner.text = "LEVEL %d" % maxi(level, 1)
+	if _level_banner_tween != null and _level_banner_tween.is_valid():
+		_level_banner_tween.kill()
+	level_banner.visible = true
+	level_banner.modulate.a = 0.0
+	level_banner.scale = Vector2(0.35, 0.35)
+	_level_banner_tween = create_tween()
+	_level_banner_tween.tween_method(
+		_advance_level_banner, 0.0, 1.0, ResultsFx.BANNER_SECONDS
+	)
+	_level_banner_tween.tween_callback(_finish_level_banner)
+
+
+func _advance_level_banner(progress: float) -> void:
+	if level_banner == null:
+		return
+	level_banner.scale = Vector2.ONE * ResultsFx.banner_scale(progress)
+	level_banner.modulate.a = ResultsFx.banner_alpha(progress)
+
+
+func _finish_level_banner() -> void:
+	if level_banner != null:
+		level_banner.visible = false
+		level_banner.scale = Vector2.ONE
+		level_banner.modulate.a = 0.0
+	_level_banner_tween = null
+
+
+## Run-end Souls award card: flips in with a purple glow that settles to white.
+## The award is already banked; this only animates the card.
+func show_souls_award(award: int, won: bool = false) -> void:
+	if award_panel == null:
+		return
+	award_label.text = ("VICTORY · " if won else "RUN OVER · ") + "+%d SOULS" % maxi(award, 0)
+	if _award_tween != null and _award_tween.is_valid():
+		_award_tween.kill()
+	award_panel.visible = true
+	award_panel.scale = Vector2(0.0, 1.0)
+	award_panel.modulate = ResultsFx.AWARD_PURPLE
+	_award_tween = create_tween()
+	_award_tween.tween_property(
+		award_panel, "scale", Vector2.ONE, ResultsFx.AWARD_FLIP_SECONDS
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_award_tween.tween_property(
+		award_panel, "modulate", Color.WHITE, ResultsFx.AWARD_GLOW_SECONDS
+	)
+	_award_tween.tween_callback(_finish_award_flip)
+
+
+func _finish_award_flip() -> void:
+	if award_panel != null:
+		award_panel.scale = Vector2.ONE
+		award_panel.modulate = Color.WHITE
+	_award_tween = null
+
+
+## VICTORY chip pulse: the RUN_END phase chip already reads VICTORY in gold; this
+## briefly swells it a few times. Only the chip's scale changes.
+func pulse_victory() -> void:
+	if _phase_panel == null:
+		return
+	_phase_panel.pivot_offset = _phase_panel.size * 0.5
+	if _victory_pulse_tween != null and _victory_pulse_tween.is_valid():
+		_victory_pulse_tween.kill()
+	_phase_panel.scale = Vector2.ONE
+	_victory_pulse_tween = create_tween()
+	for _index in ResultsFx.VICTORY_PULSES:
+		_victory_pulse_tween.tween_property(
+			_phase_panel, "scale", Vector2(1.14, 1.14), ResultsFx.VICTORY_PULSE_SECONDS
+		)
+		_victory_pulse_tween.tween_property(
+			_phase_panel, "scale", Vector2.ONE, ResultsFx.VICTORY_PULSE_SECONDS
+		)
+	_victory_pulse_tween.tween_callback(_finish_victory_pulse)
+
+
+func _finish_victory_pulse() -> void:
+	if _phase_panel != null:
+		_phase_panel.scale = Vector2.ONE
+	_victory_pulse_tween = null
+
+
+## Hides every results/transition widget and cancels its tween. Called on phase
+## boundaries and fresh runs so no stale card or banner leaks into the next beat.
+func reset_results_fx() -> void:
+	hide_results()
+	if _level_banner_tween != null and _level_banner_tween.is_valid():
+		_level_banner_tween.kill()
+	_level_banner_tween = null
+	if level_banner != null:
+		level_banner.visible = false
+		level_banner.scale = Vector2.ONE
+		level_banner.modulate.a = 0.0
+	if _award_tween != null and _award_tween.is_valid():
+		_award_tween.kill()
+	_award_tween = null
+	if award_panel != null:
+		award_panel.visible = false
+		award_panel.scale = Vector2.ONE
+		award_panel.modulate = Color.WHITE
+	if _victory_pulse_tween != null and _victory_pulse_tween.is_valid():
+		_victory_pulse_tween.kill()
+	_victory_pulse_tween = null
+	if _phase_panel != null:
+		_phase_panel.scale = Vector2.ONE
+
+
 ## Leaves every stock card unselected on a fresh HUD. Only a real button/hotkey
 ## pick arms a placement and lights a card up.
 func clear_stock_selection() -> void:
@@ -735,7 +937,8 @@ func _refresh_selection_styles() -> void:
 	for id in reserve_buttons:
 		_apply_card_style(
 			reserve_buttons[id],
-			_selected_kind == SELECT_RESERVE and int(id) == _selected_reserve_id
+			_selected_kind == SELECT_RESERVE and int(id) == _selected_reserve_id,
+			true
 		)
 	_set_selected_sheen(_selected_card())
 
@@ -992,6 +1195,95 @@ func _build_tutorial() -> void:
 
 	panel.visible = false
 	panel.modulate.a = 0.0
+
+
+## Builds the centre-screen RESULTS ticker, LEVEL banner, and Souls award card
+## once. All are click-through and hidden until the controller feeds them.
+func _build_results() -> void:
+	var panel := _make_panel(self, Rect2(), PANEL_FILL, GOLD, 2)
+	panel.name = "ResultsPanel"
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -RESULTS_PANEL_WIDTH * 0.5
+	panel.offset_right = RESULTS_PANEL_WIDTH * 0.5
+	panel.offset_top = -RESULTS_PANEL_HEIGHT * 0.5 - 24.0
+	panel.offset_bottom = RESULTS_PANEL_HEIGHT * 0.5 - 24.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	results_panel = panel
+
+	var title := _make_label(
+		panel, "RAID RESULTS", Vector2(12.0, 6.0),
+		Vector2(RESULTS_PANEL_WIDTH - 24.0, 24.0), 16, GOLD
+	)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for index in ResultsFx.TICKER_STATS.size():
+		var stat: Dictionary = ResultsFx.TICKER_STATS[index]
+		var row_y: float = 36.0 + float(index) * RESULTS_ROW_HEIGHT
+		_make_label(
+			panel, str(stat["label"]), Vector2(18.0, row_y),
+			Vector2(236.0, 22.0), 13, MUTED, _get_body_font()
+		)
+		var value := _make_label(
+			panel, "0", Vector2(RESULTS_PANEL_WIDTH - 112.0, row_y),
+			Vector2(94.0, 22.0), 16, TEXT
+		)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		results_value_labels.append(value)
+	panel.visible = false
+
+	level_banner = _make_label(
+		self, "LEVEL 2", Vector2.ZERO, Vector2(360.0, 52.0), LEVEL_BANNER_SIZE, GOLD
+	)
+	level_banner.anchor_left = 0.5
+	level_banner.anchor_right = 0.5
+	level_banner.anchor_top = 0.5
+	level_banner.anchor_bottom = 0.5
+	level_banner.offset_left = -180.0
+	level_banner.offset_right = 180.0
+	level_banner.offset_top = -170.0
+	level_banner.offset_bottom = -118.0
+	level_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	level_banner.pivot_offset = Vector2(180.0, 26.0)
+	level_banner.visible = false
+
+	award_panel = _make_panel(self, Rect2(), PANEL_FILL, ResultsFx.AWARD_PURPLE, 3)
+	award_panel.name = "SoulsAwardCard"
+	award_panel.anchor_left = 0.5
+	award_panel.anchor_right = 0.5
+	award_panel.anchor_top = 0.5
+	award_panel.anchor_bottom = 0.5
+	award_panel.offset_left = -AWARD_CARD_WIDTH * 0.5
+	award_panel.offset_right = AWARD_CARD_WIDTH * 0.5
+	award_panel.offset_top = -AWARD_CARD_HEIGHT * 0.5
+	award_panel.offset_bottom = AWARD_CARD_HEIGHT * 0.5
+	award_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	award_panel.pivot_offset = Vector2(AWARD_CARD_WIDTH * 0.5, AWARD_CARD_HEIGHT * 0.5)
+	var glow := _style(PANEL_FILL, ResultsFx.AWARD_PURPLE, 3)
+	glow.shadow_color = Color(
+		ResultsFx.AWARD_PURPLE.r, ResultsFx.AWARD_PURPLE.g,
+		ResultsFx.AWARD_PURPLE.b, 0.5
+	)
+	glow.shadow_size = 6
+	glow.shadow_offset = Vector2.ZERO
+	award_panel.add_theme_stylebox_override("panel", glow)
+	award_label = _make_label(
+		award_panel, "+0 SOULS", Vector2(12.0, 14.0),
+		Vector2(AWARD_CARD_WIDTH - 24.0, 34.0), 22, SOULS
+	)
+	award_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	award_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var award_subtitle := _make_label(
+		award_panel, "SPENT ON OPTIONS · NEVER POWER", Vector2(12.0, 56.0),
+		Vector2(AWARD_CARD_WIDTH - 24.0, 24.0), 11, MUTED, _get_body_font()
+	)
+	award_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	award_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	award_panel.visible = false
 
 
 func _build_sidebar() -> void:
@@ -1799,7 +2091,8 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 		_apply_card_enabled(card)
 		_apply_card_style(
 			card,
-			_selected_kind == SELECT_RESERVE and _selected_reserve_id == monster.instance_id
+			_selected_kind == SELECT_RESERVE and _selected_reserve_id == monster.instance_id,
+			true
 		)
 		if fresh_ids.has(monster.instance_id):
 			_play_reserve_pop(card)
@@ -1809,8 +2102,9 @@ func _on_reserve_pressed(monster_id: int) -> void:
 	reserve_pressed.emit(monster_id)
 
 
-## Presentation-only pop for a freshly hatched reserve card. The card scales
-## from a small overshoot back to 1 with a soft back-ease bounce; the card's
+## Presentation-only pop for a freshly hatched reserve card. The card sits at
+## rest for HATCH_REVEAL_DELAY_SECONDS so its gold rim reads first, then scales
+## from a small overshoot back to 1 with a soft back-ease bounce. The card's
 ## click/pressed handler and every reserve rule stay untouched.
 func _play_reserve_pop(card: Button) -> void:
 	if not _sidebar_visible or card == null or not is_instance_valid(card):
@@ -1820,12 +2114,21 @@ func _play_reserve_pop(card: Button) -> void:
 	if old_tween != null and old_tween.is_valid():
 		old_tween.kill()
 	card.pivot_offset = card.size * 0.5
-	card.scale = RESERVE_POP_START
+	card.scale = Vector2.ONE
 	var tween: Tween = create_tween()
+	tween.tween_interval(HATCH_REVEAL_DELAY_SECONDS)
+	tween.tween_callback(_start_reserve_pop.bind(card))
 	tween.tween_property(card, "scale", Vector2.ONE, RESERVE_POP_SECONDS) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(_finish_reserve_pop.bind(id, card, tween))
 	_reserve_pop_tweens[id] = tween
+
+
+## Kicks the pop at the end of its delay: jump to the small scale, then the
+## property tween (which starts from the value captured here) bounces back out.
+func _start_reserve_pop(card: Button) -> void:
+	if is_instance_valid(card):
+		card.scale = RESERVE_POP_START
 
 
 func _finish_reserve_pop(id: int, card: Button, tween: Tween) -> void:
@@ -1863,19 +2166,24 @@ func _play_hatched_header_drop() -> void:
 	_hatched_header_tween = null
 	_hatched_header_base_y = reserve_header.position.y
 	_hatched_header_has_base = true
+	# Set the start transform before the tweens are built so Godot captures it as
+	# their from-value; the delay then holds the header off-stage while the
+	# gold-bordered reserve cards read first. All three tweens share one parallel
+	# step, so each carries its own delay and the finish callback waits the sum.
 	reserve_header.position.y = _hatched_header_base_y + HATCHED_HEADER_DROP_OFFSET
 	reserve_header.modulate.a = 0.0
 	_hatched_header_tween = create_tween()
 	_hatched_header_tween.set_parallel(true)
 	_hatched_header_tween.tween_property(
 		reserve_header, "position:y", _hatched_header_base_y, HATCHED_HEADER_DROP_SECONDS
-	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT) \
+		.set_delay(HATCH_REVEAL_DELAY_SECONDS)
 	_hatched_header_tween.tween_property(
 		reserve_header, "modulate:a", 1.0, HATCHED_HEADER_DROP_SECONDS
-	)
+	).set_delay(HATCH_REVEAL_DELAY_SECONDS)
 	# Parallel callbacks run at t=0 unless delayed; hold this to the drop's end.
 	_hatched_header_tween.tween_callback(_finish_hatched_header_drop) \
-		.set_delay(HATCHED_HEADER_DROP_SECONDS)
+		.set_delay(HATCH_REVEAL_DELAY_SECONDS + HATCHED_HEADER_DROP_SECONDS)
 
 
 func _finish_hatched_header_drop() -> void:
@@ -2015,13 +2323,17 @@ func _apply_card_enabled(card: Button) -> void:
 	card.modulate = CARD_DISABLED_MODULATE if card.disabled else CARD_ENABLED_MODULATE
 
 
-func _apply_card_style(card: Button, selected: bool) -> void:
+## `hatched` gives reserve cards a gold rim so they stand out from the roster.
+## A selected card is already fully gold, so it keeps the shared selection style.
+func _apply_card_style(card: Button, selected: bool, hatched: bool = false) -> void:
 	var fill: Color = GOLD if selected else CARD_FILL
 	var hover: Color = GOLD_HOVER if selected else CARD_HOVER
-	var edge: Color = GOLD_HOVER if selected else PANEL_EDGE
-	card.add_theme_stylebox_override("normal", _style(fill, edge, 2))
+	var use_hatch: bool = hatched and not selected
+	var edge: Color = HATCH_BORDER_COLOR if use_hatch else (GOLD_HOVER if selected else PANEL_EDGE)
+	var border: int = HATCH_BORDER_WIDTH if use_hatch else 2
+	card.add_theme_stylebox_override("normal", _style(fill, edge, border))
 	card.add_theme_stylebox_override("hover", _style_glow(hover, GOLD_HOVER, 2))
-	card.add_theme_stylebox_override("pressed", _style(fill.darkened(0.12), edge, 2))
+	card.add_theme_stylebox_override("pressed", _style(fill.darkened(0.12), edge, border))
 	card.add_theme_stylebox_override("disabled", _style(DISABLED_FILL, DISABLED_EDGE, 1))
 	var egg_action: bool = card.text.begins_with("BUY EGG")
 	var monster_action: bool = card.name == "BuyMonsterButton"

@@ -20,6 +20,8 @@ signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
 signal unit_damaged(unit_id: int, room_id: int, damage: int, source: String)
 signal hero_damaged(hero_id: int, room_id: int, damage: int, source: String)
+## Presentation-only fact: emitted once per landed hero attack, never read by sim.
+signal hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool)
 signal bounty_paid(amount: int, room_id: int, hero_id: int)
 signal theft_taken(amount: int, room_id: int, hero_id: int)
 signal lock_blocked(hero_id: int, room_id: int)
@@ -471,6 +473,7 @@ func _fight(hero: HeroState) -> void:
 	if hero.attack_cooldown_ticks > 0:
 		return
 	hero.attack_cooldown_ticks = _interval_ticks(hero.attack_interval_s)
+	hero_attacked.emit(hero.id, room.id, hero.def_id, hero.is_boss)
 	var damage: int = hero.attack if modules == null else modules.damage_calc(
 		hero.attack, hero, target, "hero_attack"
 	)

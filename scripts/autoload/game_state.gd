@@ -172,6 +172,7 @@ func start_raid() -> bool:
 	raid.trap_revealed.connect(_on_trap_revealed)
 	raid.unit_damaged.connect(_on_unit_damaged)
 	raid.hero_damaged.connect(_on_hero_damaged)
+	raid.hero_attacked.connect(_on_hero_attacked)
 	raid.bounty_paid.connect(_on_bounty_paid)
 	raid.theft_taken.connect(_on_theft_taken)
 	raid.lock_blocked.connect(_on_lock_blocked)
@@ -322,6 +323,10 @@ func _on_trap_triggered(
 
 func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 	EventBus.trap_revealed.emit(room_id, trap_id, hero_id)
+
+
+func _on_hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool) -> void:
+	EventBus.hero_attacked.emit(hero_id, room_id, def_id, is_boss)
 
 
 func _on_unit_damaged(unit_id: int, room_id: int, damage: int, source: String) -> void:

@@ -1,9 +1,11 @@
 extends TestBase
 
-## Headless check for the HATCHED MONSTERS! header entrance. The header drops in
-## from above and fades up on the empty -> first-hatch edge, resets cleanly when
-## the reserve empties, and never re-arms on a refresh or a deploy that keeps a
-## card. Only position/modulate animate, so gold, phase, and selection are intact.
+## Headless check for the HATCHED MONSTERS! header entrance. On the empty ->
+## first-hatch edge the header is lifted above its spot and transparent, holds
+## for HATCH_REVEAL_DELAY_SECONDS (so the gold-bordered cards read first), then
+## drops in and fades up. It resets cleanly when the reserve empties and never
+## re-arms on a refresh or a deploy that keeps a card. Only position/modulate
+## animate, so gold, phase, and selection are intact.
 ## Run: godot --headless --path . --script res://tests/test_hatched_header_scene.gd
 
 func _run() -> void:
@@ -36,7 +38,7 @@ func _run() -> void:
 	var two: Array[MonsterState] = [slime, bat]
 	var none: Array[MonsterState] = []
 
-	# First hatch: the header is revealed and starts above its base, transparent.
+	# First hatch: the header is revealed and lifted off-stage during the delay.
 	hud.set_reserve(one)
 	var base_y: float = hud._hatched_header_base_y
 	_check(header.visible, "the first reserve reveals the header")
@@ -51,11 +53,17 @@ func _run() -> void:
 	)
 	_check(is_equal_approx(header.modulate.a, 0.0), "the header starts transparent")
 
-	# Mid-flight it has faded in and slid part way down.
-	await create_timer(hud.HATCHED_HEADER_DROP_SECONDS * 0.5).timeout
+	await create_timer(hud.HATCH_REVEAL_DELAY_SECONDS * 0.5).timeout
 	await process_frame
-	_check(header.modulate.a > 0.0 and header.modulate.a < 1.0, "the header fades in over time")
-	_check(header.position.y > base_y + hud.HATCHED_HEADER_DROP_OFFSET, "the header slides down over time")
+	_check(is_equal_approx(header.modulate.a, 0.0), "the header stays transparent before the delay")
+
+	# Just past the delay it has started sliding down and fading in.
+	await create_timer(
+		hud.HATCH_REVEAL_DELAY_SECONDS * 0.5 + hud.HATCHED_HEADER_DROP_SECONDS * 0.5
+	).timeout
+	await process_frame
+	_check(header.modulate.a > 0.0 and header.modulate.a < 1.0, "the header fades in after the delay")
+	_check(header.position.y > base_y + hud.HATCHED_HEADER_DROP_OFFSET, "the header slides down after the delay")
 
 	# After the drop it rests at full alpha and the tween is released.
 	await create_timer(hud.HATCHED_HEADER_DROP_SECONDS + 0.1).timeout
@@ -83,14 +91,20 @@ func _run() -> void:
 	_check(is_equal_approx(header.modulate.a, 1.0), "emptying the reserve restores full alpha")
 	_check(is_equal_approx(header.position.y, base_y), "emptying the reserve restores its resting y")
 
-	# A later first hatch drops in again, proving the clean hide re-armed it.
+	# A later first hatch drops in again (after its delay), proving a clean re-arm.
 	hud.set_reserve(one)
 	_check(
 		hud._hatched_header_tween != null and is_equal_approx(header.modulate.a, 0.0),
-		"the next first hatch drops the header in again"
+		"the next first hatch re-arms the header off-stage"
+	)
+	await create_timer(hud.HATCH_REVEAL_DELAY_SECONDS + 0.05).timeout
+	await process_frame
+	_check(
+		hud._hatched_header_tween != null and header.modulate.a > 0.0,
+		"the re-armed header starts its drop after the delay"
 	)
 
 	_check(hud._selected_kind == hud.SELECT_NONE, "the entrance selects no stock")
 	_check(state.phase == state.Phase.BUILD, "the entrance leaves the phase alone")
 	_check(state.run.gold == 120, "the entrance spends no gold")
-	_finish("Hatched header entrance checks passed (drop, settle, no re-arm, clean hide, re-arm).")
+	_finish("Hatched header entrance checks passed (delayed drop, settle, no re-arm, clean hide, re-arm).")

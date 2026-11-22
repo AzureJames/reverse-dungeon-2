@@ -31,6 +31,18 @@ const LOCK_GLINT_ALPHA: float = 0.85
 const LOCK_PULSE_PERIOD_SECONDS: float = 1.3
 const LOCK_PULSE_MIN_ALPHA: float = 0.55
 const LOCK_PULSE_MAX_ALPHA: float = 1.0
+## Room hover rim light: an open room glows warm gold; a sealed/fixed room shows
+## a cool locked rim. The glow breathes from _time; no room rule reads any of it.
+const ROOM_HOVER_OPEN_COLOR: Color = Color(1.0, 0.86, 0.42, 0.95)
+const ROOM_HOVER_SEALED_COLOR: Color = Color(0.52, 0.72, 1.0, 0.9)
+const ROOM_HOVER_GLOW_ALPHA: float = 0.16
+const ROOM_HOVER_PULSE_PERIOD_SECONDS: float = 1.8
+## Invalid placement shake: a short red wobble on a room that rejected a body
+## (full monster slots or trap-XOR). Driven by _time; no build rule reads it.
+const INVALID_SHAKE_SECONDS: float = 0.36
+const INVALID_SHAKE_COLOR: Color = Color(1.0, 0.32, 0.26, 0.95)
+const INVALID_SHAKE_AMPLITUDE: float = 2.5
+const INVALID_SHAKE_FREQUENCY: float = 9.0
 const EGG_TOOLTIP_FONT_SIZE: int = 9
 const EGG_TOOLTIP_HEIGHT: float = 38.0
 const EGG_TOOLTIP_INSET: float = 4.0
@@ -42,6 +54,8 @@ var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
 
 var _time: float = 0.0
+var _shake_room_id: int = -1
+var _shake_start: float = -1.0
 var ghost_kind: String = ""
 var ghost_id: String = ""
 var ghost_valid: bool = false
@@ -49,6 +63,9 @@ var ghost_valid: bool = false
 
 func _process(delta: float) -> void:
 	_time += maxf(delta, 0.0)
+	if _shake_room_id >= 0 and _time - _shake_start >= INVALID_SHAKE_SECONDS:
+		_shake_room_id = -1
+		_shake_start = -1.0
 	if GameState == null:
 		return
 	# Animate purchasable-gap shimmer and ghost feedback in BUILD.
@@ -79,11 +96,13 @@ func _draw() -> void:
 			draw_rect(rect, Color(KEY_COLOR, 0.55), false, 1.5)
 			_draw_key_marker(rect, _time)
 		if room_id == hovered_room:
-			draw_rect(rect, Color(1.0, 1.0, 1.0, 0.95), false, 2.0)
+			_draw_room_hover_rim(rect, room, _time)
 		_draw_room_labels(rect, room)
 		if room_id == hovered_room and show_room_fills:
 			_draw_ghost_preview(graph, room_id)
 			_draw_room_egg_tooltip(room_id)
+		if room_id == _shake_room_id:
+			_draw_invalid_shake(rect, _time - _shake_start)
 
 
 func _draw_corridors(graph: DungeonGraph) -> void:
@@ -91,6 +110,67 @@ func _draw_corridors(graph: DungeonGraph) -> void:
 		var from: Vector2 = graph.room_center_px(edge.x)
 		var to: Vector2 = graph.room_center_px(edge.y)
 		draw_line(from, to, CORRIDOR_COLOR, 8.0, true)
+
+
+## Warm rim for an open room, cool locked rim for a sealed/fixed one. Pure so a
+## headless check can verify the colour without inspecting Canvas draw calls.
+func room_hover_rim(room: RoomState) -> Color:
+	return ROOM_HOVER_OPEN_COLOR if room.unlocked else ROOM_HOVER_SEALED_COLOR
+
+
+func room_hover_glow_alpha(time: float) -> float:
+	var wave: float = 0.5 + 0.5 * sin(time * TAU / ROOM_HOVER_PULSE_PERIOD_SECONDS)
+	return ROOM_HOVER_GLOW_ALPHA * (0.6 + 0.4 * wave)
+
+
+func _draw_room_hover_rim(rect: Rect2, room: RoomState, time: float) -> void:
+	var rim: Color = room_hover_rim(room)
+	var glow: Color = Color(rim.r, rim.g, rim.b, room_hover_glow_alpha(time))
+	draw_rect(rect, glow, true)
+	draw_rect(rect, rim, false, 2.0)
+
+
+## Fired by the controller only when a placement was actually refused. The
+## wobble is pure elapsed-time math so it is trivial to verify headlessly.
+func shake_room(room_id: int) -> void:
+	_shake_room_id = room_id
+	_shake_start = _time
+	queue_redraw()
+
+
+func invalid_shake_active(elapsed: float) -> bool:
+	return elapsed >= 0.0 and elapsed < INVALID_SHAKE_SECONDS
+
+
+func invalid_shake_progress(elapsed: float) -> float:
+	return clampf(elapsed / INVALID_SHAKE_SECONDS, 0.0, 1.0)
+
+
+## A small damped sine jiggle that dies out over the shake window.
+func invalid_shake_offset(elapsed: float, phase: float = 0.0) -> float:
+	if not invalid_shake_active(elapsed):
+		return 0.0
+	var damp: float = 1.0 - invalid_shake_progress(elapsed)
+	return sin(elapsed * TAU * INVALID_SHAKE_FREQUENCY + phase) * INVALID_SHAKE_AMPLITUDE * damp
+
+
+func invalid_shake_color(elapsed: float) -> Color:
+	var fade: float = 1.0 - invalid_shake_progress(elapsed)
+	return Color(
+		INVALID_SHAKE_COLOR.r, INVALID_SHAKE_COLOR.g, INVALID_SHAKE_COLOR.b,
+		INVALID_SHAKE_COLOR.a * fade
+	)
+
+
+func _draw_invalid_shake(rect: Rect2, elapsed: float) -> void:
+	if not invalid_shake_active(elapsed):
+		return
+	var color: Color = invalid_shake_color(elapsed)
+	var dx: float = invalid_shake_offset(elapsed)
+	var dy: float = invalid_shake_offset(elapsed, PI * 0.5)
+	var jittered := Rect2(rect.position + Vector2(dx, dy), rect.size)
+	draw_rect(jittered, Color(color.r, color.g, color.b, color.a * 0.22), true)
+	draw_rect(jittered, color, false, 2.0)
 
 
 ## The one locked door: a gate bar across the corridor gap plus a padlock. Red

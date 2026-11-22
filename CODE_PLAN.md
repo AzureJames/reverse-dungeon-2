@@ -182,17 +182,20 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── CorridorSprites (Node2D, z_index=3)  ← corridor_sprite_layer.gd (bought gaps only)
 ├── TileMapLayer (TileMapLayer)    ← floors (existing art; never hand-edited)
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
-├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints)
-├── UnitView (Node2D, z_index=3)      ← unit_view.gd (placed monsters + HP)
-├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ULT windup ring/preview sweep/button/meter)
-├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts, egg bursts, trap activation bursts)
+├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red)
+├── UnitView (Node2D, z_index=3)      ← unit_view.gd (placed monsters + HP; new tokens land with a squash; live SELL button has a looping forge gleam; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; defender_position() anchors the raid reticle)
+├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ULT windup ring/preview sweep/button/meter, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura from RaidFx envelopes)
+├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID; tiny event-driven offset shake
 ├── UI (CanvasLayer)
 │	└── HUD (Control)              ← hud.gd owns every widget below
 │		├── Hoard + Souls plate  ← caption + "120g", right-justified Souls readout
 │		├── Phase chip           ← BUILD / RAID / RESULTS / RUN_END
-│		├── Sidebar              ← Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, newly hatched reserve-card pop, hatched-header drop, egg-status pulse on hatch, run-end Souls count-up, seed-copy flash (COPIED card), START NEXT WAVE (BUILD only)
+│		├── Sidebar              ← Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, gold-bordered hatched reserve cards, 0.5 s delayed reserve-card pop + hatched-header drop, egg-status pulse on hatch, run-end Souls count-up, seed-copy flash (COPIED card), START NEXT WAVE (BUILD only)
 │		├── TutorialBanner       ← centre-screen one-shot onboarding card (click-through, fades)
+│		├── Results ticker       ← centre-screen four-stat count-in (ResultsFx values, click-through)
+│		├── LEVEL banner         ← centre-screen overshoot slam for the next wave
+│		├── Souls award card     ← run-end purple-flip card (VICTORY / RUN OVER)
 │		├── Status strip         ← one short last-event line
 │		└── help_label           ← one short contextual hint
 └── FadeLayer (CanvasLayer, layer=100)
@@ -211,8 +214,30 @@ baked into `TileMapLayerTop`; side-by-side uses 3 rows, stacked adds a top
 lintel row; sales/new runs clear the sprites), `UnitView` draws monsters and incubating
 eggs, `RaidView` draws heroes, the flashing ultimate button, the ULT windup ring
 and preview sweep, and the timing meter, and the runtime `VfxLayer` draws transient
-damage/coin labels, verdicts, egg bursts, and trap activation flourishes above
-the views but below the HUD. `hud.gd` keeps UI layout and copy in one contained script: compact
+damage/coin labels, verdicts, a style-driven ULT sweep arc, a screen-edge ULT
+vignette, egg bursts, and trap activation flourishes above the views but below
+the HUD. The same registry pattern drives the new egg/raid cues:
+`scripts/ui/egg_fx.gd` (`EggFx`) holds pure shimmer/crack/ready-glow/NO-HATCH
+envelopes, and `scripts/ui/raid_fx.gd` (`RaidFx`) holds `ATTACK_STYLES` /
+`BOSS_ATTACK_STYLES` plus reticle, boss-entry, death, and coin math. A new hero
+variation is one registry row, never a new draw path; the about-to-hatch ring
+shows at `raids_left == 1` because `advance_eggs()` hatches immediately at 0.
+`scripts/ui/ultimate_fx.gd` (`UltimateFx`) is the modular presentation
+registry: `MONSTER_STYLES` maps each monster id to a `STYLES` recipe (one of six
+shared shapes, tint, sparks, rings) and `BANDS` maps each timing band to
+strength, vignette tint, spark multiplier, arc flag, and freeze frames. A new
+monster variation is one map row plus an optional style entry, never a new draw
+path; the controller snapshots the charging room's style at `ultimate_ready` so
+a later down cannot swap the effect mid-resolution. The same modular pattern drives the
+RESULTS beat: `scripts/ui/results_fx.gd` (`ResultsFx`) is a pure helper with no
+scene dependencies — `stats_from_summary()`/`ticker_value()` feed four sequential
+HUD readouts from the final summary, `banner_scale()`/`banner_alpha()` shape the
+next-level slam, and `mote_point()`/`burst_point()`/`row_reveal_alpha()` provide
+deterministic particle and shutter envelopes. `hud.gd` owns the ticker panel,
+LEVEL banner, Souls award card, and VICTORY chip pulse; `vfx_layer.gd` owns the
+fade embers, gold burst, and world-space row shutters; the controller only wires
+`raid_ended` to those methods and never lets an animation touch sim, gold, phase,
+or build state. `hud.gd` keeps UI layout and copy in one contained script: compact
 rectangles, a four-tab sidebar (Monsters/Traps/Items/Souls; full roster sorted
 cheapest first with Buy Monster / Buy Egg buttons inline right of each title, no
 visible 1/2/3 badges, Dragon Whelp Buy Egg only, Souls-gated direct stock), and clickable actions
@@ -222,12 +247,19 @@ in BUILD only; RAID and RESULTS hide it. There is no CONTINUE or BACK button.
 the controller's `TUTORIALS` table supplies one-shot keys at the moments they
 matter and a fresh run re-arms them. No sim or build rule reads the banner.
 
-RESULTS is read-only for 1 s, then the `FadeLayer` covers the board over 2 s.
-When the fade reaches full black, `dungeon_controller._finish_results()` calls
+RESULTS is read-only for 1 s: the HUD counts the four final stats in and slams
+the next-level LEVEL banner, both pure mirrors of settled data. Then the
+`FadeLayer` covers the board over 2 s with deterministic drifting motes on a
+CanvasLayer at 101 (the only effect above the black fade; they self-clean). When
+the fade reaches full black, `dungeon_controller._finish_results()` calls
 `GameState.finish_results()` **in place** (no scene switch) and fades back in on
-the same BUILD board with START NEXT WAVE armed. `finish_results()` runs the
-between-raid cleanup in order: roamer return, slime splits, surviving-egg hatch,
-full-HP monster restore, level advance (`RESULTS→BUILD`).
+the same BUILD board with START NEXT WAVE armed. The intact whole-board 0.4 s
+fade still runs; `VfxLayer.begin_board_reveal()` layers staggered world-space
+row shutters over it so the rooms clear top-to-bottom. `finish_results()` runs
+the between-raid cleanup in order: roamer return, slime splits, surviving-egg
+hatch, full-HP monster restore, level advance (`RESULTS→BUILD`). A run-end win
+flips the Souls award card in purple, pulses the VICTORY chip, and bursts gold
+specks from the Hoard; a loss flips the same card without the victory flare.
 
 `camera_rig.gd` is presentation-only: BUILD/RESULTS frame the full board
 at 1.2x, while RAID zooms to 2.0x (about half the board) and smoothly follows
@@ -347,10 +379,17 @@ purchases; M6 adds `lock_placed`, `lock_blocked`, `lock_picked`, and
 `key_retrieved`. The rest join with their systems.
 
 VFX-only facts ride the bus too: `RaidSim` emits `unit_damaged`, `hero_damaged`,
-`bounty_paid`, `theft_taken`, and `trap_activated` (re-emitted by `GameState`)
-so the `VfxLayer` can spawn floating numbers, coin flights, and trap bursts.
-`RaidView` reads `RhythmUltimate.windup_progress()` / `preview_progress()` for
-the ULT ring and preview sweep. The HUD tab wipe, card hover lift, selected
+`hero_attacked`, `bounty_paid`, `theft_taken`, and `trap_activated` (re-emitted by
+`GameState`) so the `VfxLayer` can spawn floating numbers, archetype-styled
+attack arcs, coin flights, and trap bursts. `hero_attacked` fires once per landed
+hero attack and is never read by the sim; the boss-flag/style pair selects the
+`RaidFx` registry row.
+`ultimate_resolved` also reaches the controller, which spawns the `UltimateFx`
+sweep arc and vignette and arms a presentation-only perfect hitstop:
+`_ult_freeze_frames` is consumed in `_process()` before the sim steps, so ticks,
+damage, and gold are untouched. `RaidView` reads
+`RhythmUltimate.windup_progress()` / `preview_progress()` for the ULT ring and
+preview sweep. The HUD tab wipe, card hover lift, selected
 sheen, press squash, reserve pop, hatched-header drop, egg-status pulse, Souls count-up, and seed-copy flash need no bus event:
 `hud.gd` animates the
 list `_select_tab()` has already made visible, the cards already created by its
@@ -360,7 +399,14 @@ the three buttons whose `pressed()` handlers are untouched, reserve cards
 has just revealed on the empty -> hatched edge, the incubation line the
 controller just flagged with a hatch, and the Souls range the run-end handler
 just passed from `last_souls_award`, and the seed press the controller forwarded
-after the clipboard write. These are
+after the clipboard write. The results beat rides the existing `raid_ended`
+signal: the controller feeds the final summary to `hud.show_results()` and the
+capped next level to `hud.show_level_banner()`, starts fade motes when the black
+fade begins, and on RUN_END flips `hud.show_souls_award()`, pulses the VICTORY
+chip, and spawns the VICTORY burst from the Hoard. The controller's fade clock
+drives `vfx_layer.advance_board_reveal()` row shutters while the whole-board rect
+keeps its linear alpha (headless checks read it); `_reset_results_exit()` and a
+fresh run clear every results widget, mote, and shutter. These are
 presentation feeds only — the sim never reads the layer, and damage/economy
 rules stay unchanged. The bought
 corridor sprite needs no bus event: `CorridorSpriteLayer._process()` reconciles
@@ -373,7 +419,19 @@ The Key Room bob and lock glint need no bus event either:
 `BuildOverlay._process()` advances `_time` in BUILD, and pure helpers turn that
 into the glyph's bob/halo and the closed gate's red breath plus the padlock
 shine — the lock/key board state is untouched. The open gate stays steady gold.
-See `VFX_TODOS.md` for the remaining queued juice ideas.
+The rest of the BUILD-board juice is also clock/pure-math driven: the hover rim
+and invalid-placement wobble come from `BuildOverlay._time` (the controller only
+fires `shake_room()` on a refused buy), the token squash and forge gleam from
+`UnitView` timers that start after a successful placement / on sell hover, and
+the dust ring, room-unlock wipe, and reserve-deploy arc from `VfxLayer` effects
+spawned by the controller after the build action has already succeeded. The
+reserve arc reads the card's screen anchor from `hud.reserve_card_screen_position()`
+before the deploy removes it. The raid cues follow the same rule: `RaidView`
+tracks boss entries from `wave_spawned` and draws the reticle from read-only hero
+target fields, while `UnitView` advances a view-only egg clock and `VfxLayer`
+spawns death/no-hatch effects after the sim fact has landed. None of these feeds
+a build, economy, or phase rule; see `VFX_TODOS.md` for the remaining queued
+juice ideas.
 
 ### 4.3 Dependency direction
 
@@ -776,16 +834,26 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Bought corridor sprite (shipped) | `tests/test_corridor_sprite_scene.gd` (starting L gets no sprite; one sprite per bought corridor at the gap centre; side-by-side 3-row and stacked 2-row lintel variants snapped to the tile grid; gold purchase streak fades and cleans up; sale removes just that sprite; new run clears all) |
 | Key Room marker bob (shipped) | `tests/test_key_marker_bob_scene.gd` (symmetric bounded sine bob loops on its period, halo breathes between min/max alpha, glyph stays in-room and vertical-only, live `_time` driver changes the drawn bob in BUILD, no lock/key/gold/phase changes) |
 | Lock glint (shipped) | `tests/test_lock_glint_scene.gd` (closed gate breathes between min/max alpha and stays red, open gate stays steady gold, glint sweep stays in [0,1) and wraps with faded ends, live `_time` driver changes both in BUILD, no lock edge/open/gold/phase changes) |
+| Room hover rim (shipped) | `tests/test_room_hover_rim_scene.gd` (open room reads warm gold, sealed room cool blue, flipping the unlocked flag flips the rim, breathing glow stays bounded, hover leaves gold/phase intact) |
+| Placement stamp (shipped) | `tests/test_placement_stamp_scene.gd` (token squashes flat -> tall -> settles, dust ring expands and fades, controller stamps the new token and spawns dust only on a successful buy, stamp decays away, no economy/phase changes) |
+| Invalid placement shake (shipped) | `tests/test_invalid_shake_scene.gd` (damped fading red wobble bounded to its window, full-room and trap-XOR refusals fire it, no gold/slot/phase changes, clears after its window) |
+| Room unlock reveal (shipped) | `tests/test_room_unlock_reveal_scene.gd` (bright wipe expands across the room and fades, corridor purchase that unlocks a room spawns it, pure shortcut spawns none, no gold/phase changes) |
+| Sell button forge gleam (shipped) | `tests/test_sell_gleam_scene.gd` (looping sweep fades at both ends, clock advances only while a sell target is hovered, frozen when idle or in RAID, no economy/phase changes) |
+| Reserve deploy arrow (shipped) | `tests/test_reserve_deploy_arrow_scene.gd` (dotted arc lifts above the straight line and fades at both ends, reserve card exposes a screen anchor, deploying the hatched monster spawns the arc, deploy stays free and in BUILD) |
 | Egg UX (shipped) | `tests/test_egg_ux_scene.gd` (Buy Egg hover grows the row and expands/collapses the days-till-hatch + fragile/no-refund/no-hatch warning, tooltips keep it after level refresh, BUILD room tooltip/help repeat it, empty rooms do not, eggs remain non-sellable, RAID clears the row detail) |
 | Tutorial banner (shipped) | `tests/test_tutorial_scene.gd` (centre-screen click-through card, welcome copy, one-shot keys, controller triggers for stock/corridor/egg/lock/routing/ULT/traps/low Hoard, timed fade, reset on fresh run) |
 | Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT windup/preview progress feeds and one drawn frame in each state) |
+| Ultimate VFX (shipped) | `tests/test_ultimate_fx.gd` (all 12 monster->style/shape rows, null/unknown fallback, living-carrier selection, perfect/good/miss band profiles, gold vs muted gray vignette, pure band coverage + alpha helpers, style-driven burst + vignette spawns, miss draws no arc, controller `ultimate_resolved` wiring, two-frame perfect hold consumed without touching gold/phase, style captured at charge, run-boundary clear, self-cleanup) |
+| Results / transition VFX (shipped) | `tests/test_results_fx.gd` (pure summary/ticker/banner/particle/row envelopes, sequential HUD readouts and next-level banner, purple Souls award flip + VICTORY pulse, motes on the layer above the fade, VICTORY burst, staggered board shutters tracking the reveal clock, `raid_ended` controller wiring for RESULTS/RUN_END, cleanup on reset/fresh run, no gold/phase/summary changes) |
+| Egg / raid VFX (shipped) | `tests/test_egg_raid_fx.gd` (EggFx shimmer/crack/ready-glow/NO-HATCH envelopes, RaidFx archetype + boss registry and reticle/boss/death/coin math, typed VFX spawns and clock advancement, `wave_spawned` boss entry tracking and clock reset, `hero_attacked` GameState re-emission, controller wiring for attack arcs/hero+monster deaths/egg NO HATCH, reticle anchor fallback, no gold/level/phase changes) |
 | Camera shake (shipped) | `tests/test_camera_shake_scene.gd` (offset-only event kicks, perfect-only ULT, boss vs. ordinary waves, offset decay, phase-snap reset) |
 | Tab wipe (shipped) | `tests/test_tab_wipe_scene.gd` (gold band slides/fades, rapid re-switch restores alpha, same-tab no-op, no gold/phase changes) |
 | Card hover lift (shipped) | `tests/test_card_hover_lift_scene.gd` (roster row and stock card lift 2px with a warm gold glow, exit restores y/style, disabled card no-op, no stock/phase/gold changes) |
 | Selected card sheen (shipped) | `tests/test_selected_card_sheen_scene.gd` (lazy gradient overlay loops on the selected card, clear/change hides the old one, egg-card overlay, selection/gold/phase unchanged) |
 | Button press squash (shipped) | `tests/test_button_press_squash_scene.gd` (Buy Monster/Buy Egg/START NEXT WAVE compress on button_down and spring back on button_up, disabled no-op, no stock/phase/gold changes) |
-| Reserve card pop (shipped) | `tests/test_reserve_pop_scene.gd` (fresh reserve card scales in from overshoot and bounces to 1, same-signature/deploy rebuilds never re-pop, only scale/pivot animate, no stock/phase/gold changes) |
-| Hatched header drop (shipped) | `tests/test_hatched_header_scene.gd` (header drops in from above and fades up on the first hatch, settles back to its resting y/alpha, no re-arm on refresh or partial deploy, clean hide + re-arm when the reserve empties, no stock/phase/gold changes) |
+| Hatched reserve gold border (shipped) | `tests/test_hatch_gold_border_scene.gd` (hatched reserve card's normal/pressed style uses the gold rim + hatch border width, shop Buy Monster card keeps the neutral edge, selection refresh keeps it gold, no stock/phase/gold changes) |
+| Reserve card pop (shipped) | `tests/test_reserve_pop_scene.gd` (fresh reserve card holds at rest through the 0.5 s delay then scales in from overshoot and bounces to 1, same-signature/deploy rebuilds never re-pop, only scale/pivot animate, no stock/phase/gold changes) |
+| Hatched header drop (shipped) | `tests/test_hatched_header_scene.gd` (header holds off-stage through the 0.5 s delay then drops in and fades up on the first hatch, settles back to its resting y/alpha, no re-arm on refresh or partial deploy, clean hide + re-arm when the reserve empties, no stock/phase/gold changes) |
 | Egg status pulse (shipped) | `tests/test_egg_status_pulse_scene.gd` (incubation line swells and restores, plain count update never pulses, hatch at RESULTS -> BUILD fires it through the controller, no stock/phase/gold changes) |
 | Souls count-up (shipped) | `tests/test_souls_roll_scene.gd` (award rolls from pre-award to final total, explicit update snaps and cancels the roll, no down-roll, run-end handler passes the award range, banked Souls/phases unchanged) |
 | Seed copy flash (shipped) | `tests/test_seed_copy_flash_scene.gd` (COPY button + card read COPIED then restore, routine refresh never stomps the flash, re-flash settles cleanly, button press fires it through the controller with seed/gold/phase unchanged) |

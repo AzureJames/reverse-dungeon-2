@@ -51,6 +51,18 @@ const HIT_FLASH_SECONDS: float = 0.1
 const HIT_PUNCH_SECONDS: float = 0.14
 const HIT_PUNCH_SCALE: float = 1.28
 
+## Placement stamp: a freshly placed token lands flat, overshoots tall, then
+## settles. The matching dust ring lives in VfxLayer; neither reads build rules.
+const PLACEMENT_STAMP_SECONDS: float = 0.38
+const PLACEMENT_SQUASH_FLAT: float = 0.55
+const PLACEMENT_SQUASH_TALL: float = 1.10
+
+## Sell button forge gleam: a thin bright slash sweeps the live BUILD-only
+## button. Driven by _sell_time, which only advances while a target is hovered.
+const SELL_GLEAM_PERIOD_SECONDS: float = 1.4
+const SELL_GLEAM_ALPHA: float = 0.9
+const SELL_GLEAM_WIDTH: float = 14.0
+
 var hovered_monster_id: int = -1
 var pinned_monster_id: int = -1
 ## One trap per room, so the room id is its sell identity.
@@ -62,6 +74,10 @@ var hovered_corridor: Vector2i = DungeonGraph.INVALID_EDGE
 var pinned_corridor: Vector2i = DungeonGraph.INVALID_EDGE
 var _monster_hits: Dictionary = {}
 var _egg_hits: Dictionary = {}
+var _placement_stamps: Dictionary = {}
+var _sell_time: float = 0.0
+## Incubation shimmer / ready-pulse clock. Only advances while eggs exist.
+var _egg_time: float = 0.0
 
 
 func _ready() -> void:
@@ -74,8 +90,39 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var active: bool = _decay_hits(_monster_hits, delta)
 	active = _decay_hits(_egg_hits, delta) or active
+	active = _decay_stamps(delta) or active
+	# Egg shimmer/cracks/ready ring only animate while an incubating egg exists.
+	if _egg_count() > 0:
+		_egg_time += maxf(delta, 0.0)
+		active = true
+	# The forge gleam only animates while a sell button is actually live (BUILD
+	# only, via _active_sell_target), so no clock runs during raids or idle build.
+	if has_sell_button():
+		_sell_time += maxf(delta, 0.0)
+		active = true
 	if active or not _monster_hits.is_empty() or not _egg_hits.is_empty():
 		queue_redraw()
+
+
+## Pure time -> sweep phase for the forge gleam, looping over its period.
+func _egg_count() -> int:
+	var total: int = 0
+	if GameState.graph == null:
+		return total
+	for room_id in GameState.graph.room_ids():
+		var room: RoomState = GameState.graph.get_room(room_id)
+		if room != null:
+			total += room.eggs.size()
+	return total
+
+
+func sell_gleam_progress(time: float) -> float:
+	return fposmod(time, SELL_GLEAM_PERIOD_SECONDS) / SELL_GLEAM_PERIOD_SECONDS
+
+
+## The gleam fades at both ends so its wrap back to the start is invisible.
+func sell_gleam_alpha(time: float) -> float:
+	return sin(sell_gleam_progress(time) * PI) * SELL_GLEAM_ALPHA
 
 
 func _decay_hits(store: Dictionary, delta: float) -> bool:
@@ -92,6 +139,36 @@ func _decay_hits(store: Dictionary, delta: float) -> bool:
 			store[id] = {"flash": flash, "punch": punch}
 		changed = true
 	return changed
+
+
+func _decay_stamps(delta: float) -> bool:
+	if _placement_stamps.is_empty():
+		return false
+	for id in _placement_stamps.keys():
+		var remaining: float = maxf(0.0, float(_placement_stamps[id]) - delta)
+		if remaining <= 0.0:
+			_placement_stamps.erase(id)
+		else:
+			_placement_stamps[id] = remaining
+	return true
+
+
+## Lands a token with a short down-squash. Called from the controller only after
+## a successful placement; the build/gold path has already run by then.
+func stamp_placement(monster_id: int) -> void:
+	_placement_stamps[monster_id] = PLACEMENT_STAMP_SECONDS
+	queue_redraw()
+
+
+## Pure remaining-time -> vertical squash, flat on landing, tall overshoot, then
+## settle to 1. No stamp entry (remaining <= 0) leaves the token at rest.
+func placement_squash(remaining: float) -> float:
+	if remaining <= 0.0:
+		return 1.0
+	var progress: float = 1.0 - clampf(remaining / PLACEMENT_STAMP_SECONDS, 0.0, 1.0)
+	if progress < 0.45:
+		return lerpf(PLACEMENT_SQUASH_FLAT, PLACEMENT_SQUASH_TALL, progress / 0.45)
+	return lerpf(PLACEMENT_SQUASH_TALL, 1.0, (progress - 0.45) / 0.55)
 
 
 func _on_unit_damaged(unit_id: int, _room_id: int, _damage: int, _source: String) -> void:
@@ -184,6 +261,28 @@ func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]
 			"position": position,
 		})
 	return result
+
+
+## World-space anchor for a living defender, used by RaidView's target reticle.
+## Shares the exact slot layout the tokens draw, so brackets sit on the body.
+func defender_position(unit_id: int, kind: String) -> Vector2:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return Vector2.ZERO
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for info in _room_slot_infos(graph, room):
+			var slot: Variant = info["slot"]
+			var id: int = -1
+			if slot is MonsterState:
+				id = (slot as MonsterState).instance_id
+			elif slot is EggState:
+				id = (slot as EggState).instance_id
+			if id == unit_id and str(info["kind"]) == kind:
+				return Vector2(info["position"])
+	return Vector2.ZERO
 
 
 # --- BUILD sell affordance --------------------------------------------------
@@ -582,6 +681,23 @@ func _draw_sell_button(button: Rect2, label: String, enabled: bool = true) -> vo
 	draw_line(top_left, bottom_left, glow, 1.0)
 	draw_line(bottom_left, bottom_right, edge_color, 1.0)
 	draw_line(top_right, bottom_right, edge_color, 1.0)
+	# Forge gleam: a thin bright slash sweeps the face while the button is live.
+	# Drawing only reads _sell_time; the sale/economy path is untouched.
+	if enabled:
+		var alpha: float = sell_gleam_alpha(_sell_time)
+		if alpha > 0.01:
+			var progress: float = sell_gleam_progress(_sell_time)
+			var gleam_x: float = (
+				button.position.x - SELL_GLEAM_WIDTH
+				+ progress * (button.size.x + SELL_GLEAM_WIDTH * 2.0)
+			)
+			var slant: float = button.size.y * 0.45
+			draw_line(
+				Vector2(gleam_x, button.end.y - 2.0),
+				Vector2(gleam_x + slant, button.position.y + 2.0),
+				Color(SELL_GLOW.r, SELL_GLOW.g, SELL_GLOW.b, alpha),
+				2.0, true
+			)
 	var label_size: Vector2 = SELL_FONT.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, SELL_FONT_SIZE
 	)
@@ -617,13 +733,35 @@ func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
 	draw_circle(position + Vector2(-1.3, -2.2) * scale, 1.2 * scale, speck_color)
 	draw_circle(position + Vector2(1.6, 0.4) * scale, 1.0 * scale, speck_color)
 	draw_circle(position + Vector2(-0.6, 2.4) * scale, 0.9 * scale, speck_color)
+	# Incubation tell: a glint sweeps the shell and cracks deepen each raid.
+	# All of it comes from EggFx time math; hero damage and hatch rules never read it.
+	var shimmer: float = EggFx.shimmer_alpha(_egg_time)
+	if shimmer > 0.0:
+		var sweep_x: float = EggFx.shimmer_center_x(_egg_time)
+		var glint := Color(1.0, 1.0, 1.0, shimmer)
+		draw_line(
+			position + Vector2(sweep_x - 1.6, -ry * 0.66),
+			position + Vector2(sweep_x + 1.2, ry * 0.46),
+			glint, 1.6, true
+		)
+	var total: int = 0 if egg.def == null else egg.def.incubation_raids
+	var cracks: int = EggFx.crack_count(egg.raids_left, total)
+	if cracks > 0:
+		draw_polyline(
+			EggFx.crack_points(position, rx, ry, cracks), EggFx.CRACK_COLOR, 1.0, true
+		)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
 		_draw_hp_bar(position, egg.hp, egg.max_hp, ry)
 	var pips: int = egg.raids_left
-	if pips <= 0:
+	# A zero-day frame never exists (advance_eggs hatches at once), so the gold
+	# ring reads as "about to hatch" during the final incubation raid instead.
+	if pips <= 1:
 		var ring := _ellipse_points(position, rx + 2.6, ry + 2.6, 18)
 		ring.append(ring[0])
-		draw_polyline(ring, EGG_READY, 1.2, true)
+		var glow: Color = EGG_READY
+		glow.a = EggFx.ready_glow_alpha(_egg_time) if pips == 1 else 1.0
+		draw_polyline(ring, glow, 1.6, true)
+	if pips <= 0:
 		return
 	var start_x: float = -float(pips - 1) * 1.8
 	for index in pips:
@@ -643,7 +781,8 @@ func _ellipse_points(
 func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {}) -> void:
 	var scale: float = _hit_scale(hit)
 	var flash: float = clampf(float(hit.get("flash", 0.0)) / HIT_FLASH_SECONDS, 0.0, 1.0)
-	_draw_token(position, monster, scale, flash)
+	var squash: float = placement_squash(float(_placement_stamps.get(monster.instance_id, 0.0)))
+	_draw_token(position, monster, scale, flash, squash)
 	if not monster.item_id.is_empty():
 		_draw_item_mark(position, scale)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
@@ -681,13 +820,20 @@ func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 
 
 func _draw_token(
-	position: Vector2, monster: MonsterState, scale: float = 1.0, flash: float = 0.0
+	position: Vector2, monster: MonsterState, scale: float = 1.0, flash: float = 0.0,
+	squash_y: float = 1.0
 ) -> void:
 	var color: Color = DOWNED_COLOR if not monster.is_alive() else _monster_color(monster.def_id)
 	color = color.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	var r: float = TOKEN_RADIUS * scale
-	draw_circle(position, r + 1.5, OUTLINE)
-	draw_circle(position, r, color)
+	if is_equal_approx(squash_y, 1.0):
+		draw_circle(position, r + 1.5, OUTLINE)
+		draw_circle(position, r, color)
+	else:
+		draw_colored_polygon(
+			_ellipse_points(position, r + 1.5, (r + 1.5) * squash_y, 16), OUTLINE
+		)
+		draw_colored_polygon(_ellipse_points(position, r, r * squash_y, 16), color)
 
 
 func _draw_hp_bar(position: Vector2, hp: int, max_hp: int, radius: float = TOKEN_RADIUS) -> void:
