@@ -28,39 +28,39 @@ const MONSTER_HOTKEYS: Dictionary = {
 const TUTORIALS: Dictionary = {
 	"welcome": [
 		"YOU ARE THE DUNGEONKEEPER",
-		"No player to move. Pick a stock card, click an open room, then START NEXT WAVE. The Hoard is your health."
+		"Protect your hoard! Choose a monster on the right and click a room to place it in."
 	],
 	"pick_first": [
-		"PICK A STOCK CARD FIRST",
-		"Buy Monster/Buy Egg, choose a tab, or press 1/2/3. Then click an open room to place it."
+		"PICK A MONSTER FIRST",
+		"Buy Monster/Buy Egg. Then click an open room to place it."
 	],
 	"corridor_gaps": [
-		"BUY CORRIDORS ON THE GAPS",
-		"Click the gap between two rooms for 15g. A sealed room opens; two open rooms gain a shortcut."
+		"CONNECTING ROOMS",
+		"Click the gap between two rooms for 15g. Then you'll have more room for monsters or making hard choices for heroes."
 	],
 	"egg_gamble": [
-		"EGGS ARE FRAGILE DEFENDERS",
-		"They hatch after 1-2 raids, but heroes can smash them first. No refund, no hatch."
+		"EGGS ARE FRAGILE",
+		"They hatch after 1-2 raids, but heroes can smash them first."
 	],
 	"lock_key": [
 		"LOCK + KEY NEEDS A BUILT CORRIDOR",
-		"Buy the gap first. Only wizards can pick the 25% lock; everyone else backtracks to the Key Room."
+		"Buy the door first then place key. Wizards may be able to pick the lock. Make everyone backtrack to the Key Room."
 	],
 	"wizard_key": [
 		"ONLY WIZARDS PICK THE LOCK",
-		"A seeded 25% roll opens it party-wide. A miss or another hero sends the party back for the key."
+		"Wizards have a 25% chance to bypass locked doors."
 	],
 	"hero_routing": [
 		"HEROES FOLLOW THE CHEAPEST PATH",
 		"Monsters repel them, traps deter locally, and roaming bats fight wherever they land."
 	],
 	"trap_detect": [
-		"TRAPS CANNOT BE DISARMED",
-		"Detection only lets a hero step around it; a trap room cannot also hold monsters."
+		"DWARVES MAY DETECT TRAPS",
+		"Dwarves have the highest chance of detecting traps and telling their friends."
 	],
 	"ultimate_window": [
 		"ULTIMATE: TWO TIMED TAPS",
-		"Tap the ring for up to x2.5 (hint at 2/3), then the bar: centre deals 175%."
+		"The ring pauses so you can read red -> yellow -> lime -> bright green -> maroon; TAP / SPACE appears halfway. Tap the green peak, not the maroon overshoot, then centre the bar for 175%. Weak ults skip the ring."
 	],
 	"low_hoard": [
 		"THE HOARD IS YOUR HEALTH",
@@ -832,7 +832,10 @@ func _activate_ultimate(room_id: int) -> void:
 	if raid == null:
 		return
 	if raid.activate_ultimate(room_id):
-		_set_status("ULT circle — tap near the peak for x2.5.")
+		if raid.ultimate.uses_circle(room_id):
+			_set_status("ULT circle — tap near the peak for x2.5.")
+		else:
+			_set_status("WEAK ULT — no circle, just the bar.")
 		raid_view.queue_redraw()
 	else:
 		_set_status("No ULT there.")
@@ -842,8 +845,11 @@ func _tap_ultimate() -> void:
 	var raid: RaidSim = GameState.raid
 	if raid == null:
 		return
+	if raid.ultimate.is_circle_leading(raid.tick):
+		_set_status("Watch the circle.")
+		return
 	if raid.ultimate.is_previewing():
-		_set_status("Wait for the marker.")
+		_set_status("Wait for the bar to move.")
 		return
 	var result: Dictionary = raid.tap_ultimate()
 	if result.is_empty():
@@ -1394,7 +1400,12 @@ func _on_ultimate_ready(room_id: int) -> void:
 		_ult_style_by_room[room_id] = UltimateFx.style_id_for_room(
 			GameState.graph.get_room(room_id)
 		)
-	_set_status("ULT ready — %s!" % _room_name(room_id))
+	var ult_kind: String = "WEAK ULT ready" if (
+		GameState.raid != null
+		and GameState.raid.ultimate != null
+		and not GameState.raid.ultimate.uses_circle(room_id)
+	) else "ULT ready"
+	_set_status("%s — %s!" % [ult_kind, _room_name(room_id)])
 	_show_tutorial("ultimate_window")
 
 

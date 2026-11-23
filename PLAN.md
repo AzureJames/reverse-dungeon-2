@@ -197,6 +197,10 @@ HP/s = 1 HP every 2 s**); a downed monster never regenerates. **Every monster
 returns to full HP during the next BUILD** — downed or merely wounded — so no
 wound carries between raids. This is separate from the Shaman's 3 HP/s room heal.
 
+`single_ult` is the per-row **weak-ult flag** (default false): **Slime, Bat, and
+Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
+**bar only**; every other monster fires the full **circle × bar** (§10).
+
 - **Room cap:** ≤4 monsters/room. Four slots let cheap bodies stack as chaff and
   item carriers, so a room's power budget is **gold, not slots** — the price
   ladder (§6.1) is what retires chaff. *(Raised 2→4 by directive; wave and trap
@@ -564,6 +568,18 @@ trap-room trap.
   penalty — the lure is the routing signal, not the guard. Lower total cost
   wins; ties go to the lowest room id. Traps keep the empty-room graph weight
   because avoidance is **local** (§9); the route is chosen at raid start.
+- **Archetype path strategies (M9+):** the A* weights above are the **Peasant
+  strategy** and the **Dwarf copies it** — prefer **empty or trapped halls**
+  and walk around living monsters on the way to the Hoard. The **Fighter**
+  uses `seek`: a living monster room becomes a **free entry** (priority **+1**),
+  so it charges guards and then loots. The **Wizard** uses `random`: a seeded
+  random walk through corridor-linked rooms that can still reach the Hoard,
+  capped at the shortest route **+4 rooms** so it stays a detour, not a stall.
+  The **Cleric** uses `follow`: it copies a party member's raid-start route, or
+  takes the random route when fighting **alone**. Every strategy still ends at
+  the Hoard; bosses inherit their archetype's strategy. Later legs (key run and
+  post-unlock resume) use the hero's own strategy, except a follower (the
+  leader may be elsewhere) which falls back to the avoiding route.
 - **Per-hero stats:** HP, ATK, Atk Spd, speed, greed (lure weight multiplier),
   and `detect` (trap detection). See archetype table below.
 - State machine: `approach → fight → loot → exit (teleport out)`. Wounded
@@ -587,15 +603,22 @@ trap-room trap.
 
 ### Hero archetypes (levels draw from these)
 
-| ID | Archetype | Role         | HP | ATK | Atk Spd (s) | detect | Trait |
-|----|-----------|--------------|----|-----|-------------|--------|-------|
-| h1 | Peasant   | fodder       | 20 | 2   | 1.2         | 1%     | Weak; walks into everything |
-| h2 | Fighter   | bruiser      | 45 | 5   | 1.0         | 3%     | Melee, balanced — the core damage |
-| h3 | Wizard    | glass cannon | 18 | 10  | 0.7         | 10%    | Ranged glass cannon; AoE; the only lock-picker |
-| h4 | Cleric    | healer       | 30 | 5   | 0.7         | 4%     | Heals allies for **25% max HP (AoE), once per room** |
-| h5 | Dwarf     | tank         | 65 | 4   | 0.8         | 75%    | Tank; the dedicated trap detector |
+| ID | Archetype | Role         | HP | ATK | Atk Spd (s) | detect | Trait | Path strategy |
+|----|-----------|--------------|----|-----|-------------|--------|-------|---------------|
+| h1 | Peasant   | fodder       | 20 | 2   | 1.2         | 1%     | Weak; walks into everything | `avoid` — empty/trapped halls, no monsters |
+| h2 | Fighter   | bruiser      | 45 | 5   | 1.0         | 3%     | Melee, balanced — the core damage | `seek` — monsters first, then loot |
+| h3 | Wizard    | glass cannon | 18 | 10  | 0.7         | 10%    | Ranged glass cannon; AoE; the only lock-picker | `random` — seeded random route |
+| h4 | Cleric    | healer       | 30 | 5   | 0.7         | 4%     | Heals allies for **25% max HP (AoE), once per room** | `follow` — a party member, else random |
+| h5 | Dwarf     | tank         | 65 | 4   | 0.8         | 75%    | Tank; the dedicated trap detector | `avoid` — same as Peasant |
 
 `Atk Spd (s)` = seconds between attacks (Wizard/Cleric fastest, Peasant slowest).
+
+**Path-strategy interpretations (flagged for confirmation):** "random" is a
+seeded random walk bounded to the shortest route **+4 rooms**; "follow" copies
+the first party member's **raid-start** route (a lone cleric rolls the random
+route); "monsters then loot" keeps the **Hoard as every route's final goal**,
+with monster rooms simply made cheap. Fear/trap detection stays local and never
+changes a route.
 
 **Mandatory role coverage:** tank = **Dwarf**, glass cannon = **Wizard**,
 healer = **Cleric**. The monster roster mirrors this in §5 (Zombie/Golem =
@@ -704,33 +727,52 @@ shelved**: bosses keep their archetype abilities and still never unlock doors.
 The raid phase is mostly watching — this is the player's one active moment.
 When a room's **highest-ATK monster** is charged, a beveled **ULT! button
 flashes gold/white** over that room (once per room, per raid). Pressing
-**spacebar / clicking** then **activates** the ultimate: a seeded **circle fills
-around the room**, and a second tap locks its multiplier (a click/Space cue
-appears **2/3 through**). The circle hands off to the **timing bar**, which
-previews for a beat, then the **sweep begins**; tap during the sweep to pick the
-bar band. The two multipliers **multiply**. Activation is optional — skipping
+**spacebar / clicking** then **activates** the ultimate: a colour-coded ring
+appears and **holds still for 0.5 s** so its bands can be read, then a seeded
+**circle fills around the room**; a second tap locks its multiplier (the
+**TAP / SPACE** cue appears **halfway through**). The circle hands off to the
+**timing bar**, whose
+marker **parks at the start** for a **0.6 s hold**, then makes one **sweep**;
+tap during the sweep to pick the bar band. The two multipliers **multiply**. Activation is optional — skipping
 (or letting the signal lapse) is a normal attack — but the window only opens
 while the signal flashes.
 
-- **Ready → circle → preview → sweep (M2 ship values):** the first hero to
-  enter a room with a living monster opens a **4 s ready window**. Activating
-  starts a seeded **20–30 tick (0.67–1 s) circle** — a flagged floor (§17) so
+**Single vs double ult (per-monster flag):** every monster row carries
+`single_ult` (default **false** = **double ult**: circle × bar). **Slime, Bat, and
+Goblin** are `true` (**single ult / weak ult**): activation opens the **bar
+preview directly** with no circle roll, no circle multiplier (bar damage uses
+x1), and no circle log event. **Every monster still gets the bar.** Their roster
+descriptions end with **Weak ult.** and the ready button reads **WEAK ULT** so
+the player is not waiting for a ring that never comes. Flagged: "single ult" was
+interpreted as skipping the circle entirely rather than shortening it.
+
+- **Ready → lead-in → circle → preview → sweep (M2 ship values):** the first
+  hero to enter a room with a living monster opens a **4 s ready window**.
+  Activating shows the ring and **holds it at zero fill for 0.5 s** so the
+  colour bands read before anything moves (taps ignored in this lead-in), then
+  a seeded **20–30 tick (0.67–1 s) circle** fills — a flagged floor (§17) so
   every band, including 95–99%, is reachable. A tap locks the circle band and
-  opens the **0.6 s preview** (taps ignored), then the **1 s sweep** with the
-  perfect centre at **0.5 s into the sweep**. Hitting **100%** is **too late**
+  **parks the bar marker at the start for a 0.6 s hold** (taps ignored), then
+  the **1 s sweep** begins with the perfect centre at **0.5 s into the sweep**. Hitting **100%** is **too late**
   (x1, no bonus) but the bar still runs — it is not a miss; an unused ready
-  window or an un-tapped sweep spends the room (**miss**). All four lengths are
+  window or an un-tapped sweep spends the room (**miss**). A **single-ult** room starts at the preview step — same preview and sweep, no circle. All five lengths are
   strong defaults, flagged for playtest tuning (§17).
 
 **Circle bands (tap as the ring fills):**
 
-| Fill | Band | Multiplier | Meaning |
-|------|------|-----------|---------|
-| 0–50% | Early | **x1** | Too soon — no bonus |
-| 50–75% | Steady | **x1.5** | Solid charge |
-| 75–95% | Strong | **x2** | Near the peak |
-| 95–99% | Peak | **x2.5** | The skill shot |
-| 100% | Too late | **x1** | No bonus; the bar still runs |
+| Fill | Band | Multiplier | Colour | Meaning |
+|------|------|-----------|--------|---------|
+| 0–50% | Early | **x1** | **Red** | Too soon — no bonus |
+| 50–75% | Steady | **x1.5** | **Yellow** | Solid charge; TAP / SPACE cue opens here |
+| 75–95% | Strong | **x2** | **Lime** | Near the peak (flagged hue) |
+| 95–99% | Peak | **x2.5** | **Bright green** | The narrow skill-shot sliver |
+| 100% | Too late | **x1** | **Maroon** | Overshoot — no bonus; the bar still runs |
+
+Both the main **CIRCLE / TAP / SPACE** prompt and the band name are drawn in a
+larger white font with a dark shadow so the ring stays legible during the
+lead-in; only the halfway mark swaps the prompt to **TAP / SPACE**. The maroon
+sliver begins at **99%** so going past the green peak visibly reads as an
+overshoot before the **TOO LATE x1** label appears.
 
 **Bar bands (hit-anywhere-in-bar model):**
 
@@ -761,9 +803,13 @@ premium monsters demand precision:
 - **Determinism:** both taps and the circle roll are recorded as events in the
   raid log, so replays/seeds stay reproducible (`seed + input log`). Skipping
   is allowed and counts as a miss.
-- 8-bit presentation: the ring fills around the room with the three thresholds
-  marked, then the bar is a chunky pixel gauge visible for ~1 s; no pause, no
-  player character — the dungeon still fights itself unless you nail the beat.
+- 8-bit presentation: the ring is a **band-coloured track** (early red, steady
+  yellow, strong lime, peak bright green, overshoot maroon) with the three
+  thresholds marked; the live arc ramps **translucent → opaque** and
+  **thickens/bulges** toward an oversized green peak target bracket, with the
+  current multiplier named beneath it.
+  The bar then appears as a chunky pixel gauge for ~1 s; no pause, no player
+  character — the dungeon still fights itself unless you nail the beat.
 
 ## 11. Roguelite Meta
 
@@ -991,7 +1037,7 @@ validator, stationary monster combat (heroes first; lowest-HP targeting) with
 passive per-second regen on every living guard, and roaming bats as the one
 moving exception (run-seeded corridor hops, untargetable
 in flight, lair return at RESULTS→BUILD), the rhythm ultimate (4 s ready →
-seeded 20–30 tick circle (x1–x2.5) → 0.6 s preview → 1 s sweep → 175/115/100 bar), slime splits between raids (before
+seeded 20–30 tick circle (x1–x2.5) → 0.6 s parked preview → 1 s sweep → 175/115/100 bar), slime splits between raids (before
 the full-HP monster restore), monster placement (a scrollable cheapest-first 12-monster
 roster with Buy Monster / Buy Egg buttons inline beside each title and no visible
 1/2/3 badges; the starter shortcuts stay active and Dragon Whelp is Buy Egg
@@ -1079,13 +1125,25 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   monster overrides the room's monster penalty — the lure is the routing signal.
   Lower total wins; ties go to the lowest room id. Traps stay graph-neutral
   because avoidance is local; the route is chosen at raid start.
+- **Archetype pathing strategies:** **Peasant and Dwarf** keep the avoiding
+  priority route (empty/trapped halls toward loot, around monsters),
+  **Fighter** uses `seek` (monster rooms are free entry — monsters first, then
+  the Hoard), **Wizard** uses a seeded `random` corridor walk capped at the
+  shortest route **+4 rooms**, and **Cleric** uses `follow` (copies a party
+  member's raid-start route, random when alone). All strategies end at the
+  Hoard, bosses inherit their archetype's, and later key/resume legs reuse the
+  strategy except a follower's fallback to `avoid`.
 - **Rhythm ultimate:** once per room per raid, the room's **highest-ATK
   monster** flashes a **gold/white ULT! button**; spacebar/click **activates**
-  a seeded **20–30 tick circle** (x1–x2.5; cue at 2/3, 100% = too late x1),
-  then the bar **previews for 0.6 s** and the **1 s sweep** starts. Bar bands:
+  a **0.5 s still-lead-in** then a seeded **20–30 tick circle** (x1–x2.5;
+  red/yellow/lime/bright-green/maroon bands, TAP / SPACE cue at halfway, 100% = too late x1),
+  then the bar marker **parks at the start for 0.6 s** and the **1 s sweep**
+  starts. Bar bands:
   **175% (perfect) / 115% (good) / 100% (baseline)**. Perfect window: chaff
   400 ms, mid 250 ms, elite **100 ms**. Damage = `ATK × 3 × circle × band`;
-  both taps are logged for deterministic replays.
+  both taps are logged for deterministic replays. **Weak ult** rows
+  (`single_ult`: **Slime / Bat / Goblin**) skip the circle and fire the **bar
+  only**; every other row fires the full **circle × bar**.
 - **No trap disarming — avoidance is enough.** Wizards/bosses cannot remove
   traps; `detect` only lets a hero step around a revealed trap in the same
   room. Traps must be answered by routing, chaff, or tanking them.
@@ -1334,10 +1392,14 @@ a 30 s sim.
   shortcuts are the key or a wizard's 25% pick (and locks regenerate each raid)?
 - Rhythm ultimate: is once per room **per raid** the right reset (current), or
   should a room recharge it once per level so long runs keep the beat? M2 ships
-  a **4 s ready window**, a seeded **20–30 tick circle** (flagged 0.67–1 s
-  floor so the 95–99% band is reachable), a **0.6 s preview** (bar visible, taps
-  ignored), and a **1 s sweep** (centre at 0.5 s) — playtest all four lengths,
-  the circle bands, and the reset rule.
+  a **4 s ready window**, a **0.5 s still-lead-in** (flagged so the ring reads
+  before it sweeps), a seeded **20–30 tick circle** (flagged 0.67–1 s
+  floor so the 95–99% band is reachable), a **0.6 s parked preview** (bar visible,
+  marker at the start, taps ignored), and a **1 s sweep** (centre at 0.5 s) —
+  playtest all five lengths,
+  the circle bands/colours, and the reset rule. The **lime** hue on the x2
+  Strong band is a flagged read of "green is the peak" — confirm whether that
+  ramp step should stay lime, go orange, or be dropped.
 - **Buyable depth:** §6.3 answers the fixed-board surplus (10–400g monster
   ladder, repeatable 20–45g items, recurring masterwork re-arms). Still to
   validate in the harness (§13): does ~11k gross actually convert into a
@@ -1393,14 +1455,14 @@ economy:
   refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 20g->10g, 60g->30g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open"
   diegetic_store: false
   costs:
-    start_gold: 120
-    corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
-    lock_and_key: 60
-    egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
-    monsters: "10-400 (see monsters.prices)"
-    items: "20-45 per copy; no purchase cap"
-    traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
-    trap_rearm: {silent_maw: 10, skullsplitter: 15}
+	start_gold: 120
+	corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
+	lock_and_key: 60
+	egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
+	monsters: "10-400 (see monsters.prices)"
+	items: "20-45 per copy; no purchase cap"
+	traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
+	trap_rearm: {silent_maw: 10, skullsplitter: 15}
   buyable_depth: "widened monster ladder + repeatable items + recurring re-arms absorb late bounty income; board size limits space, not spend"
 
 run:
@@ -1456,6 +1518,7 @@ monsters:
   prices: {slime: 20, bat: 25, skeleton: 60, goblin: 10, spider: 45, zombie: 100, wraith: 200, golem: 250, mimic: 110, dragon_whelp: 400, shaman: 150, imp: 150}
   roster: [slime, bat, skeleton, goblin, spider, zombie, wraith, golem, mimic, dragon_whelp, shaman, imp]
   roles: {tank: [golem, zombie], fighter: [skeleton], glass_cannon: [wraith, imp], healer: [shaman]}
+  single_ult_ids: [slime, bat, goblin]   # weak ult: bar only; all other rows default false = circle x bar
   slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->BUILD, before every monster is restored to full HP; downed slimes never split"
   upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
   sell_refund: "max(1, floor(base_cost * 0.5)); monsters 20g->10g, 60g->30g; traps 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g; equipped items lost; eggs refused; trap re-arm fees/spent uses not refunded"
@@ -1487,8 +1550,8 @@ traps:
   whole_room_less_each: [t2_choke_vent, t4_gas_vent]
   hits: {t1: 25, t2: "6/s x3s", t3: 45, t4: "10/s x3s"}
   masterworks:
-    silent_maw: {flag: "stealth+", price: 130, uses: 2, rearm: 10, effect: "50% max HP, single hero"}
-    skullsplitter: {flag: double, price: 100, uses: 3, rearm: 15, effect: "2x base trap hit, single hero"}
+	silent_maw: {flag: "stealth+", price: 130, uses: 2, rearm: 10, effect: "50% max HP, single hero"}
+	skullsplitter: {flag: double, price: 100, uses: 3, rearm: 15, effect: "2x base trap hit, single hero"}
   stealth_plus_cap: 1
   disarming: false
   trap_chests: "openable props (poison chest); Mimic disguises as one"
@@ -1503,6 +1566,10 @@ heroes:
   detection: "non-dwarf 1-10%, dwarf 75%; shared party knowledge; local avoidance"
   path_priorities: {monster: -1.0, nothing: -0.1, trap: -0.1, baited_monster: 0.2}
   path_rule: "enter-room cost = 1 - priority; living baited monster overrides monster; lower total wins; ties lowest room id; route chosen at raid start"
+  path_strategies: {peasant: avoid, dwarf: avoid, fighter: seek, wizard: random, cleric: follow}
+  seek_priority: 1.0   # monster room entry is free for fighters; Hoard is still the goal
+  random_detour_rooms: 4   # wizard random walk cap beyond the shortest route
+  follow_rule: "cleric copies the first party member's raid-start route; random when alone; later legs fall back to avoid"
   names: "per-class pool, cosmetic only; names may be reused by same-class heroes"
   wizard_lockpick_pct: 25
 
@@ -1510,13 +1577,18 @@ rhythm_ultimate:
   trigger: "first hero entry into a room with a living monster; highest-ATK monster (ties: cost, then placement id)"
   reset: room_per_raid
   ready_window_s: 4
+  circle_lead_ticks: 15   # 0.5 s still-lead-in: ring visible, taps ignored (flagged tweak)
   circle_ticks: "20..30 seeded (0.67-1 s); flagged min so the 95-99% band is reachable"
-  circle_hint_progress: 0.667   # click/Space cue appears 2/3 through
+  circle_hint_progress: 0.5   # TAP / SPACE cue appears halfway through
   circle_bands: {early: 1.0, steady: 1.5, strong: 2.0, peak: 2.5, late: 1.0}
   circle_fill_ranges: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-99%", late: "100%"}
+  circle_colors: {early: red, steady: yellow, strong: lime, peak: bright_green, late: maroon}
+  circle_drawn_spans: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-99%", late: "99-100%"}
   late_circle: "no bonus but the bar still runs; not a miss"
-  preview_s: 0.6      # bar visible; taps ignored
-  sweep_s: 1          # perfect centre at 0.5 s into the sweep; a lapse is a miss
+  ult_types: "single_ult rows (slime, bat, goblin) skip the circle and log no circle event; every monster gets the bar at x1 circle"
+  circle_vfx: "band-coloured track; fill ramps translucent->opaque, thickens/bulges in better bands; oversized peak target bracket; large shadowed CIRCLE / TAP / SPACE prompt + band name; current multiplier labelled"
+  preview_s: 0.6      # bar visible, marker parked at the start; taps ignored
+  sweep_s: 1          # one real sweep; perfect centre at 0.5 s; a lapse is a miss
   bands_pct: {perfect: 175, good: 115, baseline: 100}
   perfect_window_ms: {chaff: 400, mid: 250, elite: 100}
   damage: "ATK * 3 * circle * band (rounded)"
@@ -1588,7 +1660,8 @@ decisions:
   - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard); 7s hold, overlapping hints queue, click/Space advances early; re-armed by a fresh run; presentation-only"
   - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"
   - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
-  - "rhythm ultimate: activation starts a seeded 20-30 tick randf circle (x1-x2.5, click/Space cue at 2/3, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle; the hardcoded preview drops from 1 s to 0.6 s; the 4 s ready window and 1 s sweep stay unchanged"
+  - "rhythm ultimate: activation first holds the colour-coded ring still for 0.5 s (taps ignored), then a seeded 20-30 tick randf circle (x1-x2.5; red/yellow/lime/bright-green peak/maroon overshoot bands, TAP / SPACE cue at halfway, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle; the hardcoded preview drops from 1 s to 0.6 s and the marker parks at the start for that hold before its one sweep; the 4 s ready window and 1 s sweep stay unchanged"
+  - "single/double ult: per-monster single_ult flag defaults false (circle x bar); Slime/Bat/Goblin are true and fire the bar only with no circle roll, while every monster still gets the same bar bands; their descriptions end with 'Weak ult.' and the ready button reads WEAK ULT"
 
 nice to have:
   - chaotic ai pathfinding within rooms so the game is less on rails. Try adding if game works well with current navigation.

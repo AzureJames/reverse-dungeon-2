@@ -13,6 +13,12 @@ const CORRIDOR_COLOR: Color = Color(0.86, 0.66, 0.32, 0.14)
 const OFFER_UNLOCK_COLOR: Color = Color(0.86, 0.66, 0.32, 0.38)
 const OFFER_SHORTCUT_COLOR: Color = Color(0.48, 0.76, 1.0, 0.34)
 const OFFER_HOVER_COLOR: Color = Color(1.0, 0.94, 0.62, 0.98)
+## Every legal purchase gap carries its own price plate, so the cost sits on the
+## gap instead of repeating inside each sealed room's state line.
+const OFFER_LABEL_SIZE: int = 9
+const OFFER_LABEL_FILL: Color = Color(0.03, 0.02, 0.01, 0.86)
+const OFFER_LABEL_TEXT: Color = Color(1.0, 0.90, 0.62, 0.96)
+const OFFER_LABEL_HOVER_TEXT: Color = Color(1.0, 0.98, 0.84, 1.0)
 const LOCK_CLOSED_COLOR: Color = Color(0.96, 0.34, 0.26, 1.0)
 const LOCK_OPEN_COLOR: Color = Color(1.0, 0.84, 0.34, 0.95)
 const KEY_COLOR: Color = Color(1.0, 0.86, 0.36, 1.0)
@@ -298,12 +304,14 @@ func _draw_corridor_offers(graph: DungeonGraph) -> void:
 			var color: Color = OFFER_SHORTCUT_COLOR if both_open else OFFER_UNLOCK_COLOR
 			var width: float = 5.0
 			var dash: float = 6.0
-			if Vector2i(room_id, neighbor_id) == hovered_edge:
+			var hovered: bool = Vector2i(room_id, neighbor_id) == hovered_edge
+			if hovered:
 				color = OFFER_HOVER_COLOR
 				width = 7.0
 				dash = 4.0
 			color.a *= pulse
 			_draw_gap_segment(graph, room_id, neighbor_id, color, width, dash)
+			_draw_gap_price_label(graph, room_id, neighbor_id, color, hovered)
 
 
 func _draw_gap_segment(
@@ -325,6 +333,47 @@ func _draw_gap_segment(
 			Vector2(center.x, gap.end.y + 2.0),
 			color, width, dash, true, true
 		)
+
+
+## The corridor price sits directly on every legal gap: a tiny dark plate keeps
+## "15g" readable over the shimmer, the room fill, and the corridor dashes.
+func _draw_gap_price_label(
+	graph: DungeonGraph, room_a: int, room_b: int, offer_color: Color, hovered: bool
+) -> void:
+	var gap: Rect2 = graph.edge_rect_px(room_a, room_b)
+	if gap.size == Vector2.ZERO:
+		return
+	var font: Font = ThemeDB.fallback_font
+	var text: String = corridor_price_text()
+	var text_size: Vector2 = font.get_string_size(
+		text, HORIZONTAL_ALIGNMENT_LEFT, -1, OFFER_LABEL_SIZE
+	)
+	var center: Vector2 = gap.get_center()
+	var plate := Rect2(
+		center - text_size * 0.5 - Vector2(3.0, 2.0),
+		text_size + Vector2(6.0, 4.0)
+	)
+	draw_rect(plate, OFFER_LABEL_FILL, true)
+	var edge := Color(
+		offer_color.r, offer_color.g, offer_color.b, 0.85 if hovered else 0.45
+	)
+	draw_rect(plate, edge, false, 1.0)
+	var baseline := Vector2(
+		center.x - text_size.x * 0.5,
+		center.y + (
+			font.get_ascent(OFFER_LABEL_SIZE) - font.get_descent(OFFER_LABEL_SIZE)
+		) * 0.5
+	)
+	draw_string(
+		font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		OFFER_LABEL_SIZE, OFFER_LABEL_HOVER_TEXT if hovered else OFFER_LABEL_TEXT
+	)
+
+
+## Shared price copy for the gap plates; pure read so a headless check can assert
+## the label without inspecting Canvas draw calls.
+func corridor_price_text() -> String:
+	return "%dg" % DataDB.get_cost("corridor")
 
 
 func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
@@ -454,9 +503,9 @@ func _state_text(room: RoomState) -> String:
 	if room.kind == RoomState.Kind.ENTRANCE:
 		text = "spawn"
 	elif room.kind == RoomState.Kind.HOARD:
-		text = "loot" if room.unlocked else "sealed"
+		text = "loot" if room.unlocked else "available"
 	elif not room.unlocked:
-		text = "corridor %dg" % DataDB.get_cost("corridor")
+		text = "available"
 	else:
 		var content: String = room.content_label()
 		text = "open" if content.is_empty() else content

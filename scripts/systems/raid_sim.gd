@@ -73,6 +73,9 @@ var _finished: bool = false
 var _roam_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _lock_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _ult_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## Seeded source for the wizard's random route (§10). Consumed in party order so
+## the same run seed replays the same routes.
+var _path_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _init(
@@ -139,6 +142,7 @@ func start() -> bool:
 	_roam_rng.seed = run.run_seed
 	_lock_rng.seed = (run.run_seed * 2654435761) ^ 0x10C4
 	_ult_rng.seed = (run.run_seed * 1013904223) ^ 0x7A11
+	_path_rng.seed = (run.run_seed * 2246822519) ^ 0x51A7
 	if graph != null:
 		graph.reset_lock()
 	# Optional fields are copied onto raid instances here, never onto base defs.
@@ -147,8 +151,26 @@ func start() -> bool:
 	ultimate = RhythmUltimate.new(graph, _ult_rng)
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
+	# Per-archetype routes (§10): peasants/dwarves take the avoiding route,
+	# fighters charge guard rooms, wizards roll a seeded random route, and
+	# clerics copy a party member (a random route when fighting alone).
+	var leader_route: Array[int] = []
 	for hero in heroes:
-		hero.route = route.duplicate()
+		if hero.path_strategy == HeroState.STRATEGY_FOLLOW:
+			continue
+		hero.route = _route_for(hero, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID)
+		if leader_route.is_empty():
+			leader_route = hero.route.duplicate()
+	for hero in heroes:
+		if hero.path_strategy != HeroState.STRATEGY_FOLLOW:
+			continue
+		hero.route = (
+			leader_route.duplicate() if not leader_route.is_empty()
+			else Pathfinder.find_random_path(
+				graph, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID, _path_rng
+			)
+		)
+	for hero in heroes:
 		hero.route_index = 0
 		hero.room_id = DungeonGraph.ENTRANCE_ID
 		hero.position_px = graph.room_center_px(DungeonGraph.ENTRANCE_ID)
@@ -362,6 +384,26 @@ func _step_hero(hero: HeroState) -> void:
 	_on_room_entered(hero)
 
 
+## One hero's route for its archetype strategy (§10). A follower copies the
+## party's route only at raid start; later legs (key run, Hoard resume) use the
+## standard avoiding route because the leader may be elsewhere in the dungeon.
+func _route_for(
+	hero: HeroState,
+	from_id: int,
+	to_id: int,
+	blocked_edge: Vector2i = DungeonGraph.INVALID_EDGE
+) -> Array[int]:
+	if hero.path_strategy == HeroState.STRATEGY_RANDOM:
+		return Pathfinder.find_random_path(
+			graph, from_id, to_id, _path_rng, blocked_edge
+		)
+	if hero.path_strategy == HeroState.STRATEGY_SEEK:
+		return Pathfinder.find_path(
+			graph, from_id, to_id, blocked_edge, HeroState.STRATEGY_SEEK
+		)
+	return Pathfinder.find_path(graph, from_id, to_id, blocked_edge)
+
+
 ## The hero is at the last room before the locked door. Wizards roll their 25%
 ## pick once; a success opens the door for the raid. Everyone else — and a wizard
 ## who fails — walks back to the Key Room and then re-runs the gauntlet. Bosses
@@ -376,8 +418,8 @@ func _encounter_lock(hero: HeroState) -> void:
 			lock_picks_total += 1
 			lock_picked.emit(hero.id, hero.room_id)
 			return
-	var key_route: Array[int] = Pathfinder.find_path(
-		graph, hero.room_id, graph.key_room_id, graph.lock_edge
+	var key_route: Array[int] = _route_for(
+		hero, hero.room_id, graph.key_room_id, graph.lock_edge
 	)
 	if key_route.is_empty():
 		push_error("RaidSim: the Key Room is unreachable from room %d." % hero.room_id)
@@ -415,8 +457,8 @@ func _retrieve_key(hero: HeroState) -> void:
 ## Recomputes a route to the Hoard from the hero's current room. The lock is
 ## treated as passable because the caller only runs after it has opened.
 func _resume_advance(hero: HeroState) -> void:
-	var hoard_route: Array[int] = Pathfinder.find_path(
-		graph, hero.room_id, DungeonGraph.HOARD_ID
+	var hoard_route: Array[int] = _route_for(
+		hero, hero.room_id, DungeonGraph.HOARD_ID
 	)
 	hero.fetching_key = false
 	hero.state = HeroState.State.ADVANCE

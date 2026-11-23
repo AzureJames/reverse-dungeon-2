@@ -33,14 +33,46 @@ const METER_EDGE: Color = Color(1.0, 1.0, 1.0, 0.9)
 const METER_MARKER: Color = Color(1.0, 1.0, 1.0, 1.0)
 const METER_WIDTH: float = 96.0
 const METER_HEIGHT: float = 10.0
-## Circle phase ring and the pale preview sweep that telegraphs the real bar.
-const CIRCLE_RADIUS: float = 20.0
-const CIRCLE_WIDTH: float = 3.0
-const PREVIEW_SWEEP_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
+## Circle phase ring and the parked preview hold that telegraphs the real bar.
+## The ring is a colour-coded track (one hue per multiplier band) whose live
+## fill ramps from translucent to opaque and thickens/bulges in the better
+## bands, so the target area reads before the tap lands.
+const CIRCLE_RADIUS: float = 24.0
+const CIRCLE_WIDTH: float = 3.5
+const CIRCLE_FILL_MIN_ALPHA: float = 0.69
+const CIRCLE_FILL_MAX_ALPHA: float = 0.99
+const CIRCLE_TRACK_ALPHA: float = 0.65
+## Band colours (§10): red first half, yellow next, lime for the strong band,
+## **bright green for the peak (x2.5)**, and a maroon sliver on the too-late
+## overshoot. Kept as named constants so the pure view checks can assert the
+## mapping without rendering a frame. The lime STRONG hue is a flagged read of
+## "green is the peak" — it keeps a visible ramp up to the brighter peak green.
+const CIRCLE_COLOR_EARLY: Color = Color(0.94, 0.13, 0.13, 1.0)
+const CIRCLE_COLOR_STEADY: Color = Color(1.0, 0.90, 0.12, 1.0)
+const CIRCLE_COLOR_STRONG: Color = Color(0.55, 1.0, 0.25, 1.0)
+const CIRCLE_COLOR_PEAK: Color = Color(0.10, 1.0, 0.35, 1.0)
+const CIRCLE_COLOR_LATE: Color = Color(0.60, 0.05, 0.12, 1.0)
+const CIRCLE_TARGET_WIDTH: float = 12.0
+const CIRCLE_PEAK_START: float = 0.94
+const CIRCLE_PEAK_END: float = 0.98
+## The parked preview marker: it pulses in place during the hold, then the real
+## METER_MARKER takes over for the one sweep.
+const PREVIEW_HOLD_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
 const CIRCLE_BACK_COLOR: Color = Color(0.02, 0.03, 0.05, 0.72)
 const CIRCLE_MARK_UNREACHED: Color = Color(0.35, 0.36, 0.4, 0.65)
-## The three thresholds the ring telegraphs (hint itself appears at 2/3).
+## The three thresholds the ring telegraphs (hint itself appears at halfway).
 const CIRCLE_MARKS: Array[float] = [0.5, 0.75, 0.95]
+## Start/end fraction of each drawn zone. Keeps the view's colours aligned with
+## RhythmUltimate.circle_band_for() without teaching the sim any presentation.
+## The last sliver is the maroon overshoot so going past the green peak reads as
+## a miss even before the "TOO LATE x1" label appears.
+const CIRCLE_BAND_SPANS: Dictionary = {
+	RhythmUltimate.CIRCLE_EARLY: [0.0, 0.5],
+	RhythmUltimate.CIRCLE_STEADY: [0.5, 0.75],
+	RhythmUltimate.CIRCLE_STRONG: [0.75, 0.95],
+	RhythmUltimate.CIRCLE_PEAK: [CIRCLE_PEAK_START, CIRCLE_PEAK_END],
+	RhythmUltimate.CIRCLE_LATE: [CIRCLE_PEAK_END, 1.0],
+}
 
 const BUTTON_FONT = preload("res://MedievalSharp-Regular.ttf")
 const BUTTON_WIDTH: float = 54.0
@@ -330,7 +362,7 @@ func _draw_ultimate(raid: RaidSim) -> void:
 		return
 	if GameState.phase == GameState.Phase.RAID:
 		for room_id in raid.ultimate.ready_rooms():
-			_draw_ready_signal(room_id, raid.tick)
+			_draw_ready_signal(room_id, raid.tick, raid.ultimate.uses_circle(room_id))
 		var active_room: int = raid.ultimate.active_room()
 		if active_room >= 0:
 			if raid.ultimate.is_circling():
@@ -341,7 +373,7 @@ func _draw_ultimate(raid: RaidSim) -> void:
 	_draw_last_ultimate(raid)
 
 
-func _draw_ready_signal(room_id: int, now: int) -> void:
+func _draw_ready_signal(room_id: int, now: int, has_circle: bool = true) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
 		return
@@ -351,12 +383,14 @@ func _draw_ready_signal(room_id: int, now: int) -> void:
 	var pulse_color: Color = READY_COLOR.lerp(READY_WHITE, flash)
 	var room_edge := Color(pulse_color.r, pulse_color.g, pulse_color.b, 0.30 + 0.50 * flash)
 	draw_rect(rect.grow(-2.0), room_edge, false, 2.0)
-	_draw_ultimate_button(rect, pulse_color, flash)
+	_draw_ultimate_button(rect, pulse_color, flash, has_circle)
 
 
 ## Beveled, textured button that reads as the ultimate affordance. The room
 ## click/Space handler stays unchanged; this is the visual for that affordance.
-func _draw_ultimate_button(room_rect: Rect2, glow: Color, flash: float) -> void:
+func _draw_ultimate_button(
+	room_rect: Rect2, glow: Color, flash: float, has_circle: bool = true
+) -> void:
 	var button := Rect2(
 		Vector2(
 			room_rect.get_center().x - BUTTON_WIDTH * 0.5,
@@ -366,7 +400,7 @@ func _draw_ultimate_button(room_rect: Rect2, glow: Color, flash: float) -> void:
 	)
 	_draw_button_face(button, glow, flash)
 	_draw_button_bevel(button, glow, flash)
-	_draw_button_label(button, glow)
+	_draw_button_label(button, glow, has_circle)
 
 
 func _draw_button_face(button: Rect2, glow: Color, flash: float) -> void:
@@ -429,9 +463,11 @@ func _draw_button_bevel(button: Rect2, glow: Color, flash: float) -> void:
 		draw_circle(button.position + offset, 1.3, rivet_color)
 
 
-func _draw_button_label(button: Rect2, glow: Color) -> void:
-	var label: String = "ULT"
-	var font_size: int = 13
+func _draw_button_label(button: Rect2, glow: Color, has_circle: bool = true) -> void:
+	# Weak ults advertise that only the bar is coming, so players do not wait
+	# for a ring that never appears.
+	var label: String = "ULT" if has_circle else "WEAK ULT"
+	var font_size: int = 13 if has_circle else 10
 	var label_size: Vector2 = BUTTON_FONT.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
 	)
@@ -449,8 +485,9 @@ func _draw_button_label(button: Rect2, glow: Color) -> void:
 	)
 
 
-## The old windup ring is now the first tap of the ultimate: a fill with three
-## telegraphed thresholds (50/75/95%) and a click/Space cue at 2/3. The bar stays
+## The first tap of the ultimate is a colour-coded fill: each bonus zone is
+## tinted in advance, the live arc starts translucent and turns opaque, and the
+## better bands thicken/bulge toward the enlarged peak target. The bar stays
 ## hidden until the ring is tapped or fills, matching the sim's phase hand-off.
 func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 	var graph: DungeonGraph = GameState.graph
@@ -460,11 +497,42 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 	var progress: float = ultimate.circle_progress(now)
 	var band: String = RhythmUltimate.circle_band_for(progress)
 	var glow: Color = circle_band_color(band)
-	draw_arc(center, CIRCLE_RADIUS, 0.0, TAU, 32, CIRCLE_BACK_COLOR, CIRCLE_WIDTH, true)
-	if progress > 0.0:
+	draw_arc(center, CIRCLE_RADIUS, 0.0, TAU, 48, CIRCLE_BACK_COLOR, CIRCLE_WIDTH, true)
+	# Show every multiplier zone before the fill reaches it, so the player can
+	# aim for the bright peak instead of guessing where the bonus lives.
+	for zone_band in CIRCLE_BAND_SPANS:
+		var span: Array = CIRCLE_BAND_SPANS[zone_band]
+		var zone_color: Color = circle_band_color(str(zone_band))
 		draw_arc(
-			center, CIRCLE_RADIUS, -PI * 0.5, -PI * 0.5 + TAU * progress, 32,
-			glow, CIRCLE_WIDTH + 1.0, true
+			center, CIRCLE_RADIUS,
+			-PI * 0.5 + TAU * float(span[0]),
+			-PI * 0.5 + TAU * float(span[1]),
+			12, Color(zone_color.r, zone_color.g, zone_color.b, CIRCLE_TRACK_ALPHA),
+			CIRCLE_WIDTH, true
+		)
+	# The narrow peak window gets a deliberately oversized target bracket.
+	var peak_color: Color = circle_band_color(RhythmUltimate.CIRCLE_PEAK)
+	draw_arc(
+		center, CIRCLE_RADIUS + 3.0,
+		-PI * 0.5 + TAU * CIRCLE_PEAK_START,
+		-PI * 0.5 + TAU * CIRCLE_PEAK_END,
+		6, Color(peak_color.r, peak_color.g, peak_color.b, 0.72),
+		CIRCLE_TARGET_WIDTH, true
+	)
+	if progress > 0.0:
+		var alpha: float = circle_fill_alpha(progress)
+		var fill_radius: float = circle_draw_radius(band)
+		draw_arc(
+			center, fill_radius, -PI * 0.5, -PI * 0.5 + TAU * progress, 48,
+			Color(glow.r, glow.g, glow.b, alpha), circle_fill_width(band), true
+		)
+		# A thin bright leading edge keeps the arc readable while translucent.
+		draw_arc(
+			center, fill_radius,
+			-PI * 0.5 + TAU * maxf(0.0, progress - 0.02),
+			-PI * 0.5 + TAU * progress,
+			6, Color(READY_WHITE.r, READY_WHITE.g, READY_WHITE.b, alpha * 0.85),
+			1.2, true
 		)
 	for mark in CIRCLE_MARKS:
 		var angle: float = -PI * 0.5 + TAU * float(mark)
@@ -474,38 +542,101 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 			if progress >= float(mark) else CIRCLE_MARK_UNREACHED
 		)
 		draw_line(
-			center + direction * (CIRCLE_RADIUS - 3.0),
-			center + direction * (CIRCLE_RADIUS + 4.0),
-			mark_color, 1.6, true
+			center + direction * (CIRCLE_RADIUS - 5.0),
+			center + direction * (CIRCLE_RADIUS + 7.0),
+			mark_color, 2.0, true
 		)
 	draw_circle(center, 2.0 + 3.0 * progress, Color(glow.r, glow.g, glow.b, 0.3 + 0.5 * progress))
+	# Both labels are large, white and shadowed so the ring reads during the
+	# 0.5 s lead-in. Only the halfway point switches the prompt to TAP / SPACE.
 	var hint: bool = ultimate.is_circle_hint_visible(now)
-	var label: String = "CLICK / SPACE" if hint else "CIRCLE"
-	var font: Font = BUTTON_FONT if hint else ThemeDB.fallback_font
-	var font_size: int = 11 if hint else 9
+	var label: String = "TAP / SPACE" if hint else "CIRCLE"
+	var font: Font = BUTTON_FONT
+	var font_size: int = 14 if hint else 13
 	var label_size: Vector2 = font.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
 	)
-	draw_string(
-		font,
-		center + Vector2(-label_size.x * 0.5, -CIRCLE_RADIUS - 12.0),
-		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
-		READY_WHITE if hint else glow
+	var label_pos: Vector2 = center + Vector2(
+		-label_size.x * 0.5, -CIRCLE_RADIUS - 16.0
 	)
+	draw_string(
+		font, label_pos + Vector2(1.0, 1.0), label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CIRCLE_BACK_COLOR
+	)
+	draw_string(
+		font, label_pos, label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+		READY_WHITE if hint else Color(1.0, 0.98, 0.92, 1.0)
+	)
+	# The current multiplier sits under the ring so every colour has a legible
+	# name, including the dark maroon overshoot.
+	var band_label: String = RhythmUltimate.circle_label(band)
+	var band_font: Font = BUTTON_FONT
+	var band_size: int = 12
+	var band_extent: Vector2 = band_font.get_string_size(
+		band_label, HORIZONTAL_ALIGNMENT_LEFT, -1, band_size
+	)
+	var band_pos: Vector2 = center + Vector2(
+		-band_extent.x * 0.5, CIRCLE_RADIUS + 17.0
+	)
+	var band_color: Color = Color(
+		glow.r, glow.g, glow.b, 0.75 + 0.25 * progress
+	).lerp(READY_WHITE, 0.35)
+	draw_string(
+		band_font, band_pos + Vector2(1.0, 1.0), band_label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, band_size, CIRCLE_BACK_COLOR
+	)
+	draw_string(
+		band_font, band_pos, band_label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, band_size, band_color
+	)
+
+
+## Pure view math: the fill fades in from translucent and is fully opaque by
+## the time the peak zone opens, matching the "translucent -> opaque" cue.
+static func circle_fill_alpha(progress: float) -> float:
+	var ramp: float = clampf(progress / CIRCLE_PEAK_START, 0.0, 1.0)
+	return lerpf(CIRCLE_FILL_MIN_ALPHA, CIRCLE_FILL_MAX_ALPHA, ramp)
+
+
+## Better bands draw a thicker arc so the target area grows with the reward.
+static func circle_fill_width(band: String) -> float:
+	if band == RhythmUltimate.CIRCLE_PEAK:
+		return CIRCLE_WIDTH + 8.0
+	if band == RhythmUltimate.CIRCLE_STRONG:
+		return CIRCLE_WIDTH + 5.0
+	if band == RhythmUltimate.CIRCLE_STEADY:
+		return CIRCLE_WIDTH + 2.0
+	return CIRCLE_WIDTH + 1.0
+
+
+## The peak arc also bulges outward; early/late stay on the base radius.
+static func circle_draw_radius(band: String) -> float:
+	if band == RhythmUltimate.CIRCLE_PEAK:
+		return CIRCLE_RADIUS + 2.0
+	if band == RhythmUltimate.CIRCLE_STRONG:
+		return CIRCLE_RADIUS + 1.0
+	return CIRCLE_RADIUS
+
+
+## Pure view math for the parked preview marker: over the hold it only pulses in
+## place (no horizontal travel), so the bar never looks like it moves twice.
+static func preview_marker_pulse(progress: float) -> float:
+	return 0.55 + 0.45 * sin(clampf(progress, 0.0, 1.0) * PI)
 
 
 static func circle_band_color(band: String) -> Color:
 	match band:
 		RhythmUltimate.CIRCLE_EARLY:
-			return READY_COLOR
+			return CIRCLE_COLOR_EARLY
 		RhythmUltimate.CIRCLE_STEADY:
-			return Color(1.0, 0.72, 0.22, 1.0)
+			return CIRCLE_COLOR_STEADY
 		RhythmUltimate.CIRCLE_STRONG:
-			return Color(1.0, 0.46, 0.18, 1.0)
+			return CIRCLE_COLOR_STRONG
 		RhythmUltimate.CIRCLE_PEAK:
-			return Color(1.0, 0.96, 0.86, 1.0)
+			return CIRCLE_COLOR_PEAK
 		_:
-			return Color(0.65, 0.65, 0.7, 1.0)
+			return CIRCLE_COLOR_LATE
 
 
 ## Short-lived circle verdict so a tapped multiplier reads before the bar.
@@ -550,19 +681,27 @@ func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> voi
 	), METER_PERFECT, true)
 	var previewing: bool = ultimate.is_previewing()
 	if previewing:
-		# A pale pass shows the rhythm once; taps are still ignored until the
-		# white marker starts its real sweep.
-		var sweep_x: float = left + ultimate.preview_progress(now) * METER_WIDTH
-		draw_rect(
-			Rect2(Vector2(left, top), Vector2(sweep_x - left, METER_HEIGHT)),
-			Color(PREVIEW_SWEEP_COLOR.r, PREVIEW_SWEEP_COLOR.g, PREVIEW_SWEEP_COLOR.b, 0.14),
-			true
-		)
+		# The marker waits parked at the start for the whole preview hold; only
+		# its pulse advances. The one real sweep starts when the hold ends, so the
+		# bar never appears to move twice in a row.
+		var hold: float = ultimate.preview_progress(now)
+		var pulse: float = preview_marker_pulse(hold)
 		draw_line(
-			Vector2(sweep_x, top - 2.0),
-			Vector2(sweep_x, top + METER_HEIGHT + 2.0),
-			PREVIEW_SWEEP_COLOR,
+			Vector2(left, top - 2.0),
+			Vector2(left, top + METER_HEIGHT + 2.0),
+			Color(
+				PREVIEW_HOLD_COLOR.r, PREVIEW_HOLD_COLOR.g, PREVIEW_HOLD_COLOR.b,
+				0.55 + 0.40 * pulse
+			),
 			2.0
+		)
+		draw_circle(
+			Vector2(left, top + METER_HEIGHT * 0.5),
+			2.0 + 1.2 * pulse,
+			Color(
+				PREVIEW_HOLD_COLOR.r, PREVIEW_HOLD_COLOR.g, PREVIEW_HOLD_COLOR.b,
+				0.22 + 0.30 * pulse
+			)
 		)
 	draw_rect(bar, METER_EDGE, false, 1.0)
 	if not previewing:
@@ -573,7 +712,7 @@ func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> voi
 			METER_MARKER,
 			2.0
 		)
-	var label: String = "WATCH" if previewing else "TAP/SPACE"
+	var label: String = "GET READY" if previewing else "TAP/SPACE"
 	var label_size: Vector2 = ThemeDB.fallback_font.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10
 	)

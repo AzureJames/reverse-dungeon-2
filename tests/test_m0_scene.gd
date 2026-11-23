@@ -36,6 +36,18 @@ func _run() -> void:
 		_check(state.graph.get_room(room_id).unlocked, "starting room %d is open" % room_id)
 	_check(not state.graph.get_room(3).unlocked, "room 3 starts locked")
 
+	var overlay = scene.get_node_or_null("BuildOverlay")
+	_check(overlay != null, "the build overlay exists")
+	if overlay != null:
+		_check(
+			overlay.corridor_price_text() == "15g",
+			"corridor gaps carry the 15g price label"
+		)
+		_check(
+			overlay._state_text(state.graph.get_room(3)) == "available",
+			"sealed rooms no longer repeat the corridor price"
+		)
+
 	var hud = scene.get_node_or_null("UI/HUD")
 	_check(hud != null, "the HUD is a contained scene node")
 	if hud == null:

@@ -1256,7 +1256,7 @@ func _build_tutorial() -> void:
 	tutorial_body = _make_label(
 		panel, "", Vector2(16.0, 36.0),
 		Vector2(TUTORIAL_WIDTH - 32.0, TUTORIAL_HEIGHT - 44.0),
-		12, TEXT, _get_body_font()
+		14, TEXT, _get_body_font()
 	)
 	tutorial_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

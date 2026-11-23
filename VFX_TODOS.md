@@ -30,12 +30,19 @@ rest are queued.
 - [x] **Build ghost preview** — monster/trap/egg follows the cursor with a green
   valid / red invalid tint.
 - [x] **Corridor gap shimmer** — dashed animated highlight on purchasable gaps.
-- [x] **Ultimate circle VFX** — a gold ring fills around the room during the
-  seeded circle with 50/75/95% band marks and a click/Space cue at 2/3, then a
-  pale sweep crosses the 0.6 s preview bar before the real tap marker appears;
-  circle and `PERFECT!` verdict stamps stay. `RaidView` reads
-  `RhythmUltimate.circle_progress()` / `is_circle_hint_visible()` /
-  `preview_progress()`; the sim never reads the view.
+- [x] **Ultimate circle VFX** — the ring appears and **holds still for 0.5 s**
+  (taps ignored) so its **band colours** read before the fill: early **red** →
+  steady **yellow** → strong **lime** → **bright green** on the x2.5 peak →
+  **maroon** on the last sliver as the too-late overshoot, with 50/75/95% marks.
+  The live arc ramps **translucent → opaque**
+  and thickens/bulges into an oversized green peak target bracket, and both the main
+  **CIRCLE / TAP / SPACE** prompt and the band name are large, white and shadowed
+  so they stay readable during the hold — the prompt switches to **TAP / SPACE**
+  only at **halfway**. The bar marker then **parks at the start** for the 0.6 s
+  preview (only a pulse animates), so there is one real sweep instead of two
+  moving bars; circle and `PERFECT!` verdict stamps stay. `RaidView` reads
+  `RhythmUltimate.circle_progress()` / `is_circle_leading()` /
+  `is_circle_hint_visible()` / `preview_progress()`; the sim never reads the view.
 - [x] **Egg hatch/shatter burst** — shell fragments + sparkle on hatch, dark dust
   on destruction.
 - [x] **Trap trigger VFX** — `VfxLayer.spawn_trap_effect()` draws rising spikes
@@ -177,11 +184,16 @@ rest are queued.
 - [x] **`ULT!` button heartbeat** during the 4s ready window. The already-shipped
   ready signal pulses the beveled button gold/white on a sine.
 - [x] **Circle ring** tightening toward the preview. Covered by the checked
-  Ultimate circle VFX: `RaidView._draw_circle()` fills the banded ring and shows
-  the 2/3 click cue.
-- [x] **Preview band sweep** with a distinct perfect-centre marker. Covered by the
-  checked Ultimate circle VFX: the pale preview sweep plus the cyan perfect band
-  in `_draw_timing_meter()`.
+  Ultimate circle VFX: `RaidView._draw_circle()` holds the band-coloured ring
+  still for 0.5 s, then fills it, ramps opacity/width into the peak bracket, and
+  switches the large shadowed label to TAP / SPACE at halfway.
+- [x] **Weak-ult readability** — Slime/Bat/Goblin (`single_ult`) skip the circle:
+  the ready button reads `WEAK ULT`, activation opens the bar preview directly,
+  and the status/tutorial copy says no ring is coming. The bar stays identical.
+- [x] **Parked preview hold** with a distinct perfect-centre marker. Covered by
+  the checked Ultimate circle VFX: the marker waits at the left edge for the
+  0.6 s preview (pulse only), then makes one sweep past the cyan perfect band in
+  `_draw_timing_meter()`.
 - [x] **Sweeping slash arc** across the room. `VfxLayer.spawn_ultimate()` draws a
   style-driven `UltimateBurstFx` arc at the room; `UltimateFx` maps each monster
   to one of six shared shapes (crescent/wave/fangs/bolt/spiral/ring), so a new

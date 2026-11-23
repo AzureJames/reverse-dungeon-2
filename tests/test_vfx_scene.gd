@@ -3,7 +3,7 @@ extends SceneTree
 ## Headless check for the two new presentation-only VFX: trap activation bursts
 ## and the ULT circle/preview view feeds. Trap effects are driven by the existing
 ## EventBus.trap_activated signal; the sim never reads the layer. Progress helpers
-## on RhythmUltimate feed RaidView's ring and preview sweep (covered in test_m2).
+## on RhythmUltimate feed RaidView's ring and parked preview hold (covered in test_m2).
 ## Run: godot --headless --path . --script res://tests/test_vfx_scene.gd
 
 var _failures: int = 0
@@ -75,6 +75,113 @@ func _run() -> void:
 	await create_timer(0.7).timeout
 	_check(_trap_fx_count(vfx) == 0, "trap effects free themselves after the burst")
 
+	# Circle feedback: the fill fades in, then better bands grow a larger target
+	# while the zone colours stay keyed to the sim's multiplier thresholds. The
+	# script comes from the live node so this SceneTree test does not compile the
+	# autoload-dependent RaidView script before the autoloads are registered.
+	var raid_view_script: Script = dungeon.get_node("RaidView").get_script()
+	_check(raid_view_script != null, "the RaidView script is available for pure checks")
+	if raid_view_script == null:
+		_finish()
+		return
+	var circle_constants: Dictionary = raid_view_script.get_script_constant_map()
+	_check(
+		is_equal_approx(
+			raid_view_script.call("circle_fill_alpha", 0.0),
+			circle_constants.get("CIRCLE_FILL_MIN_ALPHA", -1.0)
+		),
+		"the circle fill starts translucent"
+	)
+	_check(
+		is_equal_approx(
+			raid_view_script.call("circle_fill_alpha", 0.95),
+			circle_constants.get("CIRCLE_FILL_MAX_ALPHA", -1.0)
+		),
+		"the circle fill is opaque by the peak band"
+	)
+	_check(
+		raid_view_script.call("circle_fill_alpha", 0.5)
+			> raid_view_script.call("circle_fill_alpha", 0.0),
+		"the fill ramps up as the circle advances"
+	)
+	_check(
+		raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_PEAK)
+			> raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_STRONG)
+			and raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_STRONG)
+			> raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_STEADY)
+			and raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_STEADY)
+			> raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_EARLY),
+		"better bands draw a thicker circle target"
+	)
+	_check(
+		raid_view_script.call("circle_draw_radius", RhythmUltimate.CIRCLE_PEAK)
+			> raid_view_script.call("circle_draw_radius", RhythmUltimate.CIRCLE_EARLY)
+			and raid_view_script.call("circle_draw_radius", RhythmUltimate.CIRCLE_LATE)
+			== raid_view_script.call("circle_draw_radius", RhythmUltimate.CIRCLE_EARLY),
+		"the peak arc bulges outward while a late tap stays on the base ring"
+	)
+	# Band colours: red first half, yellow next, lime strong, bright-green peak,
+	# and a maroon too-late overshoot on the last sliver.
+	var early_color: Color = raid_view_script.call(
+		"circle_band_color", RhythmUltimate.CIRCLE_EARLY
+	)
+	var steady_color: Color = raid_view_script.call(
+		"circle_band_color", RhythmUltimate.CIRCLE_STEADY
+	)
+	var strong_color: Color = raid_view_script.call(
+		"circle_band_color", RhythmUltimate.CIRCLE_STRONG
+	)
+	var peak_color: Color = raid_view_script.call(
+		"circle_band_color", RhythmUltimate.CIRCLE_PEAK
+	)
+	var late_color: Color = raid_view_script.call(
+		"circle_band_color", RhythmUltimate.CIRCLE_LATE
+	)
+	_check(
+		early_color.r > 0.8 and early_color.g < 0.3 and early_color.b < 0.3,
+		"the first half of the circle reads red"
+	)
+	_check(
+		steady_color.r > 0.9 and steady_color.g > 0.8 and steady_color.b < 0.3,
+		"the next part reads yellow"
+	)
+	_check(
+		strong_color.g > 0.9 and strong_color.r > 0.3 and strong_color.r < 0.8
+			and strong_color.b < 0.4,
+		"the strong band reads lime"
+	)
+	_check(
+		peak_color.g > 0.9 and peak_color.r < 0.3 and peak_color.b < 0.5,
+		"the peak band reads bright green"
+	)
+	_check(
+		late_color.r > 0.4 and late_color.r < 0.8 and late_color.g < 0.2
+			and late_color.b < 0.3,
+		"the last few pixels read maroon as the too-late overshoot"
+	)
+	# Preview hold: the marker pulses in place and only starts moving once the
+	# one real sweep begins, so the bar never appears to run twice.
+	var pulse_start: float = raid_view_script.call("preview_marker_pulse", 0.0)
+	var pulse_mid: float = raid_view_script.call("preview_marker_pulse", 0.5)
+	var pulse_end: float = raid_view_script.call("preview_marker_pulse", 1.0)
+	_check(
+		pulse_mid > pulse_start and is_equal_approx(pulse_start, pulse_end),
+		"the parked preview marker pulses in place during the hold"
+	)
+	var spans: Dictionary = circle_constants.get("CIRCLE_BAND_SPANS", {})
+	_check(
+		float(spans[RhythmUltimate.CIRCLE_EARLY][1]) == 0.5
+			and float(spans[RhythmUltimate.CIRCLE_STEADY][0]) == 0.5
+			and float(spans[RhythmUltimate.CIRCLE_STEADY][1]) == 0.75
+			and float(spans[RhythmUltimate.CIRCLE_STRONG][0]) == 0.75
+			and float(spans[RhythmUltimate.CIRCLE_STRONG][1]) == 0.95
+			and float(spans[RhythmUltimate.CIRCLE_PEAK][0]) == 0.95
+			and float(spans[RhythmUltimate.CIRCLE_PEAK][1]) == 0.99
+			and float(spans[RhythmUltimate.CIRCLE_LATE][0]) == 0.99
+			and float(spans[RhythmUltimate.CIRCLE_LATE][1]) == 1.0,
+		"the drawn zones meet exactly at the sim's band boundaries"
+	)
+
 	_finish()
 
 
@@ -88,7 +195,7 @@ func _trap_fx_count(vfx: Node) -> int:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("VFX checks passed (trap bursts, bus wiring, cleanup).")
+		print("VFX checks passed (trap bursts, bus wiring, cleanup, circle fill cues).")
 		quit(0)
 	else:
 		push_error("VFX checks failed: %d" % _failures)

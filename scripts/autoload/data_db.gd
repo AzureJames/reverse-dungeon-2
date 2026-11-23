@@ -12,7 +12,7 @@ const REQUIRED_COSTS: PackedStringArray = ["corridor", "lock_and_key"]
 const MONSTER_FIELDS: PackedStringArray = [
 	"id", "name", "role", "hp", "attack", "speed", "attack_interval",
 	"trait", "cost", "egg_only", "splits_when_alone", "roams_between_rooms",
-	"regen", "desc"
+	"regen", "single_ult", "desc"
 ]
 const MONSTER_SPEEDS: PackedStringArray = ["slow", "med", "fast"]
 const REQUIRED_MONSTER_ROLES: PackedStringArray = ["tank", "glass_cannon", "healer"]
@@ -318,6 +318,9 @@ func _validate_monster_entry(entry: Dictionary, where: String) -> bool:
 		valid = false
 	if entry.has("roams_between_rooms") and typeof(entry["roams_between_rooms"]) != TYPE_BOOL:
 		_errors.append("DataDB: %s.roams_between_rooms must be a boolean" % where)
+		valid = false
+	if entry.has("single_ult") and typeof(entry["single_ult"]) != TYPE_BOOL:
+		_errors.append("DataDB: %s.single_ult must be a boolean" % where)
 		valid = false
 	if entry.has("regen"):
 		if not _is_number(entry["regen"]):

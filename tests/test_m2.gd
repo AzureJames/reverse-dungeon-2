@@ -34,9 +34,10 @@ func _initialize() -> void:
 	_test_bat_roaming()
 	_test_slime_split()
 	_test_perfect_ultimate()
+	_test_single_ult()
 	_test_ultimate_lapse_and_determinism()
 	if _failures == 0:
-		print("M2 logic checks passed (monsters, regen, caps, priority routing, combat, roaming bats, slime split, circle x bar ultimate).")
+		print("M2 logic checks passed (monsters, regen, caps, priority routing, combat, roaming bats, slime split, circle x bar and bar-only ultimates).")
 		quit(0)
 	else:
 		push_error("M2 logic checks failed: %d" % _failures)
@@ -507,20 +508,44 @@ func _test_perfect_ultimate() -> void:
 		"the ring starts empty at activation"
 	)
 	_check(
-		sim.ultimate.circle_progress(activation_tick + circle_length) == 1.0,
-		"the ring fills at 100%"
+		sim.ultimate.is_circle_leading(activation_tick),
+		"the ring holds still for a 0.5 s lead-in"
+	)
+	_check(
+		not sim.ultimate.is_circle_leading(
+			activation_tick + RhythmUltimateScript.CIRCLE_LEAD_TICKS
+		),
+		"the lead-in ends after 15 ticks"
+	)
+	_check(
+		sim.ultimate.circle_progress(
+			activation_tick + RhythmUltimateScript.CIRCLE_LEAD_TICKS - 1
+		) == 0.0,
+		"the ring stays empty for the whole lead-in"
+	)
+	_check(
+		sim.ultimate.is_circling(),
+		"the circle is drawn during the lead-in so its colours can be read"
+	)
+	_check(
+		sim.ultimate.circle_progress(
+			activation_tick + RhythmUltimateScript.CIRCLE_LEAD_TICKS + circle_length
+		) == 1.0,
+		"the ring fills at 100% after the lead-in"
 	)
 	_check(
 		not sim.ultimate.is_circle_hint_visible(activation_tick),
-		"the click cue is hidden early"
+		"the tap cue is hidden in the lead-in"
 	)
 	var hint_tick: int = ceili(float(circle_length) * RhythmUltimateScript.CIRCLE_HINT_PROGRESS)
 	_check(
-		sim.ultimate.is_circle_hint_visible(activation_tick + hint_tick),
-		"the click cue appears two thirds through"
+		sim.ultimate.is_circle_hint_visible(
+			activation_tick + RhythmUltimateScript.CIRCLE_LEAD_TICKS + hint_tick
+		),
+		"the tap cue appears halfway through"
 	)
 	var peak_ticks: int = ceili(0.95 * float(circle_length))
-	for _index in peak_ticks:
+	for _index in RhythmUltimateScript.CIRCLE_LEAD_TICKS + peak_ticks:
 		sim.step()
 	_check(sim.ultimate.is_circling(), "the circle is still live in the peak band")
 	var circle_result: Dictionary = sim.tap_ultimate()
@@ -538,7 +563,7 @@ func _test_perfect_ultimate() -> void:
 	_check(sim.ultimate.is_previewing(), "the circle hands off to the preview")
 	var preview_started: int = int(sim.ultimate.room_info(1).get("meter_tick", -1))
 	_check(
-		preview_started == activation_tick + peak_ticks,
+		preview_started == activation_tick + RhythmUltimateScript.CIRCLE_LEAD_TICKS + peak_ticks,
 		"the preview starts at the circle tap, not at full fill"
 	)
 	_check(sim.ultimate.meter_progress(sim.tick) == 0.0, "the meter stays hidden in preview")
@@ -546,13 +571,13 @@ func _test_perfect_ultimate() -> void:
 	_check(str(sim.input_log[1].get("type", "")) == "circle", "the circle tap has its own log row")
 	_check(
 		sim.ultimate.preview_progress(preview_started) == 0.0,
-		"the preview sweep starts at the left edge"
+		"the preview hold starts parked at the left edge"
 	)
 	_check(
 		sim.ultimate.preview_progress(
 			preview_started + RhythmUltimateScript.PREVIEW_TICKS - 1
 		) > 0.9,
-		"the preview sweep reaches the right edge before the tap window"
+		"the preview hold advances without starting the sweep"
 	)
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
 		sim.step()
@@ -592,6 +617,60 @@ func _test_perfect_ultimate() -> void:
 	_check(int(sim.summary().get("theft", -1)) == 0, "the ultimate prevents the theft")
 
 
+## Weak-ult monsters (Slime/Bat/Goblin in the live roster) skip the circle but
+## keep the same bar preview, bands, and damage as every other defender.
+func _test_single_ult() -> void:
+	var graph = DungeonGraphScript.new()
+	var run = DungeonRunScript.new(0, 120)
+	var defs: Dictionary = _defs()
+	defs["skeleton"] = MonsterDefScript.from_dict({
+		"id": "skeleton", "name": "Skeleton", "role": "tank", "hp": 30,
+		"attack": 5, "speed": "med", "attack_interval": 1.0,
+		"trait": "revives", "cost": 35, "regen": 1.0, "single_ult": true,
+	})
+	var build = BuildSystemScript.new(graph, run, COSTS, defs)
+	_check(build.place_monster(1, "skeleton"), "weak-ult room gets a skeleton")
+	var hero = HeroStateScript.peasant(1)
+	var heroes: Array[HeroState] = [hero]
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	_check(sim.start(), "the weak-ult raid starts")
+	var guard: int = 0
+	while sim.ultimate.ready_room() != 1 and guard < 500:
+		sim.step()
+		guard += 1
+	_check(sim.ultimate.ready_room() == 1, "the weak-ult room charges")
+	_check(not sim.ultimate.uses_circle(1), "a weak-ult room skips the circle")
+	_check(sim.ultimate.uses_circle(999), "unknown rooms still hint a circle")
+	_check(sim.activate_ultimate(1), "the weak ult activates")
+	_check(
+		sim.ultimate.state_for(1) == RhythmUltimateScript.RoomState.PREVIEW,
+		"activation opens the bar preview directly"
+	)
+	_check(not sim.ultimate.is_circling(), "no circle phase runs")
+	_check(sim.ultimate.circle_ticks(1) == 0, "no circle RNG is rolled")
+	_check(sim.ultimate.circle_progress(sim.tick) == 0.0, "the ring stays empty")
+	_check(sim.input_log.size() == 1, "only activation is logged so far")
+	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
+		sim.step()
+	_check(sim.tap_ultimate().is_empty(), "the first tap is ignored in preview")
+	sim.step()
+	for _index in RhythmUltimateScript.METER_CENTER_TICKS:
+		sim.step()
+	var result: Dictionary = sim.tap_ultimate()
+	_check(
+		str(result.get("band", "")) == RhythmUltimateScript.BAND_PERFECT,
+		"the bar still resolves as a normal band"
+	)
+	_check(float(result.get("circle_mult", 0.0)) == 1.0, "a weak ult carries no circle bonus")
+	_check(int(result.get("damage", 0)) == 26, "weak-ult perfect is ATK x3 x1 x1.75")
+	_check(bool(result.get("single_ult", false)), "the bar result is flagged single_ult")
+	_check(sim.input_log.size() == 2, "activation and bar tap are logged")
+	for row in sim.input_log:
+		_check(str(row.get("type", "")) != "circle", "a weak ult never logs a circle row")
+	_check(hero.state == HeroStateScript.State.DOWNED, "the weak ult can still kill")
+	_check(sim.ultimate.hits == 1 and sim.ultimate.misses == 0, "the bar is a normal hit")
+
+
 func _test_ultimate_lapse_and_determinism() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
@@ -629,14 +708,19 @@ func _test_ultimate_lapse_and_determinism() -> void:
 	_check(preview.is_circling(), "the active room is circling")
 	_check(preview.state_for(1) == RhythmUltimateScript.RoomState.CIRCLE, "the bar is not up yet")
 	_check(preview.meter_progress(0) == 0.0, "the meter stays hidden during the circle")
-	var early_tap: Dictionary = twin.tap(0)
-	_check(str(early_tap.get("type", "")) == "circle", "a tap during the circle is tappable")
+	var lead_tap: Dictionary = twin.tap(0)
+	_check(lead_tap.is_empty(), "a tap during the lead-in is ignored")
+	_check(twin.is_circling(), "an ignored lead-in tap leaves the circle running")
+	var early_tap: Dictionary = twin.tap(RhythmUltimateScript.CIRCLE_LEAD_TICKS)
+	_check(str(early_tap.get("type", "")) == "circle", "a tap after the lead-in is tappable")
 	_check(
 		str(early_tap.get("circle_band", "")) == RhythmUltimateScript.CIRCLE_EARLY,
-		"an immediate tap is 1x"
+		"an immediate tap once the ring moves is 1x"
 	)
 	_check(twin.is_previewing(), "an early tap still opens the preview")
-	var circle_events: Array[Dictionary] = preview.advance(circle)
+	var circle_events: Array[Dictionary] = preview.advance(
+		RhythmUltimateScript.CIRCLE_LEAD_TICKS + circle
+	)
 	_check(circle_events.size() == 1, "a filled circle reports once")
 	_check(
 		str(circle_events[0].get("type", "")) == "circle",
@@ -652,19 +736,25 @@ func _test_ultimate_lapse_and_determinism() -> void:
 		str(preview.room_info(1).get("circle_band", "")) == RhythmUltimateScript.CIRCLE_LATE,
 		"the room remembers the late circle"
 	)
-	_check(preview.tap(circle).is_empty(), "a tap during preview is ignored")
+	_check(
+		preview.tap(RhythmUltimateScript.CIRCLE_LEAD_TICKS + circle).is_empty(),
+		"a tap during preview is ignored"
+	)
 	_check(
 		preview.state_for(1) == RhythmUltimateScript.RoomState.PREVIEW,
 		"an ignored tap leaves the preview running"
 	)
-	var sweep_events: Array[Dictionary] = preview.advance(circle + RhythmUltimateScript.PREVIEW_TICKS)
+	var sweep_events: Array[Dictionary] = preview.advance(
+		RhythmUltimateScript.CIRCLE_LEAD_TICKS + circle + RhythmUltimateScript.PREVIEW_TICKS
+	)
 	_check(sweep_events.is_empty(), "the preview transitions without a miss")
 	_check(
 		preview.state_for(1) == RhythmUltimateScript.RoomState.METER,
 		"the sweep starts after the shortened preview"
 	)
 	var expiry_events: Array[Dictionary] = preview.advance(
-		circle + RhythmUltimateScript.PREVIEW_TICKS + RhythmUltimateScript.METER_TICKS
+		RhythmUltimateScript.CIRCLE_LEAD_TICKS + circle
+			+ RhythmUltimateScript.PREVIEW_TICKS + RhythmUltimateScript.METER_TICKS
 	)
 	_check(expiry_events.size() == 1, "an unused sweep expires once")
 	_check(preview.misses == 1, "the expired sweep is a miss")
@@ -691,7 +781,9 @@ func _run_ultimate_raid() -> Dictionary:
 		guard += 1
 	sim.activate_ultimate(1)
 	var circle_length: int = sim.ultimate.circle_ticks(1)
-	for _index in ceili(0.95 * float(circle_length)):
+	for _index in (
+		RhythmUltimateScript.CIRCLE_LEAD_TICKS + ceili(0.95 * float(circle_length))
+	):
 		sim.step()
 	sim.tap_ultimate()  # peak circle
 	for _index in (

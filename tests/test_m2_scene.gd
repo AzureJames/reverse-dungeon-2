@@ -86,6 +86,17 @@ func _run() -> void:
 	_check(data.get_monster_def("slime").regen == 1.0, "slime regenerates 1 HP/s")
 	_check(data.get_monster_def("zombie").regen == 3.5, "zombie regenerates 3.5 HP/s")
 	_check(data.get_monster_def("bat").regen == 1.0, "bat regenerates 1 HP/s")
+	var weak_ult_ids: Array[String] = ["slime", "bat", "goblin"]
+	for def_id in defs:
+		var weak: bool = weak_ult_ids.has(str(def_id))
+		_check(
+			data.get_monster_def(str(def_id)).single_ult == weak,
+			"%s carries the expected single/double ult flag" % def_id
+		)
+		_check(
+			("Weak ult." in data.get_monster_def(str(def_id)).desc) == weak,
+			"%s description advertises a weak ult only when it has one" % def_id
+		)
 
 	_check(state.phase == state.Phase.BUILD, "the scene starts in build")
 	_check(state.run.gold == 120, "the run starts with 120g")
@@ -182,17 +193,23 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.raid.ultimate.active_room() == 1, "a click opens the ultimate circle")
 	_check(state.raid.ultimate.is_circling(), "the circle is tappable before the bar")
+	controller._handle_click()
+	_check("Watch the circle" in status_label.text, "a lead-in tap explains the look window")
+	_check(state.raid.ultimate.is_circling(), "the lead-in tap leaves the ring running")
 	raid_view.queue_redraw()
 	await process_frame  # draw the circle ring once while the sim is paused
 	var circle_length: int = state.raid.ultimate.circle_ticks(1)
-	var hint_tick: int = ceili(float(circle_length) * RhythmUltimateScript.CIRCLE_HINT_PROGRESS)
+	var lead: int = RhythmUltimateScript.CIRCLE_LEAD_TICKS
+	var hint_tick: int = (
+		lead + ceili(float(circle_length) * RhythmUltimateScript.CIRCLE_HINT_PROGRESS)
+	)
 	for _index in hint_tick:
 		state.raid.step()
 	_check(
 		state.raid.ultimate.is_circle_hint_visible(state.raid.tick),
-		"the click/Space cue appears two thirds through"
+		"the tap cue appears halfway through"
 	)
-	var peak_tick: int = ceili(0.95 * float(circle_length))
+	var peak_tick: int = lead + ceili(0.95 * float(circle_length))
 	for _index in peak_tick - hint_tick:
 		state.raid.step()
 	controller._handle_click()
@@ -203,7 +220,7 @@ func _run() -> void:
 	)
 	_check("PEAK" in status_label.text, "the HUD reports the circle multiplier")
 	raid_view.queue_redraw()
-	await process_frame  # draw the preview sweep once while the sim is paused
+	await process_frame  # draw the parked preview once while the sim is paused
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
 		state.raid.step()
 	controller._handle_click()

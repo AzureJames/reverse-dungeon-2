@@ -46,7 +46,7 @@ func _run() -> void:
 		return
 	_check(panel.visible, "the welcome hint opens on the first BUILD board")
 	_check(hud.tutorial_title.text == "YOU ARE THE DUNGEONKEEPER", "the welcome hint explains the no-player rule")
-	_check("Hoard is your health" in hud.tutorial_body.text, "the welcome hint names the Hoard as health")
+	_check("Protect your hoard!" in hud.tutorial_body.text, "the welcome hint names the Hoard as health")
 	_check(
 		panel.get_global_rect().get_center().distance_to(Vector2(root.size) * 0.5) < 1.0,
 		"the tutorial banner sits at screen centre"
@@ -72,16 +72,16 @@ func _run() -> void:
 	_check(hud._tutorial_queue.size() == 1, "the new hint waits in the queue")
 	_check(hud.dismiss_tutorial(), "a click dismisses the live card")
 	_check(hud.dismiss_tutorial(), "the queued card pops in")
-	_check(hud.tutorial_title.text == "PICK A STOCK CARD FIRST", "a blind room click explains stock picking")
+	_check(hud.tutorial_title.text == "PICK A MONSTER FIRST", "a blind room click explains stock picking")
 
 	# Controller triggers, in the order a confused player would hit them.
 	controller._update_hover_at(state.graph.edge_rect_px(4, 5).get_center())
 	_advance_tutorial(hud)
-	_check(hud.tutorial_title.text == "BUY CORRIDORS ON THE GAPS", "hovering an unbought gap explains corridors")
+	_check(hud.tutorial_title.text == "CONNECTING ROOMS", "hovering an unbought gap explains corridors")
 
 	hud.monster_egg_buttons["slime"].pressed.emit()
 	_advance_tutorial(hud)
-	_check(hud.tutorial_title.text == "EGGS ARE FRAGILE DEFENDERS", "picking an egg explains the hatch gamble")
+	_check(hud.tutorial_title.text == "EGGS ARE FRAGILE", "picking an egg explains the hatch gamble")
 
 	hud.lock_button.pressed.emit()
 	_advance_tutorial(hud)
@@ -93,7 +93,7 @@ func _run() -> void:
 
 	controller._on_trap_revealed(1, "spike_pit", 0)
 	_advance_tutorial(hud)
-	_check(hud.tutorial_title.text == "TRAPS CANNOT BE DISARMED", "trap detection explains that it only steps around")
+	_check(hud.tutorial_title.text == "DWARVES MAY DETECT TRAPS", "trap detection explains dwarf detection")
 
 	controller._on_lock_blocked(0, 1)
 	_advance_tutorial(hud)

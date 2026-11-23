@@ -40,6 +40,8 @@ var room_id: int = -1
 var regen: float = 1.0
 var regen_milli_per_second: int = 0
 var regen_milli_accumulator: int = 0
+## Weak ult (Slime/Bat/Goblin): bar only, no circle phase (§10 PLAN.md).
+var single_ult: bool = false
 ## Optional combat-module fields (§16.2). Zero/false is the base-game default;
 ## only an enabled module may attach non-default values at raid start.
 var armor: int = 0
@@ -82,6 +84,7 @@ func _init(def: MonsterDef, p_room_id: int, p_instance_id: int) -> void:
 	speed_tiles = float(SPEED_TILES.get(speed, 3.0))
 	regen = maxf(0.0, def.regen)
 	regen_milli_per_second = roundi(regen * 1000.0)
+	single_ult = def.single_ult
 
 
 func is_alive() -> bool:

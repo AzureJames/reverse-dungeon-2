@@ -12,7 +12,9 @@ exist. M1 adds deterministic A* room routing, Hoard theft, instant teleport-out,
 and raid playback. M2 adds the monster roster, room content caps, stationary
 combat with passive per-second monster regen and roaming bats, the rhythm
 ultimate, build-mode monster placement, `UnitView`, the 2.0x party-follow raid
-camera, and priority-weighted hero routing. The wave slice adds all five hero
+camera, and priority-weighted hero routing (now with per-archetype strategies:
+peasant/dwarf avoid, fighter seeks guards, wizard rolls a seeded random route,
+cleric follows a party member). The wave slice adds all five hero
 archetypes, L1-L5 scripted parties, bosses at 5/10/15/20, and RESULTS→BUILD level
 advancement. M3 adds the Hoard economy: linear
 `10g x hero level` kill bounties paid into the same pile as theft, an empty-Hoard
@@ -184,7 +186,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
 ├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red)
 ├── UnitView (Node2D, z_index=3)      ← unit_view.gd (placed monsters + HP; new tokens land with a squash; live SELL button has a looping forge gleam; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; defender_position() anchors the raid reticle)
-├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ULT circle ring/band marks/2-3 cue/preview sweep/button/meter, circle + bar verdicts, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura from RaidFx envelopes)
+├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, circle + bar verdicts, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura from RaidFx envelopes)
 ├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID; tiny event-driven offset shake
 ├── UI (CanvasLayer)
@@ -214,8 +216,8 @@ purchased links add a gold gap streak, side-by-side uses 3 rows, stacked adds a
 top lintel row, and sales/new runs clear stale sprites while the graph keeps a
 valid entrance→Hoard path; `UnitView` draws monsters and incubating
 eggs, `RaidView` draws heroes, the flashing ultimate button, the tappable ULT
-circle ring with band marks and a 2/3 click cue, the preview sweep, and the timing
-meter, and the runtime `VfxLayer` draws transient
+circle ring with red/yellow/lime/bright-green peak/maroon overshoot bands, a large shadowed CIRCLE / TAP / SPACE label and halfway cue, the parked preview hold, and the
+timing meter, and the runtime `VfxLayer` draws transient
 damage/coin labels, verdicts, a style-driven ULT sweep arc, a screen-edge ULT
 vignette, egg bursts, and trap activation flourishes above the views but below
 the HUD. The same registry pattern drives the new egg/raid cues:
@@ -399,8 +401,9 @@ hero attack and is never read by the sim; the boss-flag/style pair selects the
 sweep arc and vignette and arms a presentation-only perfect hitstop:
 `_ult_freeze_frames` is consumed in `_process()` before the sim steps, so ticks,
 damage, and gold are untouched. `RaidView` reads
-`RhythmUltimate.circle_progress()` / `is_circle_hint_visible()` /
-`preview_progress()` for the ULT ring, 2/3 cue, and preview sweep. The HUD tab wipe, card hover lift, selected
+`RhythmUltimate.circle_progress()` / `is_circle_leading()` /
+`is_circle_hint_visible()` / `preview_progress()` for the ULT ring, lead-in
+hold, halfway cue, and parked preview pulse. The HUD tab wipe, card hover lift, selected
 sheen, press squash, reserve pop, hatched-header drop, egg-status pulse, Souls count-up, and seed-copy flash need no bus event:
 `hud.gd` animates the
 list `_select_tab()` has already made visible, the cards already created by its
@@ -513,7 +516,7 @@ M0 shapes (later fields join with their systems):
   The target still moves the table into `data/waves.json`.
 - `MonsterDef` / `MonsterState` (M2): the immutable roster row and the placed
   instance (`instance_id`, `def_id`, `hp`, `room_id`, `attack_cooldown_ticks`,
-  `state`, `splits_when_alone`). The roster's `regen` (HP/s) is applied once per
+  `state`, `splits_when_alone`, `single_ult`). The roster's `regen` (HP/s) is applied once per
   second by `MonsterState.apply_regen_second()`; thousandths carry between
   seconds so 0.5 HP/s heals 1 HP every two seconds, and healing caps at
   `max_hp`. Monsters are stationary except bats: a roamer carries
@@ -675,6 +678,19 @@ hop between corridor-linked unlocked rooms (avoiding an immediate backtrack when
 another option exists); a bat is untargetable in flight and returns to its lair
 at RESULTS→BUILD.
 
+**Per-archetype strategies (§10):** `HeroState.ARCHETYPES` carries a `path` row
+(`avoid` / `seek` / `random` / `follow`) copied to `HeroState.path_strategy`.
+`Pathfinder.find_path()` takes an optional strategy: `seek` gives monster rooms
+priority **+1** (free entry), so fighters charge guards; the default `avoid`
+keeps the peasant/dwarf weights. `Pathfinder.find_random_path()` takes the
+raid's seeded `_path_rng` and random-walks corridor-linked rooms that can still
+reach the goal, capped at the shortest route **+4 rooms**, then finishes on the
+direct path — the wizard's route. `RaidSim.start()` routes non-followers first
+and has each cleric copy the first party member's route (a lone cleric rolls the
+random route). Key-run and post-unlock reroutes reuse the hero's strategy; a
+follower falls back to `avoid` because its leader may be elsewhere. Bosses
+inherit the archetype strategy.
+
 ### 7.4 Run end, win, and Souls
 
 `spawned_count` is captured at wave spawn. At raid end, `gold <= 0` is
@@ -708,18 +724,35 @@ card, and gated stock cards that show their Souls unlock price in purple.
 
 The eligible room/monster is chosen when the room charges (highest ATK, ties by
 cost, then placement id). The first hero entry into a room with a living monster
-opens a **4 s ready window**; activation starts a seeded **20–30 tick (0.67–1 s)
-circle** (flagged floor so every band is reachable). The first tap locks a circle
-band — early x1 / steady x1.5 / strong x2 / peak x2.5 at 95–99%; the click/Space
-cue appears at 2/3 and 100% is **too late** (x1, no bonus but the bar still runs).
-That tap opens a **0.6 s preview** (further taps ignored), then a **1 s sweep**
-centred at 0.5 s; the second tap picks the bar band: perfect 175% / good 115% /
+opens a **4 s ready window**; activation first holds the ring at zero fill for a
+**0.5 s lead-in** (`CIRCLE_LEAD_TICKS = 15`, taps ignored so the bands read), then
+starts a seeded **20–30 tick (0.67–1 s) circle** (flagged floor so every band is
+reachable). `circle_progress()` subtracts the lead-in, so the ring reads empty
+until the sweep begins and the timeout uses `meter_tick + lead + circle_ticks`.
+The first tap locks a circle band — early x1 / steady x1.5 / strong x2 / peak
+x2.5 at 95–99%; the red/yellow/lime/bright-green/maroon bands are pure view
+constants (`CIRCLE_COLOR_*`; maroon begins at 99% as the too-late overshoot),
+and the **TAP / SPACE** cue appears **halfway** (`CIRCLE_HINT_PROGRESS = 0.5`)
+in a larger shadowed label. 100% is **too late** (x1, no bonus but the bar still runs).
+That tap opens a **0.6 s parked preview** — the marker waits at the start and
+only pulses (further taps ignored) — then a **1 s sweep** centred at 0.5 s; the
+second tap picks the bar band: perfect 175% / good 115% /
 baseline 100%, with window widths from the monster's price tier
 (chaff/mid/elite). Damage is `round(ATK × 3 × circle × band)`. The activation,
 circle tap (or too-late timeout), and bar tap are appended to `input_log` as
 `{type, tick, room_id, ...}` rows; an expired ready window or sweep appends a
 miss event. Replays feed the same log back in. Eggs do not charge the ultimate —
 only a living monster does (flagged).
+
+`MonsterDef.single_ult` (copied to `MonsterState`, default false) marks **weak
+ults**: Slime/Bat/Goblin are true, so `RhythmUltimate.activate()` moves them
+straight to `PREVIEW` (no RNG roll, `circle_ticks() == 0`, no `circle` log row)
+while every monster still gets the same bar bands. `uses_circle(room_id)` is the
+view's read-only guard (unknown rooms default true) and the bar log row carries
+`single_ult`. `RaidView` draws the circle as a band-coloured track whose fill
+ramps translucent→opaque and thickens/bulges into an oversized peak bracket;
+the pure `circle_fill_alpha()` / `circle_fill_width()` /
+`circle_draw_radius()` helpers keep that math testable without stepping the sim.
 
 ### 7.6 Current slice (M2–M6)
 
@@ -843,7 +876,8 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Milestone | the “done when” column in `PLAN.md` §14, one acceptance per M |
 | M0 (shipped) | `tests/test_m0.gd` (board, starting L, corridor unlocks, gating, gold) + `tests/test_m0_scene.gd` (HUD, clicks, new run) |
 | M1 (shipped) | `tests/test_m1.gd` (A* + tie-break, theft cap, raid determinism, teleport-out) + `tests/test_m1_scene.gd` (Space start, HUD, results hold/fade, no Continue, direct return to level-2 BUILD, reset) |
-| M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, circle × bar ultimate with seeded 20–30 tick circle, band edges, 2/3 cue, too-late timeout, 0.6 s preview, lapse + determinism) + `tests/test_m2_scene.gd` (data load + regen values, full 12-monster roster with Buy Monster/Buy Egg rows, four tabs/no EGGS tab, Dragon Whelp Buy Egg only, placement HUD, combat, two-tap peak × perfect ultimate, results→BUILD slime split/full-HP restore, roaming bat placement) |
+| M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, circle × bar ultimate with seeded 20–30 tick circle, 0.5 s still-lead-in (ignored taps, empty ring), band edges, halfway cue, too-late timeout, 0.6 s parked preview, lapse + determinism, bar-only single ult without a circle roll) + `tests/test_m2_scene.gd` (data load + regen values, full 12-monster roster with Buy Monster/Buy Egg rows, four tabs/no EGGS tab, Dragon Whelp Buy Egg only, placement HUD, combat, two-tap peak × perfect ultimate, results→BUILD slime split/full-HP restore, roaming bat placement) |
+| Hero strategies (shipped) | `tests/test_hero_strategy.gd` (archetype strategy rows incl. dwarf=peasant and boss inheritance, `seek` free monster entry flips an equal-length route onto the guard, seeded wizard walk bounded to shortest+4 with corridor/blocked-edge validity, cleric copies the leader or rolls random when alone, RaidSim assigns per-hero routes) |
 | Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows with full-width stat/description footers, placement spending, START NEXT WAVE starts the raid directly) |
 | Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only forged SELL button on monster/trap/corridor hover, token/glyph/gap click pins it, button click refunds 50% base price with 1g floor, disabled cut-edge corridor, item loss, eggs non-sellable, no affordance in RAID) |
 | Corridor sprite (shipped) | `tests/test_corridor_sprite_scene.gd` (one sprite per graph corridor including the free starting L; no baked connector tiles remain and the Hoard is still reachable; side-by-side 3-row and stacked 2-row lintel variants snapped to the tile grid; gold purchase streak only on bought links; sale removes just that sprite; new run clears bought sprites) |
@@ -857,7 +891,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Reserve deploy arrow (shipped) | `tests/test_reserve_deploy_arrow_scene.gd` (dotted arc lifts above the straight line and fades at both ends, reserve card exposes a screen anchor, deploying the hatched monster spawns the arc, deploy stays free and in BUILD) |
 | Egg UX (shipped) | `tests/test_egg_ux_scene.gd` (Buy Egg hover grows the row and expands/collapses the days-till-hatch + fragile/no-refund/no-hatch warning, tooltips keep it after level refresh, BUILD room tooltip/help repeat it, empty rooms do not, eggs remain non-sellable, RAID clears the row detail) |
 | Tutorial banner (shipped) | `tests/test_tutorial_scene.gd` (centre-screen click-through card, welcome copy, one-shot keys, controller triggers for stock/corridor/egg/lock/routing/ULT/traps/low Hoard, overlapping hints queue, click dismissal, timed fade, reset on fresh run) |
-| Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT circle/cue/preview progress feeds and one drawn frame in each state) |
+| Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup, circle fill alpha/width/radius and band-span alignment helpers) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT circle/cue/preview progress feeds, one drawn frame in each state, and weak-ult flag/description checks) |
 | Ultimate VFX (shipped) | `tests/test_ultimate_fx.gd` (all 12 monster->style/shape rows, null/unknown fallback, living-carrier selection, perfect/good/miss band profiles, gold vs muted gray vignette, pure band coverage + alpha helpers, style-driven burst + vignette spawns, miss draws no arc, controller `ultimate_resolved` wiring, two-frame perfect hold consumed without touching gold/phase, style captured at charge, run-boundary clear, self-cleanup) |
 | Results / transition VFX (shipped) | `tests/test_results_fx.gd` (pure summary/ticker/banner/particle/row envelopes, sequential HUD readouts and next-level banner, purple Souls award flip + VICTORY pulse, motes on the layer above the fade, VICTORY burst, staggered board shutters tracking the reveal clock, `raid_ended` controller wiring for RESULTS/RUN_END, cleanup on reset/fresh run, no gold/phase/summary changes) |
 | Egg / raid VFX (shipped) | `tests/test_egg_raid_fx.gd` (EggFx shimmer/crack/ready-glow/NO-HATCH envelopes, RaidFx archetype rows + boss overrides and reticle/boss/death/coin math, shared FxMath pulses/loops/overshoot/particles and HitFx entry/decay/scale/flash delegates, typed VFX spawns and clock advancement, `wave_spawned` boss entry tracking and clock reset, `hero_attacked` GameState re-emission, controller wiring for attack arcs/hero+monster deaths/egg NO HATCH, shared hero/target anchors and reticle fallback, no gold/level/phase changes) |

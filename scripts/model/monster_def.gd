@@ -17,6 +17,9 @@ var trait_text: String = ""
 var cost: int = 0
 var egg_only: bool = false
 var regen: float = 0.0
+## Weak-ult monsters skip the circle phase; the timing bar still fires for
+## every monster (§10 PLAN.md). Defaults to false (= double ult).
+var single_ult: bool = false
 var desc: String = ""
 
 ## Slime-style growth: at the next build phase, a living instance that was
@@ -43,5 +46,6 @@ static func from_dict(data: Dictionary) -> MonsterDef:
 	monster.splits_when_alone = bool(data.get("splits_when_alone", false))
 	monster.roams_between_rooms = bool(data.get("roams_between_rooms", false))
 	monster.regen = float(data.get("regen", 1.0))
+	monster.single_ult = bool(data.get("single_ult", false))
 	monster.desc = str(data.get("desc", ""))
 	return monster

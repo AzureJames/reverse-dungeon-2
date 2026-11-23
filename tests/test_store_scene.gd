@@ -354,7 +354,7 @@ func _run() -> void:
 	)
 	_check(
 		slime_description != null
-		and slime_description.text.ends_with("Splits if it survives."),
+		and slime_description.text.ends_with("Splits if it survives. Weak ult."),
 		"the footer ends with the slime description"
 	)
 	_check(

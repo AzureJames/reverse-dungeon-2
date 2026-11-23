@@ -5,14 +5,18 @@ extends RefCounted
 ## ultimate once per raid (§10 PLAN.md).
 ##
 ## Charge trigger (M2/M10): the first hero entry into a room with a living
-## monster opens a 4 s ready window. Activating starts the **circle phase**: a
-## seeded 20-30 tick ring fills around the room, and a click/Space during it
-## locks a circle multiplier (1x / 1.5x / 2x / 2.5x; 100% is too late and gives
-## no bonus). The circle hands off to a 0.6 s preview and then the 1 s sweep,
-## where a second tap picks perfect / good / baseline. The two multipliers
-## multiply: ATK x 3 x circle x bar. A missed circle never spends the room — the
-## bar still runs — but a lapsed ready window or sweep is a miss. Timing is in
-## 30 Hz ticks so the whole system stays deterministic and headless-testable.
+## monster opens a 4 s ready window. Activating starts the **circle phase**: the
+## colour-coded ring appears and holds still for 0.5 s so it can be read, then a
+## seeded 20-30 tick fill sweeps around it. A tap once the fill starts locks a
+## circle multiplier (1x / 1.5x / 2x / 2.5x; 100% is too late and gives no
+## bonus); the TAP / SPACE cue appears halfway through. The circle hands off to a
+## 0.6 s preview where the bar marker stays parked at the start, then the 1 s
+## sweep, where a second tap picks perfect / good / baseline. The two
+## multipliers multiply: ATK x 3 x circle x bar. Weak-ult monsters
+## (Slime/Bat/Goblin) skip the circle entirely and go straight to the bar, which
+## every monster gets. A missed circle never spends the room — the bar still
+## runs — but a lapsed ready window or sweep is a miss. Timing is in 30 Hz ticks
+## so the whole system stays deterministic and headless-testable.
 
 enum RoomState { DORMANT, READY, CIRCLE, PREVIEW, METER, SPENT }
 
@@ -22,11 +26,16 @@ const READY_TICKS: int = 4 * TICKS_PER_SECOND
 ## now 20 so every band (including the 95-99% peak) is reachable. Flagged tweak.
 const CIRCLE_MIN_TICKS: int = 20
 const CIRCLE_MAX_TICKS: int = 30
+## The ring is drawn but held at zero fill for 0.5 s after activation so the
+## colour bands can be read before the sweep. Taps in the hold are ignored, the
+## same courtesy already extended to the parked bar preview. Flagged tweak.
+const CIRCLE_LEAD_TICKS: int = 15
 const PREVIEW_TICKS: int = 18
 const METER_TICKS: int = 1 * TICKS_PER_SECOND
 const METER_CENTER_TICKS: int = 15
-## The click/Space hint appears two thirds of the way through the circle.
-const CIRCLE_HINT_PROGRESS: float = 2.0 / 3.0
+## The TAP / SPACE cue shows at the halfway mark (the start of the yellow band)
+## rather than the old two-thirds mark, so the prompt matches the readable ring.
+const CIRCLE_HINT_PROGRESS: float = 0.5
 
 ## Circle bands, in fill order. `late` is the 100% timeout: no bonus, but the
 ## bar still starts, so it carries the same 1x multiplier as `early`.
@@ -76,8 +85,8 @@ const GOOD_WINDOW_MS: Dictionary = {
 	"elite": 150,
 }
 
-## room_id -> {room, monster, state, ready_tick, meter_tick, circle_ticks,
-## circle_band, circle_mult, perfect_half, good_half}
+## room_id -> {room, monster, single_ult, state, ready_tick, meter_tick,
+## circle_ticks, circle_band, circle_mult, perfect_half, good_half}
 var _entries: Dictionary = {}
 var _meter_room: int = -1
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -102,6 +111,7 @@ func _init(graph: DungeonGraph, rng: RandomNumberGenerator = null) -> void:
 		_entries[room_id] = {
 			"room": room,
 			"monster": monster,
+			"single_ult": monster.single_ult,
 			"state": RoomState.DORMANT,
 			"ready_tick": -1,
 			"meter_tick": -1,
@@ -173,12 +183,29 @@ func active_room() -> int:
 	return _meter_room
 
 
-## True while the tappable circle is filling, before the preview bar appears.
+## Double-ult rooms get the circle first; weak-ult rooms go straight to the
+## bar. Unknown rooms default to double so the ready hint stays conservative.
+func uses_circle(room_id: int) -> bool:
+	if not _entries.has(room_id):
+		return true
+	return not bool((_entries[room_id] as Dictionary).get("single_ult", false))
+
+
+## True while the circle is on screen, including its opening lead-in hold.
 func is_circling() -> bool:
 	if _meter_room == -1:
 		return false
 	var entry: Dictionary = _entries[_meter_room]
 	return int(entry["state"]) == RoomState.CIRCLE
+
+
+## True during the 0.5 s lead-in: the ring is visible but has not started
+## filling, so taps are ignored while the colour bands are being read.
+func is_circle_leading(now: int) -> bool:
+	if not is_circling():
+		return false
+	var started: int = int((_entries[_meter_room] as Dictionary)["meter_tick"])
+	return now < started + CIRCLE_LEAD_TICKS
 
 
 ## Seeded circle length in ticks; 0 for a room that has not been activated.
@@ -188,7 +215,7 @@ func circle_ticks(room_id: int) -> int:
 	return int((_entries[room_id] as Dictionary).get("circle_ticks", 0))
 
 
-## The click/Space cue appears at 2/3 of the fill. Pure read for the raid view.
+## The TAP / SPACE cue appears halfway through the fill. Pure read for the view.
 func is_circle_hint_visible(now: int) -> bool:
 	return is_circling() and circle_progress(now) >= CIRCLE_HINT_PROGRESS
 
@@ -223,16 +250,17 @@ func is_previewing() -> bool:
 	return int(entry["state"]) == RoomState.PREVIEW
 
 
-## Starts the seeded circle before the timing bar. Only one room can be active
-## at a time. A tap during the circle locks its multiplier; a tap during the
-## preview is ignored.
+## Starts the seeded circle before the timing bar. Weak-ult monsters skip it
+## and open the preview directly (no RNG roll is consumed). Only one room can be
+## active at a time; a tap during the preview is always ignored.
 func activate(room_id: int, now: int) -> bool:
 	if _meter_room != -1 or not is_ready(room_id):
 		return false
 	var entry: Dictionary = _entries[room_id]
-	entry["state"] = RoomState.CIRCLE
+	var has_circle: bool = uses_circle(room_id)
+	entry["state"] = RoomState.CIRCLE if has_circle else RoomState.PREVIEW
 	entry["meter_tick"] = now
-	entry["circle_ticks"] = _next_circle_ticks()
+	entry["circle_ticks"] = _next_circle_ticks() if has_circle else 0
 	entry["circle_band"] = CIRCLE_EARLY
 	entry["circle_mult"] = 1.0
 	_meter_room = room_id
@@ -252,6 +280,8 @@ func tap(now: int) -> Dictionary:
 		return {}
 	var monster: MonsterState = entry["monster"]
 	if state == RoomState.CIRCLE and monster != null and monster.is_alive():
+		if is_circle_leading(now):
+			return {}  # the lead-in is a look window, not a tappable beat
 		var band: String = circle_band_for(circle_progress(now))
 		entry["circle_band"] = band
 		entry["circle_mult"] = circle_multiplier_for(band)
@@ -307,7 +337,7 @@ func advance(now: int) -> Array[Dictionary]:
 				_meter_room = -1
 				misses += 1
 				events.append(_miss_event(room_id, now))
-			elif now >= int(entry["meter_tick"]) + int(entry["circle_ticks"]):
+			elif now >= int(entry["meter_tick"]) + CIRCLE_LEAD_TICKS + int(entry["circle_ticks"]):
 				# 100% is too late: no circle bonus, but the bar still runs and
 				# this is not a miss. The event is presentation/input-log only.
 				entry["circle_band"] = CIRCLE_LATE
@@ -368,8 +398,8 @@ func meter_progress(now: int) -> float:
 	return clampf(float(elapsed) / float(METER_TICKS), 0.0, 1.0)
 
 
-## 0.0 at activation, 1.0 when the circle fills. Read-only view feed; a tap at
-## 1.0 resolves as `late` (1x) and still hands off to the bar.
+## 0.0 through the lead-in hold, 1.0 when the circle finishes filling. Read-only
+## view feed; a tap at 1.0 resolves as `late` (1x) and still hands off to the bar.
 func circle_progress(now: int) -> float:
 	if _meter_room == -1:
 		return 0.0
@@ -377,10 +407,12 @@ func circle_progress(now: int) -> float:
 	if int(entry["state"]) != RoomState.CIRCLE:
 		return 0.0
 	var total: int = maxi(1, int(entry["circle_ticks"]))
-	return clampf(float(now - int(entry["meter_tick"])) / float(total), 0.0, 1.0)
+	var elapsed: int = now - int(entry["meter_tick"]) - CIRCLE_LEAD_TICKS
+	return clampf(float(elapsed) / float(total), 0.0, 1.0)
 
 
-## 0.0 at the left edge of the preview bar, 1.0 when the tap sweep starts.
+## 0.0 when the parked preview starts, 1.0 when the one real sweep begins. The
+## view uses it only for the marker's pulse; the marker itself never moves.
 func preview_progress(now: int) -> float:
 	if _meter_room == -1:
 		return 0.0
@@ -442,6 +474,7 @@ func _resolution(room_id: int, band: String, damage: int, now: int) -> Dictionar
 		"type": "tap",
 		"tick": now,
 		"room_id": room_id,
+		"single_ult": bool(entry.get("single_ult", false)),
 		"monster_id": 0 if monster == null else monster.instance_id,
 		"monster_name": "" if monster == null else monster.display_name,
 		"band": band,

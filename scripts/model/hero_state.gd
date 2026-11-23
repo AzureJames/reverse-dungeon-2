@@ -21,28 +21,43 @@ const WIZARD: String = "h3"
 const CLERIC: String = "h4"
 const DWARF: String = "h5"
 
+## Per-archetype pathing strategy (§10 PLAN.md). `avoid` walks the cheap
+## empty/trap route around guards, `seek` charges monster rooms, `random` takes a
+## seeded random route, and `follow` copies a party member's route (falling back
+## to a random route when it is alone).
+const STRATEGY_AVOID: String = "avoid"
+const STRATEGY_SEEK: String = "seek"
+const STRATEGY_RANDOM: String = "random"
+const STRATEGY_FOLLOW: String = "follow"
+
 ## §10 base statlines, keyed by def id. `attack_interval` is seconds between
-## attacks, `speed` is tiles/second, and `detect` is a probability.
+## attacks, `speed` is tiles/second, `detect` is a probability, and `path` is
+## the routing strategy above.
 const ARCHETYPES: Dictionary = {
 	"h1": {
 		"name": "Peasant", "role": "fodder", "hp": 20, "attack": 2,
 		"attack_interval": 1.2, "speed": 3.0, "greed": 1.0, "detect": 0.01,
+		"path": STRATEGY_AVOID,
 	},
 	"h2": {
 		"name": "Fighter", "role": "bruiser", "hp": 45, "attack": 5,
 		"attack_interval": 1.0, "speed": 3.0, "greed": 1.0, "detect": 0.03,
+		"path": STRATEGY_SEEK,
 	},
 	"h3": {
 		"name": "Wizard", "role": "glass_cannon", "hp": 18, "attack": 10,
 		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.10,
+		"path": STRATEGY_RANDOM,
 	},
 	"h4": {
 		"name": "Cleric", "role": "healer", "hp": 30, "attack": 5,
 		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.04,
+		"path": STRATEGY_FOLLOW,
 	},
 	"h5": {
 		"name": "Dwarf", "role": "tank", "hp": 65, "attack": 4,
 		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.75,
+		"path": STRATEGY_AVOID,
 	},
 }
 
@@ -64,6 +79,9 @@ var elite: bool = false
 ## Optional combat-module fields (§16.2). Zero/false is the base-game default.
 var armor: int = 0
 var pierce: bool = false
+
+## Routing strategy copied from the archetype row at spawn (§10).
+var path_strategy: String = STRATEGY_AVOID
 
 ## Current room and room-by-room route (Entrance -> Hoard for M1/M2).
 var room_id: int = -1
@@ -117,6 +135,7 @@ static func archetype(def_id: String, p_level: int = 1) -> HeroState:
 	hero.speed_tiles = float(stats["speed"])
 	hero.greed = float(stats["greed"])
 	hero.detect = float(stats["detect"])
+	hero.path_strategy = str(stats.get("path", STRATEGY_AVOID))
 	return hero
 
 

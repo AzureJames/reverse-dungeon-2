@@ -13,7 +13,8 @@
 	  "cost": 20,
 	  "splits_when_alone": true,
 	  "regen": 1.0,
-	  "desc": "Splits if it survives."
+	  "single_ult": true,
+	  "desc": "Splits if it survives. Weak ult."
 	},
 	{
 	  "id": "bat",
@@ -27,7 +28,8 @@
 	  "cost": 25,
 	  "roams_between_rooms": true,
 	  "regen": 1.0,
-	  "desc": "Patrols randomly."
+	  "single_ult": true,
+	  "desc": "Patrols randomly. Weak ult."
 	},
 	{
 	  "id": "skeleton",
@@ -40,6 +42,7 @@
 	  "trait": "Revives once if room not cleared",
 	  "cost": 60,
 	  "regen": 1.0,
+	  "single_ult": false,
 	  "desc": "Standard monster."
 	},
 	{
@@ -53,7 +56,8 @@
 	  "trait": "Fast, low-ATK harasser",
 	  "cost": 10,
 	  "regen": 0.0,
-	  "desc": "Fast attack but weak."
+	  "single_ult": true,
+	  "desc": "Fast attack but weak. Weak ult."
 	},
 	{
 	  "id": "spider",
@@ -66,6 +70,7 @@
 	  "trait": "Webs a hero: slow in this room",
 	  "cost": 45,
 	  "regen": 1.0,
+	  "single_ult": false,
 	  "desc": "Can slow heroes."
 	},
 	{
@@ -79,6 +84,7 @@
 	  "trait": "Grapples: a hero cannot retreat",
 	  "cost": 100,
 	  "regen": 3.5,
+	  "single_ult": false,
 	  "desc": "Very tanky."
 	},
 	{
@@ -92,6 +98,7 @@
 	  "trait": "Phases: 50% dodge",
 	  "cost": 200,
 	  "regen": 1.0,
+	  "single_ult": false,
 	  "desc": "High damage ghost."
 	},
 	{
@@ -105,6 +112,7 @@
 	  "trait": "Blocks the room exit until killed",
 	  "cost": 250,
 	  "regen": 2.0,
+	  "single_ult": false,
 	  "desc": "Tough, slow brawler."
 	},
 	{
@@ -118,6 +126,7 @@
 	  "trait": "Disguises as a trap chest and lures",
 	  "cost": 110,
 	  "regen": 1.5,
+	  "single_ult": false,
 	  "desc": "Lures heroes then attacks."
 	},
 	{
@@ -132,6 +141,7 @@
 	  "cost": 400,
 	  "egg_only": true,
 	  "regen": 3.0,
+	  "single_ult": false,
 	  "desc": "Powerful rare boss."
 	},
 	{
@@ -145,6 +155,7 @@
 	  "trait": "Heals all monsters in its room 3 HP/s",
 	  "cost": 150,
 	  "regen": 1.5,
+	  "single_ult": false,
 	  "desc": "Heals fellow monsters."
 	},
 	{
@@ -158,6 +169,7 @@
 	  "trait": "Ranged; hits from the back row",
 	  "cost": 150,
 	  "regen": 1.0,
+	  "single_ult": false,
 	  "desc": "Ranged spellcaster."
 	}
   ]
