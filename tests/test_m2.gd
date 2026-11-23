@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Headless M2 acceptance check: monster placement + room caps, priority
 ## pathfinding, combat that can kill a hero, roaming bats, and the rhythm
-## ultimate with its 225% perfect band.
+## ultimate's circle x bar multipliers (perfect 175%).
 ## Run: godot --headless --path . --script res://tests/test_m2.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -36,7 +36,7 @@ func _initialize() -> void:
 	_test_perfect_ultimate()
 	_test_ultimate_lapse_and_determinism()
 	if _failures == 0:
-		print("M2 logic checks passed (monsters, regen, caps, priority routing, combat, roaming bats, slime split, 225% ultimate).")
+		print("M2 logic checks passed (monsters, regen, caps, priority routing, combat, roaming bats, slime split, circle x bar ultimate).")
 		quit(0)
 	else:
 		push_error("M2 logic checks failed: %d" % _failures)
@@ -52,11 +52,34 @@ func _test_roster_and_windows() -> void:
 	_check(skeleton.max_hp == 30 and skeleton.attack == 5 and skeleton.cost == 35, "skeleton statline")
 	_check(slime.regen == 0.5 and skeleton.regen == 1.0, "roster rows carry regen per second")
 	_check(defs["bat"].regen == 0.0, "a bat does not regenerate")
-	_check(RhythmUltimateScript.damage_for(3, RhythmUltimateScript.BAND_PERFECT) == 20, "slime perfect hits for 20")
-	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_PERFECT) == 34, "skeleton perfect hits for 34")
-	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_GOOD) == 19, "good band is 125%")
+	_check(RhythmUltimateScript.damage_for(3, RhythmUltimateScript.BAND_PERFECT) == 16, "slime perfect hits for 16")
+	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_PERFECT) == 26, "skeleton perfect hits for 26")
+	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_GOOD) == 17, "good band is 115%")
 	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_BASELINE) == 15, "baseline is 100%")
 	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_MISS) == 0, "a miss deals nothing")
+	_check(
+		RhythmUltimateScript.damage_for(
+			5, RhythmUltimateScript.BAND_PERFECT, 2.5
+		) == 66,
+		"peak circle x perfect bar multiplies to 66"
+	)
+	_check(RhythmUltimateScript.circle_band_for(0.0) == RhythmUltimateScript.CIRCLE_EARLY, "an empty ring is early")
+	_check(RhythmUltimateScript.circle_band_for(0.49) == RhythmUltimateScript.CIRCLE_EARLY, "0-50% is 1x")
+	_check(RhythmUltimateScript.circle_band_for(0.5) == RhythmUltimateScript.CIRCLE_STEADY, "50% is 1.5x")
+	_check(RhythmUltimateScript.circle_band_for(0.749) == RhythmUltimateScript.CIRCLE_STEADY, "50-75% is 1.5x")
+	_check(RhythmUltimateScript.circle_band_for(0.75) == RhythmUltimateScript.CIRCLE_STRONG, "75% is 2x")
+	_check(RhythmUltimateScript.circle_band_for(0.949) == RhythmUltimateScript.CIRCLE_STRONG, "75-95% is 2x")
+	_check(RhythmUltimateScript.circle_band_for(0.95) == RhythmUltimateScript.CIRCLE_PEAK, "95% is 2.5x")
+	_check(RhythmUltimateScript.circle_band_for(0.99) == RhythmUltimateScript.CIRCLE_PEAK, "95-99% is 2.5x")
+	_check(RhythmUltimateScript.circle_band_for(1.0) == RhythmUltimateScript.CIRCLE_LATE, "100% is too late")
+	_check(
+		RhythmUltimateScript.circle_multiplier_for(RhythmUltimateScript.CIRCLE_LATE) == 1.0,
+		"a late circle still gives the 1x baseline"
+	)
+	_check(
+		RhythmUltimateScript.circle_label(RhythmUltimateScript.CIRCLE_PEAK) == "PEAK x2.5",
+		"the circle label carries its multiplier"
+	)
 	_check(RhythmUltimateScript.perfect_half_ticks(15) == 6, "chaff perfect window is wide")
 	_check(RhythmUltimateScript.perfect_half_ticks(35) == 3, "mid perfect window is narrower")
 	_check(RhythmUltimateScript.perfect_half_ticks(110) == 1, "elite perfect window is narrow")
@@ -467,37 +490,60 @@ func _test_perfect_ultimate() -> void:
 	_check(sim.ultimate.ready_room() == 1, "the room charges when the hero enters")
 	_check(sim.ultimate.state_for(1) == RhythmUltimateScript.RoomState.READY, "the ready signal is live")
 	var activation_tick: int = sim.tick
-	_check(sim.activate_ultimate(1), "Space/click activates the windup")
+	_check(sim.activate_ultimate(1), "Space/click opens the circle")
 	_check(sim.ultimate.active_room() == 1, "the room is active")
 	_check(
-		sim.ultimate.state_for(1) == RhythmUltimateScript.RoomState.WINDUP,
-		"the bar waits for a seeded windup"
+		sim.ultimate.state_for(1) == RhythmUltimateScript.RoomState.CIRCLE,
+		"the circle runs before the bar"
 	)
-	var windup_ticks: int = sim.ultimate.windup_ticks(1)
+	var circle_length: int = sim.ultimate.circle_ticks(1)
 	_check(
-		windup_ticks >= 1 and windup_ticks <= RhythmUltimateScript.TICKS_PER_SECOND,
-		"the windup stays within 0-1 s"
-	)
-	_check(
-		sim.ultimate.windup_progress(activation_tick) == 0.0,
-		"the windup ring starts empty at activation"
+		circle_length >= RhythmUltimateScript.CIRCLE_MIN_TICKS
+			and circle_length <= RhythmUltimateScript.CIRCLE_MAX_TICKS,
+		"the seeded circle stays within 0.67-1 s"
 	)
 	_check(
-		sim.ultimate.windup_progress(activation_tick + windup_ticks) == 1.0,
-		"the windup ring fills by the preview transition"
+		sim.ultimate.circle_progress(activation_tick) == 0.0,
+		"the ring starts empty at activation"
 	)
-	_check(sim.tap_ultimate().is_empty(), "a tap during windup is ignored")
-	_check(sim.input_log.size() == 1, "an ignored windup tap is not logged")
-	var windup_guard: int = 0
-	while not sim.ultimate.is_previewing() and windup_guard < windup_ticks:
+	_check(
+		sim.ultimate.circle_progress(activation_tick + circle_length) == 1.0,
+		"the ring fills at 100%"
+	)
+	_check(
+		not sim.ultimate.is_circle_hint_visible(activation_tick),
+		"the click cue is hidden early"
+	)
+	var hint_tick: int = ceili(float(circle_length) * RhythmUltimateScript.CIRCLE_HINT_PROGRESS)
+	_check(
+		sim.ultimate.is_circle_hint_visible(activation_tick + hint_tick),
+		"the click cue appears two thirds through"
+	)
+	var peak_ticks: int = ceili(0.95 * float(circle_length))
+	for _index in peak_ticks:
 		sim.step()
-		windup_guard += 1
-	_check(sim.ultimate.is_previewing(), "the windup yields to the shortened preview")
+	_check(sim.ultimate.is_circling(), "the circle is still live in the peak band")
+	var circle_result: Dictionary = sim.tap_ultimate()
+	_check(str(circle_result.get("type", "")) == "circle", "the first tap resolves the circle")
+	_check(
+		str(circle_result.get("circle_band", "")) == RhythmUltimateScript.CIRCLE_PEAK,
+		"a tap at 95% locks the peak band"
+	)
+	_check(float(circle_result.get("circle_mult", 0.0)) == 2.5, "peak pays x2.5")
+	_check(not circle_result.has("damage"), "the circle tap carries no damage yet")
+	_check(
+		sim.ultimate.hits == 0 and sim.ultimate.misses == 0,
+		"a circle tap is neither a bar hit nor a miss"
+	)
+	_check(sim.ultimate.is_previewing(), "the circle hands off to the preview")
 	var preview_started: int = int(sim.ultimate.room_info(1).get("meter_tick", -1))
 	_check(
-		preview_started == activation_tick + windup_ticks,
-		"the bar starts after the seeded windup"
+		preview_started == activation_tick + peak_ticks,
+		"the preview starts at the circle tap, not at full fill"
 	)
+	_check(sim.ultimate.meter_progress(sim.tick) == 0.0, "the meter stays hidden in preview")
+	_check(sim.input_log.size() == 2, "activation and circle tap are logged")
+	_check(str(sim.input_log[1].get("type", "")) == "circle", "the circle tap has its own log row")
 	_check(
 		sim.ultimate.preview_progress(preview_started) == 0.0,
 		"the preview sweep starts at the left edge"
@@ -512,7 +558,7 @@ func _test_perfect_ultimate() -> void:
 		sim.step()
 	_check(sim.ultimate.is_previewing(), "the preview lasts 0.6 s")
 	_check(sim.tap_ultimate().is_empty(), "a tap during the preview is ignored")
-	_check(sim.input_log.size() == 1, "an ignored tap is not logged")
+	_check(sim.input_log.size() == 2, "an ignored tap is not logged")
 	sim.step()
 	_check(not sim.ultimate.is_previewing(), "the sweep starts after the preview")
 	_check(
@@ -522,20 +568,23 @@ func _test_perfect_ultimate() -> void:
 	for _index in RhythmUltimateScript.METER_CENTER_TICKS:
 		sim.step()
 	var result: Dictionary = sim.tap_ultimate()
-	_check(str(result.get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "a centre tap lands 225%")
-	_check(int(result.get("damage", 0)) == 34, "skeleton perfect damage is 34")
+	_check(str(result.get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "a centre tap lands 175%")
+	_check(float(result.get("circle_mult", 0.0)) == 2.5, "the bar result carries the circle multiplier")
+	_check(int(result.get("damage", 0)) == 66, "skeleton peak x perfect is 66")
 	_check(int(result.get("room_id", -1)) == 1, "the hit resolves in room 1")
-	_check(hero.state == HeroStateScript.State.DOWNED, "the 225% ultimate kills the peasant")
+	_check(hero.state == HeroStateScript.State.DOWNED, "the 66-damage ultimate kills the peasant")
 	_check(sim.ultimate.perfects == 1, "one perfect is recorded")
 	_check(sim.ultimate.hits == 1, "one ultimate hit is recorded")
-	_check(sim.input_log.size() == 2, "the tap is logged")
+	_check(sim.ultimate.misses == 0, "two good taps are not a miss")
+	_check(sim.input_log.size() == 3, "activate, circle tap and bar tap are logged")
 	_check(
-		int(sim.input_log[1].get("tick", -1)) == preview_started
+		int(sim.input_log[2].get("tick", -1)) == preview_started
 			+ RhythmUltimateScript.PREVIEW_TICKS
 			+ RhythmUltimateScript.METER_CENTER_TICKS,
-		"the tap logs its tick after windup + preview + sweep"
+		"the bar tap logs its tick after circle + preview + sweep"
 	)
-	_check(str(sim.input_log[1].get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "the log carries the band")
+	_check(str(sim.input_log[2].get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "the log carries the band")
+	_check(float(sim.input_log[2].get("circle_mult", 0.0)) == 2.5, "the log carries the circle multiplier")
 	_check(not sim.activate_ultimate(1), "a room fires once per raid")
 	sim.step()
 	_check(sim.is_finished(), "the ultimate's kill ends the raid")
@@ -568,34 +617,54 @@ func _test_ultimate_lapse_and_determinism() -> void:
 	var twin = RhythmUltimateScript.new(preview_graph, rng_b)
 	_check(preview.charge(1, 0), "the preview room charges")
 	_check(twin.charge(1, 0), "the twin room charges")
-	_check(preview.activate(1, 0), "activation starts the windup")
-	_check(twin.activate(1, 0), "twin activation starts the windup")
-	var windup: int = preview.windup_ticks(1)
-	_check(windup == twin.windup_ticks(1), "the same seed rolls the same windup")
+	_check(preview.activate(1, 0), "activation opens the circle")
+	_check(twin.activate(1, 0), "twin activation opens the circle")
+	var circle: int = preview.circle_ticks(1)
+	_check(circle == twin.circle_ticks(1), "the same seed rolls the same circle")
 	_check(
-		windup >= 1 and windup <= RhythmUltimateScript.TICKS_PER_SECOND,
-		"the seeded windup stays within 0-1 s"
+		circle >= RhythmUltimateScript.CIRCLE_MIN_TICKS
+			and circle <= RhythmUltimateScript.CIRCLE_MAX_TICKS,
+		"the seeded circle stays within 0.67-1 s"
 	)
-	_check(preview.is_winding_up(), "the active room is winding up")
-	_check(preview.state_for(1) == RhythmUltimateScript.RoomState.WINDUP, "the bar is not up yet")
-	_check(preview.tap(0).is_empty(), "a tap before the bar is ignored")
-	_check(preview.meter_progress(0) == 0.0, "the meter stays hidden during windup")
-	var windup_events: Array[Dictionary] = preview.advance(windup)
-	_check(windup_events.is_empty(), "the windup ends without a miss")
-	_check(preview.is_previewing(), "the bar appears after the windup")
-	_check(preview.tap(windup).is_empty(), "a tap during preview is ignored")
+	_check(preview.is_circling(), "the active room is circling")
+	_check(preview.state_for(1) == RhythmUltimateScript.RoomState.CIRCLE, "the bar is not up yet")
+	_check(preview.meter_progress(0) == 0.0, "the meter stays hidden during the circle")
+	var early_tap: Dictionary = twin.tap(0)
+	_check(str(early_tap.get("type", "")) == "circle", "a tap during the circle is tappable")
+	_check(
+		str(early_tap.get("circle_band", "")) == RhythmUltimateScript.CIRCLE_EARLY,
+		"an immediate tap is 1x"
+	)
+	_check(twin.is_previewing(), "an early tap still opens the preview")
+	var circle_events: Array[Dictionary] = preview.advance(circle)
+	_check(circle_events.size() == 1, "a filled circle reports once")
+	_check(
+		str(circle_events[0].get("type", "")) == "circle",
+		"the timeout is a circle event, not a miss"
+	)
+	_check(
+		str(circle_events[0].get("circle_band", "")) == RhythmUltimateScript.CIRCLE_LATE,
+		"100% is too late"
+	)
+	_check(preview.misses == 0, "a late circle is not a miss")
+	_check(preview.is_previewing(), "the bar still appears after a late circle")
+	_check(
+		str(preview.room_info(1).get("circle_band", "")) == RhythmUltimateScript.CIRCLE_LATE,
+		"the room remembers the late circle"
+	)
+	_check(preview.tap(circle).is_empty(), "a tap during preview is ignored")
 	_check(
 		preview.state_for(1) == RhythmUltimateScript.RoomState.PREVIEW,
 		"an ignored tap leaves the preview running"
 	)
-	var sweep_events: Array[Dictionary] = preview.advance(windup + RhythmUltimateScript.PREVIEW_TICKS)
+	var sweep_events: Array[Dictionary] = preview.advance(circle + RhythmUltimateScript.PREVIEW_TICKS)
 	_check(sweep_events.is_empty(), "the preview transitions without a miss")
 	_check(
 		preview.state_for(1) == RhythmUltimateScript.RoomState.METER,
 		"the sweep starts after the shortened preview"
 	)
 	var expiry_events: Array[Dictionary] = preview.advance(
-		windup + RhythmUltimateScript.PREVIEW_TICKS + RhythmUltimateScript.METER_TICKS
+		circle + RhythmUltimateScript.PREVIEW_TICKS + RhythmUltimateScript.METER_TICKS
 	)
 	_check(expiry_events.size() == 1, "an unused sweep expires once")
 	_check(preview.misses == 1, "the expired sweep is a miss")
@@ -621,13 +690,17 @@ func _run_ultimate_raid() -> Dictionary:
 		sim.step()
 		guard += 1
 	sim.activate_ultimate(1)
+	var circle_length: int = sim.ultimate.circle_ticks(1)
+	for _index in ceili(0.95 * float(circle_length)):
+		sim.step()
+	sim.tap_ultimate()  # peak circle
 	for _index in (
-		sim.ultimate.windup_ticks(1)
-			+ RhythmUltimateScript.PREVIEW_TICKS
+		RhythmUltimateScript.PREVIEW_TICKS
 			+ RhythmUltimateScript.METER_CENTER_TICKS
 	):
 		sim.step()
-	sim.tap_ultimate()
+	sim.tap_ultimate()  # perfect bar
+
 	while not sim.is_finished() and guard < 3000:
 		sim.step()
 		guard += 1

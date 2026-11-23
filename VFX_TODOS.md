@@ -30,11 +30,12 @@ rest are queued.
 - [x] **Build ghost preview** — monster/trap/egg follows the cursor with a green
   valid / red invalid tint.
 - [x] **Corridor gap shimmer** — dashed animated highlight on purchasable gaps.
-- [x] **Ultimate windup VFX** — a gold ring fills around the room during the
-  seeded windup, then a pale sweep crosses the 0.6 s preview bar before the real
-  tap marker appears; the `PERFECT!` verdict stamp stays. `RaidView` reads
-  `RhythmUltimate.windup_progress()` / `preview_progress()`; the sim never reads
-  the view.
+- [x] **Ultimate circle VFX** — a gold ring fills around the room during the
+  seeded circle with 50/75/95% band marks and a click/Space cue at 2/3, then a
+  pale sweep crosses the 0.6 s preview bar before the real tap marker appears;
+  circle and `PERFECT!` verdict stamps stay. `RaidView` reads
+  `RhythmUltimate.circle_progress()` / `is_circle_hint_visible()` /
+  `preview_progress()`; the sim never reads the view.
 - [x] **Egg hatch/shatter burst** — shell fragments + sparkle on hatch, dark dust
   on destruction.
 - [x] **Trap trigger VFX** — `VfxLayer.spawn_trap_effect()` draws rising spikes
@@ -50,7 +51,9 @@ rest are queued.
 - [x] **Centre-screen tutorial card** — a small translucent, click-through card
   teaches the easy-to-miss rules once per scene (Hoard-as-health, stock picking,
   corridor gaps, fragile eggs, lock/wizard, routing, traps, ULT timing, 0g loss)
-  and re-arms on a fresh run. The HUD owns copy/fade; the controller picks the
+  and re-arms on a fresh run. Cards hold 7 s, overlapping hints queue instead
+  of cutting each other off, and click/Space advances them (the click still
+  lands on the board). The HUD owns copy/fade; the controller picks the
   moment; no sim or build rule reads it.
 - [x] **Tab switch wipe** — a thin gold band sweeps across the sidebar while the
   incoming Monsters/Traps/Items/Souls list fades up. `hud.gd` swaps the stock at
@@ -98,11 +101,12 @@ rest are queued.
 - [x] **Invalid placement shake** — a room that refuses a body (full monster
   slots or trap-XOR) gets a short damped red wobble. `build_overlay.gd` draws it
   from pure elapsed-time math; the controller fires it only on a refusal.
-- [x] **Bought corridor connector sprite** — bought gaps spawn the baked
-  square-tile connector halves from `dungeon_tiles.png` with a brief fade-in;
-  side-by-side gaps use the 3-row art, stacked gaps add a top lintel row so the
-  one-tile link is not short. Starting links keep their tilemap art and sales/new
-  runs clear the sprites.
+- [x] **Corridor connector sprite** — every graph gap (including the free
+  starting L) spawns the square-tile connector halves from `dungeon_tiles.png`
+  with a brief fade-in; side-by-side gaps use the 3-row art, stacked gaps add a
+  top lintel row so the one-tile link is not short. Only bought links flash a
+  gold streak; the baked tilemap art is gone, the entrance→Hoard path is checked
+  in graph data, and sales/new runs clear stale sprites.
 - [x] **Room unlock reveal** — a warm bright wipe sweeps a room the corridor
   purchase just opened. `vfx_layer.gd` draws the expanding/fading wipe from pure
   time math; the controller spawns it on `corridor_bought` only when a room was
@@ -172,10 +176,11 @@ rest are queued.
 
 - [x] **`ULT!` button heartbeat** during the 4s ready window. The already-shipped
   ready signal pulses the beveled button gold/white on a sine.
-- [x] **Windup ring** tightening toward the preview. Covered by the checked
-  Ultimate windup VFX: `RaidView._draw_windup_ring()` fills the ring.
+- [x] **Circle ring** tightening toward the preview. Covered by the checked
+  Ultimate circle VFX: `RaidView._draw_circle()` fills the banded ring and shows
+  the 2/3 click cue.
 - [x] **Preview band sweep** with a distinct perfect-centre marker. Covered by the
-  checked Ultimate windup VFX: the pale preview sweep plus the cyan perfect band
+  checked Ultimate circle VFX: the pale preview sweep plus the cyan perfect band
   in `_draw_timing_meter()`.
 - [x] **Sweeping slash arc** across the room. `VfxLayer.spawn_ultimate()` draws a
   style-driven `UltimateBurstFx` arc at the room; `UltimateFx` maps each monster

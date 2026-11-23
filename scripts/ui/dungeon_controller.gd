@@ -27,7 +27,7 @@ const MONSTER_HOTKEYS: Dictionary = {
 ## owns the widget/fade; this table only pairs a stable key with short copy.
 const TUTORIALS: Dictionary = {
 	"welcome": [
-		"YOU ARE THE DUNGEON",
+		"YOU ARE THE DUNGEONKEEPER",
 		"No player to move. Pick a stock card, click an open room, then START NEXT WAVE. The Hoard is your health."
 	],
 	"pick_first": [
@@ -59,8 +59,8 @@ const TUTORIALS: Dictionary = {
 		"Detection only lets a hero step around it; a trap room cannot also hold monsters."
 	],
 	"ultimate_window": [
-		"ULTIMATE: WAIT FOR THE CENTRE",
-		"Press Space or click ULT!. A tap in the gold centre deals 225%; early taps are ignored."
+		"ULTIMATE: TWO TIMED TAPS",
+		"Tap the ring for up to x2.5 (hint at 2/3), then the bar: centre deals 175%."
 	],
 	"low_hoard": [
 		"THE HOARD IS YOUR HEALTH",
@@ -116,6 +116,7 @@ func _ready() -> void:
 	EventBus.unit_downed.connect(_on_unit_downed)
 	EventBus.egg_destroyed.connect(_on_egg_destroyed)
 	EventBus.ultimate_ready.connect(_on_ultimate_ready)
+	EventBus.ultimate_circle_resolved.connect(_on_ultimate_circle_resolved)
 	EventBus.ultimate_resolved.connect(_on_ultimate_resolved)
 	EventBus.trap_activated.connect(_on_trap_activated)
 	EventBus.trap_triggered.connect(_on_trap_triggered)
@@ -200,12 +201,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event
 		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			# Cards stay click-through: advance the hint, then let the board click
+			# land normally (a click may immediately arm the next hint).
+			hud.dismiss_tutorial()
 			_handle_click_at(get_global_mouse_position())
 		return
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
 		if not key_event.pressed or key_event.echo:
 			return
+		hud.dismiss_tutorial()
 		if MONSTER_HOTKEYS.has(key_event.keycode):
 			_select_monster(str(MONSTER_HOTKEYS[key_event.keycode]))
 		elif key_event.keycode == RAID_KEY:
@@ -217,6 +222,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Space: BUILD -> start the next wave, RAID -> ultimate. The post-raid fade
 ## returns straight to BUILD, and RESULTS is read-only; Space cannot skip it.
 func _handle_space() -> void:
+	hud.dismiss_tutorial()
 	if GameState.phase == GameState.Phase.BUILD:
 		if GameState.start_raid():
 			_sim_accumulator = 0.0
@@ -826,7 +832,7 @@ func _activate_ultimate(room_id: int) -> void:
 	if raid == null:
 		return
 	if raid.activate_ultimate(room_id):
-		_set_status("ULT winding up — wait for the bar.")
+		_set_status("ULT circle — tap near the peak for x2.5.")
 		raid_view.queue_redraw()
 	else:
 		_set_status("No ULT there.")
@@ -839,7 +845,8 @@ func _tap_ultimate() -> void:
 	if raid.ultimate.is_previewing():
 		_set_status("Wait for the marker.")
 		return
-	if raid.tap_ultimate().is_empty():
+	var result: Dictionary = raid.tap_ultimate()
+	if result.is_empty():
 		_set_status("The meter is not running.")
 		return
 	raid_view.queue_redraw()
@@ -1391,6 +1398,17 @@ func _on_ultimate_ready(room_id: int) -> void:
 	_show_tutorial("ultimate_window")
 
 
+func _on_ultimate_circle_resolved(
+	_room_id: int, circle_band: String, _circle_multiplier: float
+) -> void:
+	if raid_view != null:
+		raid_view.queue_redraw()
+	if circle_band == RhythmUltimate.CIRCLE_LATE:
+		_set_status("Too late on the circle — x1. Watch the bar.")
+	else:
+		_set_status("%s circle — now watch the bar." % RhythmUltimate.circle_label(circle_band))
+
+
 func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 	if vfx_layer != null and GameState.graph != null:
 		var center: Vector2 = GameState.graph.room_center_px(room_id)
@@ -1402,13 +1420,17 @@ func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 	_ult_style_by_room.erase(room_id)
 	_ult_freeze_frames = UltimateFx.freeze_frames(band)
 	var room_name: String = _room_name(room_id)
+	var circle_mult: float = 1.0
+	if GameState.raid != null:
+		circle_mult = float(GameState.raid.last_ultimate.get("circle_mult", 1.0))
+	var bonus: String = "" if is_equal_approx(circle_mult, 1.0) else " x%.1f" % circle_mult
 	match band:
 		RhythmUltimate.BAND_PERFECT:
-			_set_status("PERFECT! %s — %d dmg (225%%)." % [room_name, damage])
+			_set_status("PERFECT! %s — %d dmg (175%%%s)." % [room_name, damage, bonus])
 		RhythmUltimate.BAND_GOOD:
-			_set_status("Good — %s, %d dmg (125%%)." % [room_name, damage])
+			_set_status("Good — %s, %d dmg (115%%%s)." % [room_name, damage, bonus])
 		RhythmUltimate.BAND_BASELINE:
-			_set_status("Hit — %s, %d dmg (100%%)." % [room_name, damage])
+			_set_status("Hit — %s, %d dmg (100%%%s)." % [room_name, damage, bonus])
 		_:
 			_set_status("ULT lapsed in %s." % room_name)
 

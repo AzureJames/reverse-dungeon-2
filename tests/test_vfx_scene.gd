@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Headless check for the two new presentation-only VFX: trap activation bursts
-## and the ULT windup/preview view feeds. Trap effects are driven by the existing
+## and the ULT circle/preview view feeds. Trap effects are driven by the existing
 ## EventBus.trap_activated signal; the sim never reads the layer. Progress helpers
 ## on RhythmUltimate feed RaidView's ring and preview sweep (covered in test_m2).
 ## Run: godot --headless --path . --script res://tests/test_vfx_scene.gd

@@ -86,8 +86,10 @@ const HOARD_LOSS_COLOR: Color = Color(1.0, 0.32, 0.24, 1.0)
 
 ## One-shot centre-screen onboarding cards. They are presentation-only: the
 ## controller picks the key/moment, the HUD owns the copy widget and fade.
-const TUTORIAL_SECONDS: float = 3.6
+const TUTORIAL_SECONDS: float = 7.0
 const TUTORIAL_FADE_SECONDS: float = 0.25
+## Overlapping triggers wait their turn instead of cutting off the live card.
+const TUTORIAL_GAP_SECONDS: float = 0.35
 const TUTORIAL_WIDTH: float = 560.0
 const TUTORIAL_HEIGHT: float = 92.0
 const TUTORIAL_FILL: Color = Color(0.07, 0.055, 0.045, 0.96)
@@ -265,7 +267,10 @@ var _award_tween: Tween = null
 var _victory_pulse_tween: Tween = null
 var _sidebar_visible: bool = true
 var _seen_tutorials: Dictionary = {}
+var _tutorial_queue: Array[Dictionary] = []
+var _tutorial_active: bool = false
 var _tutorial_tween: Tween = null
+var _tutorial_gap_tween: Tween = null
 var _tab_wipe: ColorRect = null
 var _tab_tween: Tween = null
 ## instance id -> tween/base y for the presentation-only card hover lift.
@@ -597,48 +602,112 @@ func set_help(text: String) -> void:
 
 ## Shows a short centre-screen onboarding card once per scene lifetime. The key
 ## keeps repeated triggers from nagging; `reset_tutorials()` re-arms on a fresh
-## run. Returns false when the key was already shown so callers can chain hints.
+## run. A trigger while a card is live waits its turn instead of replacing the
+## copy mid-read. Returns false when the key was already shown so callers can
+## chain hints.
 func show_tutorial(
 	key: String, title: String, body: String, duration: float = TUTORIAL_SECONDS
 ) -> bool:
 	if key.is_empty() or _seen_tutorials.has(key) or tutorial_panel == null:
 		return false
 	_seen_tutorials[key] = true
-	tutorial_title.text = title
-	tutorial_body.text = body
-	tutorial_panel.visible = true
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
-	tutorial_panel.modulate.a = 0.0
-	_tutorial_tween = create_tween()
-	_tutorial_tween.tween_property(
-		tutorial_panel, "modulate:a", 1.0, TUTORIAL_FADE_SECONDS
-	)
-	_tutorial_tween.tween_interval(
-		maxf(0.0, duration - TUTORIAL_FADE_SECONDS * 2.0)
-	)
-	_tutorial_tween.tween_property(
-		tutorial_panel, "modulate:a", 0.0, TUTORIAL_FADE_SECONDS
-	)
-	_tutorial_tween.tween_callback(_hide_tutorial)
+	var card: Dictionary = {
+		"title": title,
+		"body": body,
+		"duration": duration,
+	}
+	if _tutorial_active or (
+		_tutorial_gap_tween != null and _tutorial_gap_tween.is_valid()
+	):
+		_tutorial_queue.append(card)
+	else:
+		_present_tutorial(card)
 	return true
+
+
+## Advances a live card early (the controller forwards board clicks / Space).
+## Also drains a queued card immediately while waiting the inter-card gap.
+func dismiss_tutorial() -> bool:
+	if _tutorial_active:
+		_cancel_tutorial_tweens()
+		_hide_tutorial()
+		_schedule_next_tutorial()
+		return true
+	if not _tutorial_queue.is_empty():
+		if _tutorial_gap_tween != null and _tutorial_gap_tween.is_valid():
+			_tutorial_gap_tween.kill()
+		_tutorial_gap_tween = null
+		_pop_next_tutorial()
+		return true
+	return false
 
 
 func reset_tutorials() -> void:
 	_seen_tutorials.clear()
-	if _tutorial_tween != null and _tutorial_tween.is_valid():
-		_tutorial_tween.kill()
-	_tutorial_tween = null
+	_tutorial_queue.clear()
+	_tutorial_active = false
+	_cancel_tutorial_tweens()
 	if tutorial_panel != null:
 		tutorial_panel.modulate.a = 0.0
 		tutorial_panel.visible = false
+
+
+func _present_tutorial(card: Dictionary) -> void:
+	_cancel_tutorial_tweens()
+	_tutorial_active = true
+	tutorial_title.text = str(card["title"])
+	tutorial_body.text = str(card["body"])
+	tutorial_panel.visible = true
+	tutorial_panel.modulate.a = 0.0
+	var hold: float = maxf(
+		0.0, maxf(0.0, float(card["duration"])) - TUTORIAL_FADE_SECONDS * 2.0
+	)
+	_tutorial_tween = create_tween()
+	_tutorial_tween.tween_property(
+		tutorial_panel, "modulate:a", 1.0, TUTORIAL_FADE_SECONDS
+	)
+	_tutorial_tween.tween_interval(hold)
+	_tutorial_tween.tween_property(
+		tutorial_panel, "modulate:a", 0.0, TUTORIAL_FADE_SECONDS
+	)
+	_tutorial_tween.tween_callback(_on_tutorial_timeout)
+
+
+func _on_tutorial_timeout() -> void:
+	_hide_tutorial()
+	_schedule_next_tutorial()
 
 
 func _hide_tutorial() -> void:
 	if tutorial_panel != null:
 		tutorial_panel.visible = false
 		tutorial_panel.modulate.a = 0.0
+	_tutorial_active = false
 	_tutorial_tween = null
+
+
+func _cancel_tutorial_tweens() -> void:
+	if _tutorial_tween != null and _tutorial_tween.is_valid():
+		_tutorial_tween.kill()
+	_tutorial_tween = null
+	if _tutorial_gap_tween != null and _tutorial_gap_tween.is_valid():
+		_tutorial_gap_tween.kill()
+	_tutorial_gap_tween = null
+
+
+func _schedule_next_tutorial() -> void:
+	if _tutorial_queue.is_empty():
+		return
+	_tutorial_gap_tween = create_tween()
+	_tutorial_gap_tween.tween_interval(TUTORIAL_GAP_SECONDS)
+	_tutorial_gap_tween.tween_callback(_pop_next_tutorial)
+
+
+func _pop_next_tutorial() -> void:
+	_tutorial_gap_tween = null
+	if _tutorial_active or _tutorial_queue.is_empty():
+		return
+	_present_tutorial(_tutorial_queue.pop_front())
 
 
 # --- Results / transition juice ---------------------------------------------
@@ -1187,7 +1256,7 @@ func _build_tutorial() -> void:
 	tutorial_body = _make_label(
 		panel, "", Vector2(16.0, 36.0),
 		Vector2(TUTORIAL_WIDTH - 32.0, TUTORIAL_HEIGHT - 44.0),
-		13, TEXT, _get_body_font()
+		12, TEXT, _get_body_font()
 	)
 	tutorial_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

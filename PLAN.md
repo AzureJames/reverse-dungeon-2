@@ -704,34 +704,47 @@ shelved**: bosses keep their archetype abilities and still never unlock doors.
 The raid phase is mostly watching — this is the player's one active moment.
 When a room's **highest-ATK monster** is charged, a beveled **ULT! button
 flashes gold/white** over that room (once per room, per raid). Pressing
-**spacebar / clicking** then **activates** the ultimate: a short seeded windup
-runs, the **timing bar appears** and previews for a beat, then the **sweep
-begins**; tap during the sweep
-to pick the band. Activation is optional — skipping (or letting the signal
-lapse) is a normal attack — but the window only opens while the signal flashes.
+**spacebar / clicking** then **activates** the ultimate: a seeded **circle fills
+around the room**, and a second tap locks its multiplier (a click/Space cue
+appears **2/3 through**). The circle hands off to the **timing bar**, which
+previews for a beat, then the **sweep begins**; tap during the sweep to pick the
+bar band. The two multipliers **multiply**. Activation is optional — skipping
+(or letting the signal lapse) is a normal attack — but the window only opens
+while the signal flashes.
 
-- **Ready → windup → preview → sweep (M2 ship values):** the first hero to
+- **Ready → circle → preview → sweep (M2 ship values):** the first hero to
   enter a room with a living monster opens a **4 s ready window**. Activating
-  starts a seeded **0–1 s windup** (a `randf()` roll from the run seed, at least
-  one tick) before the bar appears, then a **0.6 s preview** (taps ignored), then
-  a **1 s sweep** with the perfect centre at **0.5 s into the sweep**; a tap
-  resolves the band, while an unused ready window or an un-tapped sweep spends
-  the room (**miss**). The windup, preview, and sweep lengths are strong
-  defaults, flagged for playtest tuning (§17).
+  starts a seeded **20–30 tick (0.67–1 s) circle** — a flagged floor (§17) so
+  every band, including 95–99%, is reachable. A tap locks the circle band and
+  opens the **0.6 s preview** (taps ignored), then the **1 s sweep** with the
+  perfect centre at **0.5 s into the sweep**. Hitting **100%** is **too late**
+  (x1, no bonus) but the bar still runs — it is not a miss; an unused ready
+  window or an un-tapped sweep spends the room (**miss**). All four lengths are
+  strong defaults, flagged for playtest tuning (§17).
 
-**Bands (hit-anywhere-in-bar model):**
+**Circle bands (tap as the ring fills):**
+
+| Fill | Band | Multiplier | Meaning |
+|------|------|-----------|---------|
+| 0–50% | Early | **x1** | Too soon — no bonus |
+| 50–75% | Steady | **x1.5** | Solid charge |
+| 75–95% | Strong | **x2** | Near the peak |
+| 95–99% | Peak | **x2.5** | The skill shot |
+| 100% | Too late | **x1** | No bonus; the bar still runs |
+
+**Bar bands (hit-anywhere-in-bar model):**
 
 | Band | Multiplier | Meaning |
 |------|-----------|---------|
-| Perfect | **225%** | Centre window — the skill shot |
-| Good | **125%** | Band extending out from perfect |
+| Perfect | **175%** | Centre window — the skill shot |
+| Good | **115%** | Band extending out from perfect |
 | Baseline | **100%** | Anywhere else on the bar |
 | Miss the bar | standard attack | No ultimate this room |
 
 **Perfect-window width scales inversely with monster cost** — chaff is easy,
 premium monsters demand precision:
 
-| Monster tier | Cost | Perfect (225%) window | Good (125%) band |
+| Monster tier | Cost | Perfect (175%) window | Good (115%) band |
 |--------------|------|----------------------|------------------|
 | Chaff | ≤25g | 400 ms (easy) | ±400 ms |
 | Mid | 26–59g | 250 ms | ±250 ms |
@@ -741,14 +754,16 @@ premium monsters demand precision:
   the highest ATK (ties → highest cost, then lowest placement id). Room
   composition matters: pairing a high-ATK monster with support means only the
   high-ATK one gets the ultimate.
-- **Damage:** `ATK × 3 × band` → 3.0× / 3.75× / 6.75× a normal hit. Tune the
-  base multiplier, not the bands (bands are the readable promise).
-- **Determinism:** timing inputs are recorded as events in the raid log, so
-  replays/seeds stay reproducible (`seed + input log`). Skipping is allowed
-  and counts as a miss.
-- 8-bit presentation: the bar is a chunky pixel gauge over the room, visible
-  for ~1 s; no pause, no player character — the dungeon still fights itself
-  unless you nail the beat.
+- **Damage:** `ATK × 3 × circle × band` → bar-only 5.25× / 3.45× / 3.0× a normal
+  hit (perfect / good / baseline), multiplied by the circle's x1–x2.5
+  (peak + perfect = 13.125×). Tune the base multiplier, not the bands (bands
+  are the readable promise).
+- **Determinism:** both taps and the circle roll are recorded as events in the
+  raid log, so replays/seeds stay reproducible (`seed + input log`). Skipping
+  is allowed and counts as a miss.
+- 8-bit presentation: the ring fills around the room with the three thresholds
+  marked, then the bar is a chunky pixel gauge visible for ~1 s; no pause, no
+  player character — the dungeon still fights itself unless you nail the beat.
 
 ## 11. Roguelite Meta
 
@@ -889,14 +904,14 @@ identity in the game is the dungeon.
   in the build).
 - **Starting layout:** the top row + right column (0-1-2-5-8-11) are open and
   linked for free; the other six rooms need purchased corridors (M0).
-- **Bought-corridor sprite:** the starting L's square connector tiles are baked
-  into `TileMapLayerTop`, but bought gaps were only a faint overlay line. A
-  reusable `CorridorSprites` layer now spawns one square-tile sprite per purchased
-  corridor at its gap, using the same atlas halves as the starting connectors
-  (3 rows for side-by-side rooms, 2 rows for stacked rooms so the one-tile gap
-  gets a top lintel) with a brief fade-in and a short gold gap streak. Starting
-  links get no sprite; sales and new runs clear them. Presentation-only: the
-  graph still owns the link and the sim never reads the sprite.
+- **Corridor sprite:** the tilemap-baked starting-L connectors have been erased;
+  a reusable `CorridorSprites` layer now spawns one square-tile sprite for **every**
+  graph corridor, including the five free starting links, at its gap. It reuses
+  the old atlas halves (3 rows for side-by-side rooms, 2 rows for stacked rooms
+  so the one-tile gap gets a top lintel) with a brief fade-in. Purchased links add
+  a short gold gap streak; starting links do not. Sales and new runs drop stale
+  sprites. The graph still owns the link, and a valid entrance→Hoard path is
+  required even with no baked art; the sim never reads the sprite.
 - **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — a combined
   Hoard + Souls plate (Souls right-justified), phase
   chip, the four-tab **store sidebar**
@@ -952,7 +967,7 @@ identity in the game is the dungeon.
 |---|----------------------------------------------------|-----------|
 | 0 | Board + tilemap render, starting L, corridor unlocks | 12-room board exists; starting L open; further rooms behind corridors |
 | 1 | Graph + hero pathfind, loot + teleport-out        | a hero walks Entrance→Hoard, loots, teleports out |
-| 2 | Monsters + combat + regen + rhythm ultimate + ≤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a 225% ultimate lands |
+| 2 | Monsters + combat + regen + rhythm ultimate + ≤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a circle × bar ultimate lands |
 | 3 | ✅ Gold economy (lose curve, linear bounties)     | hoard drains; kill bounties = 10g × hero level; hoard-empty ends the run; L3+ majority breach is currently disabled |
 | 4 | ✅ Traps, items, bait-weighted routing                | hero bait changes a hero's route; traps dodge locally |
 | 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→BUILD; the hatched monster deploys free from the reserve; Buy Egg hover and egg-room hover warn about the fragile/no-refund/no-hatch gamble |
@@ -976,7 +991,7 @@ validator, stationary monster combat (heroes first; lowest-HP targeting) with
 passive per-second regen on every living guard, and roaming bats as the one
 moving exception (run-seeded corridor hops, untargetable
 in flight, lair return at RESULTS→BUILD), the rhythm ultimate (4 s ready →
-seeded 0–1 s windup → 0.6 s preview → 1 s sweep → 225/125/100 bands), slime splits between raids (before
+seeded 20–30 tick circle (x1–x2.5) → 0.6 s preview → 1 s sweep → 175/115/100 bar), slime splits between raids (before
 the full-HP monster restore), monster placement (a scrollable cheapest-first 12-monster
 roster with Buy Monster / Buy Egg buttons inline beside each title and no visible
 1/2/3 badges; the starter shortcuts stay active and Dragon Whelp is Buy Egg
@@ -1066,11 +1081,11 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   because avoidance is local; the route is chosen at raid start.
 - **Rhythm ultimate:** once per room per raid, the room's **highest-ATK
   monster** flashes a **gold/white ULT! button**; spacebar/click **activates**
-  a seeded **0–1 s windup**, then the bar **previews for 0.6 s** and the **1 s
-  sweep** starts. Bands:
-  **225% (perfect) / 125% (good) / 100% (baseline)**. Perfect window: chaff
-  400 ms, mid 250 ms, elite **100 ms**. Damage = `ATK × 3 × band`; inputs are
-  logged for deterministic replays.
+  a seeded **20–30 tick circle** (x1–x2.5; cue at 2/3, 100% = too late x1),
+  then the bar **previews for 0.6 s** and the **1 s sweep** starts. Bar bands:
+  **175% (perfect) / 115% (good) / 100% (baseline)**. Perfect window: chaff
+  400 ms, mid 250 ms, elite **100 ms**. Damage = `ATK × 3 × circle × band`;
+  both taps are logged for deterministic replays.
 - **No trap disarming — avoidance is enough.** Wizards/bosses cannot remove
   traps; `detect` only lets a hero step around a revealed trap in the same
   room. Traps must be answered by routing, chaff, or tanking them.
@@ -1191,7 +1206,10 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   be picked before a room click, corridors are bought on room gaps, eggs are
   fragile, the lock needs a built corridor and a wizard, heroes follow the
   cheapest path, traps cannot be disarmed, ULT waits for the bar centre, and a
-  low Hoard ends the run at 0g. Presentation-only: the sim never reads it.
+  low Hoard ends the run at 0g. Cards hold for **7 s**; a hint triggered while
+  one is live **queues behind it** (0.35 s gap) instead of replacing the copy
+  mid-read, and a board click or Space **advances** the current card early
+  without eating that click. Presentation-only: the sim never reads it.
 - **Top-left readouts:** the Hoard and Souls totals share one plate; Souls is
   right-justified inside it and stays a live readout, never a separate chip.
 - **Graph archetypes:** The Gauntlet (linear, max exposure) vs. The Labyrinth
@@ -1316,9 +1334,10 @@ a 30 s sim.
   shortcuts are the key or a wizard's 25% pick (and locks regenerate each raid)?
 - Rhythm ultimate: is once per room **per raid** the right reset (current), or
   should a room recharge it once per level so long runs keep the beat? M2 ships
-  a **4 s ready window**, a seeded **0–1 s windup**, a **0.6 s preview** (bar
-  visible, taps ignored), and a **1 s sweep** (centre at 0.5 s) — playtest all
-  four lengths alongside the reset rule.
+  a **4 s ready window**, a seeded **20–30 tick circle** (flagged 0.67–1 s
+  floor so the 95–99% band is reachable), a **0.6 s preview** (bar visible, taps
+  ignored), and a **1 s sweep** (centre at 0.5 s) — playtest all four lengths,
+  the circle bands, and the reset rule.
 - **Buyable depth:** §6.3 answers the fixed-board surplus (10–400g monster
   ladder, repeatable 20–45g items, recurring masterwork re-arms). Still to
   validate in the harness (§13): does ~11k gross actually convert into a
@@ -1374,14 +1393,14 @@ economy:
   refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 20g->10g, 60g->30g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open"
   diegetic_store: false
   costs:
-	start_gold: 120
-	corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
-	lock_and_key: 60
-	egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
-	monsters: "10-400 (see monsters.prices)"
-	items: "20-45 per copy; no purchase cap"
-	traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
-	trap_rearm: {silent_maw: 10, skullsplitter: 15}
+    start_gold: 120
+    corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
+    lock_and_key: 60
+    egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
+    monsters: "10-400 (see monsters.prices)"
+    items: "20-45 per copy; no purchase cap"
+    traps: {spike_pit: 20, choke_vent: 20, boulder: 40, gas_vent: 35}
+    trap_rearm: {silent_maw: 10, skullsplitter: 15}
   buyable_depth: "widened monster ladder + repeatable items + recurring re-arms absorb late bounty income; board size limits space, not spend"
 
 run:
@@ -1468,8 +1487,8 @@ traps:
   whole_room_less_each: [t2_choke_vent, t4_gas_vent]
   hits: {t1: 25, t2: "6/s x3s", t3: 45, t4: "10/s x3s"}
   masterworks:
-	silent_maw: {flag: "stealth+", price: 130, uses: 2, rearm: 10, effect: "50% max HP, single hero"}
-	skullsplitter: {flag: double, price: 100, uses: 3, rearm: 15, effect: "2x base trap hit, single hero"}
+    silent_maw: {flag: "stealth+", price: 130, uses: 2, rearm: 10, effect: "50% max HP, single hero"}
+    skullsplitter: {flag: double, price: 100, uses: 3, rearm: 15, effect: "2x base trap hit, single hero"}
   stealth_plus_cap: 1
   disarming: false
   trap_chests: "openable props (poison chest); Mimic disguises as one"
@@ -1491,13 +1510,17 @@ rhythm_ultimate:
   trigger: "first hero entry into a room with a living monster; highest-ATK monster (ties: cost, then placement id)"
   reset: room_per_raid
   ready_window_s: 4
-  windup_s: "0..1 seeded randf before the bar appears; min 1 tick"
+  circle_ticks: "20..30 seeded (0.67-1 s); flagged min so the 95-99% band is reachable"
+  circle_hint_progress: 0.667   # click/Space cue appears 2/3 through
+  circle_bands: {early: 1.0, steady: 1.5, strong: 2.0, peak: 2.5, late: 1.0}
+  circle_fill_ranges: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-99%", late: "100%"}
+  late_circle: "no bonus but the bar still runs; not a miss"
   preview_s: 0.6      # bar visible; taps ignored
   sweep_s: 1          # perfect centre at 0.5 s into the sweep; a lapse is a miss
-  bands_pct: {perfect: 225, good: 125, baseline: 100}
+  bands_pct: {perfect: 175, good: 115, baseline: 100}
   perfect_window_ms: {chaff: 400, mid: 250, elite: 100}
-  damage: "ATK * 3 * band (rounded)"
-  determinism: "inputs logged; windup rolls come from the run seed + input log"
+  damage: "ATK * 3 * circle * band (rounded)"
+  determinism: "both taps logged; circle roll comes from the run seed + input log"
 
 board:
   room_cap: 12
@@ -1512,7 +1535,7 @@ architecture:
   scenes: [dungeon]
   hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four-tab sidebar (Monsters/Traps/Items/Souls; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 12-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, Souls gates direct stock only with the locked price shown in purple; SoulVault cards + seed card), centre-screen one-shot tutorial banner (click-through, re-armed on new run), action START NEXT WAVE, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
-  bought_corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per bought corridor gap (starting L connectors stay baked into TileMapLayerTop); side-by-side uses 3 rows, stacked adds a top lintel row; brief gold purchase streak fades in; sales/new runs clear them; presentation-only, graph owns the link"
+  corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
   egg_ux: "Buy Egg hover expands the fragile/no-refund/no-hatch warning under the button; tooltips and BUILD room hover repeat it"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
@@ -1562,10 +1585,10 @@ decisions:
   - "merged store: one real scene (dungeon); the shop is the same four-tab Monsters/Traps/Items/Souls sidebar used in BUILD, with Buy Monster/Buy Egg rows and corridors bought on board gaps; store.tscn removed"
   - "store row layout: monster title on the left with Buy Monster and Buy Egg inline to its right; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
   - "no initial stock selection: sidebar and controller start with no selected stock card; room clicks stay inert until an explicit Buy button, hotkey, or stock pick, and resets clear both sides"
-  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard); re-armed by a fresh run; presentation-only"
+  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard); 7s hold, overlapping hints queue, click/Space advances early; re-armed by a fresh run; presentation-only"
   - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"
   - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
-  - "rhythm ultimate: activation starts a seeded 0-1 s randf windup before the timing bar; the hardcoded preview drops from 1 s to 0.6 s; the 4 s ready window and 1 s sweep stay unchanged"
+  - "rhythm ultimate: activation starts a seeded 20-30 tick randf circle (x1-x2.5, click/Space cue at 2/3, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle; the hardcoded preview drops from 1 s to 0.6 s; the 4 s ready window and 1 s sweep stay unchanged"
 
 nice to have:
   - chaotic ai pathfinding within rooms so the game is less on rails. Try adding if game works well with current navigation.

@@ -33,10 +33,14 @@ const METER_EDGE: Color = Color(1.0, 1.0, 1.0, 0.9)
 const METER_MARKER: Color = Color(1.0, 1.0, 1.0, 1.0)
 const METER_WIDTH: float = 96.0
 const METER_HEIGHT: float = 10.0
-## Windup ring and the pale preview sweep that telegraphs the real tap bar.
-const WINDUP_RADIUS: float = 20.0
-const WINDUP_WIDTH: float = 3.0
+## Circle phase ring and the pale preview sweep that telegraphs the real bar.
+const CIRCLE_RADIUS: float = 20.0
+const CIRCLE_WIDTH: float = 3.0
 const PREVIEW_SWEEP_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
+const CIRCLE_BACK_COLOR: Color = Color(0.02, 0.03, 0.05, 0.72)
+const CIRCLE_MARK_UNREACHED: Color = Color(0.35, 0.36, 0.4, 0.65)
+## The three thresholds the ring telegraphs (hint itself appears at 2/3).
+const CIRCLE_MARKS: Array[float] = [0.5, 0.75, 0.95]
 
 const BUTTON_FONT = preload("res://MedievalSharp-Regular.ttf")
 const BUTTON_WIDTH: float = 54.0
@@ -329,10 +333,11 @@ func _draw_ultimate(raid: RaidSim) -> void:
 			_draw_ready_signal(room_id, raid.tick)
 		var active_room: int = raid.ultimate.active_room()
 		if active_room >= 0:
-			if raid.ultimate.is_winding_up():
-				_draw_windup_ring(active_room, raid.ultimate, raid.tick)
+			if raid.ultimate.is_circling():
+				_draw_circle(active_room, raid.ultimate, raid.tick)
 			else:
 				_draw_timing_meter(active_room, raid.ultimate, raid.tick)
+	_draw_last_circle(raid)
 	_draw_last_ultimate(raid)
 
 
@@ -444,34 +449,81 @@ func _draw_button_label(button: Rect2, glow: Color) -> void:
 	)
 
 
-## Fills a gold ring around the room during the seeded windup. The meter is
-## deliberately hidden until this ring completes, matching the sim's ignored
-## taps during windup.
-func _draw_windup_ring(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
+## The old windup ring is now the first tap of the ultimate: a fill with three
+## telegraphed thresholds (50/75/95%) and a click/Space cue at 2/3. The bar stays
+## hidden until the ring is tapped or fills, matching the sim's phase hand-off.
+func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
 		return
 	var center: Vector2 = graph.room_center_px(room_id)
-	var progress: float = ultimate.windup_progress(now)
-	var glow: Color = READY_COLOR.lerp(READY_WHITE, 0.2 + 0.6 * progress)
-	draw_arc(
-		center, WINDUP_RADIUS, 0.0, TAU, 32,
-		Color(0.02, 0.03, 0.05, 0.72), WINDUP_WIDTH, true
-	)
+	var progress: float = ultimate.circle_progress(now)
+	var band: String = RhythmUltimate.circle_band_for(progress)
+	var glow: Color = circle_band_color(band)
+	draw_arc(center, CIRCLE_RADIUS, 0.0, TAU, 32, CIRCLE_BACK_COLOR, CIRCLE_WIDTH, true)
 	if progress > 0.0:
 		draw_arc(
-			center, WINDUP_RADIUS, -PI * 0.5, -PI * 0.5 + TAU * progress, 32,
-			glow, WINDUP_WIDTH + 1.0, true
+			center, CIRCLE_RADIUS, -PI * 0.5, -PI * 0.5 + TAU * progress, 32,
+			glow, CIRCLE_WIDTH + 1.0, true
+		)
+	for mark in CIRCLE_MARKS:
+		var angle: float = -PI * 0.5 + TAU * float(mark)
+		var direction: Vector2 = Vector2(cos(angle), sin(angle))
+		var mark_color: Color = (
+			circle_band_color(RhythmUltimate.circle_band_for(float(mark) + 0.001))
+			if progress >= float(mark) else CIRCLE_MARK_UNREACHED
+		)
+		draw_line(
+			center + direction * (CIRCLE_RADIUS - 3.0),
+			center + direction * (CIRCLE_RADIUS + 4.0),
+			mark_color, 1.6, true
 		)
 	draw_circle(center, 2.0 + 3.0 * progress, Color(glow.r, glow.g, glow.b, 0.3 + 0.5 * progress))
-	var label: String = "WIND UP"
-	var label_size: Vector2 = ThemeDB.fallback_font.get_string_size(
-		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9
+	var hint: bool = ultimate.is_circle_hint_visible(now)
+	var label: String = "CLICK / SPACE" if hint else "CIRCLE"
+	var font: Font = BUTTON_FONT if hint else ThemeDB.fallback_font
+	var font_size: int = 11 if hint else 9
+	var label_size: Vector2 = font.get_string_size(
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
 	)
 	draw_string(
-		ThemeDB.fallback_font,
-		center + Vector2(-label_size.x * 0.5, -WINDUP_RADIUS - 12.0),
-		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, glow
+		font,
+		center + Vector2(-label_size.x * 0.5, -CIRCLE_RADIUS - 12.0),
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+		READY_WHITE if hint else glow
+	)
+
+
+static func circle_band_color(band: String) -> Color:
+	match band:
+		RhythmUltimate.CIRCLE_EARLY:
+			return READY_COLOR
+		RhythmUltimate.CIRCLE_STEADY:
+			return Color(1.0, 0.72, 0.22, 1.0)
+		RhythmUltimate.CIRCLE_STRONG:
+			return Color(1.0, 0.46, 0.18, 1.0)
+		RhythmUltimate.CIRCLE_PEAK:
+			return Color(1.0, 0.96, 0.86, 1.0)
+		_:
+			return Color(0.65, 0.65, 0.7, 1.0)
+
+
+## Short-lived circle verdict so a tapped multiplier reads before the bar.
+func _draw_last_circle(raid: RaidSim) -> void:
+	var event: Dictionary = raid.last_circle
+	if event.is_empty():
+		return
+	var event_tick: int = int(event.get("tick", -1))
+	if event_tick < 0 or raid.tick - event_tick > 45:
+		return
+	var room_id: int = int(event.get("room_id", -1))
+	if room_id < 0 or GameState.graph == null:
+		return
+	var band: String = str(event.get("circle_band", RhythmUltimate.CIRCLE_EARLY))
+	var position: Vector2 = GameState.graph.room_center_px(room_id) + Vector2(-34.0, -76.0)
+	draw_string(
+		ThemeDB.fallback_font, position, RhythmUltimate.circle_label(band),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, circle_band_color(band)
 	)
 
 
@@ -548,17 +600,19 @@ func _draw_last_ultimate(raid: RaidSim) -> void:
 		return
 	var band: String = str(event.get("band", ""))
 	var damage: int = int(event.get("damage", 0))
+	var circle_mult: float = float(event.get("circle_mult", 1.0))
+	var suffix: String = "" if is_equal_approx(circle_mult, 1.0) else " x%.1f" % circle_mult
 	var text: String = ""
 	var color: Color = METER_EDGE
 	match band:
 		RhythmUltimate.BAND_PERFECT:
-			text = "PERFECT %ddmg" % damage
+			text = "PERFECT %ddmg%s" % [damage, suffix]
 			color = METER_PERFECT
 		RhythmUltimate.BAND_GOOD:
-			text = "GOOD %ddmg" % damage
+			text = "GOOD %ddmg%s" % [damage, suffix]
 			color = METER_GOOD
 		RhythmUltimate.BAND_BASELINE:
-			text = "HIT %ddmg" % damage
+			text = "HIT %ddmg%s" % [damage, suffix]
 			color = READY_COLOR
 		_:
 			text = "MISS"

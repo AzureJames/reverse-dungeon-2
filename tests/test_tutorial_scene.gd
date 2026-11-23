@@ -45,7 +45,7 @@ func _run() -> void:
 		_finish()
 		return
 	_check(panel.visible, "the welcome hint opens on the first BUILD board")
-	_check(hud.tutorial_title.text == "YOU ARE THE DUNGEON", "the welcome hint explains the no-player rule")
+	_check(hud.tutorial_title.text == "YOU ARE THE DUNGEONKEEPER", "the welcome hint explains the no-player rule")
 	_check("Hoard is your health" in hud.tutorial_body.text, "the welcome hint names the Hoard as health")
 	_check(
 		panel.get_global_rect().get_center().distance_to(Vector2(root.size) * 0.5) < 1.0,
@@ -61,51 +61,74 @@ func _run() -> void:
 		not hud.show_tutorial("welcome", "SECOND WELCOME", "should be ignored"),
 		"the same tutorial key is one-shot"
 	)
-	_check(hud.tutorial_title.text == "YOU ARE THE DUNGEON", "a repeat trigger keeps the first card")
+	_check(hud.tutorial_title.text == "YOU ARE THE DUNGEONKEEPER", "a repeat trigger keeps the first card")
 
-	# Controller triggers, in the order a confused player would hit them.
+	# A trigger while a card is live waits its turn instead of replacing the
+	# copy mid-read; a click (or Space) advances one card at a time.
 	controller.hovered_room = 1
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
+	_check(hud.tutorial_title.text == "YOU ARE THE DUNGEONKEEPER", "a trigger during a live card does not cut it off")
+	_check(hud._tutorial_queue.size() == 1, "the new hint waits in the queue")
+	_check(hud.dismiss_tutorial(), "a click dismisses the live card")
+	_check(hud.dismiss_tutorial(), "the queued card pops in")
 	_check(hud.tutorial_title.text == "PICK A STOCK CARD FIRST", "a blind room click explains stock picking")
 
+	# Controller triggers, in the order a confused player would hit them.
 	controller._update_hover_at(state.graph.edge_rect_px(4, 5).get_center())
+	_advance_tutorial(hud)
 	_check(hud.tutorial_title.text == "BUY CORRIDORS ON THE GAPS", "hovering an unbought gap explains corridors")
 
 	hud.monster_egg_buttons["slime"].pressed.emit()
+	_advance_tutorial(hud)
 	_check(hud.tutorial_title.text == "EGGS ARE FRAGILE DEFENDERS", "picking an egg explains the hatch gamble")
 
 	hud.lock_button.pressed.emit()
+	_advance_tutorial(hud)
 	_check(hud.tutorial_title.text == "LOCK + KEY NEEDS A BUILT CORRIDOR", "picking the lock explains the built-gap requirement")
 
 	controller._on_ultimate_ready(1)
-	_check(hud.tutorial_title.text == "ULTIMATE: WAIT FOR THE CENTRE", "the ULT window explains the timing bands")
+	_advance_tutorial(hud)
+	_check(hud.tutorial_title.text == "ULTIMATE: TWO TIMED TAPS", "the ULT window explains the circle and bar bands")
 
 	controller._on_trap_revealed(1, "spike_pit", 0)
+	_advance_tutorial(hud)
 	_check(hud.tutorial_title.text == "TRAPS CANNOT BE DISARMED", "trap detection explains that it only steps around")
 
 	controller._on_lock_blocked(0, 1)
+	_advance_tutorial(hud)
 	_check(hud.tutorial_title.text == "ONLY WIZARDS PICK THE LOCK", "a blocked hero explains the wizard-only key run")
 
 	state.run.gold = 15
 	controller._on_hoard_changed(15)
+	_advance_tutorial(hud)
 	_check(hud.tutorial_title.text == "THE HOARD IS YOUR HEALTH", "a low Hoard explains the loss condition")
 
 	# The card fades itself out after its duration.
+	for _i in range(24):
+		if not hud.dismiss_tutorial():
+			break
+	_check(not panel.visible, "dismissing drains the whole queue")
 	_check(hud.show_tutorial("timed", "TIMED HINT", "fades out", 0.1), "a fresh key shows")
 	await create_timer(0.7).timeout
 	_check(not panel.visible, "the tutorial card hides after its duration")
 	_check(is_zero_approx(panel.modulate.a), "the hidden card resets its alpha")
 
-	# A fresh run re-arms the keys.
+	# A fresh run re-arms the keys and drops any pending cards.
 	hud.reset_tutorials()
 	_check(
-		hud.show_tutorial("welcome", "YOU ARE THE DUNGEON", "again"),
+		hud.show_tutorial("welcome", "YOU ARE THE DUNGEONKEEPER", "again"),
 		"reset re-arms tutorial keys for a fresh run"
 	)
 	_check(panel.visible, "a re-armed tutorial shows again")
 
 	_finish()
+
+
+func _advance_tutorial(hud) -> void:
+	# Hide the live card, then pop the queued one without waiting the gap.
+	hud.dismiss_tutorial()
+	hud.dismiss_tutorial()
 
 
 func _finish() -> void:

@@ -2,17 +2,16 @@ class_name CorridorSprite
 extends Sprite2D
 
 ## Reusable square corridor-floor sprite. One instance is spawned per corridor
-## bought in BUILD so a purchased link reads as clearly as the starting L's
-## connectors, which are baked into `TileMapLayerTop` (§4.3 PLAN.md). The art is
-## lifted straight from the same `dungeon_tiles.png` atlas; this is presentation
-## only — the graph owns the real link and the sim never sees the sprite.
+## in the graph — both the free starting L and later purchases — now that the
+## tilemap-baked connectors are gone (§4.3 PLAN.md). The art is lifted straight
+## from the same `dungeon_tiles.png` atlas; this is presentation only — the graph
+## owns the real link and the sim never sees the sprite.
 ##
-## The baked connectors use atlas columns 2 and 4 (column 3 is the middle filler
-## for wider runs), so the reusable piece draws both halves as one centred unit.
-## Side-by-side gaps take rows 10-12 like the starting L. Stacked-room gaps only
-## have one tile of height, so they take rows 10-11: the extra top row is the
-## lintel the one-row starting connector was missing, and the bottom stays
-## anchored to the gap.
+## The old baked connectors used atlas columns 2 and 4 (column 3 is the middle
+## filler for wider runs), so the reusable piece draws both halves as one centred
+## unit. Side-by-side gaps take rows 10-12; stacked-room gaps only have one tile
+## of height, so they take rows 10-11: the extra top row is the lintel, and the
+## bottom stays anchored to the gap.
 
 const TILE_SIZE: int = DungeonGraph.TILE_SIZE
 const TILE_SHEET: Texture2D = preload("res://dungeon_tiles.png")
@@ -65,12 +64,17 @@ func configure(p_edge: Vector2i, graph: DungeonGraph) -> void:
 
 
 ## Brief fade plus a gold streak along the gap so a fresh purchase reads at a
-## glance. Both are transient; the graph still owns the link.
-func play_spawn() -> void:
+## glance. Starting links rely on the fade alone (no purchase streak); both are
+## transient, and the graph still owns the link.
+func play_spawn(with_trail: bool = true) -> void:
 	modulate.a = 0.0
 	var tween := create_tween()
 	tween.tween_property(self, "modulate:a", 1.0, SPAWN_FADE_SECONDS)
 	var trail: Line2D = get_node_or_null("PurchaseTrail") as Line2D
+	if not with_trail:
+		if trail != null:
+			trail.queue_free()
+		return
 	if trail != null:
 		var trail_tween := create_tween()
 		trail_tween.tween_property(

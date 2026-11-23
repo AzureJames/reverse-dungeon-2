@@ -4,22 +4,51 @@ extends RefCounted
 ## One active raid input: each room's highest-ATK monster can fire a timed
 ## ultimate once per raid (§10 PLAN.md).
 ##
-## Charge trigger (M2): the first hero entry into a room with a living monster
-## opens a 4 s ready window. Activating starts a seeded 0-1 s windup before the
-## bar appears, then a 0.6 s preview, then the 1 s sweep (perfect centre 0.5 s
-## into the sweep). Taps resolve to perfect / good / baseline bands; letting a
-## window lapse spends the room and counts as a miss. Timing is expressed in
+## Charge trigger (M2/M10): the first hero entry into a room with a living
+## monster opens a 4 s ready window. Activating starts the **circle phase**: a
+## seeded 20-30 tick ring fills around the room, and a click/Space during it
+## locks a circle multiplier (1x / 1.5x / 2x / 2.5x; 100% is too late and gives
+## no bonus). The circle hands off to a 0.6 s preview and then the 1 s sweep,
+## where a second tap picks perfect / good / baseline. The two multipliers
+## multiply: ATK x 3 x circle x bar. A missed circle never spends the room — the
+## bar still runs — but a lapsed ready window or sweep is a miss. Timing is in
 ## 30 Hz ticks so the whole system stays deterministic and headless-testable.
 
-enum RoomState { DORMANT, READY, WINDUP, PREVIEW, METER, SPENT }
+enum RoomState { DORMANT, READY, CIRCLE, PREVIEW, METER, SPENT }
 
 const TICKS_PER_SECOND: int = 30
 const READY_TICKS: int = 4 * TICKS_PER_SECOND
-## Seeded randf() windup, at least one tick so the delay is always visible.
-const WINDUP_MAX_TICKS: int = 1 * TICKS_PER_SECOND
+## Seeded randf() circle length. The old windup was 1-30 ticks; the minimum is
+## now 20 so every band (including the 95-99% peak) is reachable. Flagged tweak.
+const CIRCLE_MIN_TICKS: int = 20
+const CIRCLE_MAX_TICKS: int = 30
 const PREVIEW_TICKS: int = 18
 const METER_TICKS: int = 1 * TICKS_PER_SECOND
 const METER_CENTER_TICKS: int = 15
+## The click/Space hint appears two thirds of the way through the circle.
+const CIRCLE_HINT_PROGRESS: float = 2.0 / 3.0
+
+## Circle bands, in fill order. `late` is the 100% timeout: no bonus, but the
+## bar still starts, so it carries the same 1x multiplier as `early`.
+const CIRCLE_EARLY: String = "early"
+const CIRCLE_STEADY: String = "steady"
+const CIRCLE_STRONG: String = "strong"
+const CIRCLE_PEAK: String = "peak"
+const CIRCLE_LATE: String = "late"
+const CIRCLE_MULTIPLIERS: Dictionary = {
+	CIRCLE_EARLY: 1.0,
+	CIRCLE_STEADY: 1.5,
+	CIRCLE_STRONG: 2.0,
+	CIRCLE_PEAK: 2.5,
+	CIRCLE_LATE: 1.0,
+}
+const CIRCLE_LABELS: Dictionary = {
+	CIRCLE_EARLY: "EARLY x1",
+	CIRCLE_STEADY: "STEADY x1.5",
+	CIRCLE_STRONG: "STRONG x2",
+	CIRCLE_PEAK: "PEAK x2.5",
+	CIRCLE_LATE: "TOO LATE x1",
+}
 
 const BAND_PERFECT: String = "perfect"
 const BAND_GOOD: String = "good"
@@ -27,8 +56,8 @@ const BAND_BASELINE: String = "baseline"
 const BAND_MISS: String = "miss"
 
 const BAND_MULTIPLIERS: Dictionary = {
-	BAND_PERFECT: 2.25,
-	BAND_GOOD: 1.25,
+	BAND_PERFECT: 1.75,
+	BAND_GOOD: 1.15,
 	BAND_BASELINE: 1.0,
 	BAND_MISS: 0.0,
 }
@@ -47,7 +76,8 @@ const GOOD_WINDOW_MS: Dictionary = {
 	"elite": 150,
 }
 
-## room_id -> {room, monster, state, ready_tick, meter_tick, windup_ticks, perfect_half, good_half}
+## room_id -> {room, monster, state, ready_tick, meter_tick, circle_ticks,
+## circle_band, circle_mult, perfect_half, good_half}
 var _entries: Dictionary = {}
 var _meter_room: int = -1
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -75,7 +105,9 @@ func _init(graph: DungeonGraph, rng: RandomNumberGenerator = null) -> void:
 			"state": RoomState.DORMANT,
 			"ready_tick": -1,
 			"meter_tick": -1,
-			"windup_ticks": 0,
+			"circle_ticks": 0,
+			"circle_band": CIRCLE_EARLY,
+			"circle_mult": 1.0,
 			"perfect_half": perfect_half_ticks(monster.cost),
 			"good_half": good_half_ticks(monster.cost),
 		}
@@ -141,19 +173,46 @@ func active_room() -> int:
 	return _meter_room
 
 
-## True during the seeded delay after activation, before the bar appears.
-func is_winding_up() -> bool:
+## True while the tappable circle is filling, before the preview bar appears.
+func is_circling() -> bool:
 	if _meter_room == -1:
 		return false
 	var entry: Dictionary = _entries[_meter_room]
-	return int(entry["state"]) == RoomState.WINDUP
+	return int(entry["state"]) == RoomState.CIRCLE
 
 
-## Seeded windup length in ticks; 0 for a room that has not been activated.
-func windup_ticks(room_id: int) -> int:
+## Seeded circle length in ticks; 0 for a room that has not been activated.
+func circle_ticks(room_id: int) -> int:
 	if not _entries.has(room_id):
 		return 0
-	return int((_entries[room_id] as Dictionary).get("windup_ticks", 0))
+	return int((_entries[room_id] as Dictionary).get("circle_ticks", 0))
+
+
+## The click/Space cue appears at 2/3 of the fill. Pure read for the raid view.
+func is_circle_hint_visible(now: int) -> bool:
+	return is_circling() and circle_progress(now) >= CIRCLE_HINT_PROGRESS
+
+
+## Band for a filled fraction of the circle. Pure so the view and tests agree.
+static func circle_band_for(progress: float) -> String:
+	var value: float = clampf(progress, 0.0, 1.0)
+	if value >= 1.0:
+		return CIRCLE_LATE
+	if value >= 0.95:
+		return CIRCLE_PEAK
+	if value >= 0.75:
+		return CIRCLE_STRONG
+	if value >= 0.5:
+		return CIRCLE_STEADY
+	return CIRCLE_EARLY
+
+
+static func circle_multiplier_for(band: String) -> float:
+	return float(CIRCLE_MULTIPLIERS.get(band, 1.0))
+
+
+static func circle_label(band: String) -> String:
+	return str(CIRCLE_LABELS.get(band, CIRCLE_LABELS[CIRCLE_EARLY]))
 
 
 ## True while the bar is on screen but the sweep has not started yet.
@@ -164,32 +223,43 @@ func is_previewing() -> bool:
 	return int(entry["state"]) == RoomState.PREVIEW
 
 
-## Starts the seeded windup before the timing bar. Only one room can be active
-## at a time; taps stay ignored until the preview begins.
+## Starts the seeded circle before the timing bar. Only one room can be active
+## at a time. A tap during the circle locks its multiplier; a tap during the
+## preview is ignored.
 func activate(room_id: int, now: int) -> bool:
 	if _meter_room != -1 or not is_ready(room_id):
 		return false
 	var entry: Dictionary = _entries[room_id]
-	entry["state"] = RoomState.WINDUP
+	entry["state"] = RoomState.CIRCLE
 	entry["meter_tick"] = now
-	entry["windup_ticks"] = _next_windup_ticks()
+	entry["circle_ticks"] = _next_circle_ticks()
+	entry["circle_band"] = CIRCLE_EARLY
+	entry["circle_mult"] = 1.0
 	_meter_room = room_id
 	return true
 
 
-## Resolves the active meter. Returns an empty dictionary during the preview or
-## when nothing is active, so an early tap is ignored rather than wasted.
+## First tap locks the circle band and opens the preview; the second resolves
+## the bar. Returns empty only during the preview or when nothing is active, so
+## an early bar tap is ignored rather than wasted.
 func tap(now: int) -> Dictionary:
 	if _meter_room == -1:
 		return {}
 	var room_id: int = _meter_room
 	var entry: Dictionary = _entries[room_id]
 	var state: int = int(entry["state"])
-	if state == RoomState.WINDUP or state == RoomState.PREVIEW:
+	if state == RoomState.PREVIEW:
 		return {}
+	var monster: MonsterState = entry["monster"]
+	if state == RoomState.CIRCLE and monster != null and monster.is_alive():
+		var band: String = circle_band_for(circle_progress(now))
+		entry["circle_band"] = band
+		entry["circle_mult"] = circle_multiplier_for(band)
+		entry["state"] = RoomState.PREVIEW
+		entry["meter_tick"] = now
+		return _circle_resolution(room_id, band, now)
 	_meter_room = -1
 	entry["state"] = RoomState.SPENT
-	var monster: MonsterState = entry["monster"]
 	if monster == null or not monster.is_alive():
 		misses += 1
 		return _resolution(room_id, BAND_MISS, 0, now)
@@ -205,12 +275,15 @@ func tap(now: int) -> Dictionary:
 	elif distance <= int(entry["good_half"]):
 		band = BAND_GOOD
 	hits += 1
-	var damage: int = damage_for(monster.attack, band)
+	var damage: int = damage_for(
+		monster.attack, band, float(entry.get("circle_mult", 1.0))
+	)
 	return _resolution(room_id, band, damage, now)
 
 
-## Expires ready windows and meters that were not used. Returns one event per
-## room spent this tick so the sim can emit a miss.
+## Expires ready windows and meters that were not used, and reports a circle
+## that filled to 100% (too late, but the bar still runs). Miss events spend the
+## room; circle events do not.
 func advance(now: int) -> Array[Dictionary]:
 	var events: Array[Dictionary] = []
 	var room_ids: Array[int] = []
@@ -227,16 +300,21 @@ func advance(now: int) -> Array[Dictionary]:
 				entry["state"] = RoomState.SPENT
 				misses += 1
 				events.append(_miss_event(room_id, now))
-		elif state == RoomState.WINDUP and room_id == _meter_room:
-			var windup_monster: MonsterState = entry["monster"]
-			if windup_monster == null or not windup_monster.is_alive():
+		elif state == RoomState.CIRCLE and room_id == _meter_room:
+			var circle_monster: MonsterState = entry["monster"]
+			if circle_monster == null or not circle_monster.is_alive():
 				entry["state"] = RoomState.SPENT
 				_meter_room = -1
 				misses += 1
 				events.append(_miss_event(room_id, now))
-			elif now >= int(entry["meter_tick"]) + int(entry["windup_ticks"]):
+			elif now >= int(entry["meter_tick"]) + int(entry["circle_ticks"]):
+				# 100% is too late: no circle bonus, but the bar still runs and
+				# this is not a miss. The event is presentation/input-log only.
+				entry["circle_band"] = CIRCLE_LATE
+				entry["circle_mult"] = 1.0
 				entry["state"] = RoomState.PREVIEW
 				entry["meter_tick"] = now
+				events.append(_circle_resolution(room_id, CIRCLE_LATE, now))
 		elif state == RoomState.PREVIEW and room_id == _meter_room:
 			var preview_monster: MonsterState = entry["monster"]
 			if preview_monster == null or not preview_monster.is_alive():
@@ -277,26 +355,28 @@ func monster_for(room_id: int) -> MonsterState:
 	return (_entries[room_id] as Dictionary)["monster"] as MonsterState
 
 
-## 0.0 at the start of the bar, 1.0 at the end. Holds at 0.0 during the preview.
+## 0.0 at the start of the sweep, 1.0 at the end. Holds at 0.0 during the circle
+## and preview so the bar never appears early.
 func meter_progress(now: int) -> float:
 	if _meter_room == -1:
 		return 0.0
 	var entry: Dictionary = _entries[_meter_room]
 	var state: int = int(entry["state"])
-	if state == RoomState.WINDUP or state == RoomState.PREVIEW:
+	if state == RoomState.CIRCLE or state == RoomState.PREVIEW:
 		return 0.0
 	var elapsed: int = now - int(entry["meter_tick"]) - PREVIEW_TICKS
 	return clampf(float(elapsed) / float(METER_TICKS), 0.0, 1.0)
 
 
-## 0.0 at activation, 1.0 when the preview bar appears. Read-only view feed.
-func windup_progress(now: int) -> float:
+## 0.0 at activation, 1.0 when the circle fills. Read-only view feed; a tap at
+## 1.0 resolves as `late` (1x) and still hands off to the bar.
+func circle_progress(now: int) -> float:
 	if _meter_room == -1:
 		return 0.0
 	var entry: Dictionary = _entries[_meter_room]
-	if int(entry["state"]) != RoomState.WINDUP:
+	if int(entry["state"]) != RoomState.CIRCLE:
 		return 0.0
-	var total: int = maxi(1, int(entry["windup_ticks"]))
+	var total: int = maxi(1, int(entry["circle_ticks"]))
 	return clampf(float(now - int(entry["meter_tick"])) / float(total), 0.0, 1.0)
 
 
@@ -315,11 +395,15 @@ static func multiplier_for(band: String) -> float:
 	return float(BAND_MULTIPLIERS.get(band, 0.0))
 
 
-## Damage rounds to the nearest integer; perfect is 6.75x a normal hit.
-static func damage_for(attack: int, band: String) -> int:
+## Damage rounds to the nearest integer. The circle multiplier multiplies the
+## bar band: ATK x 3 x circle x bar (perfect + peak = 3 x 2.5 x 1.75).
+static func damage_for(attack: int, band: String, circle_multiplier: float = 1.0) -> int:
 	if attack <= 0 or band == BAND_MISS:
 		return 0
-	return roundi(float(attack) * DAMAGE_BASE_MULTIPLIER * multiplier_for(band))
+	return roundi(
+		float(attack) * DAMAGE_BASE_MULTIPLIER
+		* maxf(circle_multiplier, 0.0) * multiplier_for(band)
+	)
 
 
 static func tier_for_cost(cost: int) -> String:
@@ -342,22 +426,44 @@ static func good_half_ticks(cost: int) -> int:
 	return maxi(1, floori(float(ms) / 1000.0 * TICKS_PER_SECOND))
 
 
-## One seeded randf() roll per activation: 1..WINDUP_MAX_TICKS (0.03-1 s).
-func _next_windup_ticks() -> int:
+## One seeded randf() roll per activation: CIRCLE_MIN..CIRCLE_MAX ticks
+## (0.67-1 s). The floor keeps the 95-99% peak band reachable.
+func _next_circle_ticks() -> int:
 	var roll: float = _rng.randf()
-	return clampi(ceilf(roll * float(WINDUP_MAX_TICKS)), 1, WINDUP_MAX_TICKS)
+	var span: int = CIRCLE_MAX_TICKS - CIRCLE_MIN_TICKS + 1
+	return clampi(CIRCLE_MIN_TICKS + floori(roll * float(span)), CIRCLE_MIN_TICKS, CIRCLE_MAX_TICKS)
 
 
 func _resolution(room_id: int, band: String, damage: int, now: int) -> Dictionary:
 	var entry: Dictionary = _entries[room_id]
 	var monster: MonsterState = entry["monster"]
+	var circle_band: String = str(entry.get("circle_band", CIRCLE_EARLY))
 	return {
+		"type": "tap",
 		"tick": now,
 		"room_id": room_id,
 		"monster_id": 0 if monster == null else monster.instance_id,
 		"monster_name": "" if monster == null else monster.display_name,
 		"band": band,
+		"circle_band": circle_band,
+		"circle_mult": float(entry.get("circle_mult", 1.0)),
 		"damage": damage,
+	}
+
+
+## Circle-only fact: no damage yet, the bar still runs, and this never counts
+## as a miss. `RaidSim` logs it and emits a separate presentation signal.
+func _circle_resolution(room_id: int, band: String, now: int) -> Dictionary:
+	var entry: Dictionary = _entries[room_id]
+	var monster: MonsterState = entry["monster"]
+	return {
+		"type": "circle",
+		"tick": now,
+		"room_id": room_id,
+		"monster_id": 0 if monster == null else monster.instance_id,
+		"monster_name": "" if monster == null else monster.display_name,
+		"circle_band": band,
+		"circle_mult": circle_multiplier_for(band),
 	}
 
 

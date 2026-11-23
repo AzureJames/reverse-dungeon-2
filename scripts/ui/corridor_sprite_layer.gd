@@ -1,12 +1,13 @@
 class_name CorridorSpriteLayer
 extends Node2D
 
-## Spawns one reusable [CorridorSprite] per bought corridor so purchased links
-## read as clearly as the starting L's tilemap-baked connectors. Starting links
-## are skipped — their square tiles already live in `TileMapLayerTop`.
+## Spawns one reusable [CorridorSprite] per corridor in `GameState.graph`,
+## including the five free starting links. The starting L's tilemap-baked art is
+## gone, so its sprites are drawn without the gold purchase streak; bought links
+## keep the streak.
 ##
 ## Reconciles from `GameState.graph` each frame rather than wiring buy/sell/new-run
-## signals: buys spawn, sales remove, and a fresh board clears the old sprites
+## signals: buys spawn, sales remove, and a fresh board replaces the old sprites
 ## with no extra state to keep in sync. Presentation-only (§13 PLAN.md).
 
 const SPRITE_SCENE: PackedScene = preload("res://scenes/corridor_sprite.tscn")
@@ -21,8 +22,7 @@ func _process(_delta: float) -> void:
 		return
 	var live: Dictionary = {}
 	for edge in graph.corridors:
-		if not DungeonGraph.STARTING_CORRIDORS.has(edge):
-			live[edge] = true
+		live[edge] = true
 	for edge_key in _sprites.keys():
 		if not live.has(edge_key):
 			var stale = _sprites[edge_key]
@@ -36,7 +36,8 @@ func _process(_delta: float) -> void:
 			continue
 		add_child(sprite)
 		sprite.configure(edge, graph)
-		sprite.play_spawn()
+		var is_purchase: bool = not DungeonGraph.STARTING_CORRIDORS.has(edge)
+		sprite.play_spawn(is_purchase)
 		_sprites[edge] = sprite
 
 

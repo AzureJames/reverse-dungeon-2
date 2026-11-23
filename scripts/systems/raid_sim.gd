@@ -14,6 +14,8 @@ signal hero_downed(hero_id: int, room_id: int)
 signal unit_downed(unit_id: int, room_id: int)
 signal egg_destroyed(egg_id: int, room_id: int)
 signal ultimate_ready(room_id: int)
+## The circle phase resolves without damage; the timing bar still follows.
+signal ultimate_circle_resolved(room_id: int, circle_band: String, circle_multiplier: float)
 signal ultimate_resolved(room_id: int, band: String, damage: int)
 signal trap_activated(room_id: int, trap_id: String)
 signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
@@ -62,6 +64,8 @@ var lock_picks_total: int = 0
 var keys_fetched_total: int = 0
 var input_log: Array[Dictionary] = []
 var last_ultimate: Dictionary = {}
+## Most recent circle outcome (tap or too-late timeout), for view feedback.
+var last_circle: Dictionary = {}
 var last_error: String = ""
 
 var _downed_hero_ids: Dictionary = {}
@@ -127,9 +131,10 @@ func start() -> bool:
 	spawned_total = heroes.size()
 	input_log.clear()
 	last_ultimate = {}
+	last_circle = {}
 	_downed_hero_ids.clear()
 	# Same seed + same inputs => the same bat path, lock-pick rolls, and
-	# ultimate windups. Every raid starts with bats in their lairs and the lock
+	# ultimate circles. Every raid starts with bats in their lairs and the lock
 	# re-locked.
 	_roam_rng.seed = run.run_seed
 	_lock_rng.seed = (run.run_seed * 2654435761) ^ 0x10C4
@@ -233,8 +238,9 @@ func activate_ultimate(room_id: int) -> bool:
 	return true
 
 
-## Resolves the active meter and applies the ultimate damage to a hero in that
-## room. Returns the resolution dictionary, or empty when nothing is active.
+## First tap locks the circle multiplier (no damage, the bar still runs); the
+## second resolves the bar and applies ATK x 3 x circle x band damage to a hero
+## in that room. Returns empty when nothing is tappable.
 func tap_ultimate() -> Dictionary:
 	if ultimate == null:
 		return {}
@@ -242,6 +248,13 @@ func tap_ultimate() -> Dictionary:
 	if result.is_empty():
 		return {}
 	var room_id: int = int(result["room_id"])
+	if str(result.get("type", "")) == "circle":
+		input_log.append(result.duplicate(true))
+		last_circle = result.duplicate(true)
+		ultimate_circle_resolved.emit(
+			room_id, str(result["circle_band"]), float(result["circle_mult"])
+		)
+		return result
 	var band: String = str(result["band"])
 	var damage: int = int(result["damage"])
 	var hero: HeroState = _hero_target_for_room(room_id)
@@ -259,14 +272,7 @@ func tap_ultimate() -> Dictionary:
 	else:
 		result["damage"] = 0
 		damage = 0
-	input_log.append({
-		"type": "tap",
-		"tick": tick,
-		"room_id": room_id,
-		"band": band,
-		"damage": damage,
-		"hero_id": int(result["hero_id"]),
-	})
+	input_log.append(result.duplicate(true))
 	last_ultimate = result.duplicate(true)
 	ultimate_resolved.emit(room_id, band, damage)
 	return result
@@ -278,6 +284,14 @@ func _advance_ultimate() -> void:
 	var events: Array[Dictionary] = ultimate.advance(tick)
 	for event in events:
 		var room_id: int = int(event["room_id"])
+		if str(event.get("type", "")) == "circle":
+			# Too late on the circle: no bonus, but the bar still starts.
+			input_log.append(event.duplicate(true))
+			last_circle = event.duplicate(true)
+			ultimate_circle_resolved.emit(
+				room_id, str(event["circle_band"]), float(event["circle_mult"])
+			)
+			continue
 		event["hero_id"] = 0
 		input_log.append(event.duplicate(true))
 		last_ultimate = event.duplicate(true)

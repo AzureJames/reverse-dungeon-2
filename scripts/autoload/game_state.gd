@@ -166,6 +166,7 @@ func start_raid() -> bool:
 	raid.unit_downed.connect(_on_unit_downed)
 	raid.egg_destroyed.connect(_on_egg_destroyed)
 	raid.ultimate_ready.connect(_on_ultimate_ready)
+	raid.ultimate_circle_resolved.connect(_on_ultimate_circle_resolved)
 	raid.ultimate_resolved.connect(_on_ultimate_resolved)
 	raid.trap_activated.connect(_on_trap_activated)
 	raid.trap_triggered.connect(_on_trap_triggered)
@@ -305,6 +306,12 @@ func _on_egg_destroyed(egg_id: int, room_id: int) -> void:
 
 func _on_ultimate_ready(room_id: int) -> void:
 	EventBus.ultimate_ready.emit(room_id)
+
+
+func _on_ultimate_circle_resolved(
+	room_id: int, circle_band: String, circle_multiplier: float
+) -> void:
+	EventBus.ultimate_circle_resolved.emit(room_id, circle_band, circle_multiplier)
 
 
 func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:

@@ -180,13 +180,28 @@ func _run() -> void:
 
 	controller.hovered_room = 1
 	controller._handle_click()
-	_check(state.raid.ultimate.active_room() == 1, "a click starts the ultimate windup")
-	_check(state.raid.ultimate.is_winding_up(), "the bar waits for the seeded delay")
+	_check(state.raid.ultimate.active_room() == 1, "a click opens the ultimate circle")
+	_check(state.raid.ultimate.is_circling(), "the circle is tappable before the bar")
 	raid_view.queue_redraw()
-	await process_frame  # draw the windup ring once while the sim is paused
-	for _index in state.raid.ultimate.windup_ticks(1):
+	await process_frame  # draw the circle ring once while the sim is paused
+	var circle_length: int = state.raid.ultimate.circle_ticks(1)
+	var hint_tick: int = ceili(float(circle_length) * RhythmUltimateScript.CIRCLE_HINT_PROGRESS)
+	for _index in hint_tick:
 		state.raid.step()
-	_check(state.raid.ultimate.is_previewing(), "the bar is visible before the sweep")
+	_check(
+		state.raid.ultimate.is_circle_hint_visible(state.raid.tick),
+		"the click/Space cue appears two thirds through"
+	)
+	var peak_tick: int = ceili(0.95 * float(circle_length))
+	for _index in peak_tick - hint_tick:
+		state.raid.step()
+	controller._handle_click()
+	_check(state.raid.ultimate.is_previewing(), "the circle tap opens the preview")
+	_check(
+		str(state.raid.last_circle.get("circle_band", "")) == RhythmUltimateScript.CIRCLE_PEAK,
+		"a peak tap is recorded"
+	)
+	_check("PEAK" in status_label.text, "the HUD reports the circle multiplier")
 	raid_view.queue_redraw()
 	await process_frame  # draw the preview sweep once while the sim is paused
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
@@ -194,15 +209,18 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.raid.ultimate.perfects == 0, "a click during the preview does not resolve")
 	_check("Wait" in status_label.text, "the HUD explains the preview")
-	_check(state.raid.input_log.size() == 1, "the ignored preview click is not logged")
+	_check(state.raid.input_log.size() == 2, "the activation and circle tap are logged")
 	state.raid.step()
 	for _index in RhythmUltimateScript.METER_CENTER_TICKS:
 		state.raid.step()
 	controller._handle_click()
 	_check(state.raid.ultimate.perfects == 1, "a click at the centre lands the perfect band")
 	_check("PERFECT!" in status_label.text, "the HUD reports the perfect")
-	_check(int(state.raid.last_ultimate.get("damage", 0)) == 41, "the skeleton ultimate deals 41")
-	_check(state.raid.input_log.size() == 2, "the activation and tap are logged")
+	_check(
+		int(state.raid.last_ultimate.get("damage", 0)) == 79,
+		"peak circle x perfect bar deals 79"
+	)
+	_check(state.raid.input_log.size() == 3, "activation, circle tap and bar tap are logged")
 
 	guard = 0
 	while state.phase == state.Phase.RAID and guard < 4000:
