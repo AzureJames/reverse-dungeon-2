@@ -6,16 +6,24 @@ extends Node2D
 ## GameState directly; dungeon_controller advances the sim and requests redraws.
 ## BuildOverlay owns rooms/corridors, UnitView owns monster tokens.
 
-## Hero tokens sit in a two-column stagger so a stacked room stays readable.
+## Hero tokens sit in a three-column stagger so even L20's seven heroes stay
+## three rows. Columns are 44px apart and the rows are anchored above room centre
+## so the last row keeps ~20px of clearance from the defender row below; bosses
+## stay centred for their full nameplate.
 ## VFX origins share this offset through hero_world_position(), so numbers, coins,
 ## and attack arcs start at the token the player actually sees.
-const HERO_FORMATION_SPACING_X: float = 10.0
-const HERO_FORMATION_SPACING_Y: float = 9.0
+const HERO_FORMATION_COLUMNS: int = 3
+const HERO_FORMATION_SPACING_X: float = 44.0
+const HERO_FORMATION_SPACING_Y: float = 18.0
+const HERO_FORMATION_ORIGIN_Y: float = -36.0
 const HERO_RADIUS: float = 5.0
 const HERO_COLOR: Color = Color(0.88, 0.95, 1.0, 1.0)
 const HERO_OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.9)
 const DOWNED_COLOR: Color = Color(0.5, 0.5, 0.55, 0.9)
 const PATH_COLOR: Color = Color(0.55, 0.85, 1.0, 0.55)
+const ROUTE_GLOW_COLOR: Color = Color(0.65, 0.92, 1.0, 1.0)
+const ROUTE_GLOW_WIDTH: float = 3.5
+const BAIT_GLOW_COLOR: Color = Color(1.0, 0.84, 0.30, 1.0)
 const LOOT_COLOR: Color = Color(1.0, 0.82, 0.25, 1.0)
 const HP_BACK: Color = Color(0.02, 0.03, 0.05, 0.9)
 const HP_GOOD: Color = Color(0.35, 0.9, 0.45, 1.0)
@@ -24,6 +32,7 @@ const HP_LOW: Color = Color(0.95, 0.28, 0.22, 1.0)
 const LABEL_SIZE: int = 9
 const HP_WIDTH: float = 15.0
 const HP_HEIGHT: float = 3.0
+const HP_OFFSET_Y: float = 8.0
 
 const READY_COLOR: Color = Color(1.0, 0.9, 0.3, 1.0)
 const METER_BACK: Color = Color(0.03, 0.04, 0.06, 0.92)
@@ -128,7 +137,9 @@ func _process(delta: float) -> void:
 	# so a new boss entry always starts its animation at zero.
 	if GameState.phase == GameState.Phase.RAID:
 		_raid_time += maxf(delta, 0.0)
-		animating = not _boss_entries.is_empty() or not _elite_ids.is_empty()
+		# Living routes pulse every frame, so a live raid always redraws. Boss and
+		# elite cues still use the same clock but no longer gate animation.
+		animating = GameState.raid != null
 	if HitFx.decay_hits(_hero_hits, delta):
 		animating = true
 	if animating:
@@ -199,19 +210,40 @@ func _draw() -> void:
 		_draw_theft_marker()
 
 
+## Stable view-only slot for a hero index. Three columns keep the largest party
+## to three rows, so heroes never spill into the defender row below.
+static func hero_formation_offset(index: int) -> Vector2:
+	var safe_index: int = maxi(0, index)
+	var column: int = safe_index % HERO_FORMATION_COLUMNS
+	var row: int = floori(float(safe_index) / float(HERO_FORMATION_COLUMNS))
+	var middle: float = float(HERO_FORMATION_COLUMNS - 1) * 0.5
+	return Vector2(
+		(float(column) - middle) * HERO_FORMATION_SPACING_X,
+		HERO_FORMATION_ORIGIN_Y + float(row) * HERO_FORMATION_SPACING_Y
+	)
+
+
 ## Authoritative world-space anchor for a drawn hero. Views and VFX callers both
 ## use this, so floating numbers, coins, and attack arcs never drift off-token.
+## Bosses stay on the raw sim point so their wide nameplate remains in-room;
+## ordinary heroes fill non-boss slots in party order.
 func hero_world_position(hero: HeroState) -> Vector2:
 	if hero == null:
 		return Vector2.ZERO
-	var index: int = maxi(0, hero.id - 1)
-	var column: int = index % 2
-	var row: int = floori(float(index) / 2.0)
-	var offset := Vector2(
-		(float(column) - 0.5) * HERO_FORMATION_SPACING_X,
-		float(row) * HERO_FORMATION_SPACING_Y
-	)
-	return hero.position_px + offset
+	if hero.is_boss:
+		return hero.position_px
+	var index: int = 0
+	var raid: RaidSim = GameState.raid
+	if raid != null:
+		for other in raid.heroes:
+			if (
+				other != null and other.id < hero.id
+				and not (other as HeroState).is_boss
+			):
+				index += 1
+	else:
+		index = maxi(0, hero.id - 1)
+	return hero.position_px + hero_formation_offset(index)
 
 
 ## Id-based form used by controller VFX handlers after the raid has cleared.
@@ -232,10 +264,45 @@ func _draw_route(hero: HeroState, start: Vector2) -> void:
 		return
 	var points := PackedVector2Array()
 	points.append(start)
+	var room_ids: Array[int] = []
 	for index in range(hero.route_index + 1, hero.route.size()):
-		points.append(graph.room_center_px(hero.route[index]))
-	if points.size() > 1:
-		draw_polyline(points, PATH_COLOR, 2.0, true)
+		var room_id: int = hero.route[index]
+		room_ids.append(room_id)
+		points.append(graph.room_center_px(room_id))
+	if points.size() <= 1:
+		return
+	draw_polyline(points, PATH_COLOR, 2.0, true)
+	# The living route breathes on the view clock; the hero id offsets its phase
+	# so several heroes never flash in lockstep.
+	var glow: Color = ROUTE_GLOW_COLOR
+	glow.a = RaidFx.route_pulse_alpha(_raid_time, hero.id)
+	draw_polyline(points, glow, ROUTE_GLOW_WIDTH, true)
+	# A segment entering a room with a living, settled baited guard shimmers gold.
+	# The bait flag is read only; routing and item rules stay in the sim.
+	for index in room_ids.size():
+		var room_id: int = room_ids[index]
+		if not _room_has_baited_defender(room_id):
+			continue
+		var bait: Color = BAIT_GLOW_COLOR
+		bait.a = RaidFx.bait_shimmer_alpha(_raid_time, hero.id * 31 + room_id)
+		draw_line(points[index], points[index + 1], bait, ROUTE_GLOW_WIDTH, true)
+
+
+## Read-only bait check shared by every drawn route segment. A baited guard only
+## matters while alive and settled, matching MonsterState.is_baited()'s contract.
+func _room_has_baited_defender(room_id: int) -> bool:
+	if GameState.graph == null:
+		return false
+	var room: RoomState = GameState.graph.get_room(room_id)
+	if room == null:
+		return false
+	for monster in room.monsters:
+		if (
+			monster != null and monster.is_alive()
+			and not monster.is_roaming() and monster.is_baited()
+		):
+			return true
+	return false
 
 
 func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> void:
@@ -275,7 +342,7 @@ func _draw_hp_bar(position: Vector2, hero: HeroState, radius: float = HERO_RADIU
 	if hero.max_hp <= 0:
 		return
 	var ratio: float = clampf(float(hero.hp) / float(hero.max_hp), 0.0, 1.0)
-	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - 8.0)
+	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - HP_OFFSET_Y)
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH, HP_HEIGHT)), HP_BACK, true)
 	if ratio <= 0.0:
 		return

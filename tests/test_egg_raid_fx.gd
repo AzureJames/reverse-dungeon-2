@@ -3,8 +3,9 @@ extends TestBase
 ## Headless checks for the egg and raid presentation cues: shell shimmer/cracks/
 ## about-to-hatch ring, NO HATCH flash, target reticle, archetype attack arcs,
 ## boss entrance, death puff/coins, elite outlines, entrance portals, loot
-## afterimages, and regen popups. Every cue is driven from a bus fact or a
-## view clock — no sim, gold, build, phase, or egg lifecycle rule may change.
+## afterimages, regen popups, route pulse, and bat trail/flutter. Every cue is
+## driven from a bus fact or a view clock — no sim, gold, build, phase, or egg
+## lifecycle rule may change.
 ## Run: godot --headless --path . --script res://tests/test_egg_raid_fx.gd
 
 
@@ -30,6 +31,7 @@ func _run() -> void:
 	_check_pure_egg_fx()
 	_check_pure_raid_fx()
 	_check_pure_raid_cues()
+	_check_layout_spacing(raid_view, unit_view, state)
 	_check_vfx_layer()
 	await _check_scene_wiring(state, dungeon, bus, scene_vfx, raid_view, unit_view)
 
@@ -279,6 +281,110 @@ func _check_pure_raid_cues() -> void:
 		"the regen pulse stays inside its bounded radius"
 	)
 
+	# Living routes breathe on the view clock, with a per-hero phase offset.
+	var route_dim: float = RaidFx.route_pulse_alpha(0.0, 1)
+	var route_bright: float = RaidFx.route_pulse_alpha(RaidFx.ROUTE_PULSE_PERIOD * 0.5, 1)
+	_check(route_dim >= 0.12 and route_bright <= 0.67, "route glow stays bounded")
+	_check(route_bright > route_dim, "a living route brightens as it pulses")
+	_check(
+		not is_equal_approx(route_dim, RaidFx.route_pulse_alpha(0.0, 2)),
+		"hero ids offset the route pulse phase"
+	)
+	var bait_dim: float = RaidFx.bait_shimmer_alpha(0.0, 1)
+	_check(bait_dim >= 0.25 and bait_dim <= 0.95, "bait shimmer stays bounded")
+	_check(
+		not is_equal_approx(bait_dim, RaidFx.bait_shimmer_alpha(0.0, 2)),
+		"baited segments shimmer out of phase with other routes"
+	)
+
+	# Bat trail chevrons trail the flight direction and fade toward the tail.
+	var strokes: Array[PackedVector2Array] = RaidFx.bat_streak_points(
+		Vector2(20.0, 10.0), Vector2.RIGHT
+	)
+	_check(strokes.size() == RaidFx.BAT_STREAKS, "a flying bat leaves three chevrons")
+	if strokes.size() == RaidFx.BAT_STREAKS:
+		_check(
+			strokes[0][1].x < 20.0 and strokes[-1][1].x < strokes[0][1].x,
+			"bat chevrons trail behind the token and recede"
+		)
+		_check(
+			strokes[0][0].y < strokes[0][2].y
+				and is_equal_approx(strokes[0][0].x, strokes[0][2].x),
+			"each bat chevron has a vertical wing spread"
+		)
+	var flutter_peak_t: float = RaidFx.BAT_FLUTTER_PERIOD * 0.5
+	var flutter_landed: float = RaidFx.bat_flutter_alpha(flutter_peak_t, 1.0, 0)
+	var flutter_idle: float = RaidFx.bat_flutter_alpha(flutter_peak_t, 0.0, 0)
+	_check(flutter_landed > flutter_idle and flutter_landed <= 1.0, "a landed bat flutters harder")
+	_check(
+		RaidFx.bat_flutter_radius(flutter_peak_t, 1.0, 0)
+			> RaidFx.bat_flutter_radius(flutter_peak_t, 0.0, 0)
+			and is_equal_approx(
+				RaidFx.bat_flutter_radius(flutter_peak_t, 1.0, 0),
+				RaidFx.BAT_FLUTTER_MAX_RADIUS
+			),
+		"the flutter ring opens wider right after landing"
+	)
+
+
+func _check_layout_spacing(raid_view, unit_view, state) -> void:
+	# 9a. Heroes and defenders use view-only rows with ~20px of clear air. The
+	# formation math is pure so the spacing cannot drift from the drawn anchors.
+	# Constants are read from the live scripts: naming the view classes here would
+	# load them before the autoloads in a headless --script run.
+	var hero_consts: Dictionary = raid_view.get_script().get_script_constant_map()
+	var unit_consts: Dictionary = unit_view.get_script().get_script_constant_map()
+	var spacing_x: float = float(hero_consts.get("HERO_FORMATION_SPACING_X", 0.0))
+	var spacing_y: float = float(hero_consts.get("HERO_FORMATION_SPACING_Y", 0.0))
+	var hero_radius: float = float(hero_consts.get("HERO_RADIUS", 0.0))
+	var label_size: int = int(hero_consts.get("LABEL_SIZE", 0))
+	_check(int(hero_consts.get("HERO_FORMATION_COLUMNS", -1)) == 3, "heroes use three columns")
+	var slot0: Vector2 = raid_view.call("hero_formation_offset", 0)
+	var slot1: Vector2 = raid_view.call("hero_formation_offset", 1)
+	var slot2: Vector2 = raid_view.call("hero_formation_offset", 2)
+	var slot3: Vector2 = raid_view.call("hero_formation_offset", 3)
+	var slot6: Vector2 = raid_view.call("hero_formation_offset", 6)
+	_check(
+		is_equal_approx(slot1.x - slot0.x, spacing_x)
+		and is_equal_approx(slot2.x - slot1.x, spacing_x)
+		and is_equal_approx(slot3.x, slot0.x),
+		"adjacent hero columns use the full spacing and wrap after three"
+	)
+	_check(
+		is_equal_approx(slot3.y - slot0.y, spacing_y),
+		"hero rows use the full spacing"
+	)
+	_check(slot0.y < 0.0 and is_zero_approx(slot6.y), "seven heroes stay above the defender row")
+
+	# Full names stay at the original inline offset; only the token formation and
+	# defender row spacing were widened.
+	var hero_label_bottom: float = slot6.y - hero_radius + float(label_size)
+	var defender_hp_top: float = (
+		float(unit_consts.get("TOKEN_OFFSET_Y", 0.0))
+		- float(unit_consts.get("TOKEN_RADIUS", 0.0))
+		- float(unit_consts.get("HP_OFFSET_Y", 0.0))
+	)
+	_check(
+		defender_hp_top - hero_label_bottom >= 18.0,
+		"hero labels clear the defender HP bars by about 20px"
+	)
+	_check(
+		float(unit_consts.get("ROAM_OFFSET_Y", 99.0))
+			< float(unit_consts.get("TOKEN_OFFSET_Y", 0.0)),
+		"bats in flight stay on the corridor rather than the defender row"
+	)
+
+	# Four settled defenders keep the same ~20px gap between their HP bars.
+	var defender_spacing: float = float(unit_view.call("defender_center_spacing"))
+	var hp_width: float = float(unit_consts.get("HP_WIDTH", 0.0))
+	_check(is_equal_approx(defender_spacing, 36.0), "defenders use 36px centre spacing")
+	_check(defender_spacing - hp_width >= 18.0, "defender HP bars keep about 20px of clear air")
+	var room_half_width: float = float(state.graph.room_rect_px(1).size.x) * 0.5
+	_check(
+		defender_spacing * 1.5 + hp_width * 0.5 <= room_half_width,
+		"four defenders still fit inside a room"
+	)
+
 
 func _check_vfx_layer() -> void:
 	# 9. Each cue spawns a transient effect that can be advanced on its clock.
@@ -435,6 +541,12 @@ func _check_scene_wiring(
 	)
 
 	# 14. VFX origins share the drawn hero anchor and hero-target fallback.
+	var anchored_boss := HeroState.boss(HeroState.PEASANT, 5, 1.0, 1.0, "Peasant Boss")
+	anchored_boss.position_px = state.graph.room_center_px(1)
+	_check(
+		raid_view.hero_world_position(anchored_boss) == anchored_boss.position_px,
+		"bosses keep the centred nameplate anchor"
+	)
 	var hero = state.raid.heroes[0]
 	if hero != null:
 		var anchored: Vector2 = raid_view.call("hero_world_position", hero)

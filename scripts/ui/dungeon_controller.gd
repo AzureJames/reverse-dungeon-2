@@ -126,6 +126,7 @@ func _ready() -> void:
 	EventBus.hero_damaged.connect(_on_hero_damaged)
 	EventBus.hero_attacked.connect(_on_hero_attacked)
 	EventBus.monster_regenerated.connect(_on_monster_regenerated)
+	EventBus.monsters_restored.connect(_on_monsters_restored)
 	EventBus.bounty_paid.connect(_on_bounty_paid)
 	EventBus.theft_taken.connect(_on_theft_taken)
 	EventBus.lock_blocked.connect(_on_lock_blocked)
@@ -1548,6 +1549,21 @@ func _on_monster_regenerated(unit_id: int, room_id: int, amount: int) -> void:
 	if vfx_layer == null:
 		return
 	vfx_layer.spawn_regen(_defender_world_position(unit_id, room_id, "monster"), amount)
+
+
+## Every monster is already back at full HP when this fires. One green sweep per
+## restored token row is pure feedback for the RESULTS -> BUILD hand-off.
+func _on_monsters_restored(room_ids: Array) -> void:
+	if vfx_layer == null or GameState.graph == null:
+		return
+	for room_id in room_ids:
+		var anchor: Vector2 = (
+			GameState.graph.room_center_px(int(room_id))
+			+ Vector2(0.0, UnitView.TOKEN_OFFSET_Y)
+		)
+		vfx_layer.spawn_restore_sweep(anchor)
+	if unit_view != null:
+		unit_view.queue_redraw()
 
 
 ## Delegates to RaidView's authoritative token anchor so VFX origins match the

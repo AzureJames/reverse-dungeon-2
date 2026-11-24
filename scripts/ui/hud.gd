@@ -1347,7 +1347,7 @@ func _build_results() -> void:
 	award_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	award_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var award_subtitle := _make_label(
-		award_panel, "SPENT ON OPTIONS · NEVER POWER", Vector2(12.0, 56.0),
+		award_panel, "Buy special items in the store!", Vector2(12.0, 56.0),
 		Vector2(AWARD_CARD_WIDTH - 24.0, 24.0), 11, MUTED, _get_body_font()
 	)
 	award_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

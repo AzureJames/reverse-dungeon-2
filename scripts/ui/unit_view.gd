@@ -6,8 +6,13 @@ extends Node2D
 ## (grey) until the next build phase restores them.
 
 const TOKEN_RADIUS: float = 6.0
-const TOKEN_GAP: float = 11.0
-const TOKEN_OFFSET_Y: float = 8.0
+## Half the settled defender centre spacing. 18px per side gives 36px between
+## bodies, so two 16px HP bars keep 20px of clear air between them.
+const TOKEN_GAP: float = 18.0
+## Settled monsters, eggs, and traps sit below the hero formation; roaming bats
+## stay near the corridor centre because they interpolate between room centres.
+const TOKEN_OFFSET_Y: float = 36.0
+const ROAM_OFFSET_Y: float = 8.0
 const OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.95)
 const DOWNED_COLOR: Color = Color(0.42, 0.44, 0.48, 0.9)
 const HP_BACK: Color = Color(0.02, 0.03, 0.05, 0.9)
@@ -16,6 +21,7 @@ const HP_HURT: Color = Color(0.95, 0.72, 0.2, 1.0)
 const HP_LOW: Color = Color(0.95, 0.28, 0.22, 1.0)
 const HP_WIDTH: float = 16.0
 const HP_HEIGHT: float = 3.0
+const HP_OFFSET_Y: float = 8.0
 const TRAP_RADIUS: float = 7.0
 const TRAP_ARMED: Color = Color(0.92, 0.34, 0.22, 1.0)
 const TRAP_SPENT: Color = Color(0.42, 0.42, 0.46, 0.9)
@@ -27,6 +33,10 @@ const EGG_PIP: Color = Color(0.2, 0.16, 0.12, 0.95)
 const EGG_READY: Color = Color(1.0, 0.84, 0.32, 1.0)
 const EGG_RADIUS_X: float = 5.0
 const EGG_RADIUS_Y: float = 7.0
+## Roaming bat cue: faint chevrons in flight, a stronger wing flutter on landing.
+const BAT_TRAIL_COLOR: Color = Color(0.76, 0.62, 0.98, 1.0)
+const BAT_FLUTTER_COLOR: Color = Color(0.92, 0.82, 1.0, 1.0)
+const BAT_CUE_WIDTH: float = 1.6
 
 ## BUILD sell affordance: the same forged-button language as the RAID ULT
 ## button, but gold and anchored to the hovered/pinned monster token.
@@ -76,6 +86,8 @@ var _placement_stamps: Dictionary = {}
 var _sell_time: float = 0.0
 ## Incubation shimmer / ready-pulse clock. Only advances while eggs exist.
 var _egg_time: float = 0.0
+## Bat trail/flutter clock. Only advances while a roaming bat is visible.
+var _bat_time: float = 0.0
 
 
 func _ready() -> void:
@@ -92,6 +104,10 @@ func _process(delta: float) -> void:
 	# Egg shimmer/cracks/ready ring only animate while an incubating egg exists.
 	if _egg_count() > 0:
 		_egg_time += maxf(delta, 0.0)
+		active = true
+	# Bat chevrons/flutter only animate during a raid that has a visible roamer.
+	if GameState.phase == GameState.Phase.RAID and _has_visible_bat():
+		_bat_time += maxf(delta, 0.0)
 		active = true
 	# The forge gleam only animates while a sell button is actually live (BUILD
 	# only, via _active_sell_target), so no clock runs during raids or idle build.
@@ -111,6 +127,24 @@ func _egg_count() -> int:
 		if room != null:
 			total += room.eggs.size()
 	return total
+
+
+## True while any bat is flying or has just landed (the sim's pause timer is
+## still ticking). Used only to decide whether the view clock should advance.
+func _has_visible_bat() -> bool:
+	if GameState.graph == null:
+		return false
+	for room_id in GameState.graph.room_ids():
+		var room: RoomState = GameState.graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if (
+				monster != null and monster.is_alive() and monster.roams_between_rooms
+				and (monster.is_roaming() or monster.roam_pause_ticks > 0)
+			):
+				return true
+	return false
 
 
 ## Pure time -> sweep phase for the forge gleam, looping over its period.
@@ -196,6 +230,12 @@ func _draw() -> void:
 	_draw_sell_affordance()
 
 
+## Centre-to-centre spacing for settled monsters and eggs. One helper keeps the
+## draw pass and the spacing checks from drifting apart.
+static func defender_center_spacing() -> float:
+	return TOKEN_GAP * 2.0
+
+
 ## One shared layout pass for drawing and hit-testing. A bat in flight uses its
 ## interpolated point; settled monsters and eggs use the room's token row.
 func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]:
@@ -211,7 +251,7 @@ func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]
 			result.append({
 				"kind": "monster",
 				"slot": monster,
-				"position": flight_position + Vector2(0.0, TOKEN_OFFSET_Y),
+				"position": flight_position + Vector2(0.0, ROAM_OFFSET_Y),
 			})
 		else:
 			settled.append(monster)
@@ -226,7 +266,7 @@ func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]
 	for index in count:
 		var x_offset: float = 0.0
 		if count > 1:
-			x_offset = (float(index) - float(count - 1) * 0.5) * TOKEN_GAP * 2.0
+			x_offset = (float(index) - float(count - 1) * 0.5) * defender_center_spacing()
 		var position: Vector2 = center + Vector2(x_offset, 0.0)
 		var slot: Variant = slots[index]
 		result.append({
@@ -789,6 +829,8 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 	var scale: float = HitFx.scale(hit)
 	var flash: float = HitFx.flash_alpha(hit)
 	var squash: float = placement_squash(float(_placement_stamps.get(monster.instance_id, 0.0)))
+	if monster.roams_between_rooms and monster.is_alive():
+		_draw_bat_cues(position, monster)
 	_draw_token(position, monster, scale, flash, squash)
 	if not monster.item_id.is_empty():
 		_draw_item_mark(position, scale)
@@ -796,6 +838,41 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 		_draw_hp_bar(position, monster.hp, monster.max_hp, TOKEN_RADIUS * scale)
 	if not monster.is_alive():
 		_draw_downed_mark(position, scale)
+
+
+## A bat in flight gets faint chevrons behind it; a landed bat flutters while the
+## sim's pause timer is still running. Both read only roaming state and RaidFx
+## time math, so the trail never changes targeting, flight, or room occupancy.
+func _draw_bat_cues(position: Vector2, monster: MonsterState) -> void:
+	if GameState.phase != GameState.Phase.RAID:
+		return
+	if monster.is_roaming():
+		var heading: Vector2 = Vector2.LEFT
+		var graph: DungeonGraph = GameState.graph
+		if graph != null and monster.roam_target_room >= 0:
+			var to_target: Vector2 = (
+				graph.room_center_px(monster.roam_target_room) - monster.position_px
+			)
+			if to_target.length_squared() > 0.01:
+				heading = to_target
+		var trail: Color = BAT_TRAIL_COLOR
+		trail.a = 0.45
+		for stroke in RaidFx.bat_streak_points(position, heading):
+			draw_polyline(stroke, trail, BAT_CUE_WIDTH, true)
+		return
+	if monster.roam_pause_ticks <= 0:
+		return
+	var ratio: float = clampf(
+		float(monster.roam_pause_ticks) / float(RaidSim.ROAM_PAUSE_TICKS), 0.0, 1.0
+	)
+	var alpha: float = RaidFx.bat_flutter_alpha(_bat_time, ratio, monster.instance_id)
+	if alpha <= 0.01:
+		return
+	var radius: float = RaidFx.bat_flutter_radius(_bat_time, ratio, monster.instance_id)
+	var flutter: Color = BAT_FLUTTER_COLOR
+	flutter.a = alpha
+	draw_arc(position, radius, -0.95 * PI, -0.08 * PI, 10, flutter, BAT_CUE_WIDTH, true)
+	draw_arc(position, radius, 1.08 * PI, 1.95 * PI, 10, flutter, BAT_CUE_WIDTH, true)
 
 
 ## Small gold pip marks an equipped item; the item slot rides the token.
@@ -847,7 +924,7 @@ func _draw_hp_bar(position: Vector2, hp: int, max_hp: int, radius: float = TOKEN
 	if max_hp <= 0:
 		return
 	var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
-	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - 8.0)
+	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - HP_OFFSET_Y)
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH, HP_HEIGHT)), HP_BACK, true)
 	if ratio <= 0.0:
 		return

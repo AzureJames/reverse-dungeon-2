@@ -136,7 +136,11 @@ rest are queued.
 - [x] **Hero spawn portal** — a cool entrance ring blooms at each hero's drawn
   anchor on `wave_spawned`. `VfxLayer.spawn_entrance_portal()` shares `WorldRingFx`
   with the other raid ring cues; all timing comes from `RaidFx`.
-- [ ] **Route line pulse** — living hero path glows; baited segments shimmer gold.
+- [x] **Route line pulse** — living hero path glows; baited segments shimmer gold.
+  `RaidView._draw_route()` overlays a breathing blue glow on the remaining route
+  and a gold shimmer on segments entering a settled, baited room. Both read only
+  hero/room state through `RaidFx.route_pulse_alpha()` /
+  `bait_shimmer_alpha()`, and the view clock advances only during RAID.
 - [x] **Target reticle** — red corner brackets on a fighting hero's targeted
   defender. `RaidView._draw_target_reticle()` anchors on `UnitView`'s token slot
   via `defender_position()` and gets the four symmetric corner pairs from pure
@@ -147,7 +151,11 @@ rest are queued.
   archetypes and each row carries its boss tint/spark overrides, so a new hero is
   one registry row, never a new animation path. Arcs start at
   `RaidView.hero_world_position()` and land on the shared `UnitView` target anchor.
-- [ ] **Bat trail** — faint wing streak while roaming; stronger flutter on landing.
+- [x] **Bat trail** — faint wing streak while roaming; stronger flutter on landing.
+  `UnitView._draw_bat_cues()` reads the sim's roaming target/pause timer and
+  draws three chevrons behind a bat in flight, then a stronger double-wing flutter
+  as it lands. `RaidFx.bat_streak_points()` / `bat_flutter_*()` keep the shape and
+  timing purely presentational; targeting and flight rules are untouched.
 - [x] **Boss entrance** — nameplate slam and pulsing red aura ring in
   `RaidView._draw_boss_entries()`, tracked from `wave_spawned` and driven by pure
   `RaidFx` envelopes. The short camera shake already ships (checked Camera
@@ -165,7 +173,11 @@ rest are queued.
 - [x] **Monster regen** — each passive regen tick shows a tiny green `+N` and a
   soft pulse. `RaidSim`'s VFX-only `monster_regenerated` fact is re-emitted by
   `GameState` and drawn by `VfxLayer.spawn_regen()`.
-- [ ] **Full-HP restore** — green sweep across every token at RESULTS→BUILD.
+- [x] **Full-HP restore** — green sweep across every token at RESULTS→BUILD.
+  `GameState._restore_monsters()` returns the occupied rooms and emits the VFX-only
+  `monsters_restored` fact after HP is already full; the controller hands each room's
+  token row to `VfxLayer.spawn_restore_sweep()`. The band shape and fade come from
+  pure `VfxLayer.restore_sweep_*()` math, so the restore rule itself never reads it.
 
 ## Egg-specific juice
 

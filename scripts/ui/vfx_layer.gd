@@ -57,6 +57,11 @@ const REGEN_SIZE: int = 11
 const HERO_AFTERIMAGE_RADIUS: float = 5.0
 const REGEN_RISE: float = 14.0
 const REGEN_LIFETIME: float = 0.6
+## RESULTS -> BUILD full-HP restore: a green band sweeps each occupied token row.
+const RESTORE_SWEEP_LIFETIME: float = 0.5
+const RESTORE_SWEEP_HALF_WIDTH: float = 26.0
+const RESTORE_SWEEP_HEIGHT: float = 22.0
+const RESTORE_SWEEP_COLOR: Color = Color(0.48, 1.0, 0.55, 1.0)
 
 var _fade_mote_layers: Array[Node] = []
 var _board_reveal_fx: BoardRevealFx = null
@@ -416,6 +421,27 @@ func spawn_regen(world_position: Vector2, amount: int) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
+## Pure full-HP restore math: the bright band crosses the token row once and
+## fades at both ends, so the sweep wraps invisibly when the effect is freed.
+static func restore_sweep_offset(progress: float) -> float:
+	return lerpf(
+		-RESTORE_SWEEP_HALF_WIDTH, RESTORE_SWEEP_HALF_WIDTH,
+		clampf(progress, 0.0, 1.0)
+	)
+
+
+static func restore_sweep_alpha(progress: float) -> float:
+	return FxMath.pulse_alpha(progress) * 0.9
+
+
+## Spawns the green restore sweep after GameState has already restored monster HP.
+func spawn_restore_sweep(world_position: Vector2) -> void:
+	var fx := RestoreSweepFx.new()
+	fx.position = world_position
+	_add_effect(fx)
+	_advance_with_lifetime(fx, RESTORE_SWEEP_LIFETIME)
+
+
 func _spawn_world_ring(world_position: Vector2, style: String, lifetime: float) -> void:
 	var fx := WorldRingFx.new()
 	fx.setup(style)
@@ -459,6 +485,9 @@ func effect_count(kind: String = "all", style: String = "") -> int:
 					total += 1
 			"world_ring":
 				if child is WorldRingFx and (style.is_empty() or str(child.style) == style):
+					total += 1
+			"restore_sweep":
+				if child is RestoreSweepFx:
 					total += 1
 	return total
 
@@ -977,6 +1006,36 @@ class PlacementRingFx extends Node2D:
 			var angle: float = TAU * float(index) / 6.0 + progress * 0.6
 			var speck: Vector2 = Vector2(cos(angle), sin(angle)) * (radius + 2.0)
 			draw_circle(speck, 1.6, tint)
+
+
+## Short-lived RESULTS -> BUILD restore sweep in local token-row space. The
+## parent VfxLayer advances `progress`; the band shape is pure time math.
+class RestoreSweepFx extends Node2D:
+	var progress: float = 0.0
+	var is_restore_sweep: bool = true
+
+	func set_progress(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+	func _draw() -> void:
+		var offset: float = VfxLayer.restore_sweep_offset(progress)
+		var alpha: float = VfxLayer.restore_sweep_alpha(progress)
+		if alpha <= 0.0:
+			return
+		var half_height: float = VfxLayer.RESTORE_SWEEP_HEIGHT * 0.5
+		var color: Color = VfxLayer.RESTORE_SWEEP_COLOR
+		var trail := Rect2(offset - 10.0, -half_height, 12.0, VfxLayer.RESTORE_SWEEP_HEIGHT)
+		draw_rect(trail, Color(color.r, color.g, color.b, alpha * 0.16), true)
+		draw_line(
+			Vector2(offset, -half_height), Vector2(offset, half_height),
+			Color(color.r, color.g, color.b, alpha), 2.5, true
+		)
+		draw_line(
+			Vector2(offset - 4.0, -half_height + 2.0),
+			Vector2(offset - 4.0, half_height - 2.0),
+			Color(color.r, color.g, color.b, alpha * 0.45), 1.0, true
+		)
 
 
 ## Short-lived BUILD unlock wipe drawn in world space over the room rect. The

@@ -64,6 +64,14 @@ const LOOT_AFTERIMAGE_RISE: float = 12.0
 const REGEN_PULSE_SECONDS: float = 0.55
 const REGEN_PULSE_MIN_RADIUS: float = 3.0
 const REGEN_PULSE_MAX_RADIUS: float = 14.0
+## Living hero routes breathe on a view clock; baited room entries shimmer gold.
+const ROUTE_PULSE_PERIOD: float = 1.2
+const BAIT_SHIMMER_PERIOD: float = 0.7
+## Roaming bat streak and landing flutter, both derived from read-only sim state.
+const BAT_STREAKS: int = 3
+const BAT_FLUTTER_PERIOD: float = 0.34
+const BAT_FLUTTER_MIN_RADIUS: float = 2.0
+const BAT_FLUTTER_MAX_RADIUS: float = 6.0
 
 
 ## Resolves one style row; `attack_style(def_id, is_boss)` is the stable API.
@@ -240,3 +248,64 @@ static func regen_pulse_radius(progress: float) -> float:
 
 static func regen_pulse_alpha(progress: float) -> float:
 	return 0.75 * FxMath.pulse_alpha(progress)
+
+
+## Route glow breathes between a dim trace and a bright pulse. The hero id
+## offsets the phase so a crowded raid does not pulse in lockstep.
+static func route_pulse_alpha(time: float, hero_id: int) -> float:
+	var phase: float = FxMath.loop_progress(
+		time + float(hero_id) * 0.17, ROUTE_PULSE_PERIOD
+	)
+	return 0.12 + 0.55 * FxMath.pulse_alpha(phase)
+
+
+## A route segment entering a baited room shimmers gold. Only the view reads the
+## bait flag; pathing and item rules are untouched.
+static func bait_shimmer_alpha(time: float, seed: int) -> float:
+	var phase: float = FxMath.loop_progress(
+		time + float(seed) * 0.23, BAIT_SHIMMER_PERIOD
+	)
+	return 0.25 + 0.70 * FxMath.pulse_alpha(phase)
+
+
+## Three short chevrons trailing a flying bat. The sim only supplies the current
+## point and target room, so the streak is purely presentational.
+static func bat_streak_points(
+	position: Vector2, travel_direction: Vector2
+) -> Array[PackedVector2Array]:
+	var forward: Vector2 = (
+		travel_direction.normalized()
+		if travel_direction.length_squared() > 0.01 else Vector2.LEFT
+	)
+	var back: Vector2 = -forward
+	var perp: Vector2 = Vector2(-back.y, back.x)
+	var strokes: Array[PackedVector2Array] = []
+	for index in BAT_STREAKS:
+		var distance: float = 4.0 + float(index) * 5.0
+		var spread: float = 3.0 + float(index) * 1.2
+		var center: Vector2 = position + back * distance
+		strokes.append(PackedVector2Array([
+			center + perp * spread,
+			center + back * 2.0,
+			center - perp * spread,
+		]))
+	return strokes
+
+
+## A newly landed bat flutters harder than one merely pausing in a room. The
+## ratio comes from the sim's landing timer; the sine loop is view-only.
+static func bat_flutter_alpha(time: float, pause_ratio: float, seed: int) -> float:
+	var pulse: float = FxMath.pulse_alpha(FxMath.loop_progress(
+		time + float(seed) * 0.11, BAT_FLUTTER_PERIOD
+	))
+	return clampf(0.12 + 0.75 * clampf(pause_ratio, 0.0, 1.0) * pulse, 0.0, 1.0)
+
+
+static func bat_flutter_radius(time: float, pause_ratio: float, seed: int) -> float:
+	var pulse: float = FxMath.pulse_alpha(FxMath.loop_progress(
+		time + float(seed) * 0.11, BAT_FLUTTER_PERIOD
+	))
+	return lerpf(
+		BAT_FLUTTER_MIN_RADIUS, BAT_FLUTTER_MAX_RADIUS,
+		clampf(pause_ratio, 0.0, 1.0) * pulse
+	)

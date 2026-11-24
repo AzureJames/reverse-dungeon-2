@@ -211,20 +211,27 @@ func finish_results() -> bool:
 		build.return_roamers()
 		last_split_rooms = build.split_slimes()
 		last_hatched = build.advance_eggs()
-	_restore_monsters()
+	var restored_rooms: Array[int] = _restore_monsters()
 	run.advance_level()
 	raid = null
 	_set_phase(Phase.BUILD)
+	if not restored_rooms.is_empty():
+		# VFX-only: the HP restore already happened above; views draw a sweep.
+		EventBus.monsters_restored.emit(restored_rooms)
 	return true
 
 
-func _restore_monsters() -> void:
+## Restores every monster and returns the occupied room ids for the VFX sweep.
+func _restore_monsters() -> Array[int]:
+	var restored_rooms: Array[int] = []
 	if graph == null:
-		return
+		return restored_rooms
 	for room_id in graph.room_ids():
 		var room: RoomState = graph.get_room(room_id)
-		if room != null:
+		if room != null and not room.monsters.is_empty():
 			room.restore_monsters()
+			restored_rooms.append(room_id)
+	return restored_rooms
 
 
 func _start_gold() -> int:

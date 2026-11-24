@@ -1,9 +1,9 @@
 extends TestBase
 
 ## Headless checks for the RESULTS / transition juice. The pure ResultsFx math,
-## HUD ticker/banner/award widgets, motes, VICTORY burst, staggered board reveal,
-## and controller bus wiring are all presentation-only: no sim, gold, build, or
-## phase rule may change because a readout or particle animated.
+## HUD ticker/banner/award widgets, motes, VICTORY burst, full-HP restore sweep,
+## staggered board reveal, and controller bus wiring are all presentation-only:
+## no sim, gold, build, or phase rule may change because a readout animated.
 ## Run: godot --headless --path . --script res://tests/test_results_fx.gd
 
 
@@ -156,6 +156,34 @@ func _check_vfx_layer() -> void:
 		layer._advance_victory_burst(burst, 1.0)
 		_check(is_equal_approx(burst.progress, 1.0), "the burst advances on its clock")
 
+	# 10b. Full-HP restore sweep crosses the token row once and fades invisibly.
+	_check(
+		is_equal_approx(
+			VfxLayer.restore_sweep_offset(0.0), -VfxLayer.RESTORE_SWEEP_HALF_WIDTH
+		) and is_equal_approx(
+			VfxLayer.restore_sweep_offset(1.0), VfxLayer.RESTORE_SWEEP_HALF_WIDTH
+		),
+		"the restore band crosses the whole token row"
+	)
+	_check(
+		is_zero_approx(VfxLayer.restore_sweep_alpha(0.0))
+			and is_zero_approx(VfxLayer.restore_sweep_alpha(1.0))
+			and VfxLayer.restore_sweep_alpha(0.5) > 0.0,
+		"the restore band fades in and out"
+	)
+	var restore_before: int = layer.effect_count("restore_sweep")
+	var restore_anchor := Vector2(44.0, 60.0)
+	layer.spawn_restore_sweep(restore_anchor)
+	_check(
+		layer.effect_count("restore_sweep") == restore_before + 1,
+		"a restored room spawns one sweep"
+	)
+	var sweep: Node = _find_restore_sweep(layer)
+	if sweep != null:
+		_check(sweep.position == restore_anchor, "the restore sweep anchors at the token row")
+		sweep.set_progress(0.5)
+		_check(is_equal_approx(sweep.get("progress"), 0.5), "the restore sweep follows its clock")
+
 	# 11. Staggered row shutters track the reveal and clear when told to.
 	var bands: Array[Rect2] = [Rect2(0.0, 0.0, 320.0, 80.0), Rect2(0.0, 80.0, 320.0, 80.0)]
 	layer.begin_board_reveal(bands)
@@ -174,8 +202,19 @@ func _check_controller_wiring(state, dungeon, hud, scene_vfx) -> void:
 	_check(bus != null, "EventBus autoload exists")
 	if bus == null:
 		return
-	# 12. A normal raid end mirrors the summary into HUD widgets only.
+	_check(bus.has_signal("monsters_restored"), "EventBus carries the restore sweep fact")
+	var restored_events: Array = []
+	var restore_cb := func(room_ids: Array) -> void:
+		restored_events.append(room_ids.duplicate())
+	bus.monsters_restored.connect(restore_cb)
+
+	# 12. A normal raid end mirrors the summary into HUD widgets only. A wounded
+	# guard is in place first so the real cleanup can restore it behind the fade.
+	_check(state.build.place_monster(1, "slime"), "a slime is placed for the restore check")
+	var wounded = state.graph.get_room(1).monsters[0]
+	wounded.hp = 1
 	state._set_phase(state.Phase.RESULTS)
+	var sweeps_before: int = scene_vfx.effect_count("restore_sweep")
 	var gold_before: int = state.run.gold
 	var level_before: int = state.run.level
 	var summary: Dictionary = {
@@ -200,6 +239,14 @@ func _check_controller_wiring(state, dungeon, hud, scene_vfx) -> void:
 	dungeon.call("_advance_results_exit", 0.01)
 	var reveal := _find_board_reveal(scene_vfx)
 	_check(state.phase == state.Phase.BUILD, "the fade hands back to BUILD as before")
+	_check(restored_events.size() == 1, "the real cleanup emits one restore fact")
+	if not restored_events.is_empty():
+		_check(restored_events[0].has(1), "the restore fact names the monster's room")
+	_check(
+		scene_vfx.effect_count("restore_sweep") == sweeps_before + 1,
+		"the restored room gets one green sweep"
+	)
+	_check(wounded.hp == wounded.max_hp, "the restore rule itself still runs")
 	_check(reveal != null and reveal.visible, "the board reveal shutters are active")
 	if reveal != null:
 		dungeon.call("_advance_results_exit", 0.2)
@@ -235,11 +282,19 @@ func _check_controller_wiring(state, dungeon, hud, scene_vfx) -> void:
 	_check(not hud.award_panel.visible, "a fresh run clears the award card")
 	_check(not hud.results_panel.visible, "a fresh run clears the ticker panel")
 	_check(scene_vfx._fade_mote_layers.is_empty(), "a fresh run clears in-flight motes")
+	bus.monsters_restored.disconnect(restore_cb)
 
 
 func _find_victory_burst(layer: Node) -> Node:
 	for child in layer.get_children():
 		if child.get("is_victory_burst") == true:
+			return child
+	return null
+
+
+func _find_restore_sweep(layer: Node) -> Node:
+	for child in layer.get_children():
+		if child.get("is_restore_sweep") == true:
 			return child
 	return null
 
