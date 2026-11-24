@@ -108,7 +108,7 @@ func _run() -> void:
 	_step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "a downed final boss wins the run")
 	_check(state.end_reason == "win", "the run reports the win")
-	_check(state.run_over, "the run-over flag is set on a win")
+	_check(state.phase == state.Phase.RUN_END and state.end_reason == "win", "the win lives in phase and end_reason")
 	_check(state.last_souls_award > 0, "the win pays Souls")
 	_check(
 		state.run.souls == souls_before + state.last_souls_award,

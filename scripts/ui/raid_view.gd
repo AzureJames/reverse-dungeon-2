@@ -53,25 +53,35 @@ const CIRCLE_COLOR_STRONG: Color = Color(0.55, 1.0, 0.25, 1.0)
 const CIRCLE_COLOR_PEAK: Color = Color(0.10, 1.0, 0.35, 1.0)
 const CIRCLE_COLOR_LATE: Color = Color(0.60, 0.05, 0.12, 1.0)
 const CIRCLE_TARGET_WIDTH: float = 12.0
-const CIRCLE_PEAK_START: float = 0.94
-const CIRCLE_PEAK_END: float = 0.98
+## View-only maroon sliver before the sim's 100% timeout. The sim still pays the
+## peak multiplier up to 1.0; this only makes "too late" legible earlier.
+const CIRCLE_VIEW_OVERSHOOT_START: float = 0.99
 ## The parked preview marker: it pulses in place during the hold, then the real
 ## METER_MARKER takes over for the one sweep.
 const PREVIEW_HOLD_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
 const CIRCLE_BACK_COLOR: Color = Color(0.02, 0.03, 0.05, 0.72)
 const CIRCLE_MARK_UNREACHED: Color = Color(0.35, 0.36, 0.4, 0.65)
-## The three thresholds the ring telegraphs (hint itself appears at halfway).
-const CIRCLE_MARKS: Array[float] = [0.5, 0.75, 0.95]
-## Start/end fraction of each drawn zone. Keeps the view's colours aligned with
-## RhythmUltimate.circle_band_for() without teaching the sim any presentation.
-## The last sliver is the maroon overshoot so going past the green peak reads as
-## a miss even before the "TOO LATE x1" label appears.
+## Derived from the sim's canonical boundaries, so the ring cannot disagree with
+## what a tap actually pays. The hint itself appears at the first mark.
+const CIRCLE_MARKS: Array[float] = [
+	RhythmUltimate.CIRCLE_STEADY_START,
+	RhythmUltimate.CIRCLE_STRONG_START,
+	RhythmUltimate.CIRCLE_PEAK_START,
+]
+## Start/end fraction of each drawn zone. Only the overshoot sliver is view-only;
+## every paid band comes straight from [RhythmUltimate].
 const CIRCLE_BAND_SPANS: Dictionary = {
-	RhythmUltimate.CIRCLE_EARLY: [0.0, 0.5],
-	RhythmUltimate.CIRCLE_STEADY: [0.5, 0.75],
-	RhythmUltimate.CIRCLE_STRONG: [0.75, 0.95],
-	RhythmUltimate.CIRCLE_PEAK: [CIRCLE_PEAK_START, CIRCLE_PEAK_END],
-	RhythmUltimate.CIRCLE_LATE: [CIRCLE_PEAK_END, 1.0],
+	RhythmUltimate.CIRCLE_EARLY: [0.0, RhythmUltimate.CIRCLE_STEADY_START],
+	RhythmUltimate.CIRCLE_STEADY: [
+		RhythmUltimate.CIRCLE_STEADY_START, RhythmUltimate.CIRCLE_STRONG_START
+	],
+	RhythmUltimate.CIRCLE_STRONG: [
+		RhythmUltimate.CIRCLE_STRONG_START, RhythmUltimate.CIRCLE_PEAK_START
+	],
+	RhythmUltimate.CIRCLE_PEAK: [
+		RhythmUltimate.CIRCLE_PEAK_START, CIRCLE_VIEW_OVERSHOOT_START
+	],
+	RhythmUltimate.CIRCLE_LATE: [CIRCLE_VIEW_OVERSHOOT_START, RhythmUltimate.CIRCLE_LATE_START],
 }
 
 const BUTTON_FONT = preload("res://MedievalSharp-Regular.ttf")
@@ -97,6 +107,7 @@ const BOSS_NAME_SIZE: int = 11
 var _hero_hits: Dictionary = {}
 var _raid_time: float = 0.0
 var _boss_entries: Dictionary = {}
+var _elite_ids: Dictionary = {}
 var _unit_view: UnitView = null
 
 
@@ -117,7 +128,7 @@ func _process(delta: float) -> void:
 	# so a new boss entry always starts its animation at zero.
 	if GameState.phase == GameState.Phase.RAID:
 		_raid_time += maxf(delta, 0.0)
-		animating = not _boss_entries.is_empty()
+		animating = not _boss_entries.is_empty() or not _elite_ids.is_empty()
 	if HitFx.decay_hits(_hero_hits, delta):
 		animating = true
 	if animating:
@@ -136,12 +147,17 @@ func _on_wave_spawned(_count: int) -> void:
 		return
 	_raid_time = 0.0
 	_boss_entries.clear()
+	_elite_ids.clear()
 	var raid: RaidSim = GameState.raid
 	if raid == null:
 		return
 	for hero in raid.heroes:
-		if hero != null and hero.is_boss:
+		if hero == null:
+			continue
+		if hero.is_boss:
 			_boss_entries[hero.id] = 0.0
+		if hero.elite:
+			_elite_ids[hero.id] = true
 	queue_redraw()
 
 
@@ -149,6 +165,10 @@ func _on_wave_spawned(_count: int) -> void:
 ## wave signal, and the clock restarts for every raid.
 func boss_entry_count() -> int:
 	return _boss_entries.size()
+
+
+func elite_count() -> int:
+	return _elite_ids.size()
 
 
 func raid_clock() -> float:
@@ -225,6 +245,17 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 	var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
 	draw_circle(position, r + 1.5, HERO_OUTLINE)
 	draw_circle(position, r, color)
+	# Elites (L16–19) wear a thin gold rim with one slow ember. Both are drawn
+	# from RaidFx time math over read-only hero state; combat never reads it.
+	if hero.elite:
+		draw_arc(position, r + 2.6, 0.0, TAU, 24, RaidFx.ELITE_RIM_COLOR, 1.6, true)
+		var ember_alpha: float = RaidFx.elite_ember_alpha(_raid_time)
+		if ember_alpha > 0.0:
+			var ember_base: Color = RaidFx.ELITE_EMBER_COLOR
+			draw_circle(
+				position + RaidFx.elite_ember_offset(_raid_time, hero.id),
+				1.6, Color(ember_base.r, ember_base.g, ember_base.b, ember_alpha)
+			)
 	# Bosses get the dedicated slammed nameplate below instead of the small
 	# inline label, so the two never overlap.
 	if not hero.is_boss:
@@ -514,8 +545,8 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 	var peak_color: Color = circle_band_color(RhythmUltimate.CIRCLE_PEAK)
 	draw_arc(
 		center, CIRCLE_RADIUS + 3.0,
-		-PI * 0.5 + TAU * CIRCLE_PEAK_START,
-		-PI * 0.5 + TAU * CIRCLE_PEAK_END,
+		-PI * 0.5 + TAU * RhythmUltimate.CIRCLE_PEAK_START,
+		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
 		6, Color(peak_color.r, peak_color.g, peak_color.b, 0.72),
 		CIRCLE_TARGET_WIDTH, true
 	)
@@ -595,7 +626,7 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 ## Pure view math: the fill fades in from translucent and is fully opaque by
 ## the time the peak zone opens, matching the "translucent -> opaque" cue.
 static func circle_fill_alpha(progress: float) -> float:
-	var ramp: float = clampf(progress / CIRCLE_PEAK_START, 0.0, 1.0)
+	var ramp: float = clampf(progress / RhythmUltimate.CIRCLE_PEAK_START, 0.0, 1.0)
 	return lerpf(CIRCLE_FILL_MIN_ALPHA, CIRCLE_FILL_MAX_ALPHA, ramp)
 
 

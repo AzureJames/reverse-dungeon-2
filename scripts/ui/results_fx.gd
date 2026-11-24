@@ -114,16 +114,10 @@ static func banner_alpha(progress: float) -> float:
 	return 1.0
 
 
-## Deterministic 0..1 seed from an index (golden-ratio fractional), so motes and
-## burst specks replay identically without storing per-particle RNG state.
-static func particle_seed(index: int) -> float:
-	return FxMath.particle_seed(index)
-
-
 ## Screen-space point for one drifting ember. Rises from the bottom edge with a
 ## gentle sideways sway; progress is the fade's 0..1 clock.
 static func mote_point(index: int, progress: float, screen: Rect2) -> Vector2:
-	var seed: float = particle_seed(index)
+	var seed: float = FxMath.particle_seed(index)
 	var x: float = screen.position.x + seed * screen.size.x
 	var drift: float = sin(progress * TAU + seed * TAU) * 7.0
 	var y: float = screen.end.y - progress * FADE_MOTE_RISE * (0.5 + seed)
@@ -132,7 +126,7 @@ static func mote_point(index: int, progress: float, screen: Rect2) -> Vector2:
 
 ## Twinkling alpha for one ember over the fade clock.
 static func mote_alpha(progress: float, index: int) -> float:
-	var seed: float = particle_seed(index)
+	var seed: float = FxMath.particle_seed(index)
 	var twinkle: float = 0.6 + 0.4 * sin(
 		progress * TAU * (2.0 + seed * 3.0) + seed * TAU
 	)
@@ -141,7 +135,7 @@ static func mote_alpha(progress: float, index: int) -> float:
 
 ## Local-space point for one VICTORY speck radiating from the burst centre.
 static func burst_point(index: int, progress: float, radius: float) -> Vector2:
-	var seed: float = particle_seed(index)
+	var seed: float = FxMath.particle_seed(index)
 	var angle: float = FxMath.particle_angle(index)
 	var eased: float = 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 2.0)
 	var dist: float = radius * eased * (0.55 + 0.45 * seed)

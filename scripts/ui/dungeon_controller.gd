@@ -112,6 +112,7 @@ func _ready() -> void:
 	EventBus.lock_placed.connect(_on_lock_placed)
 	EventBus.phase_changed.connect(_on_phase_changed)
 	EventBus.raid_ended.connect(_on_raid_ended)
+	EventBus.wave_spawned.connect(_on_wave_spawned)
 	EventBus.hero_downed.connect(_on_hero_downed)
 	EventBus.unit_downed.connect(_on_unit_downed)
 	EventBus.egg_destroyed.connect(_on_egg_destroyed)
@@ -124,6 +125,7 @@ func _ready() -> void:
 	EventBus.unit_damaged.connect(_on_unit_damaged)
 	EventBus.hero_damaged.connect(_on_hero_damaged)
 	EventBus.hero_attacked.connect(_on_hero_attacked)
+	EventBus.monster_regenerated.connect(_on_monster_regenerated)
 	EventBus.bounty_paid.connect(_on_bounty_paid)
 	EventBus.theft_taken.connect(_on_theft_taken)
 	EventBus.lock_blocked.connect(_on_lock_blocked)
@@ -1518,12 +1520,34 @@ func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
 	hud.pulse_hoard(false)
 	if vfx_layer == null:
 		return
+	var anchor: Vector2 = _hero_world_position(hero_id, room_id)
+	vfx_layer.spawn_loot_afterimage(anchor)
 	vfx_layer.spawn_coin(
-		_hero_world_position(hero_id, room_id),
+		anchor,
 		amount,
 		false,
 		Callable(hud, "hoard_screen_position")
 	)
+
+
+## Entrance portal per spawned hero. The wave is already armed by GameState, so
+## this only hands drawn anchors to the presentation layer.
+func _on_wave_spawned(_count: int) -> void:
+	if vfx_layer == null or GameState.raid == null:
+		return
+	if GameState.phase != GameState.Phase.RAID:
+		return
+	for hero in GameState.raid.heroes:
+		if hero == null:
+			continue
+		vfx_layer.spawn_entrance_portal(_hero_world_position(hero.id, hero.room_id))
+
+
+## Passive regen is already applied by the sim; this only shows a green +N.
+func _on_monster_regenerated(unit_id: int, room_id: int, amount: int) -> void:
+	if vfx_layer == null:
+		return
+	vfx_layer.spawn_regen(_defender_world_position(unit_id, room_id, "monster"), amount)
 
 
 ## Delegates to RaidView's authoritative token anchor so VFX origins match the

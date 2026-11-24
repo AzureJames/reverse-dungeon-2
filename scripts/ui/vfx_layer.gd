@@ -1,9 +1,10 @@
 class_name VfxLayer
 extends Node2D
 
-## Transient combat/economy juice. The raid sim never reads this layer: callers
-## hand it a world position and a short-lived Label drifts/fades out. Kept in
-## one place so damage and coin feedback share the same font and timing.
+## Transient combat/economy juice: floating labels, rings, arcs, bursts, wipes,
+## and motes. The sim never reads this layer; callers hand it a world position or
+## room rect and one short-lived effect advances on its own clock. Kept in one
+## place so every cue shares the same fonts, cleanup, and timing conventions.
 
 const FONT = preload("res://MedievalSharp-Regular.ttf")
 const MAX_LABELS: int = 80
@@ -47,6 +48,15 @@ const FADE_MOTE_CANVAS_LAYER: int = 101
 ## Raid cues: archetype-driven attack arcs, death puffs, and celebratory coins.
 ## All are short-lived and share the capped transient-child budget.
 const NO_HATCH_FONT_SIZE: int = 12
+## Raid cues on one shared ring primitive: entrance portal, loot afterimage,
+## and the passive-regen pulse. All are short-lived and read RaidFx time math.
+const SPAWN_PORTAL_COLOR: Color = Color(0.72, 0.92, 1.0, 1.0)
+const LOOT_AFTERIMAGE_COLOR: Color = Color(1.0, 0.78, 0.38, 1.0)
+const REGEN_COLOR: Color = Color(0.55, 1.0, 0.58, 1.0)
+const REGEN_SIZE: int = 11
+const HERO_AFTERIMAGE_RADIUS: float = 5.0
+const REGEN_RISE: float = 14.0
+const REGEN_LIFETIME: float = 0.6
 
 var _fade_mote_layers: Array[Node] = []
 var _board_reveal_fx: BoardRevealFx = null
@@ -378,6 +388,42 @@ func spawn_coin_burst(world_position: Vector2) -> void:
 	_advance_with_lifetime(fx, RaidFx.COIN_BURST_LIFETIME)
 
 
+## Entrance bloom when a wave appears. One ring per hero, at its drawn anchor.
+func spawn_entrance_portal(world_position: Vector2) -> void:
+	_spawn_world_ring(world_position, "spawn", RaidFx.SPAWN_PORTAL_SECONDS)
+
+
+## Warm afterimage left where a looting hero teleports out. Purely visual: the
+## theft and instant exit were already settled before the bus fact reached here.
+func spawn_loot_afterimage(world_position: Vector2) -> void:
+	_spawn_world_ring(world_position, "loot", RaidFx.LOOT_AFTERIMAGE_SECONDS)
+
+
+## Tiny green +N and a soft pulse on each monster's once-per-second regen.
+func spawn_regen(world_position: Vector2, amount: int) -> void:
+	if amount <= 0:
+		return
+	_spawn_world_ring(world_position, "regen", RaidFx.REGEN_PULSE_SECONDS)
+	var label: Label = _make_label("+%d" % amount, REGEN_COLOR, REGEN_SIZE)
+	label.position = world_position + Vector2(0.0, -12.0)
+	_add_label(label)
+	var tween: Tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(
+		label, "position:y", label.position.y - REGEN_RISE, REGEN_LIFETIME
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, REGEN_LIFETIME).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(label.queue_free)
+
+
+func _spawn_world_ring(world_position: Vector2, style: String, lifetime: float) -> void:
+	var fx := WorldRingFx.new()
+	fx.setup(style)
+	fx.position = world_position
+	_add_effect(fx)
+	_advance_with_lifetime(fx, lifetime)
+
+
 ## Shared tween driver for the short-lived transient draw nodes.
 func _advance_with_lifetime(fx: Node, lifetime: float) -> void:
 	var tween: Tween = create_tween()
@@ -393,33 +439,27 @@ func _advance_with_lifetime(fx: Node, lifetime: float) -> void:
 	)
 
 
-## Read-only counts so a headless check can verify each cue spawned without
-## reaching into the transient child list by index.
-func effect_count() -> int:
-	return get_child_count()
-
-
-func attack_arc_count() -> int:
+## One read-only counter for every transient cue. Tests name a kind instead of
+## reaching into the child list, so adding a cue never needs another wrapper.
+## Ring kinds take an optional style: "spawn", "loot", or "regen".
+func effect_count(kind: String = "all", style: String = "") -> int:
 	var total: int = 0
 	for child in get_children():
-		if child is AttackArcFx:
-			total += 1
-	return total
-
-
-func no_hatch_flash_count() -> int:
-	var total: int = 0
-	for child in get_children():
-		if child is NoHatchFx:
-			total += 1
-	return total
-
-
-func coin_burst_count() -> int:
-	var total: int = 0
-	for child in get_children():
-		if child is CoinBurstFx:
-			total += 1
+		match kind:
+			"all":
+				total += 1
+			"attack_arc":
+				if child is AttackArcFx:
+					total += 1
+			"no_hatch":
+				if child is NoHatchFx:
+					total += 1
+			"coin_burst":
+				if child is CoinBurstFx:
+					total += 1
+			"world_ring":
+				if child is WorldRingFx and (style.is_empty() or str(child.style) == style):
+					total += 1
 	return total
 
 
@@ -446,12 +486,13 @@ func spawn_trap_effect(world_position: Vector2, trap_id: String) -> void:
 ## Pure placement-dust math: the ring grows with an ease-out and fades to
 ## nothing, so a caller can check the shape without inspecting Canvas calls.
 static func placement_ring_radius(progress: float) -> float:
-	var eased: float = 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 3.0)
-	return lerpf(PLACEMENT_RING_MIN_RADIUS, PLACEMENT_RING_MAX_RADIUS, eased)
+	return FxMath.ring_radius(
+		progress, PLACEMENT_RING_MIN_RADIUS, PLACEMENT_RING_MAX_RADIUS
+	)
 
 
 static func placement_ring_alpha(progress: float) -> float:
-	return (1.0 - clampf(progress, 0.0, 1.0)) * PLACEMENT_RING_ALPHA
+	return FxMath.fade_alpha(progress) * PLACEMENT_RING_ALPHA
 
 
 ## Spawns the dust ring under a freshly placed token. Presentation only: the
@@ -763,8 +804,74 @@ class CoinBurstFx extends Node2D:
 			if tint.a <= 0.0:
 				continue
 			draw_circle(
-				RaidFx.coin_burst_point(index, progress), 1.6 + RaidFx.particle_seed(index), tint
+				RaidFx.coin_burst_point(index, progress), 1.6 + FxMath.particle_seed(index), tint
 			)
+
+
+## One shared world-space ring primitive for the three short raid cues. The
+## parent VfxLayer advances `progress`; every shape comes from RaidFx math.
+class WorldRingFx extends Node2D:
+	var style: String = ""
+	var progress: float = 0.0
+
+
+	func setup(style_id: String) -> void:
+		style = style_id
+
+
+	func set_progress(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+
+	func _draw() -> void:
+		match style:
+			"spawn":
+				_draw_spawn()
+			"loot":
+				_draw_loot()
+			"regen":
+				_draw_regen()
+
+
+	func _ring(radius: float, alpha: float, width: float) -> void:
+		if alpha <= 0.0:
+			return
+		var base: Color = SPAWN_PORTAL_COLOR if style == "spawn" else (
+			LOOT_AFTERIMAGE_COLOR if style == "loot" else REGEN_COLOR
+		)
+		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 28, Color(base.r, base.g, base.b, alpha), width, true)
+
+
+	func _draw_spawn() -> void:
+		var radius: float = RaidFx.spawn_portal_radius(progress)
+		var alpha: float = RaidFx.spawn_portal_alpha(progress)
+		_ring(radius, alpha, 2.2)
+		_ring(radius * 0.66, alpha * 0.45, 1.0)
+		for index in 6:
+			var point: Vector2 = FxMath.radial_point(
+				TAU * float(index) / 6.0 + progress * 0.5, radius
+			)
+			draw_circle(point, 1.5, Color(SPAWN_PORTAL_COLOR.r, SPAWN_PORTAL_COLOR.g, SPAWN_PORTAL_COLOR.b, alpha))
+
+
+	func _draw_loot() -> void:
+		var radius: float = RaidFx.loot_afterimage_radius(progress)
+		var alpha: float = RaidFx.loot_afterimage_alpha(progress)
+		var center: Vector2 = RaidFx.loot_afterimage_offset(progress)
+		_ring(radius, alpha * 0.8, 1.8)
+		# A hollow hero silhouette marks the spot before the instant vanish.
+		draw_arc(
+			center, VfxLayer.HERO_AFTERIMAGE_RADIUS, 0.0, TAU, 16,
+			Color(LOOT_AFTERIMAGE_COLOR.r, LOOT_AFTERIMAGE_COLOR.g, LOOT_AFTERIMAGE_COLOR.b, alpha * 0.6),
+			2.0, true
+		)
+
+
+	func _draw_regen() -> void:
+		_ring(
+			RaidFx.regen_pulse_radius(progress), RaidFx.regen_pulse_alpha(progress), 1.6
+		)
 
 
 ## Short-lived Node2D that draws one trap activation flourish in local space.
@@ -1097,7 +1204,7 @@ class FadeMotesFx extends Node2D:
 			var alpha: float = ResultsFx.mote_alpha(progress, index) * 0.9
 			if alpha <= 0.0:
 				continue
-			var seed: float = ResultsFx.particle_seed(index)
+			var seed: float = FxMath.particle_seed(index)
 			var tint := Color(
 				ResultsFx.FADE_MOTE_COLOR.r, ResultsFx.FADE_MOTE_COLOR.g,
 				ResultsFx.FADE_MOTE_COLOR.b, alpha
@@ -1137,11 +1244,11 @@ class VictoryBurstFx extends Node2D:
 	func _draw() -> void:
 		for index in ResultsFx.VICTORY_PARTICLES:
 			var alpha: float = ResultsFx.burst_alpha(progress) * (
-				0.6 + 0.4 * ResultsFx.particle_seed(index)
+				0.6 + 0.4 * FxMath.particle_seed(index)
 			)
 			if alpha <= 0.0:
 				continue
-			var seed: float = ResultsFx.particle_seed(index)
+			var seed: float = FxMath.particle_seed(index)
 			var tint := Color(
 				ResultsFx.VICTORY_COLOR.r, ResultsFx.VICTORY_COLOR.g,
 				ResultsFx.VICTORY_COLOR.b, alpha

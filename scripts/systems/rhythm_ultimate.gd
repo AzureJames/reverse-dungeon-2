@@ -33,9 +33,15 @@ const CIRCLE_LEAD_TICKS: int = 15
 const PREVIEW_TICKS: int = 18
 const METER_TICKS: int = 1 * TICKS_PER_SECOND
 const METER_CENTER_TICKS: int = 15
+## Canonical circle boundaries. The view derives its drawn spans from these so
+## the colour track can never drift from the band the sim actually pays out.
+const CIRCLE_STEADY_START: float = 0.5
+const CIRCLE_STRONG_START: float = 0.75
+const CIRCLE_PEAK_START: float = 0.95
+const CIRCLE_LATE_START: float = 1.0
 ## The TAP / SPACE cue shows at the halfway mark (the start of the yellow band)
 ## rather than the old two-thirds mark, so the prompt matches the readable ring.
-const CIRCLE_HINT_PROGRESS: float = 0.5
+const CIRCLE_HINT_PROGRESS: float = CIRCLE_STEADY_START
 
 ## Circle bands, in fill order. `late` is the 100% timeout: no bonus, but the
 ## bar still starts, so it carries the same 1x multiplier as `early`.
@@ -223,13 +229,13 @@ func is_circle_hint_visible(now: int) -> bool:
 ## Band for a filled fraction of the circle. Pure so the view and tests agree.
 static func circle_band_for(progress: float) -> String:
 	var value: float = clampf(progress, 0.0, 1.0)
-	if value >= 1.0:
+	if value >= CIRCLE_LATE_START:
 		return CIRCLE_LATE
-	if value >= 0.95:
+	if value >= CIRCLE_PEAK_START:
 		return CIRCLE_PEAK
-	if value >= 0.75:
+	if value >= CIRCLE_STRONG_START:
 		return CIRCLE_STRONG
-	if value >= 0.5:
+	if value >= CIRCLE_STEADY_START:
 		return CIRCLE_STEADY
 	return CIRCLE_EARLY
 

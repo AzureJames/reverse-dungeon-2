@@ -22,9 +22,8 @@ var last_split_rooms: Array[int] = []
 ## Eggs that hatched on the last RESULTS -> BUILD transition. Each entry is a
 ## {name, room_id, monster_id, monster_instance_id} dictionary from BuildSystem.
 var last_hatched: Array[Dictionary] = []
-## True after a run ends; [member end_reason] is "hoard_empty", "win", or the
-## legacy "breach" (currently disabled, see [method _run_end_reason]).
-var run_over: bool = false
+## Why the run ended: "hoard_empty", "win", or the legacy "breach" (currently
+## disabled, see [method _run_end_reason]). The live state is [member phase].
 var end_reason: String = ""
 ## Souls paid out for the last run that ended (0 while a run is live).
 var last_souls_award: int = 0
@@ -70,7 +69,6 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	last_raid_summary = {}
 	last_split_rooms.clear()
 	last_hatched.clear()
-	run_over = false
 	end_reason = ""
 	last_souls_award = 0
 	last_error = ""
@@ -174,6 +172,7 @@ func start_raid() -> bool:
 	raid.unit_damaged.connect(_on_unit_damaged)
 	raid.hero_damaged.connect(_on_hero_damaged)
 	raid.hero_attacked.connect(_on_hero_attacked)
+	raid.monster_regenerated.connect(_on_monster_regenerated)
 	raid.bounty_paid.connect(_on_bounty_paid)
 	raid.theft_taken.connect(_on_theft_taken)
 	raid.lock_blocked.connect(_on_lock_blocked)
@@ -336,6 +335,10 @@ func _on_hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool
 	EventBus.hero_attacked.emit(hero_id, room_id, def_id, is_boss)
 
 
+func _on_monster_regenerated(unit_id: int, room_id: int, amount: int) -> void:
+	EventBus.monster_regenerated.emit(unit_id, room_id, amount)
+
+
 func _on_unit_damaged(unit_id: int, room_id: int, damage: int, source: String) -> void:
 	EventBus.unit_damaged.emit(unit_id, room_id, damage, source)
 
@@ -371,7 +374,6 @@ func _on_raid_finished(summary: Dictionary) -> void:
 	run.heroes_killed += int(last_raid_summary.get("downed", 0))
 	var reason: String = _run_end_reason(last_raid_summary)
 	if reason != "":
-		run_over = true
 		end_reason = reason
 		last_souls_award = _award_souls(reason)
 		_set_phase(Phase.RUN_END)
@@ -384,7 +386,7 @@ func _on_raid_finished(summary: Dictionary) -> void:
 
 ## The Hoard is the health bar, so an empty pile ends the run at any level.
 ## Beating the level-20 final boss wins; the boss must be downed, not merely
-## escaped, so a failed L20 raid returns to the store and can be retried.
+## escaped, so a failed L20 raid stays on level 20 and can be retried from BUILD.
 ##
 ## Breach loss is temporarily disabled by directive: heroes may loot and leave
 ## even in majority from level 3+, making the Hoard the only loss condition.

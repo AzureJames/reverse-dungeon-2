@@ -17,6 +17,5 @@
   },
   "bounty_per_hero_level": 10,
   "theft_per_hero_level": 7,
-  "egg_price_percent": 50,
-  "sell_refund_percent": 50
+  "egg_price_percent": 50
 }

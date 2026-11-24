@@ -133,7 +133,9 @@ rest are queued.
 
 ## Raid VFX
 
-- [ ] **Hero spawn portal** — entrance ring burst on spawn.
+- [x] **Hero spawn portal** — a cool entrance ring blooms at each hero's drawn
+  anchor on `wave_spawned`. `VfxLayer.spawn_entrance_portal()` shares `WorldRingFx`
+  with the other raid ring cues; all timing comes from `RaidFx`.
 - [ ] **Route line pulse** — living hero path glows; baited segments shimmer gold.
 - [x] **Target reticle** — red corner brackets on a fighting hero's targeted
   defender. `RaidView._draw_target_reticle()` anchors on `UnitView`'s token slot
@@ -150,12 +152,19 @@ rest are queued.
   `RaidView._draw_boss_entries()`, tracked from `wave_spawned` and driven by pure
   `RaidFx` envelopes. The short camera shake already ships (checked Camera
   shake); the zoom idea remains unshipped.
-- [ ] **Elite outline** — thin gold/white rim plus slow ember spark.
+- [x] **Elite outline** — L16–19 elites wear a thin gold rim with one slow ember
+  in `RaidView._draw_hero()`, tracked from read-only `hero.elite` on
+  `wave_spawned`. `RaidFx.ELITE_RIM_COLOR` / ember math drive the loop.
 - [x] **Death puff + coin burst** — hero specks + decorative coin spray, monster
   dust. `VfxLayer.spawn_death_puff()` is fed by `hero_downed` / `unit_downed`;
   coins are visual only — bounty/theft were already settled by their own signals.
-- [ ] **Loot teleport** — after stealing, an afterimage ring then instant vanish.
-- [ ] **Monster regen** — tiny green `+1` and soft pulse each regen tick.
+- [x] **Loot teleport** — theft leaves a warm afterimage ring and hollow hero
+  silhouette before the instant vanish. The controller spawns
+  `VfxLayer.spawn_loot_afterimage()` from `theft_taken`; the Hoard and teleport
+  rules are untouched.
+- [x] **Monster regen** — each passive regen tick shows a tiny green `+N` and a
+  soft pulse. `RaidSim`'s VFX-only `monster_regenerated` fact is re-emitted by
+  `GameState` and drawn by `VfxLayer.spawn_regen()`.
 - [ ] **Full-HP restore** — green sweep across every token at RESULTS→BUILD.
 
 ## Egg-specific juice

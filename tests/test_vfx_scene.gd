@@ -1,10 +1,12 @@
 extends SceneTree
 
-## Headless check for the two new presentation-only VFX: trap activation bursts
-## and the ULT circle/preview view feeds. Trap effects are driven by the existing
+## Headless check for presentation-only VFX: trap activation bursts and the
+## ULT circle/preview view feeds. Trap effects are driven by the existing
 ## EventBus.trap_activated signal; the sim never reads the layer. Progress helpers
 ## on RhythmUltimate feed RaidView's ring and parked preview hold (covered in test_m2).
 ## Run: godot --headless --path . --script res://tests/test_vfx_scene.gd
+
+const RhythmUltimateScript = preload("res://scripts/systems/rhythm_ultimate.gd")
 
 var _failures: int = 0
 
@@ -169,17 +171,18 @@ func _run() -> void:
 		"the parked preview marker pulses in place during the hold"
 	)
 	var spans: Dictionary = circle_constants.get("CIRCLE_BAND_SPANS", {})
+	var overshoot: float = float(circle_constants.get("CIRCLE_VIEW_OVERSHOOT_START", -1.0))
 	_check(
-		float(spans[RhythmUltimate.CIRCLE_EARLY][1]) == 0.5
-			and float(spans[RhythmUltimate.CIRCLE_STEADY][0]) == 0.5
-			and float(spans[RhythmUltimate.CIRCLE_STEADY][1]) == 0.75
-			and float(spans[RhythmUltimate.CIRCLE_STRONG][0]) == 0.75
-			and float(spans[RhythmUltimate.CIRCLE_STRONG][1]) == 0.95
-			and float(spans[RhythmUltimate.CIRCLE_PEAK][0]) == 0.95
-			and float(spans[RhythmUltimate.CIRCLE_PEAK][1]) == 0.99
-			and float(spans[RhythmUltimate.CIRCLE_LATE][0]) == 0.99
-			and float(spans[RhythmUltimate.CIRCLE_LATE][1]) == 1.0,
-		"the drawn zones meet exactly at the sim's band boundaries"
+		float(spans[RhythmUltimate.CIRCLE_EARLY][1]) == RhythmUltimate.CIRCLE_STEADY_START
+			and float(spans[RhythmUltimate.CIRCLE_STEADY][0]) == RhythmUltimate.CIRCLE_STEADY_START
+			and float(spans[RhythmUltimate.CIRCLE_STEADY][1]) == RhythmUltimate.CIRCLE_STRONG_START
+			and float(spans[RhythmUltimate.CIRCLE_STRONG][0]) == RhythmUltimate.CIRCLE_STRONG_START
+			and float(spans[RhythmUltimate.CIRCLE_STRONG][1]) == RhythmUltimate.CIRCLE_PEAK_START
+			and float(spans[RhythmUltimate.CIRCLE_PEAK][0]) == RhythmUltimate.CIRCLE_PEAK_START
+			and float(spans[RhythmUltimate.CIRCLE_PEAK][1]) == overshoot
+			and float(spans[RhythmUltimate.CIRCLE_LATE][0]) == overshoot
+			and float(spans[RhythmUltimate.CIRCLE_LATE][1]) == RhythmUltimate.CIRCLE_LATE_START,
+		"paid zones meet the sim's boundaries; only the overshoot sliver is view-only"
 	)
 
 	_finish()

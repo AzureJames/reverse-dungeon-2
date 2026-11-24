@@ -22,8 +22,10 @@ signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
 signal unit_damaged(unit_id: int, room_id: int, damage: int, source: String)
 signal hero_damaged(hero_id: int, room_id: int, damage: int, source: String)
-## Presentation-only fact: emitted once per landed hero attack, never read by sim.
+## Presentation-only facts: emitted for landed hero attacks and each monster's
+## passive regen tick; neither is read by the sim or affects its rules.
 signal hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool)
+signal monster_regenerated(unit_id: int, room_id: int, amount: int)
 signal bounty_paid(amount: int, room_id: int, hero_id: int)
 signal theft_taken(amount: int, room_id: int, hero_id: int)
 signal lock_blocked(hero_id: int, room_id: int)
@@ -610,6 +612,7 @@ func _regen_phase() -> void:
 			var healed: int = monster.apply_regen_second()
 			if healed > 0:
 				monster_regen_total += healed
+				monster_regenerated.emit(monster.instance_id, room_id, healed)
 
 
 func _monster_phase() -> void:

@@ -2,10 +2,10 @@ class_name RaidFx
 extends RefCounted
 
 ## Pure presentation data for the raid cues: target brackets, per-archetype
-## attack shapes, boss entrance envelopes, and death/coin particle points. The
-## sim never reads it; RaidView and VfxLayer turn these values into draw calls.
-## Shared envelope math lives in FxMath, and a new hero variation is one
-## ATTACK_STYLES row (with its boss override), never a new animation path.
+## attack shapes, boss entrance, elite ember, spawn/loot/regen rings, and
+## death/coin particle points. The sim never reads it; RaidView and VfxLayer turn
+## these values into draw calls. Shared envelopes live in FxMath, and a new hero
+## variation is one ATTACK_STYLES row (with its boss override), never a new path.
 
 ## Four shared primitives, keyed by hero def_id (§10: h1..h5). Bosses inherit
 ## the archetype's shape and swap in the row's hotter tint / extra sparks.
@@ -46,10 +46,28 @@ const DEATH_RADIUS: float = 16.0
 const COIN_PARTICLES: int = 7
 const COIN_BURST_LIFETIME: float = 0.5
 const COIN_BURST_RADIUS: float = 13.0
+## Elite outline: a thin gold rim and one slow ember drifting around the token.
+const ELITE_RIM_COLOR: Color = Color(1.0, 0.92, 0.55, 0.92)
+const ELITE_EMBER_COLOR: Color = Color(1.0, 0.68, 0.26, 1.0)
+const ELITE_EMBER_PERIOD: float = 1.4
+const ELITE_EMBER_RADIUS: float = 9.0
+## Entrance portal on wave spawn: a cool ring blooms outward and fades.
+const SPAWN_PORTAL_SECONDS: float = 0.5
+const SPAWN_PORTAL_MIN_RADIUS: float = 4.0
+const SPAWN_PORTAL_MAX_RADIUS: float = 26.0
+## Loot teleport: a warm afterimage rises and vanishes where the hero stole.
+const LOOT_AFTERIMAGE_SECONDS: float = 0.45
+const LOOT_AFTERIMAGE_MIN_RADIUS: float = 5.0
+const LOOT_AFTERIMAGE_MAX_RADIUS: float = 18.0
+const LOOT_AFTERIMAGE_RISE: float = 12.0
+## Regen tick: a soft green pulse under the monster, paired with a +N label.
+const REGEN_PULSE_SECONDS: float = 0.55
+const REGEN_PULSE_MIN_RADIUS: float = 3.0
+const REGEN_PULSE_MAX_RADIUS: float = 14.0
 
 
-## Resolves one style row; `attack_style(def_id, is_boss)` is the stable API even
-## though bosses are now override fields on the base row instead of a second table.
+## Resolves one style row; `attack_style(def_id, is_boss)` is the stable API.
+## Bosses are override fields on the base row, not a second table.
 static func attack_style(def_id: String, is_boss: bool = false) -> Dictionary:
 	var base: Dictionary = ATTACK_STYLES.get(def_id, ATTACK_STYLES[DEFAULT_ATTACK_STYLE])
 	if not is_boss:
@@ -153,11 +171,6 @@ static func boss_nameplate_alpha(elapsed: float) -> float:
 	return clampf(p / 0.18, 0.0, 1.0)
 
 
-## Kept as a delegate because death/coin callers and headless checks use it.
-static func particle_seed(index: int) -> float:
-	return FxMath.particle_seed(index)
-
-
 static func death_point(index: int, progress: float, kind: String) -> Vector2:
 	var seed: float = FxMath.particle_seed(index)
 	var angle: float = FxMath.particle_angle(index)
@@ -167,7 +180,7 @@ static func death_point(index: int, progress: float, kind: String) -> Vector2:
 
 
 static func death_alpha(progress: float) -> float:
-	return 1.0 - clampf(progress, 0.0, 1.0)
+	return FxMath.fade_alpha(progress)
 
 
 static func coin_burst_point(index: int, progress: float) -> Vector2:
@@ -179,3 +192,51 @@ static func coin_burst_point(index: int, progress: float) -> Vector2:
 
 static func coin_burst_alpha(progress: float) -> float:
 	return FxMath.pulse_alpha(progress)
+
+
+## Elite ember: fades in and out on one slow loop, drifting around the rim.
+static func elite_ember_alpha(time: float) -> float:
+	return FxMath.pulse_alpha(FxMath.loop_progress(time, ELITE_EMBER_PERIOD))
+
+
+static func elite_ember_offset(time: float, index: int) -> Vector2:
+	var progress: float = FxMath.loop_progress(time, ELITE_EMBER_PERIOD)
+	return FxMath.radial_point(
+		FxMath.particle_angle(index), ELITE_EMBER_RADIUS * (0.55 + 0.45 * progress)
+	) + Vector2(0.0, -4.0 * progress)
+
+
+## Shared ease-out bloom used by spawn, loot, and regen rings.
+static func raid_ring_radius(progress: float, min_radius: float, max_radius: float) -> float:
+	return FxMath.ring_radius(progress, min_radius, max_radius)
+
+
+static func spawn_portal_radius(progress: float) -> float:
+	return raid_ring_radius(progress, SPAWN_PORTAL_MIN_RADIUS, SPAWN_PORTAL_MAX_RADIUS)
+
+
+static func spawn_portal_alpha(progress: float) -> float:
+	return FxMath.pulse_alpha(progress)
+
+
+static func loot_afterimage_radius(progress: float) -> float:
+	return raid_ring_radius(
+		progress, LOOT_AFTERIMAGE_MIN_RADIUS, LOOT_AFTERIMAGE_MAX_RADIUS
+	)
+
+
+## The afterimage fades from full as it rises, then vanishes on teleport-out.
+static func loot_afterimage_alpha(progress: float) -> float:
+	return FxMath.fade_alpha(progress)
+
+
+static func loot_afterimage_offset(progress: float) -> Vector2:
+	return Vector2(0.0, -LOOT_AFTERIMAGE_RISE * clampf(progress, 0.0, 1.0))
+
+
+static func regen_pulse_radius(progress: float) -> float:
+	return raid_ring_radius(progress, REGEN_PULSE_MIN_RADIUS, REGEN_PULSE_MAX_RADIUS)
+
+
+static func regen_pulse_alpha(progress: float) -> float:
+	return 0.75 * FxMath.pulse_alpha(progress)

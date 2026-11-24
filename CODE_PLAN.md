@@ -76,15 +76,16 @@ These come straight from `PLAN.md` and are enforced in code, not in review:
 
 ## 2. Target project tree
 
-**M6 reality:** the one scene stays at the repo root (`dungeon.tscn`, per
-§14.4). Only `data/{economy,monsters,traps,items,eggs}.json`, the three
-autoloads, `model/{monster_def,monster_state,room_state,dungeon_graph,dungeon_run,hero_state,trap_def,trap_state,item_def,egg_def,egg_state}`,
-`systems/{room_validator,build_system,pathfinder,loot_system,trap_system,rhythm_ultimate,wave_spawner,raid_sim}`,
-`ui/{dungeon_controller,hud,build_overlay,camera_rig,unit_view,raid_view}`, and
-`tests/test_m0*.gd` … `tests/test_m6*.gd` plus `tests/test_store_scene.gd` exist
-so far; the rest below is still target. The `scenes/components/*.tscn` entries
-are not built — the contained `hud.gd` covers the results/raid-HUD/meter roles
-today, and `results_panel.tscn` may never be needed.
+**M9 reality:** the one scene stays at the repo root (`dungeon.tscn`, per
+§14.4). The shipped data is `data/{economy,monsters,traps,items,eggs,souls}.json`
+plus `data/combat/armor_pierce.json`; the three autoloads are `EventBus`,
+`DataDB`, `GameState`. The model/systems/ui trees below include the shipped
+Soul, egg, combat-module, corridor, and pure-FX files; `tests/test_m0*.gd` …
+`tests/test_m9*.gd` plus the scene/UX checks exist so far, and the rest below is
+still target. The `scenes/components/*.tscn` entries are not built — the
+contained `hud.gd` covers the results/raid-HUD/meter roles today, and
+`results_panel.tscn` may never be needed. The store phase and `store.tscn` are
+gone: the four-tab sidebar is the only store UI on the BUILD board.
 
 ```
 res://
@@ -167,7 +168,7 @@ res://
 	└── test_{invariants,economy,breach,determinism}.gd   # target
 ```
 
-Keep the five autoloads to five. If a sixth wants to exist, it belongs in
+Keep the three autoloads to three. If another wants to exist, it belongs in
 `systems/` as a plain `RefCounted` owned by `GameState`.
 
 ---
@@ -181,13 +182,13 @@ As built through M2 (these node names are stable `@onready` paths):
 ```
 Dungeon (Node2D)              ← dungeon_controller.gd
 ├── TileMapLayerTop (TileMapLayer, z_index=2, y-sorted)
-├── CorridorSprites (Node2D, z_index=3)  ← corridor_sprite_layer.gd (bought gaps only)
+├── CorridorSprites (Node2D, z_index=3)  ← corridor_sprite_layer.gd (every graph gap, free starting L included; only bought links flash gold)
 ├── TileMapLayer (TileMapLayer)    ← floors (existing art; never hand-edited)
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
 ├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red)
 ├── UnitView (Node2D, z_index=3)      ← unit_view.gd (placed monsters + HP; new tokens land with a squash; live SELL button has a looping forge gleam; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; defender_position() anchors the raid reticle)
-├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, circle + bar verdicts, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura from RaidFx envelopes)
-├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
+├── RaidView (Node2D, z_index=4)      ← raid_view.gd (heroes, routes, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, circle + bar verdicts, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
+├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, hero spawn portals, loot teleport afterimages, monster regen +N pulses, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID; tiny event-driven offset shake
 ├── UI (CanvasLayer)
 │	└── HUD (Control)              ← hud.gd owns every widget below
@@ -220,13 +221,16 @@ circle ring with red/yellow/lime/bright-green peak/maroon overshoot bands, a lar
 timing meter, and the runtime `VfxLayer` draws transient
 damage/coin labels, verdicts, a style-driven ULT sweep arc, a screen-edge ULT
 vignette, egg bursts, and trap activation flourishes above the views but below
-the HUD. The same registry pattern drives the new egg/raid cues:
+the HUD. The same registry pattern drives every egg/raid cue:
 `scripts/ui/egg_fx.gd` (`EggFx`) holds pure shimmer/crack/ready-glow/NO-HATCH
 envelopes, and `scripts/ui/raid_fx.gd` (`RaidFx`) holds one `ATTACK_STYLES` table
 whose rows carry `boss_color` / `boss_sparks` overrides plus reticle, boss-entry,
-death, and coin math. `scripts/ui/fx_math.gd` (`FxMath`) owns the shared pulse,
-loop, overshoot, and particle primitives; `scripts/ui/hit_fx.gd` (`HitFx`) owns
-the one hit-entry shape, decay, scale, and flash envelope used by both views.
+elite-ember, spawn-portal, loot-afterimage, regen-pulse, death, and coin math.
+`scripts/ui/fx_math.gd` (`FxMath`) owns the shared pulse, fade, ring, loop,
+overshoot, and particle primitives; `scripts/ui/hit_fx.gd` (`HitFx`) owns the one
+hit-entry shape, decay, scale, and flash envelope used by both views. Circle
+band boundaries live only in `RhythmUltimate`; `RaidView` derives its drawn spans
+from them and keeps just the view-only maroon overshoot sliver.
 `RaidView.hero_world_position()` is the authoritative hero anchor for draws and
 VFX, and `UnitView.target_kind_string()` / `hero_target_position()` are the one
 target-anchor mapping shared by the reticle and controller. A new hero variation
@@ -382,7 +386,9 @@ owns only the fade and the status copy.
 `egg_destroyed`,
 `trap_triggered`, `lock_blocked`, `lock_picked`, `key_retrieved`, `raid_ended`,
 `run_ended`, `phase_changed`, `unit_damaged`, `hero_damaged`, `bounty_paid`,
-`theft_taken`.
+`theft_taken`, plus the read-only ULT/trap facts `ultimate_ready`,
+`ultimate_circle_resolved`, `ultimate_resolved`, `trap_activated`, and
+`trap_revealed`.
 
 M0 ships the subset it needs (`phase_changed`, `hoard_changed`, `room_unlocked`,
 `purchase_made`); M1 adds `wave_spawned` and `raid_ended`; M2 adds
@@ -392,11 +398,13 @@ purchases; M6 adds `lock_placed`, `lock_blocked`, `lock_picked`, and
 `key_retrieved`. The rest join with their systems.
 
 VFX-only facts ride the bus too: `RaidSim` emits `unit_damaged`, `hero_damaged`,
-`hero_attacked`, `bounty_paid`, `theft_taken`, and `trap_activated` (re-emitted by
-`GameState`) so the `VfxLayer` can spawn floating numbers, archetype-styled
-attack arcs, coin flights, and trap bursts. `hero_attacked` fires once per landed
-hero attack and is never read by the sim; the boss-flag/style pair selects the
-`RaidFx` registry row.
+`hero_attacked`, `monster_regenerated`, `bounty_paid`, `theft_taken`, and
+`trap_activated` (re-emitted by `GameState`) so the `VfxLayer` can spawn floating
+numbers, archetype-styled attack arcs, regen `+N` pulses, loot afterimages, coin
+flights, and trap bursts. `hero_attacked` fires once per landed hero attack and
+is never read by the sim; the boss-flag/style pair selects the `RaidFx` registry
+row. `wave_spawned` is emitted by `GameState` (not the sim) after the phase snaps
+to RAID, and feeds both the RaidView's boss/elite snapshot and entrance portals.
 `ultimate_resolved` also reaches the controller, which spawns the `UltimateFx`
 sweep arc and vignette and arms a presentation-only perfect hitstop:
 `_ult_freeze_frames` is consumed in `_process()` before the sim steps, so ticks,
@@ -772,7 +780,7 @@ checks the end rules once the raid finishes: `gold <= 0` is `hoard_empty` at any
 level, and a downed L20 boss is `win`; the level-3+ breach check is currently
 commented out. `_award_souls()` adds the flagged §7.4 formula to
 `DungeonRun.souls`, `new_run()` carries it forward, and `last_souls_award` feeds
-the HUD copy. A run end sets `run_over`/`end_reason`, enters `RUN_END`, and emits
+the HUD copy. A run end sets `end_reason`, enters `RUN_END`, and emits
 `run_ended`. Traps and items are live (M4). M6 adds the one lock pair: the
 purchase validates the corridor, the Key Room, and the budget in `BuildSystem`;
 `RaidSim` re-locks the door at `start()`, resolves a non-boss wizard's seeded 25%
@@ -894,7 +902,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup, circle fill alpha/width/radius and band-span alignment helpers) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT circle/cue/preview progress feeds, one drawn frame in each state, and weak-ult flag/description checks) |
 | Ultimate VFX (shipped) | `tests/test_ultimate_fx.gd` (all 12 monster->style/shape rows, null/unknown fallback, living-carrier selection, perfect/good/miss band profiles, gold vs muted gray vignette, pure band coverage + alpha helpers, style-driven burst + vignette spawns, miss draws no arc, controller `ultimate_resolved` wiring, two-frame perfect hold consumed without touching gold/phase, style captured at charge, run-boundary clear, self-cleanup) |
 | Results / transition VFX (shipped) | `tests/test_results_fx.gd` (pure summary/ticker/banner/particle/row envelopes, sequential HUD readouts and next-level banner, purple Souls award flip + VICTORY pulse, motes on the layer above the fade, VICTORY burst, staggered board shutters tracking the reveal clock, `raid_ended` controller wiring for RESULTS/RUN_END, cleanup on reset/fresh run, no gold/phase/summary changes) |
-| Egg / raid VFX (shipped) | `tests/test_egg_raid_fx.gd` (EggFx shimmer/crack/ready-glow/NO-HATCH envelopes, RaidFx archetype rows + boss overrides and reticle/boss/death/coin math, shared FxMath pulses/loops/overshoot/particles and HitFx entry/decay/scale/flash delegates, typed VFX spawns and clock advancement, `wave_spawned` boss entry tracking and clock reset, `hero_attacked` GameState re-emission, controller wiring for attack arcs/hero+monster deaths/egg NO HATCH, shared hero/target anchors and reticle fallback, no gold/level/phase changes) |
+| Egg / raid VFX (shipped) | `tests/test_egg_raid_fx.gd` (EggFx shimmer/crack/ready-glow/NO-HATCH envelopes, RaidFx archetype rows + boss overrides and reticle/boss/elite/spawn/loot/regen/death/coin math, shared FxMath pulses/fades/rings/loops/overshoot/particles and HitFx entry/decay/scale/flash delegates, one generic VFX effect counter, `wave_spawned` boss/elite snapshot and clock reset, `hero_attacked` GameState re-emission, controller wiring for attack arcs/portals/afterimages/regen/hero+monster deaths/egg NO HATCH, shared hero/target anchors and reticle fallback, no gold/level/phase changes) + `tests/test_m2.gd` (a real one-second regen tick emits the monster's `instance_id`) |
 | Camera shake (shipped) | `tests/test_camera_shake_scene.gd` (offset-only event kicks, perfect-only ULT, boss vs. ordinary waves, offset decay, phase-snap reset) |
 | Tab wipe (shipped) | `tests/test_tab_wipe_scene.gd` (gold band slides/fades, rapid re-switch restores alpha, same-tab no-op, no gold/phase changes) |
 | Card hover lift (shipped) | `tests/test_card_hover_lift_scene.gd` (roster row and stock card lift 2px with a warm gold glow, exit restores y/style, disabled card no-op, no stock/phase/gold changes) |

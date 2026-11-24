@@ -6,6 +6,8 @@ extends Node
 ## keeps the parsed tables private. Accessors return copies so systems cannot
 ## mutate the source data. Every problem is reported with the file and key.
 
+const CombatModulesScript = preload("res://scripts/systems/combat_modules.gd")
+
 const SCHEMA_VERSION: int = 1
 const FILES: PackedStringArray = ["economy", "monsters", "traps", "items", "eggs", "souls"]
 const REQUIRED_COSTS: PackedStringArray = ["corridor", "lock_and_key"]
@@ -40,13 +42,12 @@ const SOUL_FIELDS: PackedStringArray = [
 	"id", "kind", "ref_id", "name", "cost", "subtitle",
 ]
 const SOUL_KINDS: PackedStringArray = [SoulUnlockDef.KIND_MONSTER, SoulUnlockDef.KIND_TRAP]
-## Optional combat modules (§16.2). Data is always validated; whether it applies
-## is decided per run by [CombatModules], never by the base tables.
-const COMBAT_MODULES: PackedStringArray = ["armor_pierce"]
+## Optional combat modules (§16.2). Data is always validated; the registry and
+## armor bounds live in [CombatModules], so validation cannot drift from the
+## per-run framework. Whether a module applies is still decided per run.
 const COMBAT_MODULE_FIELDS: PackedStringArray = ["schema_version", "id", "hook", "armor", "pierce"]
 const COMBAT_HOOKS: PackedStringArray = ["damage_calc", "speed_calc", "status_apply"]
 const MIN_ARMOR: int = 0
-const MAX_ARMOR: int = 15
 
 var _tables: Dictionary = {}
 var _monster_defs: Dictionary = {}
@@ -74,7 +75,7 @@ func _reload() -> void:
 	_errors.clear()
 	for file_name in FILES:
 		_load_table(file_name)
-	for module_id in COMBAT_MODULES:
+	for module_id in CombatModulesScript.ALL_MODULES:
 		_load_combat_module(str(module_id))
 	_validate_trap_costs()
 	for message in _errors:
@@ -193,9 +194,9 @@ func _validate_armor_map(values: Dictionary, where: String, known: Dictionary) -
 			_errors.append("DataDB: %s.%s must be a number" % [where, id])
 			continue
 		var value: int = int(values[key])
-		if value < MIN_ARMOR or value > MAX_ARMOR:
+		if value < MIN_ARMOR or value > CombatModulesScript.MAX_ARMOR:
 			_errors.append("DataDB: %s.%s must be %d-%d" % [
-				where, id, MIN_ARMOR, MAX_ARMOR
+				where, id, MIN_ARMOR, CombatModulesScript.MAX_ARMOR
 			])
 
 

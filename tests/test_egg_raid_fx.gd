@@ -2,7 +2,8 @@ extends TestBase
 
 ## Headless checks for the egg and raid presentation cues: shell shimmer/cracks/
 ## about-to-hatch ring, NO HATCH flash, target reticle, archetype attack arcs,
-## boss entrance, and death puff/coins. Every cue is driven from a bus fact or a
+## boss entrance, death puff/coins, elite outlines, entrance portals, loot
+## afterimages, and regen popups. Every cue is driven from a bus fact or a
 ## view clock — no sim, gold, build, phase, or egg lifecycle rule may change.
 ## Run: godot --headless --path . --script res://tests/test_egg_raid_fx.gd
 
@@ -28,6 +29,7 @@ func _run() -> void:
 
 	_check_pure_egg_fx()
 	_check_pure_raid_fx()
+	_check_pure_raid_cues()
 	_check_vfx_layer()
 	await _check_scene_wiring(state, dungeon, bus, scene_vfx, raid_view, unit_view)
 
@@ -167,17 +169,29 @@ func _check_pure_raid_fx() -> void:
 	_check(aura_lo >= 0.0 and aura_hi <= 1.0 and aura_hi > aura_lo, "boss aura pulses within 0..1")
 
 	# 8. Death and coin particles are deterministic and bounded.
-	_check(is_equal_approx(RaidFx.particle_seed(0), 0.0), "particle seeds start at zero")
-	_check(is_equal_approx(RaidFx.particle_seed(4), RaidFx.particle_seed(4)), "seeds replay identically")
+	_check(is_equal_approx(FxMath.particle_seed(0), 0.0), "particle seeds start at zero")
 	_check(
-		is_equal_approx(RaidFx.particle_seed(4), ResultsFx.particle_seed(4)),
-		"raid and results particles share one deterministic seed"
+		is_equal_approx(FxMath.particle_seed(4), FxMath.particle_seed(4)),
+		"seeds replay identically"
 	)
+	_check(RaidFx.death_point(1, 0.0, "hero") == Vector2.ZERO, "death specks start at the hit")
 
 	# 8b. Shared pure envelopes and hit feedback delegate to one implementation.
 	_check(is_equal_approx(FxMath.pulse_alpha(0.5), RaidFx.attack_alpha(0.5)), "arcs use the shared pulse")
 	_check(is_equal_approx(FxMath.pulse_alpha(0.5), EggFx.no_hatch_alpha(0.5)), "NO HATCH uses the shared pulse")
 	_check(is_zero_approx(FxMath.loop_progress(-1.0, 2.0)), "loop progress clamps negative time")
+	_check(is_equal_approx(FxMath.fade_alpha(0.25), 0.75), "one fade envelope serves every cue")
+	_check(
+		is_equal_approx(FxMath.ring_radius(0.0, 4.0, 20.0), 4.0)
+			and is_equal_approx(FxMath.ring_radius(1.0, 4.0, 20.0), 20.0),
+		"one ring curve bounds BUILD and RAID rings"
+	)
+	_check(
+		is_equal_approx(
+			RaidFx.raid_ring_radius(0.5, 4.0, 20.0), FxMath.ring_radius(0.5, 4.0, 20.0)
+		),
+		"raid rings delegate to the shared curve"
+	)
 	_check(FxMath.back_overshoot(0.5) > 1.0, "the shared back envelope still overshoots")
 	var hit: Dictionary = HitFx.new_hit()
 	_check(is_equal_approx(HitFx.flash_alpha(hit), 1.0), "a fresh hit flashes fully")
@@ -199,21 +213,88 @@ func _check_pure_raid_fx() -> void:
 	_check(is_zero_approx(RaidFx.coin_burst_alpha(1.0)), "coin specks fade out")
 
 
+func _check_pure_raid_cues() -> void:
+	# Elite rim ember fades in/out on a slow loop and drifts upward.
+	_check(is_zero_approx(RaidFx.elite_ember_alpha(0.0)), "the elite ember fades in")
+	_check(
+		is_equal_approx(
+			RaidFx.elite_ember_alpha(RaidFx.ELITE_EMBER_PERIOD * 0.5), 1.0
+		),
+		"the elite ember peaks mid-loop"
+	)
+	_check(
+		is_equal_approx(
+			RaidFx.elite_ember_alpha(RaidFx.ELITE_EMBER_PERIOD), 0.0
+		),
+		"the elite ember wraps invisibly"
+	)
+	_check(
+		RaidFx.elite_ember_offset(0.35, 1) != RaidFx.elite_ember_offset(0.35, 2),
+		"the ember position is seeded per hero"
+	)
+	_check(
+		RaidFx.elite_ember_offset(RaidFx.ELITE_EMBER_PERIOD * 0.75, 1).y
+			< RaidFx.elite_ember_offset(0.0, 1).y,
+		"the ember drifts upward around the rim"
+	)
+
+	# Entrance portal blooms from a small ring to a large one and fades out.
+	_check(
+		is_equal_approx(RaidFx.spawn_portal_radius(0.0), RaidFx.SPAWN_PORTAL_MIN_RADIUS)
+			and is_equal_approx(RaidFx.spawn_portal_radius(1.0), RaidFx.SPAWN_PORTAL_MAX_RADIUS),
+		"the spawn portal blooms outward"
+	)
+	_check(
+		is_zero_approx(RaidFx.spawn_portal_alpha(0.0))
+			and is_zero_approx(RaidFx.spawn_portal_alpha(1.0))
+			and RaidFx.spawn_portal_alpha(0.5) > 0.0,
+		"the spawn portal fades in and out"
+	)
+
+	# Loot afterimage expands, rises, and vanishes on the instant teleport-out.
+	_check(
+		RaidFx.loot_afterimage_radius(1.0) > RaidFx.loot_afterimage_radius(0.0),
+		"the loot afterimage expands"
+	)
+	_check(
+		is_equal_approx(RaidFx.loot_afterimage_alpha(0.0), 1.0)
+			and is_zero_approx(RaidFx.loot_afterimage_alpha(1.0)),
+		"the loot afterimage fades to nothing"
+	)
+	_check(
+		RaidFx.loot_afterimage_offset(1.0).y < RaidFx.loot_afterimage_offset(0.0).y,
+		"the loot afterimage rises"
+	)
+
+	# Regen pulse breathes once and stays bounded under the token.
+	_check(
+		is_zero_approx(RaidFx.regen_pulse_alpha(0.0))
+			and is_zero_approx(RaidFx.regen_pulse_alpha(1.0))
+			and RaidFx.regen_pulse_alpha(0.5) > 0.0,
+		"the regen pulse fades in and out"
+	)
+	_check(
+		RaidFx.regen_pulse_radius(1.0) > RaidFx.regen_pulse_radius(0.0)
+			and is_equal_approx(RaidFx.regen_pulse_radius(1.0), RaidFx.REGEN_PULSE_MAX_RADIUS),
+		"the regen pulse stays inside its bounded radius"
+	)
+
+
 func _check_vfx_layer() -> void:
 	# 9. Each cue spawns a transient effect that can be advanced on its clock.
 	var layer := VfxLayer.new()
 	root.add_child(layer)
 	layer.spawn_no_hatch_flash(Rect2(0.0, 0.0, 32.0, 32.0))
-	_check(layer.no_hatch_flash_count() == 1, "a destroyed egg spawns one NO HATCH flash")
+	_check(layer.effect_count("no_hatch") == 1, "a destroyed egg spawns one NO HATCH flash")
 	var flash: Node = _find_last_with(layer, "room_rect")
 	if flash != null:
 		flash.set_progress(0.5)
 		_check(is_equal_approx(flash.get("progress"), 0.5), "NO HATCH follows its clock")
 
-	var arcs_before: int = layer.attack_arc_count()
+	var arcs_before: int = layer.effect_count("attack_arc")
 	layer.spawn_attack_arc(Vector2.ZERO, Vector2(12.0, 0.0), "h3", false)
 	layer.spawn_attack_arc(Vector2.ZERO, Vector2(12.0, 0.0), "h2", true)
-	_check(layer.attack_arc_count() == arcs_before + 2, "each hero attack spawns one arc")
+	_check(layer.effect_count("attack_arc") == arcs_before + 2, "each hero attack spawns one arc")
 	var arcs: Array[Node] = _all_with(layer, "def_id")
 	_check(arcs.size() == 2, "both arcs are inspectable")
 	if arcs.size() == 2:
@@ -221,12 +302,27 @@ func _check_vfx_layer() -> void:
 		_check(str(arcs[1].get("def_id")) == "h2" and arcs[1].get("is_boss"), "boss arc carries the boss flag")
 
 	var effects_before: int = layer.effect_count()
-	var coins_before: int = layer.coin_burst_count()
+	var coins_before: int = layer.effect_count("coin_burst")
 	layer.spawn_death_puff(Vector2(20.0, 20.0), "monster")
 	_check(layer.effect_count() > effects_before, "a monster down spawns a death puff")
-	_check(layer.coin_burst_count() == coins_before, "monster deaths do not spray coins")
+	_check(layer.effect_count("coin_burst") == coins_before, "monster deaths do not spray coins")
 	layer.spawn_death_puff(Vector2(20.0, 20.0), "hero")
-	_check(layer.coin_burst_count() == coins_before + 1, "hero deaths add a coin spray")
+	_check(layer.effect_count("coin_burst") == coins_before + 1, "hero deaths add a coin spray")
+
+	# 9b. The three raid ring cues share one primitive but stay countable.
+	layer.spawn_entrance_portal(Vector2.ZERO)
+	layer.spawn_loot_afterimage(Vector2.ZERO)
+	layer.spawn_regen(Vector2.ZERO, 0)
+	_check(layer.effect_count("world_ring", "spawn") == 1, "a spawned hero gets one entrance portal")
+	_check(layer.effect_count("world_ring", "loot") == 1, "a theft leaves one afterimage")
+	_check(layer.effect_count("world_ring", "regen") == 0, "a zero regen tick spawns nothing")
+	layer.spawn_regen(Vector2.ZERO, 3)
+	_check(layer.effect_count("world_ring", "regen") == 1, "a real regen tick gets one pulse")
+	var rings: Array[Node] = _all_with(layer, "style")
+	_check(rings.size() == 3, "all three ring cues are inspectable")
+	if not rings.is_empty():
+		rings[-1].set_progress(0.5)
+		_check(is_equal_approx(rings[-1].get("progress"), 0.5), "ring cues follow their clock")
 	layer.queue_free()
 
 
@@ -271,21 +367,64 @@ func _check_scene_wiring(
 	var gold_before: int = state.run.gold
 	var level_before: int = state.run.level
 	var phase_before: int = state.phase
-	var arcs_before: int = scene_vfx.attack_arc_count()
+	var arcs_before: int = scene_vfx.effect_count("attack_arc")
 	bus.emit_signal("hero_attacked", 7, 1, "h3", true)
-	_check(scene_vfx.attack_arc_count() == arcs_before + 1, "a hero attack spawns one arc")
-	var coins_before: int = scene_vfx.coin_burst_count()
+	_check(scene_vfx.effect_count("attack_arc") == arcs_before + 1, "a hero attack spawns one arc")
+	var coins_before: int = scene_vfx.effect_count("coin_burst")
 	bus.emit_signal("hero_downed", 7, 1)
-	_check(scene_vfx.coin_burst_count() == coins_before + 1, "a hero down sprays death coins")
-	var coins_after_hero: int = scene_vfx.coin_burst_count()
+	_check(scene_vfx.effect_count("coin_burst") == coins_before + 1, "a hero down sprays death coins")
+	var coins_after_hero: int = scene_vfx.effect_count("coin_burst")
 	bus.emit_signal("unit_downed", 999, 1)
-	_check(scene_vfx.coin_burst_count() == coins_after_hero, "a monster down adds no coins")
-	var flashes_before: int = scene_vfx.no_hatch_flash_count()
+	_check(scene_vfx.effect_count("coin_burst") == coins_after_hero, "a monster down adds no coins")
+	var flashes_before: int = scene_vfx.effect_count("no_hatch")
 	bus.emit_signal("egg_destroyed", 1, 1)
-	_check(scene_vfx.no_hatch_flash_count() == flashes_before + 1, "a smashed egg flashes NO HATCH")
+	_check(scene_vfx.effect_count("no_hatch") == flashes_before + 1, "a smashed egg flashes NO HATCH")
 	_check(state.run.gold == gold_before, "raid VFX never touch the Hoard")
 	_check(state.run.level == level_before, "raid VFX never advance the level")
 	_check(state.phase == phase_before, "raid VFX never change the phase")
+
+	# 12b. Elite outline state comes from read-only hero flags on wave spawn.
+	if not state.raid.heroes.is_empty() and state.raid.heroes[0] != null:
+		var elite_hero = state.raid.heroes[0]
+		elite_hero.elite = true
+		raid_view._on_wave_spawned(state.raid.heroes.size())
+		_check(raid_view.elite_count() == 1, "an elite wave records one outline")
+		elite_hero.elite = false
+		raid_view._on_wave_spawned(state.raid.heroes.size())
+		_check(raid_view.elite_count() == 0, "a later wave clears stale outlines")
+
+	# 12c. Spawn is emitted by GameState; theft and regen are re-emitted by it.
+	var forwarded_regen: Array = []
+	var regen_callback := func(unit_id: int, room_id: int, amount: int) -> void:
+		forwarded_regen.append([unit_id, room_id, amount])
+	bus.monster_regenerated.connect(regen_callback)
+	state.raid.emit_signal("monster_regenerated", 12, 3, 2)
+	_check(forwarded_regen.size() == 1, "GameState re-emits the raid regen fact")
+	if not forwarded_regen.is_empty():
+		_check(
+			forwarded_regen[0] == [12, 3, 2],
+			"the regen fact keeps its unit, room, and amount"
+		)
+	bus.monster_regenerated.disconnect(regen_callback)
+
+	var gold_now: int = state.run.gold
+	var level_now: int = state.run.level
+	var phase_now: int = state.phase
+	var portals_before: int = scene_vfx.effect_count("world_ring", "spawn")
+	bus.emit_signal("wave_spawned", state.raid.heroes.size())
+	_check(
+		scene_vfx.effect_count("world_ring", "spawn") == portals_before + state.raid.heroes.size(),
+		"every spawned hero gets one entrance portal"
+	)
+	var loot_before: int = scene_vfx.effect_count("world_ring", "loot")
+	bus.emit_signal("theft_taken", 7, 1, 1)
+	_check(scene_vfx.effect_count("world_ring", "loot") == loot_before + 1, "theft leaves one afterimage")
+	var regen_before: int = scene_vfx.effect_count("world_ring", "regen")
+	bus.emit_signal("monster_regenerated", 1, 1, 3)
+	_check(scene_vfx.effect_count("world_ring", "regen") == regen_before + 1, "regen shows one pulse")
+	_check(state.run.gold == gold_now, "raid ring cues never touch the Hoard")
+	_check(state.run.level == level_now, "raid ring cues never advance the level")
+	_check(state.phase == phase_now, "raid ring cues never change the phase")
 
 	# 13. Reticle anchoring uses UnitView's token layout, with a safe fallback.
 	_check(unit_view.defender_position(999999, "monster") == Vector2.ZERO, "unknown defenders have no anchor")

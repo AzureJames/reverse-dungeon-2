@@ -30,6 +30,18 @@ static func pulse_alpha(progress: float) -> float:
 	return sin(clampf(progress, 0.0, 1.0) * PI)
 
 
+## Linear 1 -> 0 fade. Shared by fading motes, afterimages, and BUILD dust.
+static func fade_alpha(progress: float) -> float:
+	return 1.0 - clampf(progress, 0.0, 1.0)
+
+
+## Ease-out ring growth from a minimum to a maximum radius. Every transient ring
+## (BUILD dust, spawn portal, loot afterimage, regen pulse) uses this one curve.
+static func ring_radius(progress: float, min_radius: float, max_radius: float) -> float:
+	var eased: float = 1.0 - pow(fade_alpha(progress), 3.0)
+	return lerpf(min_radius, max_radius, eased)
+
+
 ## Canonical ease-out-back overshoot, used by banners and boss nameplates.
 static func back_overshoot(k: float, overshoot: float = 1.70158) -> float:
 	var t: float = clampf(k, 0.0, 1.0)

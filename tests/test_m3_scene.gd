@@ -65,7 +65,7 @@ func _run() -> void:
 	_step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard ends the run")
 	_check(state.end_reason == "hoard_empty", "the run reports the empty hoard")
-	_check(state.run_over, "the run-over flag is set")
+	_check(state.phase == state.Phase.RUN_END and state.end_reason == "hoard_empty", "the run-end state lives in phase and end_reason")
 	_check(state.run.gold == 0, "the peasants take the last of the hoard")
 	_check(int(state.last_raid_summary.get("escaped", 0)) == 2, "both peasants escape")
 	_check(
@@ -87,7 +87,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.BUILD, "R returns to build")
 	_check(state.run.level == 1, "the new run starts at level 1")
 	_check(state.run.gold == 120, "the new run restores the hoard")
-	_check(not state.run_over and state.end_reason == "", "the run-over state clears")
+	_check(state.end_reason == "", "the run-end reason clears")
 
 	# C: levels 1-2 are safe from the (disabled) breach rule. Three level-2
 	# peasants all escape, but the level still resolves into RESULTS.

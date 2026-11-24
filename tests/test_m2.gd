@@ -239,12 +239,18 @@ func _test_monster_regen() -> void:
 	hero.speed_tiles = 0.0
 	var heroes: Array[HeroState] = [hero]
 	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var regen_events: Array = []
+	var on_regen := func(unit_id: int, event_room: int, amount: int) -> void:
+		regen_events.append([unit_id, event_room, amount])
+	sim.monster_regenerated.connect(on_regen)
 	_check(sim.start(), "the regen raid starts")
 	for _index in RaidSimScript.TICKS_PER_SECOND - 1:
 		sim.step()
 	_check(skeleton.hp == 20, "regen waits for the one-second boundary")
+	_check(regen_events.is_empty(), "the sim emits no regen fact before the one-second boundary")
 	sim.step()
 	_check(skeleton.hp == 21, "1 HP/s heals one HP after a full second")
+	_check(regen_events == [[skeleton.instance_id, 8, 1]], "regen emits the monster's instance id")
 	_check(int(sim.summary().get("monster_regen", -1)) == 1, "the summary counts regenerated HP")
 	skeleton.hp = skeleton.max_hp - 1
 	for _index in RaidSimScript.TICKS_PER_SECOND:

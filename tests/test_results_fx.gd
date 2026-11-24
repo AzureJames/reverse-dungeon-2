@@ -62,9 +62,9 @@ func _check_pure_helpers() -> void:
 	_check(is_equal_approx(ResultsFx.banner_alpha(1.0), 0.0), "the banner fades out")
 
 	# 4. Particle math is deterministic and bounded.
-	_check(is_equal_approx(ResultsFx.particle_seed(0), 0.0), "particle seeds start at zero")
-	_check(ResultsFx.particle_seed(1) > 0.0 and ResultsFx.particle_seed(1) < 1.0, "seeds stay in 0..1")
-	_check(is_equal_approx(ResultsFx.particle_seed(7), ResultsFx.particle_seed(7)), "seeds replay identically")
+	_check(is_equal_approx(FxMath.particle_seed(0), 0.0), "particle seeds start at zero")
+	_check(FxMath.particle_seed(1) > 0.0 and FxMath.particle_seed(1) < 1.0, "seeds stay in 0..1")
+	_check(is_equal_approx(FxMath.particle_seed(7), FxMath.particle_seed(7)), "seeds replay identically")
 	var screen := Rect2(Vector2.ZERO, Vector2(1152.0, 648.0))
 	var mote_start: Vector2 = ResultsFx.mote_point(3, 0.0, screen)
 	var mote_end: Vector2 = ResultsFx.mote_point(3, 1.0, screen)

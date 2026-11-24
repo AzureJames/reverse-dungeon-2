@@ -6,6 +6,7 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://scripts/tools/validate_data.gd
 
 const DataDBScript = preload("res://scripts/autoload/data_db.gd")
+const CombatModulesScript = preload("res://scripts/systems/combat_modules.gd")
 
 func _initialize() -> void:
 	# DataDB._init() already reloads and validates every file.
@@ -13,7 +14,7 @@ func _initialize() -> void:
 	var errors: PackedStringArray = db._errors
 	db.free()
 	if errors.is_empty():
-		var checked: int = DataDBScript.FILES.size() + DataDBScript.COMBAT_MODULES.size()
+		var checked: int = DataDBScript.FILES.size() + CombatModulesScript.ALL_MODULES.size()
 		print("Data tables valid: %d files checked." % checked)
 		quit(0)
 		return
