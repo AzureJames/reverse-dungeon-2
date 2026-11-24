@@ -36,14 +36,19 @@ rest are queued.
   (taps ignored) so its **band colours** read before the fill: early **red** →
   steady **yellow** → strong **lime** → **bright green** on the x2.5 peak →
   **maroon** on the last sliver as the too-late overshoot, with 50/75/95% marks.
-  The track, fill, backing and marks are now **fully opaque**, and the arc
+  That maroon zone now continues as a **dark-outlined cap ~5px past 100%** so
+  the too-late section stays obvious after the green peak; paid boundaries do
+  not move. The track, fill, backing and marks are now **fully opaque**, and the arc
   thickens/bulges into an oversized green peak target bracket; both the main
   **CIRCLE / TAP / SPACE** prompt and the band name are opaque text with hard
   **2px black font shadows** (no backing rectangles) so they stay readable over
   the tile art during the hold — the prompt switches to **TAP / SPACE** only at
-  **halfway**. The bar marker then **parks at the start** for the 0.6 s
+  **halfway**. The circle tap now spawns its own outlined **`CIRCLE <band> xN`**
+  stamp off to the upper-right for ~1 s, in the matching ring colour, so the
+  first multiplier reads independently before the later `PERFECT!` verdict;
+  both stamps stay. The bar marker then **parks at the start** for the 0.6 s
   preview (only a pulse animates), so there is one real sweep instead of two
-  moving bars; circle and `PERFECT!` verdict stamps stay. `RaidView` reads
+  moving bars. `RaidView` reads
   `RhythmUltimate.circle_progress()` / `is_circle_leading()` /
   `is_circle_hint_visible()` / `preview_progress()`; the sim never reads the view.
 - [x] **Egg hatch/shatter burst** — shell fragments + sparkle on hatch, dark dust

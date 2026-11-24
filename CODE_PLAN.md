@@ -217,9 +217,10 @@ purchased links add a gold gap streak, side-by-side uses 3 rows, stacked adds a
 top lintel row, and sales/new runs clear stale sprites while the graph keeps a
 valid entrance→Hoard path; `UnitView` draws monsters and incubating
 eggs, `RaidView` draws heroes, the flashing ultimate button, the tappable ULT
-fully opaque circle ring with red/yellow/lime/bright-green peak/maroon overshoot bands, an opaque CIRCLE / TAP / SPACE label with a hard 2px font shadow (no plate) and halfway cue, the parked preview hold, and the
+fully opaque circle ring with red/yellow/lime/bright-green peak/maroon overshoot bands plus a ~5px dark-outlined maroon too-late cap past 100%, an opaque CIRCLE / TAP / SPACE label with a hard 2px font shadow (no plate) and halfway cue, the parked preview hold, and the
 timing meter, and the runtime `VfxLayer` draws transient
-damage/coin labels, verdicts, a style-driven ULT sweep arc, a screen-edge ULT
+damage/coin labels, the independent off-to-side circle result stamp, the later
+bar verdict, a style-driven ULT sweep arc, a screen-edge ULT
 vignette, egg bursts, and trap activation flourishes above the views but below
 the HUD. The same registry pattern drives every egg/raid cue:
 `scripts/ui/egg_fx.gd` (`EggFx`) holds pure shimmer/crack/ready-glow/NO-HATCH
@@ -230,7 +231,8 @@ elite-ember, spawn-portal, loot-afterimage, regen-pulse, death, and coin math.
 overshoot, and particle primitives; `scripts/ui/hit_fx.gd` (`HitFx`) owns the one
 hit-entry shape, decay, scale, and flash envelope used by both views. Circle
 band boundaries live only in `RhythmUltimate`; `RaidView` derives its drawn spans
-from them and keeps just the view-only maroon overshoot sliver.
+from them and keeps just the view-only maroon overshoot sliver plus the ~5px
+dark-outlined too-late cap past 100%.
 `RaidView.hero_world_position()` is the authoritative hero anchor for draws and
 VFX, and `UnitView.target_kind_string()` / `hero_target_position()` are the one
 target-anchor mapping shared by the reticle and controller. Heroes use a
@@ -757,10 +759,18 @@ starts a seeded **20–30 tick (0.67–1 s) circle** (flagged floor so every ban
 reachable). `circle_progress()` subtracts the lead-in, so the ring reads empty
 until the sweep begins and the timeout uses `meter_tick + lead + circle_ticks`.
 The first tap locks a circle band — early x1 / steady x1.5 / strong x2 / peak
-x2.5 at 95–99%; the red/yellow/lime/bright-green/maroon bands are pure view
-constants (`CIRCLE_COLOR_*`; maroon begins at 99% as the too-late overshoot),
-and the **TAP / SPACE** cue appears **halfway** (`CIRCLE_HINT_PROGRESS = 0.5`)
+x2.5 at 95–99%; the red/yellow/lime/bright-green/maroon bands come from the
+shared pure palette `UltimateFx.CIRCLE_COLORS` (`RaidView.CIRCLE_COLOR_*` aliases
+it; maroon begins at 99% as the too-late overshoot and
+continues as a thick dark-outlined cap ~5px past 100% via
+`circle_overshoot_tail_end()` / `circle_overshoot_tail_px()`), and the
+**TAP / SPACE** cue appears **halfway** (`CIRCLE_HINT_PROGRESS = 0.5`)
 in a larger shadowed label. 100% is **too late** (x1, no bonus but the bar still runs).
+The circle tap emits `ultimate_circle_resolved`, which the controller maps to
+`VfxLayer.spawn_circle_result(...)`: an outlined `CIRCLE <band> xN` stamp in the
+matching ring colour sits off to the upper-right for ~1 s, so the first
+multiplier reads independently before the separate bar verdict. Presentation
+only — no sim state is read or changed.
 That tap opens a **0.6 s parked preview** — the marker waits at the start and
 only pulses (further taps ignored) — then a **1 s sweep** centred at 0.5 s; the
 second tap picks the bar band: perfect 175% / good 115% /
@@ -921,8 +931,8 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Reserve deploy arrow (shipped) | `tests/test_reserve_deploy_arrow_scene.gd` (dotted arc lifts above the straight line and fades at both ends, reserve card exposes a screen anchor, deploying the hatched monster spawns the arc, deploy stays free and in BUILD) |
 | Egg UX (shipped) | `tests/test_egg_ux_scene.gd` (Buy Egg hover grows the row and expands/collapses the days-till-hatch + fragile/no-refund/no-hatch warning, tooltips keep it after level refresh, BUILD room tooltip/help repeat it, empty rooms do not, eggs remain non-sellable, RAID clears the row detail) |
 | Tutorial banner (shipped) | `tests/test_tutorial_scene.gd` (centre-screen click-through card, welcome copy, one-shot keys, controller triggers for stock/corridor/egg/lock/routing/ULT/traps/low Hoard, overlapping hints queue, click dismissal, ULT pause/resume with the queue preserved, timed fade, reset on fresh run) |
-| Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup, opaque circle fill/track and font-shadow constants plus fill width/radius and band-span alignment helpers) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT circle/cue/preview progress feeds, one drawn frame in each state, no banner over the live ring, and weak-ult flag/description checks) |
-| Ultimate VFX (shipped) | `tests/test_ultimate_fx.gd` (all 12 monster->style/shape rows, null/unknown fallback, living-carrier selection, perfect/good/miss band profiles, gold vs muted gray vignette, pure band coverage + alpha helpers, style-driven burst + vignette spawns, miss draws no arc, controller `ultimate_resolved` wiring, resolution-only verdict stamp with an opaque hard outline, two-frame perfect hold consumed without touching gold/phase, style captured at charge, run-boundary clear, self-cleanup) |
+| Combat VFX (shipped) | `tests/test_vfx_scene.gd` (trap burst silhouettes, `trap_activated` bus wiring, self-cleanup, opaque circle fill/track and font-shadow constants plus fill width/radius, band-span alignment, and the ~5px too-late cap helpers) + `tests/test_m2.gd` / `tests/test_m2_scene.gd` (ULT circle/cue/preview progress feeds, one drawn frame in each state, no banner over the live ring, and weak-ult flag/description checks) |
+| Ultimate VFX (shipped) | `tests/test_ultimate_fx.gd` (all 12 monster->style/shape rows, null/unknown fallback, living-carrier selection, perfect/good/miss band profiles, gold vs muted gray vignette, pure band coverage + alpha helpers, style-driven burst + vignette spawns, miss draws no arc, controller `ultimate_resolved` wiring, independent off-to-side circle result stamp on `ultimate_circle_resolved` with band colour/outline/lifetime and the bar verdict still landing separately, resolution-only verdict stamp with an opaque hard outline, two-frame perfect hold consumed without touching gold/phase, style captured at charge, run-boundary clear, self-cleanup) |
 | Results / transition VFX (shipped) | `tests/test_results_fx.gd` (pure summary/ticker/banner/particle/row envelopes, sequential HUD readouts and next-level banner, purple Souls award flip + VICTORY pulse, motes on the layer above the fade, VICTORY burst, full-HP restore sweep from the real cleanup fact, staggered board shutters tracking the reveal clock, `raid_ended` controller wiring for RESULTS/RUN_END, cleanup on reset/fresh run, no gold/phase/summary changes) |
 | Egg / raid VFX (shipped) | `tests/test_egg_raid_fx.gd` (EggFx shimmer/crack/ready-glow/NO-HATCH envelopes, RaidFx archetype rows + boss overrides and reticle/boss/elite/spawn/loot/regen/route-pulse/bat-trail/death/coin math, shared FxMath pulses/fades/rings/loops/overshoot/particles and HitFx entry/decay/scale/flash delegates, one generic VFX effect counter, `wave_spawned` boss/elite snapshot and clock reset, `hero_attacked` GameState re-emission, controller wiring for attack arcs/portals/afterimages/regen/hero+monster deaths/egg NO HATCH, shared hero/target anchors and reticle fallback, three-column hero and defender-row spacing with boss nameplate anchoring, corridor stagger taper plus the 25px per-rank follow trail, no gold/level/phase changes) + `tests/test_m2.gd` (a real one-second regen tick emits the monster's `instance_id`) |
 | Camera shake (shipped) | `tests/test_camera_shake_scene.gd` (offset-only event kicks, perfect-only ULT, boss vs. ordinary waves, offset decay, phase-snap reset) |

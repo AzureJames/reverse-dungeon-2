@@ -202,6 +202,29 @@ func _run() -> void:
 			and float(spans[RhythmUltimate.CIRCLE_LATE][1]) == RhythmUltimate.CIRCLE_LATE_START,
 		"paid zones meet the sim's boundaries; only the overshoot sliver is view-only"
 	)
+	# The too-late cue continues ~5px past 100% as a thick dark-outlined maroon
+	# cap. No paid boundary moves: 95-99% stays peak and 100% stays late.
+	var tail_px: float = float(raid_view_script.call("circle_overshoot_tail_px"))
+	var tail_end: float = float(raid_view_script.call("circle_overshoot_tail_end"))
+	var tail_constant: float = float(circle_constants.get("CIRCLE_OVERSHOOT_TAIL_PX", -1.0))
+	var radius: float = float(circle_constants.get("CIRCLE_RADIUS", -1.0))
+	_check(
+		is_equal_approx(tail_constant, 5.0)
+			and tail_px >= 5.0 and tail_px <= 7.0
+			and tail_end > RhythmUltimate.CIRCLE_LATE_START
+			and is_equal_approx(
+				(tail_end - RhythmUltimate.CIRCLE_LATE_START) * TAU * radius, 5.0
+			),
+		"the too-late cap runs ~5px past the 100% endpoint"
+	)
+	_check(
+		late_color.a == 1.0
+			and is_equal_approx(
+				float(circle_constants.get("CIRCLE_BACK_COLOR", Color()).a), 1.0
+			)
+			and float(circle_constants.get("CIRCLE_TARGET_WIDTH", 0.0)) > 0.0,
+		"the overshoot cap uses opaque maroon over a dark backing"
+	)
 
 	_finish()
 

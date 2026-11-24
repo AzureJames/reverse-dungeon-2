@@ -1420,10 +1420,17 @@ func _on_ultimate_ready(room_id: int) -> void:
 
 
 func _on_ultimate_circle_resolved(
-	_room_id: int, circle_band: String, _circle_multiplier: float
+	room_id: int, circle_band: String, _circle_multiplier: float
 ) -> void:
 	if raid_view != null:
 		raid_view.queue_redraw()
+	# The first tap is a result in its own right: stamp the circle multiplier off
+	# to the side so it stays readable while the bar preview starts. The later
+	# bar verdict is a separate stamp and never replaces it.
+	if vfx_layer != null and GameState.graph != null:
+		vfx_layer.spawn_circle_result(
+			GameState.graph.room_center_px(room_id), circle_band
+		)
 	if circle_band == RhythmUltimate.CIRCLE_LATE:
 		_set_status("Too late on the circle — x1. Watch the bar.")
 	else:

@@ -38,6 +38,14 @@ const DEPLOY_ARROW_LIFETIME: float = 0.5
 const DEPLOY_ARROW_DOTS: int = 10
 const DEPLOY_ARROW_LIFT: float = 26.0
 const DEPLOY_ARROW_COLOR: Color = Color(1.0, 0.86, 0.36, 1.0)
+## The circle tap gets its own side stamp before the bar verdict, so the first
+## multiplier reads as its own result instead of vanishing into the ring. Kept
+## above-right of the room, clear of the ring/bar labels and the final verdict.
+const CIRCLE_RESULT_SIZE: int = 15
+const CIRCLE_RESULT_WIDTH: float = 120.0
+const CIRCLE_RESULT_OFFSET: Vector2 = Vector2(-8.0, -72.0)
+const CIRCLE_RESULT_RISE: float = 10.0
+const CIRCLE_RESULT_LIFETIME: float = 0.95
 ## ULT hit flourish: a style-driven sweeping arc plus a screen-edge vignette.
 ## Both are transient and driven entirely by UltimateFx data + timing bands.
 const ULTIMATE_BURST_LIFETIME: float = 0.55
@@ -95,6 +103,46 @@ func spawn_damage(world_position: Vector2, amount: int, source: String) -> void:
 		label, "position:y", label.position.y - DAMAGE_RISE, DAMAGE_LIFETIME
 	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, DAMAGE_LIFETIME).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(label.queue_free)
+
+
+## Pure copy/palette for the circle's own result stamp. It says "CIRCLE" so it
+## never reads as the final bar verdict, and reuses RaidView's band colours so
+## the stamp matches the ring that was just tapped.
+static func circle_result_text(band: String) -> String:
+	return "%s" % RhythmUltimate.circle_label(band)
+
+
+static func circle_result_color(band: String) -> Color:
+	return UltimateFx.circle_color(band)
+
+
+## Off-to-the-side result for the first (circle) tap, held through the parked
+## preview and briefly into the bar sweep. The later bar verdict is a separate
+## stamp, so the two multipliers read independently. Presentation-only.
+func spawn_circle_result(world_position: Vector2, band: String) -> void:
+	var label: Label = _make_label(
+		circle_result_text(band), circle_result_color(band), CIRCLE_RESULT_SIZE
+	)
+	label.name = "CircleResult"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size = Vector2(CIRCLE_RESULT_WIDTH, 24.0)
+	label.position = world_position + CIRCLE_RESULT_OFFSET
+	label.scale = Vector2(0.82, 0.82)
+	_add_label(label)
+
+	var tween: Tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(
+		label, "scale", Vector2(1.0, 1.0), 0.12
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(
+		label, "position:y", label.position.y - CIRCLE_RESULT_RISE, CIRCLE_RESULT_LIFETIME
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(
+		label, "modulate:a", 0.0, 0.45
+	).set_delay(CIRCLE_RESULT_LIFETIME - 0.45).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(label.queue_free)
 
 

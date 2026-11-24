@@ -9,6 +9,22 @@ extends RefCounted
 
 const DEFAULT_STYLE_ID: String = "crescent"
 
+## Palette for the ULT circle bands. Shared by RaidView's ring and VfxLayer's
+## independent circle-result stamp so the stamped colour always matches the band
+## the player just tapped. Pure data; the sim never reads it.
+const CIRCLE_COLORS: Dictionary = {
+	RhythmUltimate.CIRCLE_EARLY: Color(0.94, 0.13, 0.13, 1.0),
+	RhythmUltimate.CIRCLE_STEADY: Color(1.0, 0.90, 0.12, 1.0),
+	RhythmUltimate.CIRCLE_STRONG: Color(0.55, 1.0, 0.25, 1.0),
+	RhythmUltimate.CIRCLE_PEAK: Color(0.10, 1.0, 0.35, 1.0),
+	RhythmUltimate.CIRCLE_LATE: Color(0.60, 0.05, 0.12, 1.0),
+}
+
+
+static func circle_color(band: String) -> Color:
+	return CIRCLE_COLORS.get(band, CIRCLE_COLORS[RhythmUltimate.CIRCLE_EARLY])
+
+
 ## Which style a monster uses. Extend this map to give a new monster its own
 ## signature arc; an unmapped monster falls back to the default crescent.
 const MONSTER_STYLES: Dictionary = {

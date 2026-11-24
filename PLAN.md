@@ -773,7 +773,10 @@ larger **opaque white font** with a hard **2px black font shadow** that follows
 the glyphs — no backing rectangle — so the ring stays legible over the tile art
 during the lead-in; only the halfway mark swaps the prompt to **TAP / SPACE**.
 The maroon sliver begins at **99%** so going past the green peak visibly reads
-as an overshoot before the **TOO LATE x1** label appears.
+as an overshoot before the **TOO LATE x1** label appears. It continues as a
+thick **dark-outlined maroon cap** for about **5px past the 100% endpoint**, so
+the too-late zone stays obvious after the green target; the cap is **view-only**
+and never moves the paid peak (95–99%) or late (100%) boundaries.
 
 **Bar bands (hit-anywhere-in-bar model):**
 
@@ -807,11 +810,15 @@ premium monsters demand precision:
 - 8-bit presentation: the ring is a **fully opaque band-coloured track** (early
   red, steady yellow, strong lime, peak bright green, overshoot maroon) with the
   three thresholds marked; the live arc stays **opaque at every progress** and
-  **thickens/bulges** toward an oversized green peak target bracket, with the
-  current multiplier named beneath it. Both labels use opaque text with hard
-  2px font shadows and no backing rectangle. Centre-screen tutorial hints are
-  held while the ring/bar is live and resume after the resolution verdict, so
-  no banner lands on the circle text. Sim timings are unchanged.
+  **thickens/bulges** toward an oversized green peak target bracket, followed by
+  a **~5px dark-outlined maroon too-late cap past 100%**, with the current
+  multiplier named beneath it. The first tap also stamps its own outlined
+  **CIRCLE <band> xN** result off to the upper-right of the room for about
+  **1 s**, so the circle multiplier reads independently before the bar verdict
+  lands. Both ring labels use opaque text with hard 2px font shadows and no
+  backing rectangle. Centre-screen tutorial hints are held while the ring/bar
+  is live and resume after the resolution verdict, so no banner lands on the
+  circle text. Sim timings are unchanged.
   The bar then appears as a chunky pixel gauge for ~1 s; no sim pause, no
   player character — the dungeon still fights itself unless you nail the beat.
 
@@ -1141,7 +1148,7 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
 - **Rhythm ultimate:** once per room per raid, the room's **highest-ATK
   monster** flashes a **gold/white ULT! button**; spacebar/click **activates**
   a **0.5 s still-lead-in** then a seeded **20–30 tick circle** (x1–x2.5;
-  red/yellow/lime/bright-green/maroon bands, TAP / SPACE cue at halfway, 100% = too late x1),
+  red/yellow/lime/bright-green/maroon bands with a ~5px view-only too-late cap past 100%, TAP / SPACE cue at halfway, 100% = too late x1),
   then the bar marker **parks at the start for 0.6 s** and the **1 s sweep**
   starts. Bar bands:
   **175% (perfect) / 115% (good) / 100% (baseline)**. Perfect window: chaff
@@ -1598,9 +1605,11 @@ rhythm_ultimate:
   circle_fill_ranges: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-99%", late: "100%"}
   circle_colors: {early: red, steady: yellow, strong: lime, peak: bright_green, late: maroon}
   circle_drawn_spans: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-99%", late: "99-100%"}
+  circle_too_late_cap: "view-only dark-outlined maroon cap ~5px past 100%; paid peak stays 95-99% and late stays 100%"
   late_circle: "no bonus but the bar still runs; not a miss"
   ult_types: "single_ult rows (slime, bat, goblin) skip the circle and log no circle event; every monster gets the bar at x1 circle"
-  circle_vfx: "fully opaque band-coloured track, fill, backing and marks; arc thickens/bulges in better bands; oversized peak target bracket; CIRCLE / TAP / SPACE prompt + band name as opaque text with hard 2px black font shadows, no backing rectangle; current multiplier labelled; tutorial hints pause until the resolution verdict"
+  circle_vfx: "fully opaque band-coloured track, fill, backing and marks; arc thickens/bulges in better bands; oversized peak target bracket; ~5px dark-outlined maroon too-late cap past 100%; CIRCLE / TAP / SPACE prompt + band name as opaque text with hard 2px black font shadows, no backing rectangle; current multiplier labelled; tutorial hints pause until the resolution verdict"
+  circle_result_stamp: "circle tap stamps its own outlined CIRCLE <band> xN label off to the upper-right for ~1s, independent of the later bar verdict; presentation-only"
   preview_s: 0.6      # bar visible, marker parked at the start; taps ignored
   sweep_s: 1          # one real sweep; perfect centre at 0.5 s; a lapse is a miss
   bands_pct: {perfect: 175, good: 115, baseline: 100}
@@ -1676,7 +1685,7 @@ decisions:
   - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
   - "rhythm ultimate: activation first holds the colour-coded ring still for 0.5 s (taps ignored), then a seeded 20-30 tick randf circle (x1-x2.5; red/yellow/lime/bright-green peak/maroon overshoot bands, TAP / SPACE cue at halfway, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle; the hardcoded preview drops from 1 s to 0.6 s and the marker parks at the start for that hold before its one sweep; the 4 s ready window and 1 s sweep stay unchanged"
   - "single/double ult: per-monster single_ult flag defaults false (circle x bar); Slime/Bat/Goblin are true and fire the bar only with no circle roll, while every monster still gets the same bar bands; their descriptions end with 'Weak ult.' and the ready button reads WEAK ULT"
-  - "ULT readability (presentation only): circle track/fill/marks and both labels are fully opaque; labels use hard 2px black font shadows and no backing rectangle; centre-screen tutorials pause while the ring/bar is live and resume after the resolution verdict; sim timing and damage are unchanged"
+  - "ULT readability (presentation only): circle track/fill/marks and both labels are fully opaque; labels use hard 2px black font shadows and no backing rectangle; the too-late zone gets a ~5px dark-outlined maroon cap past 100% so it reads clearly after the green peak, with paid boundaries unchanged; the circle tap gets its own outlined CIRCLE <band> xN stamp off to the upper-right for ~1s so it reads independently before the bar verdict; centre-screen tutorials pause while the ring/bar is live and resume after the resolution verdict; sim timing and damage are unchanged"
 
 nice to have:
   - chaotic ai pathfinding within rooms so the game is less on rails. Try adding if game works well with current navigation.

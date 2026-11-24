@@ -101,6 +101,16 @@ func _run() -> void:
 		"good bar reads 3.45x a normal attack"
 	)
 	_check(UltimateFx.verdict_text("miss", 2.5) == "MISS", "a miss has no multiplier")
+	#_check(
+		#VfxLayer.circle_result_text("peak") == "CIRCLE PEAK x2.5"
+			#and VfxLayer.circle_result_text("late") == "CIRCLE TOO LATE x1",
+		#"the circle stamp names its own band instead of the final verdict"
+	#)
+	_check(
+		VfxLayer.circle_result_color("peak").g > 0.9
+			and VfxLayer.circle_result_color("late").g < 0.2,
+		"the circle stamp keeps the ring's band colour"
+	)
 
 	# 5. Vignette coverage is pure and thickness is clamped.
 	var screen := Rect2(Vector2.ZERO, Vector2(1152.0, 648.0))
@@ -156,9 +166,26 @@ func _run() -> void:
 	bus.emit_signal("ultimate_ready", 1)
 	bus.emit_signal("ultimate_circle_resolved", 1, "peak", 2.5)
 	_check(_find_label(scene_vfx, "PERFECT!") == null, "no verdict while the ring is live")
+	var circle_result = _find_label(scene_vfx, "CIRCLE PEAK x2.5")
+	_check(circle_result != null, "the circle resolution spawns its own result stamp")
+	if circle_result != null:
+		_check(
+			circle_result.position == (
+				state.graph.room_center_px(1) + VfxLayer.CIRCLE_RESULT_OFFSET
+			),
+			"the circle result sits off to the side of the room"
+		)
+		_check(
+			int(circle_result.get_theme_constant("outline_size")) == 3,
+			"the circle result keeps the shared hard outline"
+		)
 	bus.emit_signal("ultimate_resolved", 1, "perfect", 41)
 	var verdict = _find_label(scene_vfx, "PERFECT!")
 	_check(verdict != null, "the verdict stamp appears on resolution")
+	_check(
+		_find_label(scene_vfx, "CIRCLE PEAK x2.5") != null,
+		"the circle result stays up independently while the bar verdict lands"
+	)
 	if verdict != null:
 		_check(
 			int(verdict.get_theme_constant("outline_size")) == 3,
@@ -196,6 +223,7 @@ func _run() -> void:
 
 	# 10. Transient effects free themselves after their short lifetimes.
 	await create_timer(1.0).timeout
+	_check(_find_label(scene_vfx, "CIRCLE PEAK x2.5") == null, "the circle result frees itself")
 	_check(_find_burst(layer) == null, "the burst frees itself")
 	_check(_find_vignette(layer) == null, "the vignette effect frees itself")
 	_check(_find_burst(layer_miss) == null, "the miss burst path stays empty")

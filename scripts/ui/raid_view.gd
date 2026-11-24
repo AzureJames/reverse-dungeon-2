@@ -58,15 +58,18 @@ const CIRCLE_TRACK_ALPHA: float = 1.0
 ## overshoot. Kept as named constants so the pure view checks can assert the
 ## mapping without rendering a frame. The lime STRONG hue is a flagged read of
 ## "green is the peak" — it keeps a visible ramp up to the brighter peak green.
-const CIRCLE_COLOR_EARLY: Color = Color(0.94, 0.13, 0.13, 1.0)
-const CIRCLE_COLOR_STEADY: Color = Color(1.0, 0.90, 0.12, 1.0)
-const CIRCLE_COLOR_STRONG: Color = Color(0.55, 1.0, 0.25, 1.0)
-const CIRCLE_COLOR_PEAK: Color = Color(0.10, 1.0, 0.35, 1.0)
-const CIRCLE_COLOR_LATE: Color = Color(0.60, 0.05, 0.12, 1.0)
+const CIRCLE_COLOR_EARLY: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCLE_EARLY]
+const CIRCLE_COLOR_STEADY: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCLE_STEADY]
+const CIRCLE_COLOR_STRONG: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCLE_STRONG]
+const CIRCLE_COLOR_PEAK: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCLE_PEAK]
+const CIRCLE_COLOR_LATE: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCLE_LATE]
 const CIRCLE_TARGET_WIDTH: float = 12.0
 ## View-only maroon sliver before the sim's 100% timeout. The sim still pays the
-## peak multiplier up to 1.0; this only makes "too late" legible earlier.
+## peak multiplier up to 1.0; this only makes "too late" legible earlier. A short
+## dark-outlined maroon cap continues past 100% so the overshoot reads clearly
+## after the green peak without moving any paid boundary.
 const CIRCLE_VIEW_OVERSHOOT_START: float = 0.99
+const CIRCLE_OVERSHOOT_TAIL_PX: float = 5.0
 ## The parked preview marker: it pulses in place during the hold, then the real
 ## METER_MARKER takes over for the one sweep.
 const PREVIEW_HOLD_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
@@ -540,7 +543,6 @@ func _draw_ultimate(raid: RaidSim) -> void:
 				_draw_circle(active_room, raid.ultimate, raid.tick)
 			else:
 				_draw_timing_meter(active_room, raid.ultimate, raid.tick)
-	_draw_last_circle(raid)
 	_draw_last_ultimate(raid)
 
 
@@ -682,12 +684,32 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 			CIRCLE_WIDTH, true
 		)
 	# The narrow peak window gets a deliberately oversized target bracket.
+	var target_radius: float = CIRCLE_RADIUS + 3.0
 	var peak_color: Color = circle_band_color(RhythmUltimate.CIRCLE_PEAK)
 	draw_arc(
-		center, CIRCLE_RADIUS + 3.0,
+		center, target_radius,
 		-PI * 0.5 + TAU * RhythmUltimate.CIRCLE_PEAK_START,
 		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
 		6, peak_color,
+		CIRCLE_TARGET_WIDTH, true
+	)
+	# The paid peak ends at 1.0, but a tiny 1.5px maroon sliver was easy to miss.
+	# Continue the band as a thick, dark-outlined cap for ~5px past the timeout so
+	# "too late" is obvious after the green target. This is view-only; the sim
+	# keeps paying peak up to 1.0 and late from 1.0, unchanged.
+	var tail_end: float = circle_overshoot_tail_end()
+	draw_arc(
+		center, target_radius,
+		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
+		-PI * 0.5 + TAU * tail_end,
+		6, CIRCLE_BACK_COLOR,
+		CIRCLE_TARGET_WIDTH + 4.0, true
+	)
+	draw_arc(
+		center, target_radius,
+		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
+		-PI * 0.5 + TAU * tail_end,
+		6, circle_band_color(RhythmUltimate.CIRCLE_LATE),
 		CIRCLE_TARGET_WIDTH, true
 	)
 	if progress > 0.0:
@@ -783,6 +805,24 @@ static func circle_draw_radius(band: String) -> float:
 	return CIRCLE_RADIUS
 
 
+## View-only end of the maroon too-late cap: 5px of arc past the sim's 1.0
+## timeout. The billing boundaries in [RhythmUltimate] are untouched.
+static func circle_overshoot_tail_end() -> float:
+	return (
+		RhythmUltimate.CIRCLE_LATE_START
+		+ CIRCLE_OVERSHOOT_TAIL_PX / (TAU * CIRCLE_RADIUS)
+	)
+
+
+## Arc length of the drawn cap, including the 0.99-1.0 view-only sliver. Kept
+## as a helper so the test can assert the cue is visibly ~5px after 100%.
+static func circle_overshoot_tail_px() -> float:
+	return (
+		(circle_overshoot_tail_end() - CIRCLE_VIEW_OVERSHOOT_START)
+		* TAU * CIRCLE_RADIUS
+	)
+
+
 ## Pure view math for the parked preview marker: over the hold it only pulses in
 ## place (no horizontal travel), so the bar never looks like it moves twice.
 static func preview_marker_pulse(progress: float) -> float:
@@ -801,25 +841,6 @@ static func circle_band_color(band: String) -> Color:
 			return CIRCLE_COLOR_PEAK
 		_:
 			return CIRCLE_COLOR_LATE
-
-
-## Short-lived circle verdict so a tapped multiplier reads before the bar.
-func _draw_last_circle(raid: RaidSim) -> void:
-	var event: Dictionary = raid.last_circle
-	if event.is_empty():
-		return
-	var event_tick: int = int(event.get("tick", -1))
-	if event_tick < 0 or raid.tick - event_tick > 45:
-		return
-	var room_id: int = int(event.get("room_id", -1))
-	if room_id < 0 or GameState.graph == null:
-		return
-	var band: String = str(event.get("circle_band", RhythmUltimate.CIRCLE_EARLY))
-	var position: Vector2 = GameState.graph.room_center_px(room_id) + Vector2(-34.0, -76.0)
-	draw_string(
-		ThemeDB.fallback_font, position, RhythmUltimate.circle_label(band),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, circle_band_color(band)
-	)
 
 
 func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
