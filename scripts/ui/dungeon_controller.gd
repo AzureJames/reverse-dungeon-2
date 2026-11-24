@@ -51,20 +51,20 @@ const TUTORIALS: Dictionary = {
 		"Wizards have a 25% chance to bypass locked doors."
 	],
 	"hero_routing": [
-		"HEROES FOLLOW THE CHEAPEST PATH",
-		"Monsters repel them, traps deter locally, and roaming bats fight wherever they land."
+		"HEROES",
+		"There's several hero classes with different navigation and strengths, like healing, fighting, or finding traps."
 	],
 	"trap_detect": [
 		"DWARVES MAY DETECT TRAPS",
 		"Dwarves have the highest chance of detecting traps and telling their friends."
 	],
 	"ultimate_window": [
-		"ULTIMATE: TWO TIMED TAPS",
-		"The ring pauses so you can read red -> yellow -> lime -> bright green -> maroon; TAP / SPACE appears halfway. Tap the green peak, not the maroon overshoot, then centre the bar for 175%. Weak ults skip the ring."
+		"ULTIMATES",
+		"Most monsters have a two phase ult attack. Press space when the circle is almost full, but not completely. For the bar section, press space in the middle target zone."
 	],
 	"low_hoard": [
 		"THE HOARD IS YOUR HEALTH",
-		"Heroes steal gold and leave instantly. At 0g the run ends, even at level 1."
+		"Heroes steal gold and then leave. At 0g the run ends, even at level 1."
 	],
 }
 
@@ -195,6 +195,9 @@ func _consume_ult_freeze() -> bool:
 func _clear_ult_presentation() -> void:
 	_ult_freeze_frames = 0
 	_ult_style_by_room.clear()
+	# A phase/run boundary can strand the pause if no resolution event arrives.
+	if hud != null:
+		hud.set_tutorials_paused(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -246,9 +249,9 @@ func _handle_space() -> void:
 		return
 	if GameState.phase == GameState.Phase.RUN_END:
 		if GameState.end_reason == "win":
-			_set_status("Victory — press R for a new run.")
+			_set_status("Victory — click NEW RUN or press R.")
 		else:
-			_set_status("Run over — press R for a new run.")
+			_set_status("Run over — click NEW RUN or press R.")
 		return
 	_set_status("Not available.")
 
@@ -835,6 +838,10 @@ func _activate_ultimate(room_id: int) -> void:
 	if raid == null:
 		return
 	if raid.activate_ultimate(room_id):
+		# The ring and bar own screen centre now. Hold any queued centre-screen
+		# hint so its 0.35 s inter-card gap cannot drop a banner over the text.
+		if hud != null:
+			hud.set_tutorials_paused(true)
 		if raid.ultimate.uses_circle(room_id):
 			_set_status("ULT circle — tap near the peak for x2.5.")
 		else:
@@ -1147,8 +1154,8 @@ func _help_text() -> String: #usually unnecc.
 		return " "
 	if GameState.phase == GameState.Phase.RUN_END:
 		if GameState.end_reason == "win":
-			return "Victory — press R for a fresh run"
-		return "Run over — press R for a fresh run"
+			return "Victory — click NEW RUN or press R for a fresh run"
+		return "Run over — click NEW RUN or press R for a fresh run"
 	return "New run ready"
 
 
@@ -1220,14 +1227,14 @@ func _run_over_text(summary: Dictionary) -> String:
 	var spawned: int = int(summary.get("spawned", 0))
 	var award: int = GameState.last_souls_award
 	if GameState.end_reason == "win":
-		return "VICTORY — the level-20 boss is down! +%d Souls. Press R for a new run." % award
+		return "VICTORY — the level-20 boss is down! +%d Souls. Click NEW RUN or press R." % award
 	if GameState.end_reason == "hoard_empty":
-		return "Run over — the hoard is empty. +%d Souls. Press R for a new run." % award
+		return "Run over — the hoard is empty. +%d Souls. Click NEW RUN or press R." % award
 	if GameState.end_reason == "breach":
-		return "Run over — %d of %d heroes breached. +%d Souls. Press R for a new run." % [
+		return "Run over — %d of %d heroes breached. +%d Souls. Click NEW RUN or press R." % [
 			escaped, spawned, award
 		]
-	return "Run over. +%d Souls. Press R for a new run." % award
+	return "Run over. +%d Souls. Click NEW RUN or press R." % award
 
 
 func _plural(count: int, singular: String, plural: String) -> String:
@@ -1424,6 +1431,10 @@ func _on_ultimate_circle_resolved(
 
 
 func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
+	# The verdict stamp replaces the circle, so screen centre is free again and
+	# any hint that waited through the ULT can resume on its normal gap.
+	if hud != null:
+		hud.set_tutorials_paused(false)
 	if vfx_layer != null and GameState.graph != null:
 		var center: Vector2 = GameState.graph.room_center_px(room_id)
 		vfx_layer.spawn_verdict(center, band)
@@ -1437,16 +1448,11 @@ func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 	var circle_mult: float = 1.0
 	if GameState.raid != null:
 		circle_mult = float(GameState.raid.last_ultimate.get("circle_mult", 1.0))
-	var bonus: String = "" if is_equal_approx(circle_mult, 1.0) else " x%.1f" % circle_mult
-	match band:
-		RhythmUltimate.BAND_PERFECT:
-			_set_status("PERFECT! %s — %d dmg (175%%%s)." % [room_name, damage, bonus])
-		RhythmUltimate.BAND_GOOD:
-			_set_status("Good — %s, %d dmg (115%%%s)." % [room_name, damage, bonus])
-		RhythmUltimate.BAND_BASELINE:
-			_set_status("Hit — %s, %d dmg (100%%%s)." % [room_name, damage, bonus])
-		_:
-			_set_status("ULT lapsed in %s." % room_name)
+	var verdict: String = UltimateFx.verdict_text(band, circle_mult)
+	if band == RhythmUltimate.BAND_MISS:
+		_set_status("ULT lapsed in %s." % room_name)
+	else:
+		_set_status("%s — %s, %d dmg." % [verdict, room_name, damage])
 
 
 func _on_lock_blocked(hero_id: int, _room_id: int) -> void:

@@ -102,6 +102,11 @@ const RESULTS_ROW_HEIGHT: float = 26.0
 const LEVEL_BANNER_SIZE: int = 34
 const AWARD_CARD_WIDTH: float = 348.0
 const AWARD_CARD_HEIGHT: float = 108.0
+## The one run-end call to action sits just below the Souls award card. The
+## sidebar hides at RUN_END, so the button lives at HUD level, not in a tab.
+const RESTART_BUTTON_WIDTH: float = 220.0
+const RESTART_BUTTON_HEIGHT: float = 48.0
+const RESTART_BUTTON_GAP_Y: float = 70.0
 
 ## Tab switch wipe: a thin gold band sweeps across the sidebar while the new tab
 ## fades up. The tab swap itself is already done; this is presentation-only.
@@ -271,6 +276,9 @@ var _tutorial_queue: Array[Dictionary] = []
 var _tutorial_active: bool = false
 var _tutorial_tween: Tween = null
 var _tutorial_gap_tween: Tween = null
+## The ULT ring/bar owns screen centre while it is live. Queued hints wait, so
+## a 0.35 s inter-card gap can never drop a banner over the circle text.
+var _tutorials_paused: bool = false
 var _tab_wipe: ColorRect = null
 var _tab_tween: Tween = null
 ## instance id -> tween/base y for the presentation-only card hover lift.
@@ -309,13 +317,6 @@ func _ensure_body_font() -> void:
 func _get_body_font() -> Font:
 	_ensure_body_font()
 	return _body_font
-
-
-func _exit_tree() -> void:
-	# New Run is hidden on purpose (see _build_sidebar); an unparented Node
-	# would leak at exit, so release it with the HUD.
-	if is_instance_valid(new_run_button) and not new_run_button.is_inside_tree():
-		new_run_button.free()
 
 
 # --- Public API -------------------------------------------------------------
@@ -537,6 +538,11 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	_sidebar_visible = sidebar_visible
 	if _sidebar != null:
 		_sidebar.visible = sidebar_visible
+	# The restart button is the only out-of-run action; show it on the game-over
+	# screen (including VICTORY) and keep it off the build board and every
+	# in-raid beat. set_phase() runs on every transition and on fresh runs.
+	if new_run_button != null:
+		new_run_button.visible = phase == GameState.Phase.RUN_END
 	if not sidebar_visible:
 		_hide_egg_details()
 		_clear_card_lifts()
@@ -616,7 +622,7 @@ func show_tutorial(
 		"body": body,
 		"duration": duration,
 	}
-	if _tutorial_active or (
+	if _tutorials_paused or _tutorial_active or (
 		_tutorial_gap_tween != null and _tutorial_gap_tween.is_valid()
 	):
 		_tutorial_queue.append(card)
@@ -625,9 +631,27 @@ func show_tutorial(
 	return true
 
 
+## Holds every centre-screen hint while the ULT ring/bar is live. The live card
+## is hidden without scheduling its successor; queued cards stay pending and
+## resume after the ULT resolves. Presentation-only: no tutorial key is spent.
+func set_tutorials_paused(paused: bool) -> void:
+	if paused == _tutorials_paused:
+		return
+	_tutorials_paused = paused
+	_cancel_tutorial_tweens()
+	if paused:
+		_hide_tutorial()
+		return
+	if not _tutorial_active and not _tutorial_queue.is_empty():
+		_schedule_next_tutorial()
+
+
 ## Advances a live card early (the controller forwards board clicks / Space).
 ## Also drains a queued card immediately while waiting the inter-card gap.
 func dismiss_tutorial() -> bool:
+	# A paused queue must not be popped by the Space/click that starts the ULT.
+	if _tutorials_paused:
+		return false
 	if _tutorial_active:
 		_cancel_tutorial_tweens()
 		_hide_tutorial()
@@ -643,6 +667,7 @@ func dismiss_tutorial() -> bool:
 
 
 func reset_tutorials() -> void:
+	_tutorials_paused = false
 	_seen_tutorials.clear()
 	_tutorial_queue.clear()
 	_tutorial_active = false
@@ -705,7 +730,7 @@ func _schedule_next_tutorial() -> void:
 
 func _pop_next_tutorial() -> void:
 	_tutorial_gap_tween = null
-	if _tutorial_active or _tutorial_queue.is_empty():
+	if _tutorials_paused or _tutorial_active or _tutorial_queue.is_empty():
 		return
 	_present_tutorial(_tutorial_queue.pop_front())
 
@@ -1354,6 +1379,25 @@ func _build_results() -> void:
 	award_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	award_panel.visible = false
 
+	# Run-end restart. R still works, but a visible button makes the only
+	# out-of-run action discoverable on the VICTORY / RUN OVER screen. The
+	# pressed signal is already wired to the controller's new-run handler.
+	new_run_button = _make_button("NEW RUN", true)
+	new_run_button.name = "NewRunButton"
+	new_run_button.anchor_left = 0.5
+	new_run_button.anchor_right = 0.5
+	new_run_button.anchor_top = 0.5
+	new_run_button.anchor_bottom = 0.5
+	new_run_button.offset_left = -RESTART_BUTTON_WIDTH * 0.5
+	new_run_button.offset_right = RESTART_BUTTON_WIDTH * 0.5
+	new_run_button.offset_top = RESTART_BUTTON_GAP_Y
+	new_run_button.offset_bottom = RESTART_BUTTON_GAP_Y + RESTART_BUTTON_HEIGHT
+	new_run_button.custom_minimum_size = Vector2(RESTART_BUTTON_WIDTH, RESTART_BUTTON_HEIGHT)
+	new_run_button.pressed.connect(func() -> void: new_run_pressed.emit())
+	_connect_button_squash(new_run_button)
+	new_run_button.visible = false
+	add_child(new_run_button)
+
 
 func _build_sidebar() -> void:
 	_sidebar = Panel.new()
@@ -1435,13 +1479,6 @@ func _build_sidebar() -> void:
 	action_button.pressed.connect(func() -> void: action_pressed.emit())
 	_connect_button_squash(action_button)
 	column.add_child(action_button)
-
-	new_run_button = _make_button("NEW RUN", false)
-	new_run_button.name = "NewRunButton"
-	new_run_button.custom_minimum_size = Vector2(0.0, 30.0)
-	new_run_button.pressed.connect(func() -> void: new_run_pressed.emit())
-	#generally not a good idea
-	#column.add_child(new_run_button)
 
 	# A thin gold band above the cards; it ignores clicks so the tab swap stays
 	# reachable while the purely visual sweep plays.
@@ -1717,7 +1754,7 @@ func _build_soul_rows() -> void:
 		var card: Button = _make_stock_card(
 			unlock_id,
 			def.display_name,
-			"%d souls" % def.cost,
+			"%d SOULS" % def.cost,
 			def.subtitle_text,
 			"Spend %d Souls to add the %s to the %s tab for this session." % [
 				def.cost, def.display_name, kind_label
@@ -1761,7 +1798,7 @@ func _refresh_soul_cards() -> void:
 		_apply_card_enabled(card)
 		var price_label: Label = card.get_node_or_null("Price")
 		if price_label != null:
-			price_label.text = "OWNED" if owned else "%dS" % def.cost
+			price_label.text = "OWNED" if owned else "%d SOULS" % def.cost
 			price_label.add_theme_color_override(
 				"font_color", MUTED if owned else SOULS
 			)
@@ -1809,15 +1846,15 @@ func _refresh_soul_cards() -> void:
 
 
 ## A Souls-locked card stays in the stock list but is dim and cannot be armed.
-## Its price reads as the Souls unlock cost in purple (e.g. "16S") instead of a
-## gold price, so the unlock price is visible without opening the Souls tab.
+## Its price reads as the Souls unlock cost in purple (e.g. "16 SOULS") instead
+## of a gold price, so the unlock price is visible without opening the Souls tab.
 func _apply_gate_to_card(
 	card: Button, locked: bool, unlocked_price: String, effect_text: String,
 	soul_cost: int, visible_price: Label = null
 ) -> void:
 	card.disabled = locked or not _sidebar_visible
 	_apply_card_enabled(card)
-	var price_text: String = ("%dS" % soul_cost) if locked else unlocked_price
+	var price_text: String = ("%d SOULS" % soul_cost) if locked else unlocked_price
 	var price_color: Color = SOULS if locked else GOLD
 	var price_label: Label = card.get_node_or_null("Price")
 	if price_label != null:
@@ -2326,9 +2363,11 @@ func _make_stock_card(
 	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	card.tooltip_text = "%s — %s" % [display_name, tooltip]
 
-	card.add_child(_small_label_at(display_name, "Name", 10.0, 4.0, 150.0, 20.0, 16, TEXT))
+	# "N SOULS" is longer than a gold price, so the right-hand price slot is a
+	# little wider and the name yields the difference (all stock names still fit).
+	card.add_child(_small_label_at(display_name, "Name", 10.0, 4.0, 122.0, 20.0, 16, TEXT))
 	var price_label: Label = _small_label_at(
-		price_text, "Price", 158.0, 5.0, 58.0, 18.0, 14, GOLD
+		price_text, "Price", 138.0, 5.0, 78.0, 18.0, 14, GOLD
 	)
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	card.add_child(price_label)

@@ -193,6 +193,10 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.raid.ultimate.active_room() == 1, "a click opens the ultimate circle")
 	_check(state.raid.ultimate.is_circling(), "the circle is tappable before the bar")
+	# Timing: the activation click also hides the centre-screen hint, and any
+	# queued hint waits out the ring so it cannot cover the circle text.
+	_check(bool(hud.get("_tutorials_paused")), "ULT activation pauses tutorial banners")
+	_check(not hud.tutorial_panel.visible, "no hint banner sits over the circle")
 	controller._handle_click()
 	_check("Watch the circle" in status_label.text, "a lead-in tap explains the look window")
 	_check(state.raid.ultimate.is_circling(), "the lead-in tap leaves the ring running")
@@ -232,7 +236,9 @@ func _run() -> void:
 		state.raid.step()
 	controller._handle_click()
 	_check(state.raid.ultimate.perfects == 1, "a click at the centre lands the perfect band")
+	_check(not bool(hud.get("_tutorials_paused")), "the resolution releases waiting hints")
 	_check("PERFECT!" in status_label.text, "the HUD reports the perfect")
+	_check("13.13x" in status_label.text, "the HUD reports the total ULT multiplier")
 	_check(
 		int(state.raid.last_ultimate.get("damage", 0)) == 79,
 		"peak circle x perfect bar deals 79"

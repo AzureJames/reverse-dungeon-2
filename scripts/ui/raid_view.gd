@@ -16,6 +16,9 @@ const HERO_FORMATION_COLUMNS: int = 3
 const HERO_FORMATION_SPACING_X: float = 44.0
 const HERO_FORMATION_SPACING_Y: float = 18.0
 const HERO_FORMATION_ORIGIN_Y: float = -36.0
+## In a corridor the lateral stagger tapers away, but heroes still trail the
+## party leader by this much each so they cannot collapse onto one token.
+const CORRIDOR_FOLLOW_DISTANCE: float = 25.0
 const HERO_RADIUS: float = 5.0
 const HERO_COLOR: Color = Color(0.88, 0.95, 1.0, 1.0)
 const HERO_OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.9)
@@ -43,14 +46,13 @@ const METER_MARKER: Color = Color(1.0, 1.0, 1.0, 1.0)
 const METER_WIDTH: float = 96.0
 const METER_HEIGHT: float = 10.0
 ## Circle phase ring and the parked preview hold that telegraphs the real bar.
-## The ring is a colour-coded track (one hue per multiplier band) whose live
-## fill ramps from translucent to opaque and thickens/bulges in the better
-## bands, so the target area reads before the tap lands.
+## The ring is a colour-coded track (one hue per multiplier band). Every part of
+## it is opaque now — the old translucent fill and labels washed out over the
+## tile art — and the better bands still thicken/bulge so the target reads fast.
 const CIRCLE_RADIUS: float = 24.0
 const CIRCLE_WIDTH: float = 3.5
-const CIRCLE_FILL_MIN_ALPHA: float = 0.69
-const CIRCLE_FILL_MAX_ALPHA: float = 0.99
-const CIRCLE_TRACK_ALPHA: float = 0.65
+const CIRCLE_FILL_ALPHA: float = 1.0
+const CIRCLE_TRACK_ALPHA: float = 1.0
 ## Band colours (§10): red first half, yellow next, lime for the strong band,
 ## **bright green for the peak (x2.5)**, and a maroon sliver on the too-late
 ## overshoot. Kept as named constants so the pure view checks can assert the
@@ -68,8 +70,23 @@ const CIRCLE_VIEW_OVERSHOOT_START: float = 0.99
 ## The parked preview marker: it pulses in place during the hold, then the real
 ## METER_MARKER takes over for the one sweep.
 const PREVIEW_HOLD_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
-const CIRCLE_BACK_COLOR: Color = Color(0.02, 0.03, 0.05, 0.72)
-const CIRCLE_MARK_UNREACHED: Color = Color(0.35, 0.36, 0.4, 0.65)
+## Opaque backing for the ring track (not a label plate). The bright board art
+## and colour ring need a hard font shadow on the glyphs, not a dark rectangle.
+const CIRCLE_BACK_COLOR: Color = Color(0.02, 0.03, 0.05, 1.0)
+const CIRCLE_TEXT_SHADOW: Color = Color(0.0, 0.0, 0.0, 1.0)
+const CIRCLE_TEXT_SHADOW_OFFSET: float = 2.0
+## Eight tight samples make a hard 2px font shadow that follows the glyph shapes.
+const CIRCLE_TEXT_SHADOW_OFFSETS: Array[Vector2] = [
+	Vector2(CIRCLE_TEXT_SHADOW_OFFSET, CIRCLE_TEXT_SHADOW_OFFSET),
+	Vector2(-CIRCLE_TEXT_SHADOW_OFFSET, CIRCLE_TEXT_SHADOW_OFFSET),
+	Vector2(CIRCLE_TEXT_SHADOW_OFFSET, -CIRCLE_TEXT_SHADOW_OFFSET),
+	Vector2(-CIRCLE_TEXT_SHADOW_OFFSET, -CIRCLE_TEXT_SHADOW_OFFSET),
+	Vector2(CIRCLE_TEXT_SHADOW_OFFSET, 0.0),
+	Vector2(-CIRCLE_TEXT_SHADOW_OFFSET, 0.0),
+	Vector2(0.0, CIRCLE_TEXT_SHADOW_OFFSET),
+	Vector2(0.0, -CIRCLE_TEXT_SHADOW_OFFSET),
+]
+const CIRCLE_MARK_UNREACHED: Color = Color(0.35, 0.36, 0.4, 1.0)
 ## Derived from the sim's canonical boundaries, so the ring cannot disagree with
 ## what a tap actually pays. The hint itself appears at the first mark.
 const CIRCLE_MARKS: Array[float] = [
@@ -210,6 +227,28 @@ func _draw() -> void:
 		_draw_theft_marker()
 
 
+## How much of the lateral hero stagger a drawn token keeps at this sim position.
+## Near a room centre it is 1 (full spacing); it tapers to 0 at the room edge and
+## stays 0 in the narrow corridor gaps, where the single-file follow spacing
+## takes over instead. This is view-only — the sim never reads it.
+static func hero_formation_weight(point: Vector2, graph: DungeonGraph) -> float:
+	if graph == null:
+		return 1.0
+	var closest: float = 999999.0
+	for room_id in graph.room_ids():
+		var rect: Rect2 = graph.room_rect_px(room_id)
+		if rect.size == Vector2.ZERO:
+			continue
+		var center: Vector2 = rect.get_center()
+		var half: Vector2 = rect.size * 0.5
+		var dx: float = absf(point.x - center.x) / maxf(half.x, 1.0)
+		var dy: float = absf(point.y - center.y) / maxf(half.y, 1.0)
+		closest = minf(closest, maxf(dx, dy))
+	if closest > 1000.0:
+		return 1.0
+	return clampf(1.0 - closest, 0.0, 1.0)
+
+
 ## Stable view-only slot for a hero index. Three columns keep the largest party
 ## to three rows, so heroes never spill into the defender row below.
 static func hero_formation_offset(index: int) -> Vector2:
@@ -223,10 +262,35 @@ static func hero_formation_offset(index: int) -> Vector2:
 	)
 
 
+## Direction this hero is travelling on its current route leg, toward the next
+## room centre. Zero when there is no next room, so a hero looting the Hoard or
+## waiting in a room never picks up a corridor trail.
+static func travel_direction(hero: HeroState, graph: DungeonGraph) -> Vector2:
+	if hero == null or graph == null:
+		return Vector2.ZERO
+	var next_index: int = hero.route_index + 1
+	if next_index < 0 or next_index >= hero.route.size():
+		return Vector2.ZERO
+	var delta: Vector2 = graph.room_center_px(hero.route[next_index]) - hero.position_px
+	if delta.length_squared() <= 0.0001:
+		return Vector2.ZERO
+	return delta.normalized()
+
+
+## Single-file corridor spacing: the leader (rank 0) stays on the sim point and
+## each later rank trails CORRIDOR_FOLLOW_DISTANCE px further back along the
+## travel direction. The view blends this in as the lateral stagger tapers out.
+static func corridor_follow_offset(index: int, direction: Vector2) -> Vector2:
+	if index <= 0 or direction == Vector2.ZERO:
+		return Vector2.ZERO
+	return -direction * (CORRIDOR_FOLLOW_DISTANCE * float(index))
+
+
 ## Authoritative world-space anchor for a drawn hero. Views and VFX callers both
 ## use this, so floating numbers, coins, and attack arcs never drift off-token.
 ## Bosses stay on the raw sim point so their wide nameplate remains in-room;
-## ordinary heroes fill non-boss slots in party order.
+## ordinary heroes fill non-boss slots in party order — that same rank makes the
+## corridor leader deterministic, with followers 25px apart behind it.
 func hero_world_position(hero: HeroState) -> Vector2:
 	if hero == null:
 		return Vector2.ZERO
@@ -243,7 +307,16 @@ func hero_world_position(hero: HeroState) -> Vector2:
 				index += 1
 	else:
 		index = maxi(0, hero.id - 1)
-	return hero.position_px + hero_formation_offset(index)
+	var graph: DungeonGraph = GameState.graph
+	var spread: float = hero_formation_weight(hero.position_px, graph)
+	var follow: Vector2 = corridor_follow_offset(
+		index, travel_direction(hero, graph)
+	)
+	return (
+		hero.position_px
+		+ hero_formation_offset(index) * spread
+		+ follow * (1.0 - spread)
+	)
 
 
 ## Id-based form used by controller VFX handlers after the raid has cleared.
@@ -584,9 +657,9 @@ func _draw_button_label(button: Rect2, glow: Color, has_circle: bool = true) -> 
 
 
 ## The first tap of the ultimate is a colour-coded fill: each bonus zone is
-## tinted in advance, the live arc starts translucent and turns opaque, and the
-## better bands thicken/bulge toward the enlarged peak target. The bar stays
-## hidden until the ring is tapped or fills, matching the sim's phase hand-off.
+## tinted in advance, every part of the ring stays opaque, and the better bands
+## thicken/bulge toward the enlarged peak target. The bar stays hidden until the
+## ring is tapped or fills, matching the sim's phase hand-off.
 func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
@@ -614,7 +687,7 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 		center, CIRCLE_RADIUS + 3.0,
 		-PI * 0.5 + TAU * RhythmUltimate.CIRCLE_PEAK_START,
 		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
-		6, Color(peak_color.r, peak_color.g, peak_color.b, 0.72),
+		6, peak_color,
 		CIRCLE_TARGET_WIDTH, true
 	)
 	if progress > 0.0:
@@ -624,12 +697,12 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 			center, fill_radius, -PI * 0.5, -PI * 0.5 + TAU * progress, 48,
 			Color(glow.r, glow.g, glow.b, alpha), circle_fill_width(band), true
 		)
-		# A thin bright leading edge keeps the arc readable while translucent.
+		# A thin bright leading edge marks the moving tip against the fill.
 		draw_arc(
 			center, fill_radius,
 			-PI * 0.5 + TAU * maxf(0.0, progress - 0.02),
 			-PI * 0.5 + TAU * progress,
-			6, Color(READY_WHITE.r, READY_WHITE.g, READY_WHITE.b, alpha * 0.85),
+			6, READY_WHITE,
 			1.2, true
 		)
 	for mark in CIRCLE_MARKS:
@@ -644,57 +717,50 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 			center + direction * (CIRCLE_RADIUS + 7.0),
 			mark_color, 2.0, true
 		)
-	draw_circle(center, 2.0 + 3.0 * progress, Color(glow.r, glow.g, glow.b, 0.3 + 0.5 * progress))
-	# Both labels are large, white and shadowed so the ring reads during the
-	# 0.5 s lead-in. Only the halfway point switches the prompt to TAP / SPACE.
+	draw_circle(center, 2.0 + 3.0 * progress, glow)
+	# Both labels are opaque text with a hard 2px font shadow. The old 1px
+	# translucent shadow vanished over the tile art and the bright ring, and a
+	# rectangle plate looked boxy, so the shadow now follows the glyph shapes.
+	# Only the halfway point switches the prompt to TAP / SPACE.
 	var hint: bool = ultimate.is_circle_hint_visible(now)
-	var label: String = "TAP / SPACE" if hint else "CIRCLE"
-	var font: Font = BUTTON_FONT
-	var font_size: int = 14 if hint else 13
-	var label_size: Vector2 = font.get_string_size(
-		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
-	)
-	var label_pos: Vector2 = center + Vector2(
-		-label_size.x * 0.5, -CIRCLE_RADIUS - 16.0
-	)
-	draw_string(
-		font, label_pos + Vector2(1.0, 1.0), label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CIRCLE_BACK_COLOR
-	)
-	draw_string(
-		font, label_pos, label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
-		READY_WHITE if hint else Color(1.0, 0.98, 0.92, 1.0)
+	var label: String = "TAP / SPACE" if hint else "WAIT"
+	_draw_circle_label(
+		center + Vector2(0.0, -CIRCLE_RADIUS - 16.0), label,
+		14 if hint else 13, READY_WHITE if hint else Color(1.0, 0.98, 0.92, 1.0)
 	)
 	# The current multiplier sits under the ring so every colour has a legible
 	# name, including the dark maroon overshoot.
 	var band_label: String = RhythmUltimate.circle_label(band)
-	var band_font: Font = BUTTON_FONT
-	var band_size: int = 12
-	var band_extent: Vector2 = band_font.get_string_size(
-		band_label, HORIZONTAL_ALIGNMENT_LEFT, -1, band_size
-	)
-	var band_pos: Vector2 = center + Vector2(
-		-band_extent.x * 0.5, CIRCLE_RADIUS + 17.0
-	)
-	var band_color: Color = Color(
-		glow.r, glow.g, glow.b, 0.75 + 0.25 * progress
-	).lerp(READY_WHITE, 0.35)
-	draw_string(
-		band_font, band_pos + Vector2(1.0, 1.0), band_label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, band_size, CIRCLE_BACK_COLOR
-	)
-	draw_string(
-		band_font, band_pos, band_label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, band_size, band_color
+	_draw_circle_label(
+		center + Vector2(0.0, CIRCLE_RADIUS + 17.0), band_label, 12,
+		Color(glow.r, glow.g, glow.b, 1.0).lerp(READY_WHITE, 0.35)
 	)
 
 
-## Pure view math: the fill fades in from translucent and is fully opaque by
-## the time the peak zone opens, matching the "translucent -> opaque" cue.
-static func circle_fill_alpha(progress: float) -> float:
-	var ramp: float = clampf(progress / RhythmUltimate.CIRCLE_PEAK_START, 0.0, 1.0)
-	return lerpf(CIRCLE_FILL_MIN_ALPHA, CIRCLE_FILL_MAX_ALPHA, ramp)
+## One shared label treatment for the circle prompt and band name: a hard 2px
+## font shadow drawn around the glyphs, then opaque text on top. No dark plate.
+func _draw_circle_label(
+	center: Vector2, text: String, font_size: int, color: Color
+) -> void:
+	var extent: Vector2 = BUTTON_FONT.get_string_size(
+		text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
+	)
+	var origin: Vector2 = center - Vector2(extent.x * 0.5, 0.0)
+	for offset in CIRCLE_TEXT_SHADOW_OFFSETS:
+		draw_string(
+			BUTTON_FONT, origin + offset, text,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, CIRCLE_TEXT_SHADOW
+		)
+	draw_string(
+		BUTTON_FONT, origin, text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color
+	)
+
+
+## Pure view math: the ring is opaque at every progress. The helper stays the
+## single source for the alpha so draws and pure checks cannot disagree.
+static func circle_fill_alpha(_progress: float) -> float:
+	return CIRCLE_FILL_ALPHA
 
 
 ## Better bands draw a thicker arc so the target area grows with the reward.
@@ -836,23 +902,19 @@ func _draw_last_ultimate(raid: RaidSim) -> void:
 	if room_id < 0:
 		return
 	var band: String = str(event.get("band", ""))
-	var damage: int = int(event.get("damage", 0))
 	var circle_mult: float = float(event.get("circle_mult", 1.0))
-	var suffix: String = "" if is_equal_approx(circle_mult, 1.0) else " x%.1f" % circle_mult
-	var text: String = ""
+	# The verdict carries the total multiplier versus a normal monster attack;
+	# the actual damage number already floats over the hero from hero_damaged.
+	var text: String = UltimateFx.verdict_text(band, circle_mult)
 	var color: Color = METER_EDGE
 	match band:
 		RhythmUltimate.BAND_PERFECT:
-			text = "PERFECT %ddmg%s" % [damage, suffix]
 			color = METER_PERFECT
 		RhythmUltimate.BAND_GOOD:
-			text = "GOOD %ddmg%s" % [damage, suffix]
 			color = METER_GOOD
 		RhythmUltimate.BAND_BASELINE:
-			text = "HIT %ddmg%s" % [damage, suffix]
 			color = READY_COLOR
 		_:
-			text = "MISS"
 			color = DOWNED_COLOR
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:

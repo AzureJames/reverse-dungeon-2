@@ -356,6 +356,77 @@ func _check_layout_spacing(raid_view, unit_view, state) -> void:
 	)
 	_check(slot0.y < 0.0 and is_zero_approx(slot6.y), "seven heroes stay above the defender row")
 
+	# The wider stagger tapers off inside corridor gaps so heroes stay on the
+	# narrow connector art while moving between rooms.
+	var room_center: Vector2 = state.graph.room_center_px(1)
+	var corridor_center: Vector2 = state.graph.edge_rect_px(0, 1).get_center()
+	_check(
+		is_equal_approx(float(raid_view.call("hero_formation_weight", room_center, state.graph)), 1.0),
+		"the full stagger applies at a room centre"
+	)
+	_check(
+		is_zero_approx(float(raid_view.call("hero_formation_weight", corridor_center, state.graph))),
+		"the stagger vanishes in a corridor gap"
+	)
+	var corridor_hero := HeroState.new()
+	corridor_hero.id = 1
+	corridor_hero.position_px = corridor_center
+	_check(
+		raid_view.hero_world_position(corridor_hero) == corridor_center,
+		"heroes in transit stay on the corridor centre"
+	)
+	corridor_hero.position_px = room_center
+	_check(
+		raid_view.hero_world_position(corridor_hero) != room_center,
+		"heroes regain their spacing once inside a room"
+	)
+
+	# Corridors used to collapse every hero onto one point. Rank 0 leads; each
+	# later rank trails 25px behind along its own route direction.
+	var follow_distance: float = float(hero_consts.get("CORRIDOR_FOLLOW_DISTANCE", 0.0))
+	_check(is_equal_approx(follow_distance, 25.0), "the corridor follow distance is 25px")
+	_check(
+		raid_view.call("corridor_follow_offset", 0, Vector2.RIGHT) == Vector2.ZERO,
+		"the corridor leader stays on the sim point"
+	)
+	_check(
+		raid_view.call("corridor_follow_offset", 1, Vector2.RIGHT).is_equal_approx(
+			Vector2(-25.0, 0.0)
+		),
+		"the first follower trails 25px behind"
+	)
+	_check(
+		raid_view.call("corridor_follow_offset", 2, Vector2.RIGHT).is_equal_approx(
+			Vector2(-50.0, 0.0)
+		),
+		"the second follower trails another 25px"
+	)
+	_check(
+		raid_view.call("corridor_follow_offset", 3, Vector2.ZERO) == Vector2.ZERO,
+		"no route direction means no trail"
+	)
+	var trail_dir: Vector2 = (room_center - corridor_center).normalized()
+	var trail: Array[Vector2] = []
+	for hero_id in [1, 2, 3]:
+		var follower := HeroState.new()
+		follower.id = int(hero_id)
+		follower.position_px = corridor_center
+		follower.route = [0, 1]
+		follower.route_index = 0
+		trail.append(raid_view.hero_world_position(follower))
+	_check(
+		trail[0].is_equal_approx(corridor_center),
+		"the party leader still sits on the corridor centre"
+	)
+	_check(
+		trail[1].is_equal_approx(trail[0] - trail_dir * follow_distance),
+		"the first follower keeps a 25px gap behind the leader"
+	)
+	_check(
+		trail[2].is_equal_approx(trail[1] - trail_dir * follow_distance),
+		"the second follower keeps a 25px gap behind the first"
+	)
+
 	# Full names stay at the original inline offset; only the token formation and
 	# defender row spacing were widened.
 	var hero_label_bottom: float = slot6.y - hero_radius + float(label_size)

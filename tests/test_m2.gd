@@ -64,6 +64,41 @@ func _test_roster_and_windows() -> void:
 		) == 66,
 		"peak circle x perfect bar multiplies to 66"
 	)
+	_check(
+		is_equal_approx(
+			RhythmUltimateScript.total_multiplier(
+				RhythmUltimateScript.BAND_BASELINE
+			),
+			3.0
+		),
+		"a bar-only baseline is 3x a normal monster attack"
+	)
+	_check(
+		is_equal_approx(
+			RhythmUltimateScript.total_multiplier(
+				RhythmUltimateScript.BAND_PERFECT
+			),
+			5.25
+		),
+		"a bar-only perfect is 5.25x a normal monster attack"
+	)
+	_check(
+		is_equal_approx(
+			RhythmUltimateScript.total_multiplier(
+				RhythmUltimateScript.BAND_PERFECT, 2.5
+			),
+			13.125
+		),
+		"peak circle x perfect bar is 13.125x a normal monster attack"
+	)
+	_check(
+		is_zero_approx(
+			RhythmUltimateScript.total_multiplier(
+				RhythmUltimateScript.BAND_MISS, 2.5
+			)
+		),
+		"a miss has no multiplier"
+	)
 	_check(RhythmUltimateScript.circle_band_for(0.0) == RhythmUltimateScript.CIRCLE_EARLY, "an empty ring is early")
 	_check(RhythmUltimateScript.circle_band_for(0.49) == RhythmUltimateScript.CIRCLE_EARLY, "0-50% is 1x")
 	_check(RhythmUltimateScript.circle_band_for(0.5) == RhythmUltimateScript.CIRCLE_STEADY, "50% is 1.5x")

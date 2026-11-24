@@ -91,6 +91,11 @@ func _run() -> void:
 	if souls_tab != null:
 		souls_tab.pressed.emit()
 		_check(soul_list.is_visible_in_tree(), "the souls tab opens the vault")
+		var wraith_unlock: Button = hud.soul_buttons["unlock_wraith"]
+		_check(
+			wraith_unlock.get_node("Price").text == "16 SOULS",
+			"the vault card writes its cost as N SOULS"
+		)
 		_check(not monster_row.is_visible_in_tree(), "the monsters list hides")
 
 	var wraith_card: Button = hud.monster_buttons["wraith"]
@@ -99,7 +104,7 @@ func _run() -> void:
 	var soul_purple: Color = Color(0.72, 0.60, 1.0, 1.0)
 	_check(wraith_card.disabled, "a Souls-locked monster card is disabled")
 	_check(
-		wraith_card.get_node("Price").text == "16S",
+		wraith_card.get_node("Price").text == "16 SOULS",
 		"the locked monster card shows its Souls unlock price"
 	)
 	_check(
@@ -108,13 +113,13 @@ func _run() -> void:
 	)
 	var wraith_visible_price: Label = hud.monster_price_labels["wraith"]
 	_check(
-		wraith_visible_price.text == "16S"
+		wraith_visible_price.text == "16 SOULS"
 			and wraith_visible_price.get_theme_color("font_color").is_equal_approx(soul_purple),
 		"the visible monster price shows the purple Souls cost"
 	)
 	_check(boulder_card.disabled, "a Souls-locked trap card is disabled")
 	_check(
-		boulder_card.get_node("Price").text == "8S",
+		boulder_card.get_node("Price").text == "8 SOULS",
 		"the locked trap card shows its Souls unlock price"
 	)
 	_check(

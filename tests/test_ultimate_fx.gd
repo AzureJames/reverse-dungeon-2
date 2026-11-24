@@ -87,6 +87,21 @@ func _run() -> void:
 		"an unknown band falls back to no freeze"
 	)
 
+	# 4b. Verdict copy shows the whole ULT multiplier, not just the circle roll.
+	_check(
+		UltimateFx.verdict_text("perfect", 1.0) == "PERFECT! 5.25x",
+		"a bar-only perfect reads 5.25x a normal attack"
+	)
+	_check(
+		UltimateFx.verdict_text("perfect", 2.5) == "PERFECT! 13.13x",
+		"peak circle x perfect bar reads 13.13x a normal attack"
+	)
+	_check(
+		UltimateFx.verdict_text("good", 1.0) == "GOOD! 3.45x",
+		"good bar reads 3.45x a normal attack"
+	)
+	_check(UltimateFx.verdict_text("miss", 2.5) == "MISS", "a miss has no multiplier")
+
 	# 5. Vignette coverage is pure and thickness is clamped.
 	var screen := Rect2(Vector2.ZERO, Vector2(1152.0, 648.0))
 	var bands: Array = UltimateFx.vignette_band_rects(screen, 64.0)
@@ -136,7 +151,25 @@ func _run() -> void:
 	# 8. The controller maps the bus event to VFX + a presentation-only hold.
 	var gold_before: int = state.run.gold
 	var phase_before: int = state.phase
+	# Result timing: the verdict stamp is resolution-only. Ready/circle events
+	# never paint a result over the live ring.
+	bus.emit_signal("ultimate_ready", 1)
+	bus.emit_signal("ultimate_circle_resolved", 1, "peak", 2.5)
+	_check(_find_label(scene_vfx, "PERFECT!") == null, "no verdict while the ring is live")
 	bus.emit_signal("ultimate_resolved", 1, "perfect", 41)
+	var verdict = _find_label(scene_vfx, "PERFECT!")
+	_check(verdict != null, "the verdict stamp appears on resolution")
+	if verdict != null:
+		_check(
+			int(verdict.get_theme_constant("outline_size")) == 3,
+			"the verdict stamp keeps its hard outline"
+		)
+		_check(
+			is_equal_approx(
+				verdict.get_theme_color("font_outline_color").a, 1.0
+			),
+			"the verdict outline is opaque"
+		)
 	_check(_find_burst(scene_vfx) != null, "ultimate_resolved spawns a burst")
 	_check(_find_vignette(scene_vfx) != null, "ultimate_resolved spawns a vignette")
 	_check(controller.get("_ult_freeze_frames") == 2, "perfect arms a two-frame hold")
@@ -180,5 +213,12 @@ func _find_burst(layer: Node) -> Node:
 func _find_vignette(layer: Node) -> Node:
 	for child in layer.get_children():
 		if child.get("tint") != null:
+			return child
+	return null
+
+
+func _find_label(layer: Node, text: String) -> Node:
+	for child in layer.get_children():
+		if child is Label and child.text == text:
 			return child
 	return null

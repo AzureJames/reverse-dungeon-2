@@ -15,8 +15,10 @@ rest are queued.
   from the hero toward the Hoard plate. `VfxLayer.spawn_coin()` is fed by
   `bounty_paid` / `theft_taken` and anchored by `HUD.hoard_screen_position()`.
 - [x] **Ultimate verdict stamp** — `PERFECT!`, `GOOD`, `HIT`, or `MISS` stamp pops
-  over the room when the sweep resolves (`VfxLayer.spawn_verdict()`, driven by
-  `ultimate_resolved`).
+  over the room **only on sweep resolution** (`VfxLayer.spawn_verdict()`, driven
+  by `ultimate_resolved`; ready/circle events paint no result); hits carry the
+  total multiplier versus a normal attack (`PERFECT! 13.13x`) from
+  `UltimateFx.verdict_text()` in both the stamp and HUD.
 
 ## Highest impact / low risk
 
@@ -34,11 +36,12 @@ rest are queued.
   (taps ignored) so its **band colours** read before the fill: early **red** →
   steady **yellow** → strong **lime** → **bright green** on the x2.5 peak →
   **maroon** on the last sliver as the too-late overshoot, with 50/75/95% marks.
-  The live arc ramps **translucent → opaque**
-  and thickens/bulges into an oversized green peak target bracket, and both the main
-  **CIRCLE / TAP / SPACE** prompt and the band name are large, white and shadowed
-  so they stay readable during the hold — the prompt switches to **TAP / SPACE**
-  only at **halfway**. The bar marker then **parks at the start** for the 0.6 s
+  The track, fill, backing and marks are now **fully opaque**, and the arc
+  thickens/bulges into an oversized green peak target bracket; both the main
+  **CIRCLE / TAP / SPACE** prompt and the band name are opaque text with hard
+  **2px black font shadows** (no backing rectangles) so they stay readable over
+  the tile art during the hold — the prompt switches to **TAP / SPACE** only at
+  **halfway**. The bar marker then **parks at the start** for the 0.6 s
   preview (only a pulse animates), so there is one real sweep instead of two
   moving bars; circle and `PERFECT!` verdict stamps stay. `RaidView` reads
   `RhythmUltimate.circle_progress()` / `is_circle_leading()` /
@@ -60,7 +63,9 @@ rest are queued.
   corridor gaps, fragile eggs, lock/wizard, routing, traps, ULT timing, 0g loss)
   and re-arms on a fresh run. Cards hold 7 s, overlapping hints queue instead
   of cutting each other off, and click/Space advances them (the click still
-  lands on the board). The HUD owns copy/fade; the controller picks the
+  lands on the board). While the ULT ring/bar is live, the live card hides and
+  the queue waits until the verdict resolves, so a 0.35 s inter-card gap cannot
+  cover the circle text. The HUD owns copy/fade; the controller picks the
   moment; no sim or build rule reads it.
 - [x] **Tab switch wipe** — a thin gold band sweeps across the sidebar while the
   incoming Monsters/Traps/Items/Souls list fades up. `hud.gd` swaps the stock at
@@ -205,9 +210,10 @@ rest are queued.
 - [x] **`ULT!` button heartbeat** during the 4s ready window. The already-shipped
   ready signal pulses the beveled button gold/white on a sine.
 - [x] **Circle ring** tightening toward the preview. Covered by the checked
-  Ultimate circle VFX: `RaidView._draw_circle()` holds the band-coloured ring
-  still for 0.5 s, then fills it, ramps opacity/width into the peak bracket, and
-  switches the large shadowed label to TAP / SPACE at halfway.
+  Ultimate circle VFX: `RaidView._draw_circle()` holds the fully opaque
+  band-coloured ring still for 0.5 s, then fills it at constant opacity while
+  the width/bulge grows into the peak bracket, and switches the opaque label
+  with its 2px font shadow (no plate) to TAP / SPACE at halfway.
 - [x] **Weak-ult readability** — Slime/Bat/Goblin (`single_ult`) skip the circle:
   the ready button reads `WEAK ULT`, activation opens the bar preview directly,
   and the status/tutorial copy says no ring is coming. The bar stays identical.
@@ -223,8 +229,9 @@ rest are queued.
   `_ult_freeze_frames` from `UltimateFx.freeze_frames()` and consumes them in
   `_process()` before stepping the sim; presentation-only, so ticks/gold/rules
   are untouched.
-- [x] **Verdict stamps** — `PERFECT`, `GOOD`, or `MISS` over the room. Covered by
-  the checked Ultimate verdict stamp plus `RaidView._draw_last_ultimate()`.
+- [x] **Verdict stamps** — `PERFECT`, `GOOD`, or `MISS` over the room on
+  resolution only. Covered by the checked Ultimate verdict stamp plus
+  `RaidView._draw_last_ultimate()`.
 - [x] **Gold vignette** on perfect; muted gray flash on miss. `UltimateFx`
   band profiles tint a four-edge `UltimateVignetteFx` pinned to the screen
   edges; misses draw no arc/sparks, only the muted gray flash.

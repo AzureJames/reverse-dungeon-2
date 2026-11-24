@@ -89,22 +89,40 @@ func _run() -> void:
 	var circle_constants: Dictionary = raid_view_script.get_script_constant_map()
 	_check(
 		is_equal_approx(
-			raid_view_script.call("circle_fill_alpha", 0.0),
-			circle_constants.get("CIRCLE_FILL_MIN_ALPHA", -1.0)
-		),
-		"the circle fill starts translucent"
+			float(circle_constants.get("CIRCLE_FILL_ALPHA", -1.0)), 1.0
+		)
+			and is_equal_approx(raid_view_script.call("circle_fill_alpha", 0.0), 1.0),
+		"the circle fill is opaque from the start"
 	)
+	_check(
+		is_equal_approx(raid_view_script.call("circle_fill_alpha", 0.95), 1.0)
+			and is_equal_approx(raid_view_script.call("circle_fill_alpha", 1.0), 1.0),
+		"the circle fill stays opaque through the peak and overshoot"
+	)
+	_check(
+		is_equal_approx(float(circle_constants.get("CIRCLE_TRACK_ALPHA", -1.0)), 1.0)
+			and is_equal_approx(
+				float(circle_constants.get("CIRCLE_BACK_COLOR", Color()).a), 1.0
+			),
+		"the colour track and ring backing are opaque"
+	)
+	var shadow_offsets: Array = circle_constants.get("CIRCLE_TEXT_SHADOW_OFFSETS", [])
 	_check(
 		is_equal_approx(
-			raid_view_script.call("circle_fill_alpha", 0.95),
-			circle_constants.get("CIRCLE_FILL_MAX_ALPHA", -1.0)
-		),
-		"the circle fill is opaque by the peak band"
+			float(circle_constants.get("CIRCLE_TEXT_SHADOW_OFFSET", 0.0)), 2.0
+		)
+			and is_equal_approx(
+				float(circle_constants.get("CIRCLE_TEXT_SHADOW", Color()).a), 1.0
+			)
+			and shadow_offsets.size() == 8
+			and shadow_offsets.has(Vector2(2.0, 2.0))
+			and shadow_offsets.has(Vector2(-2.0, -2.0)),
+		"circle labels use a hard 2px opaque font shadow"
 	)
 	_check(
-		raid_view_script.call("circle_fill_alpha", 0.5)
-			> raid_view_script.call("circle_fill_alpha", 0.0),
-		"the fill ramps up as the circle advances"
+		not circle_constants.has("CIRCLE_LABEL_PAD_X")
+			and not circle_constants.has("CIRCLE_LABEL_PAD_Y"),
+		"there is no rectangle plate behind the circle labels"
 	)
 	_check(
 		raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_PEAK)

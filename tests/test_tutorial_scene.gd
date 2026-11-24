@@ -89,7 +89,12 @@ func _run() -> void:
 
 	controller._on_ultimate_ready(1)
 	_advance_tutorial(hud)
-	_check(hud.tutorial_title.text == "ULTIMATE: TWO TIMED TAPS", "the ULT window explains the circle and bar bands")
+	_check(hud.tutorial_title.text == "ULTIMATES", "the ULT window explains the circle and bar bands")
+	_check(
+		"two phase ult attack" in hud.tutorial_body.text
+			and "middle target zone" in hud.tutorial_body.text,
+		"the ULT hint keeps the user's two-phase copy"
+	)
 
 	controller._on_trap_revealed(1, "spike_pit", 0)
 	_advance_tutorial(hud)
@@ -113,6 +118,23 @@ func _run() -> void:
 	await create_timer(0.7).timeout
 	_check(not panel.visible, "the tutorial card hides after its duration")
 	_check(is_zero_approx(panel.modulate.a), "the hidden card resets its alpha")
+
+	# Timing: a queued hint must not pop over the live ULT circle. The activation
+	# Space/click dismisses the live card, which would otherwise schedule the
+	# next one 0.35 s later — right on top of the ring's 0.5 s lead-in.
+	_check(hud.show_tutorial("pause_live", "FIRST HINT", "live"), "a live hint opens")
+	_check(hud.show_tutorial("pause_queued", "QUEUED HINT", "waits"), "a second hint queues")
+	_check(hud.tutorial_title.text == "FIRST HINT", "the first hint is live")
+	hud.set_tutorials_paused(true)
+	_check(not panel.visible, "the ULT pause hides the centre-screen card")
+	_check(not hud.dismiss_tutorial(), "Space during the ULT cannot pop the queue")
+	await create_timer(0.5).timeout
+	_check(not panel.visible, "the queued hint stays hidden through the ring")
+	_check(hud._tutorial_queue.size() == 1, "the queued hint is preserved, not dropped")
+	hud.set_tutorials_paused(false)
+	await create_timer(0.5).timeout
+	_check(panel.visible, "the hint returns after the ULT resolves")
+	_check(hud.tutorial_title.text == "QUEUED HINT", "the waiting hint resumes in order")
 
 	# A fresh run re-arms the keys and drops any pending cards.
 	hud.reset_tutorials()

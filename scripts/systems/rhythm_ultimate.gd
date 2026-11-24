@@ -433,6 +433,19 @@ static func multiplier_for(band: String) -> float:
 	return float(BAND_MULTIPLIERS.get(band, 0.0))
 
 
+## Total damage multiplier versus one ordinary monster attack: the fixed ULT
+## base, the locked circle band, and the tapped bar band all multiply. This is
+## presentation data only; damage_for() remains the single damage calculation.
+static func total_multiplier(band: String, circle_multiplier: float = 1.0) -> float:
+	if band == BAND_MISS:
+		return 0.0
+	return (
+		DAMAGE_BASE_MULTIPLIER
+		* maxf(circle_multiplier, 0.0)
+		* multiplier_for(band)
+	)
+
+
 ## Damage rounds to the nearest integer. The circle multiplier multiplies the
 ## bar band: ATK x 3 x circle x bar (perfect + peak = 3 x 2.5 x 1.75).
 static func damage_for(attack: int, band: String, circle_multiplier: float = 1.0) -> int:

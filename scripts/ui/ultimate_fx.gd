@@ -143,6 +143,22 @@ static func band_profile(band: String) -> Dictionary:
 	return BANDS[band] if BANDS.has(band) else BANDS["miss"]
 
 
+## One shared verdict line for the HUD strip and the floating world label. The
+## multiplier is the whole ULT versus an ordinary monster attack (fixed base x
+## circle x bar), not just the circle roll. Damage is shown separately.
+static func verdict_text(band: String, circle_multiplier: float = 1.0) -> String:
+	var total: float = RhythmUltimate.total_multiplier(band, circle_multiplier)
+	match band:
+		RhythmUltimate.BAND_PERFECT:
+			return "PERFECT! %.2fx" % total
+		RhythmUltimate.BAND_GOOD:
+			return "GOOD! %.2fx" % total
+		RhythmUltimate.BAND_BASELINE:
+			return "HIT %.2fx" % total
+		_:
+			return "MISS"
+
+
 ## Draw-facing combination of monster style and timing band.
 static func resolve(room: RoomState, band: String, style_id: String = "") -> Dictionary:
 	var chosen: String = style_id if STYLES.has(style_id) else style_id_for_room(room)
