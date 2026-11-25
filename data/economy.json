@@ -16,6 +16,8 @@
 	"skullsplitter": 15
   },
   "bounty_per_hero_level": 10,
+  "bounty_reduced_from_level": 8,
+  "late_bounty_per_hero_level": 5,
   "theft_per_hero_level": 7,
   "egg_price_percent": 50
 }

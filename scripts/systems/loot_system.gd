@@ -2,16 +2,27 @@ class_name LootSystem
 extends RefCounted
 
 ## Hoard economy (§6 PLAN.md). A looting hero takes `7g x hero level`; a downed
-## hero pays a `10g x hero level` kill bounty back into the same pile. The Hoard
-## is the gold pool, so both are normal run spends/earns and emit `gold_changed`.
+## hero pays the kill bounty back into the same pile. The bounty stays
+## `10g x hero level` through L7, then grows by `5g x level` from L8 (first-pass
+## retune after a human playtest, flagged §17). The Hoard is the gold pool, so
+## both are normal run spends/earns and emit `gold_changed`.
 
 var theft_per_hero_level: int
 var bounty_per_hero_level: int
+var bounty_reduced_from_level: int
+var late_bounty_per_hero_level: int
 
 
-func _init(p_theft_per_hero_level: int, p_bounty_per_hero_level: int) -> void:
+func _init(
+	p_theft_per_hero_level: int,
+	p_bounty_per_hero_level: int,
+	p_bounty_reduced_from_level: int = 8,
+	p_late_bounty_per_hero_level: int = 5
+) -> void:
 	theft_per_hero_level = maxi(0, p_theft_per_hero_level)
 	bounty_per_hero_level = maxi(0, p_bounty_per_hero_level)
+	bounty_reduced_from_level = maxi(1, p_bounty_reduced_from_level)
+	late_bounty_per_hero_level = maxi(0, p_late_bounty_per_hero_level)
 
 
 func theft_for(level: int) -> int:
@@ -19,7 +30,12 @@ func theft_for(level: int) -> int:
 
 
 func bounty_for(level: int) -> int:
-	return bounty_per_hero_level * maxi(0, level)
+	var safe_level: int = maxi(0, level)
+	var full_rate_last_level: int = bounty_reduced_from_level - 1
+	var full_rate_levels: int = mini(safe_level, full_rate_last_level)
+	var late_levels: int = maxi(0, safe_level - full_rate_last_level)
+	return bounty_per_hero_level * full_rate_levels \
+		+ late_bounty_per_hero_level * late_levels
 
 
 ## Takes the hero's share from [param run] and returns the amount stolen.

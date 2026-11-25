@@ -237,7 +237,15 @@ func _validate_economy(table: Dictionary) -> void:
 	_require_number(table, "start_gold", "economy")
 	_require_number(table, "theft_per_hero_level", "economy")
 	_require_number(table, "bounty_per_hero_level", "economy")
+	_require_number(table, "bounty_reduced_from_level", "economy")
+	_require_number(table, "late_bounty_per_hero_level", "economy")
 	_require_number(table, "egg_price_percent", "economy")
+	if _is_number(table.get("bounty_reduced_from_level", null)):
+		if int(table["bounty_reduced_from_level"]) < 1:
+			_errors.append("DataDB: economy.bounty_reduced_from_level must be at least 1")
+	if _is_number(table.get("late_bounty_per_hero_level", null)):
+		if int(table["late_bounty_per_hero_level"]) < 0:
+			_errors.append("DataDB: economy.late_bounty_per_hero_level cannot be negative")
 	if _is_number(table.get("egg_price_percent", null)):
 		var egg_percent: int = int(table["egg_price_percent"])
 		if egg_percent <= 0 or egg_percent > 100:
@@ -699,6 +707,23 @@ func get_bounty_per_hero_level() -> int:
 	if economy.is_empty():
 		return -1
 	return int(economy.get("bounty_per_hero_level", -1))
+
+
+## First hero level whose kill bounty uses the reduced late rate. -1 means bad data.
+func get_bounty_reduced_from_level() -> int:
+	var economy: Dictionary = _table("economy")
+	if economy.is_empty():
+		return -1
+	return int(economy.get("bounty_reduced_from_level", -1))
+
+
+## Reduced gold per hero level from [method get_bounty_reduced_from_level] on.
+## -1 means bad data.
+func get_late_bounty_per_hero_level() -> int:
+	var economy: Dictionary = _table("economy")
+	if economy.is_empty():
+		return -1
+	return int(economy.get("late_bounty_per_hero_level", -1))
 
 
 ## Purchase prices keyed by cost id. Returns a copy.

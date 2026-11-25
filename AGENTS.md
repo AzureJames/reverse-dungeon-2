@@ -20,8 +20,9 @@ rhythm ultimate, slime splits between raids, build-mode monster placement,
 `UnitView`, the 2.0× party-follow raid camera, priority-weighted hero routing,
 all five hero archetypes with level scaling, L1–L5 scripted waves plus an L6–20
 preview (bosses at 5/10/15/20), and RESULTS→BUILD level advancement. M3 adds the
-Hoard economy: kill bounties of **10g × hero level** paid into the same pool as
-theft and an **empty Hoard** loss at any level. The **level-3+ strict majority
+Hoard economy: kill bounties paid into the same pool as theft (**10g × hero
+level** through L7, then +**5g × level** from L8, flagged) and an **empty
+Hoard** loss at any level. The **level-3+ strict majority
 breach** loss is currently **disabled** (the code keeps it commented); the Hoard
 is the only loss condition. RESULTS
 holds for **1 s**, fades for **2 s**, then returns to the **same BUILD board with
@@ -252,7 +253,9 @@ living artifact and follow these rules:
   stat footer (`ATK` / `HP` / `SPD` / `ROF` / `REGEN`) and the roster description
   copy, with a **32px CC0 icon on the left**; trap/item/lock cards carry matching
   **32px CC0 icons right-justified** beside their price and subtitle. All sidebar
-  icons are nearest-filtered and presentation-only. The incubation line
+  icons are nearest-filtered and presentation-only. The monster roster scroll
+  resets to the top whenever the store sidebar popup opens (init and each return
+  to BUILD); scrolling while BUILD stays open is left alone. The incubation line
   leads (it pulses when a raid hatches eggs); a **HATCHED MONSTERS!** header, the reserve list, and a **MONSTERS**
   divider appear only once something has hatched (the header drops in when the
   first reserve arrives and resets when the last one leaves). Click a reserve
@@ -323,8 +326,11 @@ living artifact and follow these rules:
   L2 = 3, L3 = dwarf + peasant, L4 = fighter + 2 peasants, L5 = **Peasant Boss**
   (3× HP, 2× ATK) + 2 fighters; **L6–20** draw non-boss slots from the §10 rarity
   table (**peasant 20 / fighter 30 / wizard 20 / cleric 20 / dwarf 10**), seeded
-  by `run_seed + level`, with the §10 party sizes. Bosses sit on 5/10/15/20 and
-  **replace the level scalar** with their multipliers. **L16–19 elites** are a
+  by `run_seed + level`, with the §10 party sizes. Non-boss HP/ATK take the base
+  `+8%`/level scalar times flagged tiers (**×1.10 at L6–10, ×1.50 at L11–19,
+  ×1.75 at L20**); bosses sit on 5/10/15/20, **replace the base scalar** with
+  their table multipliers, then take the same tier multiplier (L10 shares the
+  early tier, all flagged). **L16–19 elites** are a
   seeded **25%** of non-boss heroes: **+10 detect** and an "Elite" name prefix
   (numbers flagged). **RESULTS→BUILD advances `run.level`** (capped at 20);
   the next BUILD phase arms the next wave, the phase chip shows `BUILD · 2`, and
@@ -523,9 +529,10 @@ path or hit the locked door),
 **eggs = 50% of the monster** they hatch into (rounded, 1g floor: Slime egg 10g,
 Dragon Whelp egg 200g), incubating **1–2 completed raids** in a monster slot.
 Traps **20/20/40/35g**
-(spike/choke/boulder/gas). Kill bounty =
-`10g × hero level`. Theft = `7g × hero level` per looting hero. Run = **20
-levels**, bosses at **5/10/15/20**.
+(spike/choke/boulder/gas). Kill bounty = `10g × hero level` through L7, then
+`10g × 7 + 5g × (L − 7)` from L8 (**135g at L20**, flagged). Theft =
+`7g × hero level` per looting hero. Run = **20 levels**, bosses at
+**5/10/15/20**.
 
 **Run-end rules (M3/M7):** the Hoard is the health bar, so `gold == 0` at raid
 end ends the run at **any** level. The **level-3+ strict-majority breach** loss

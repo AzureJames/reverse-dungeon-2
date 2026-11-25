@@ -287,12 +287,13 @@ Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
 	bounty income for that raid — a kill bounty can refill the pile before an
 	empty Hoard is judged. The Hoard-empty rule applies at every level; only
 	the majority-breach rule waits for level 3.
-- **Kill bounties scale linearly:** defeating heroes pays
-  `10g × hero level` — e.g. 10/20/50/100/200 per hero at levels 1/2/5/10/20.
-  A wave's total is `10g × level × kills`, so a wiped 8-hero level-10 party is
-  worth 800g. Linear, not quadratic: late-run defense is still the best income
-  engine, but bounties never explode into a snowball that trivializes the
-  economy (§6.1).
+- **Kill bounty growth tapers from L8 (flagged §17):** through L7 defeating a
+  hero pays `10g × hero level` — e.g. 10/20/50/70 per hero at levels 1/2/5/7.
+  From L8 the increase drops to **5g per level**, so the payout is
+  `10g × 7 + 5g × (L − 7)`: 75g at L8 and 135g at L20. A wave's total is
+  `bounty × kills`; a wiped 8-hero level-10 party is worth **680g** (85g each).
+  Late-run defense is still the best income engine, but bounties no longer
+  snowball as hard as the playtest's 8k-gold level-20 hoard (§6.1).
 - Consequences: every room you place is a gamble with your own wallet, and
   stopping heroes **before** they reach the Hoard is economically optimal —
   a kill pays a bounty *and* prevents theft.
@@ -607,8 +608,9 @@ trap-room trap.
   stationary guards **except bats, which roam** (§5); a bat in flight cannot be
   targeted, and a landed bat engages heroes in its new room. Every monster
   returns to full HP in the next build phase, downed or wounded (§5).
-- **Kill bounty:** defeating a hero pays `10g × hero level` (see §6) — a flat
-  linear payout, so a kill always pays and theft is always worth preventing.
+- **Kill bounty:** defeating a hero pays the §6 taper — `10g × hero level`
+  through L7, then +`5g × level` from L8 (flagged §17) — so a kill always pays
+  and theft is always worth preventing.
 - Wave composition scales per level; **bosses sit on levels 5, 10, 15, and
   20** — each a named Boss Hero using its archetype abilities and stat
   multipliers. **Room destruction is shelved**; bosses do not smash rooms.
@@ -665,17 +667,21 @@ the scripted dwarf + peasant):**
 statline — **HP and ATK only** (atk speed, move speed, and `detect` never
 scale):
 
-`scale(L) = 1.0` at L1–3, then `1 + 0.08 × (L − 3)` from L4 on.
+`base(L) = 1.0` at L1–3, then `1 + 0.08 × (L − 3)` from L4 on; the effective
+`scale(L)` is `base(L)` times a retuned tier multiplier — **×1.00 through L5,
+×1.10 at L6–10, ×1.50 at L11–19, ×1.75 at L20** (first pass, flagged §17).
 
 | Level | 1–3 | 4 | 5 | 10 | 15 | 20 |
 |-------|-----|---|---|----|----|----|
-| Scale (HP, ATK) | ×1.00 | ×1.08 | ×1.16 | ×1.56 | ×1.96 | ×2.36 |
+| Scale (HP, ATK) | ×1.00 | ×1.08 | ×1.16 | ×1.716 | ×2.94 | ×4.13 |
 
 Levels 1–3 are the **onboarding window** (§6.2): fully base statlines, so a
 L1 and a L3 peasant hit identically — threat grows by **composition only**.
-A level-20 peasant is ×2.36 (47 HP / 5 ATK); a level-20 dwarf is 153 HP.
-Bosses replace this scalar with the multipliers in the level table below.
-L6+ values are **untuned** — validate in the balance harness (§13).
+A level-20 peasant is ×4.13 (83 HP / 8 ATK); a level-20 dwarf is 268 HP.
+Bosses replace `base(L)` with the multipliers in the level table below, then
+take the same tier multiplier on top (e.g. the L20 wizard boss is 95 HP / 53
+ATK). The tiers were added after a playtest; **L10's early-tier grouping and
+the boss-after-table application are flagged for confirmation (§17)**.
 
 ### Level scaling (harder every level, 20-level run)
 
@@ -700,7 +706,10 @@ level in §6.2.
 | **20** | 7 + **Final Boss** | Wizard Final Boss + 6 | 140g      | 3× ATK, 3× HP. win → run complete |
 
 **Implemented (wave slice):** `HeroState` carries all five archetypes, the
-`×1.08` level scalar, and boss multipliers. L1–L5 stay **scripted** from the
+base `+8%`-per-level scalar from L4, and boss multipliers, with an extra HP/ATK
+tier multiplier of **×1.10 at L6–10, ×1.50 at L11–19, and ×1.75 at L20** after a
+human playtest (first pass, flagged §17); bosses take the tier multiplier
+**after** their table multipliers. L1–L5 stay **scripted** from the
 table's onboarding/boss parties (L4 is still the fixed fighter + two peasants
 until the L4 seeded roll is confirmed). From **L6** `WaveSpawner` draws the
 non-boss slots from the §10 rarity table, seeded by `run_seed + level`, with the
@@ -1054,7 +1063,7 @@ identity in the game is the dungeon.
 | 0 | Board + tilemap render, starting L, corridor unlocks | 12-room board exists; starting L open; further rooms behind corridors |
 | 1 | Graph + hero pathfind, loot + teleport-out        | a hero walks Entrance→Hoard, loots, teleports out |
 | 2 | Monsters + combat + regen + rhythm ultimate + ≤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a circle × bar ultimate lands |
-| 3 | ✅ Gold economy (lose curve, linear bounties)     | hoard drains; kill bounties = 10g × hero level; hoard-empty ends the run; L3+ majority breach is currently disabled |
+| 3 | ✅ Gold economy (lose curve, tapered bounties)    | hoard drains; kill bounties = 10g × level through L7, then +5g/level (flagged); hoard-empty ends the run; L3+ majority breach is currently disabled |
 | 4 | ✅ Traps, items, bait-weighted routing                | hero bait changes a hero's route; traps dodge locally |
 | 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→BUILD; the hatched monster deploys free from the reserve; Buy Egg hover and egg-room hover warn about the fragile/no-refund/no-hatch gamble |
 | 6 | ✅ Single key/lock + inbound backtrack + wizard pick   | hero backtracks to key, re-walks gauntlet, then loots; lock regenerates next raid |
@@ -1082,8 +1091,9 @@ the full-HP monster restore), monster placement (a scrollable cheapest-first 12-
 roster with Buy Monster / Buy Egg buttons inline beside each title and no visible
 1/2/3 badges; the starter shortcuts stay active and Dragon Whelp is Buy Egg
 only), and `UnitView`. The wave slice adds all five hero archetypes with the
-HP/ATK scalar and boss multipliers, scripts L1–L5, and advances `run.level` at
-RESULTS→BUILD (the phase chip shows the level). M7 adds the seeded L6–20 rarity
+HP/ATK scalar and boss multipliers (plus the flagged late tier multipliers),
+scripts L1–L5, and advances `run.level` at RESULTS→BUILD (the phase chip shows
+the level). M7 adds the seeded L6–20 rarity
 draws and L16–19 elite variants. RESULTS
 is read-only: it holds for **1 s**, fades for **2 s**, then the same BUILD board
 and sidebar return with the next wave armed — no Continue button, store phase,
@@ -1097,8 +1107,9 @@ five-wave parties and boss statlines, slime + skeleton down a peasant, a lone
 slime splits at RESULTS→BUILD, a bat roams a seeded path and returns to its
 lair, a perfect skeleton ultimate lands for 41, and results hold/fade directly
 into a level-2 build with the same four-tab sidebar. M3 adds the Hoard
-economy: a downed hero pays `10g × hero level` into the same pile as theft
-(`7g × hero level`), and an empty Hoard ends the run at any level. The
+economy: a downed hero pays the tapered bounty (`10g × level` through L7, then
++`5g × level` from L8, flagged) into the same pile as theft (`7g × hero level`),
+and an empty Hoard ends the run at any level. The
 level-3+ **strict majority of the spawned wave** breach loss is currently
 **disabled by directive** (the rule stays commented; levels 1–2 were always
 safe). The loss check runs at raid end, so same-raid bounty income counts
@@ -1209,8 +1220,9 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   immediately; corridors are still bought on board gaps.
 - **Lose curve:** levels 1–2 theft only (run safe); levels 3+ a **majority
   breach** loses the level *(currently disabled in the build by directive —
-  re-enable with the commented check)*. Hero kill bounties scale **linearly**
-  (`10g × hero level`).
+  re-enable with the commented check)*. Hero kill bounties are `10g × level`
+  through L7, then grow **5g per level** from L8 (`10g × 7 + 5g × (L − 7)`;
+  flagged §17).
 - **Breach denominator:** when enabled, the majority is counted against the
   **wave as spawned**, not against survivors — killing heroes never tightens
   the fail state, and exactly 50% is not a majority (so a 2-hero wave loses
@@ -1443,8 +1455,13 @@ a 30 s sim.
   budgeted in §6.2** (a banked window reaches L4 with ~210g), so what remains
   open is **L4–20**: does the income curve still fund a real dungeon by the L5
   boss and through the L10 spike? Needs the harness (§13).
-- Hero level scalar: is `1 + 0.08 × (L − 3)` (HP/ATK, from L4) the right ramp,
-  or does it make late waves either trivial or a wall? L6+ values are untuned.
+- Hero level scalar: the base `1 + 0.08 × (L − 3)` ramp (HP/ATK, from L4) now
+  has flagged tier multipliers of ×1.10 at L6–10, ×1.50 at L11–19, and ×1.75
+  at L20, added after a playtest called those bands 10%/50%/75% too easy.
+  Confirm the tiers, the L10 grouping, the boss-after-table application, and
+  whether L20 becomes a wall.
+- Bounty taper: confirm that the L8 cut from `10g × level` to `5g × level`
+  (L20 = 135g instead of 200g) is enough without starving late buys.
 - Is one key/lock enough mid-run exposure by level 4, now that the only
   shortcuts are the key or a wizard's 25% pick (and locks regenerate each raid)?
 - Rhythm ultimate: is once per room **per raid** the right reset (current), or
@@ -1506,7 +1523,7 @@ economy:
   hero_leveling: false
   theft: "7g * hero level per looting hero"
   breach_denominator: spawned_wave
-  kill_bounty: "10g * hero level (linear)"
+  kill_bounty: "10g * hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft stays 7g * hero level"
   loss_check: "at raid end; hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 (50% is not a majority)"
   loot_recovery: none
   refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 20g->10g, 60g->30g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
@@ -1617,10 +1634,10 @@ traps:
 heroes:
   roster: [peasant, fighter, wizard, cleric, dwarf]
   level_up_mid_raid: false
-  level_scaling: "x1.0 at L1-3; x(1+0.08*(L-3)) from L4"
+  level_scaling: "x1.0 at L1-3; x(1+0.08*(L-3)) from L4, times tier x1.10 at L6-10, x1.50 at L11-19, x1.75 at L20 (flagged)"
   waves: "L1 2 peasants; L2 3 peasants; L3 dwarf+peasant; L4 3 incl fighter; L5 peasant boss+2 fighters; L6-20 seeded rarity draws (run_seed+level) sized by the party table; L16-19 seeded elite variants (+10 detect, 25% of non-boss)"
   elite_variants: "L16-19: 25% of non-boss draws, +10 percentage points detect, Elite name prefix (flagged)"
-  boss_scaling: "replace level scalar: L5 3x HP/2x ATK; L10 2x/2x; L15 4x HP; L20 3x/3x"
+  boss_scaling: "replace level scalar with table multipliers (L5 3x HP/2x ATK; L10 2x/2x; L15 4x HP; L20 3x/3x), then apply the hero tier multiplier (flagged)"
   detection: "non-dwarf 1-10%, dwarf 75%; shared party knowledge; local avoidance"
   path_priorities: {monster: -1.0, nothing: -0.1, trap: -0.1, baited_monster: 0.2}
   path_rule: "enter-room cost = 1 - priority; living baited monster (item or innate Mimic lure) overrides monster; lower total wins; ties lowest room id; route chosen at raid start"
@@ -1715,7 +1732,8 @@ decisions:
   - "no Rebirth; Souls unlock options only; the Souls tab uses a session-wide vault that gates direct stock rows (rows/costs flagged) and never sells flat power or Buy Egg; seed card shares the run seed"
   - "L20 win when the final boss is downed; an escaped final boss keeps L20 retryable; Souls award on win or loss, carry across session runs, and show in the HUD (formula flagged)"
   - "hero names reused by same-class heroes; no rivals"
-  - "kill bounty 10g x hero level; theft 7g x hero level; breach = spawned wave"
+  - "hero late-game retune (flagged from human playtest): keep base x(1+0.08*(L-3)); multiply HP/ATK by tier x1.10 at L6-10, x1.50 at L11-19, x1.75 at L20; bosses take the tier after table multipliers; L10 shares the early tier"
+  - "kill bounty 10g x hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft stays 7g x hero level; breach = spawned wave"
   - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g"
   - "combat modules: all opt-in and off by default; armor_pierce is the only shipped M9 module; confirmed rows live in data/combat/armor_pierce.json; base tables are never rewritten; other §16.2 modules stay off/unshipped"

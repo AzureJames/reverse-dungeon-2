@@ -3,8 +3,9 @@ extends RefCounted
 
 ## One hero instance in a raid. The base §10 archetype statline lives in
 ## [constant ARCHETYPES]; level scaling is applied at spawn (HP and ATK only),
-## never mid-raid. Bosses replace the level scalar with the multipliers named in
-## the §10 level table.
+## never mid-raid. Non-bosses get the §10 level scalar times a tier multiplier;
+## bosses replace the level scalar with the §10 table multipliers and then get
+## the same tier multiplier on top (all first-pass numbers, flagged §17).
 
 enum State { SPAWN, ADVANCE, FIGHT, FLEE, FETCH_KEY, LOOT, EXIT, DOWNED }
 ## Monster and egg instance ids both start at 1, so targeting carries its kind.
@@ -14,6 +15,13 @@ const MAX_LEVEL: int = 20
 ## L1-3 are the onboarding window: base stats, no level scalar (§6.2).
 const ONBOARDING_LAST_LEVEL: int = 3
 const SCALE_PER_LEVEL: float = 0.08
+## Additional HP/ATK multipliers layered on the level scalar after a human
+## playtest. L10 shares the L6-10 step (flagged for confirmation §17).
+const TIER_EARLY_LAST_LEVEL: int = 10
+const TIER_MID_LAST_LEVEL: int = 19
+const TIER_EARLY_MULTIPLIER: float = 1.10
+const TIER_MID_MULTIPLIER: float = 1.50
+const TIER_FINAL_MULTIPLIER: float = 1.75
 
 const PEASANT: String = "h1"
 const FIGHTER: String = "h2"
@@ -113,8 +121,8 @@ static func peasant(p_level: int = 1) -> HeroState:
 
 
 ## Builds one hero from its §10 base statline. [param p_level] applies the
-## onboarding scalar to HP and ATK; attack speed, move speed, and detect never
-## scale (§10).
+## onboarding scalar and tier multiplier to HP and ATK; attack speed, move
+## speed, and detect never scale (§10).
 static func archetype(def_id: String, p_level: int = 1) -> HeroState:
 	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
 	var stats: Dictionary = ARCHETYPES.get(def_id, {})
@@ -140,8 +148,9 @@ static func archetype(def_id: String, p_level: int = 1) -> HeroState:
 
 
 ## Builds a named boss from an archetype. Bosses use the base statline times
-## their table multipliers instead of the level scalar (§10); `p_level` still
-## drives theft and bounty.
+## their table multipliers instead of the level scalar, then take the level's
+## tier multiplier on top (§10, flagged §17); `p_level` still drives theft and
+## bounty.
 static func boss(
 	def_id: String,
 	p_level: int,
@@ -153,18 +162,35 @@ static func boss(
 	hero.level = clampi(p_level, 1, MAX_LEVEL)
 	hero.is_boss = true
 	hero.display_name = title if not title.is_empty() else "%s Boss" % hero.display_name
-	hero.max_hp = maxi(1, roundi(float(hero.max_hp) * hp_multiplier))
+	var tier: float = tier_multiplier_for(hero.level)
+	hero.max_hp = maxi(1, roundi(float(hero.max_hp) * hp_multiplier * tier))
 	hero.hp = hero.max_hp
-	hero.attack = maxi(1, roundi(float(hero.attack) * attack_multiplier))
+	hero.attack = maxi(1, roundi(float(hero.attack) * attack_multiplier * tier))
 	return hero
 
 
-## HP/ATK multiplier for a level: 1.0 through L3, then +8% per level from L4.
+## HP/ATK multiplier for a level: 1.0 through L3, then +8% per level from L4,
+## times the retuned tier multiplier from L6 on (first pass, flagged §17).
 static func scale_for(p_level: int) -> float:
 	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
 	if clamped_level <= ONBOARDING_LAST_LEVEL:
 		return 1.0
-	return 1.0 + SCALE_PER_LEVEL * float(clamped_level - ONBOARDING_LAST_LEVEL)
+	var base_scale: float = 1.0 + SCALE_PER_LEVEL * float(clamped_level - ONBOARDING_LAST_LEVEL)
+	return base_scale * tier_multiplier_for(clamped_level)
+
+
+## Extra HP/ATK multiplier layered on the base level scalar. The playtest gaps
+## were 10% at L6-9, 50% at L11-19, and 75% at L20; L10 shares the early tier
+## because it is the boss step between them (flagged for confirmation §17).
+static func tier_multiplier_for(p_level: int) -> float:
+	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
+	if clamped_level <= 5:
+		return 1.0
+	if clamped_level <= TIER_EARLY_LAST_LEVEL:
+		return TIER_EARLY_MULTIPLIER
+	if clamped_level <= TIER_MID_LAST_LEVEL:
+		return TIER_MID_MULTIPLIER
+	return TIER_FINAL_MULTIPLIER
 
 
 func is_alive() -> bool:

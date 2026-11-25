@@ -16,8 +16,8 @@ camera, and priority-weighted hero routing (now with per-archetype strategies:
 peasant/dwarf avoid, fighter seeks guards, wizard rolls a seeded random route,
 cleric follows a party member). The wave slice adds all five hero
 archetypes, L1-L5 scripted parties, bosses at 5/10/15/20, and RESULTS→BUILD level
-advancement. M3 adds the Hoard economy: linear
-`10g x hero level` kill bounties paid into the same pile as theft, an empty-Hoard
+advancement. M3 adds the Hoard economy: kill bounties paid into the same pile as
+theft (`10g x level` through L7, then `5g x level` from L8, flagged), an empty-Hoard
 loss at any level, and a level-3+ strict-majority breach loss over the spawned
 wave (currently disabled in the build by directive, kept commented); checks run
 at raid end. RESULTS holds for 1 s, fades for 2 s, and returns to the same
@@ -333,7 +333,10 @@ Sidebar (Panel)
 	└── TabWipe           ← thin gold band + incoming-tab fade (presentation-only, click-through)
 ```
 
-Exactly one stock list is visible at a time. A tab press swaps the visible list
+Exactly one stock list is visible at a time. The monster roster scroll returns
+to the top on sidebar init and whenever the popup reopens on BUILD via
+`hud.scroll_monster_tab_to_top()`; an already-open BUILD keeps the player's
+position. A tab press swaps the visible list
 immediately, then `hud.gd` sweeps a thin gold `TabWipe` across the sidebar while
 the incoming list fades up; rapid re-switches restore every list to full alpha
 first. Stock buttons and monster rows also tween up 2px with a warm gold edge
@@ -825,8 +828,11 @@ without stepping the sim.
 `GameState.start_raid()` runs `RoomValidator.board_errors`, builds the level
 wave from `WaveSpawner` (L1 = two peasants through L5 = peasant boss + two
 fighters, then an L6-L20 preview), and steps `RaidSim` from
-`dungeon_controller._process` at 30 Hz. `LootSystem` reads `theft_per_hero_level`
-and `bounty_per_hero_level` from `economy.json`; a hero that survives the route
+`dungeon_controller._process` at 30 Hz. `HeroState.scale_for()` layers the
+flagged late tier multiplier on the base `+8%`/level HP/ATK scalar (bosses take
+it after their table multipliers). `LootSystem` reads `theft_per_hero_level`,
+`bounty_per_hero_level`, `bounty_reduced_from_level`, and
+`late_bounty_per_hero_level` from `economy.json`; a hero that survives the route
 loots and exits on the arrival tick, and a downed hero pays its bounty into the
 same pile. RESULTS→BUILD calls `DungeonRun.advance_level()` (capped at 20) behind
 the fade and returns straight to placement at the new level. `RaidSim` resolves
@@ -956,6 +962,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override and innate Mimic lure, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, circle × bar ultimate with seeded 20–30 tick circle, 0.5 s still-lead-in (ignored taps, empty ring), band edges, halfway cue, too-late timeout, 0.6 s parked preview, lapse + determinism, bar-only single ult without a circle roll) + `tests/test_m2_scene.gd` (data load + regen values, full 12-monster roster with Buy Monster/Buy Egg rows, four tabs/no EGGS tab, Dragon Whelp Buy Egg only, placement HUD, combat, two-tap peak × perfect ultimate, results→BUILD slime split/full-HP restore, roaming bat placement) |
 | Hero strategies (shipped) | `tests/test_hero_strategy.gd` (archetype strategy rows incl. dwarf=peasant and boss inheritance, `seek` free monster entry flips an equal-length route onto the guard, seeded wizard walk bounded to shortest+4 with corridor/blocked-edge validity, cleric copies the leader or rolls random when alone, RaidSim assigns per-hero routes) |
 | Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows with stat/description footers, 32px nearest-filtered CC0 icons left of monster footers and right-justified on trap/item/lock cards, placement spending, START NEXT WAVE starts the raid directly) |
+| Store scroll reset (shipped) | `tests/test_store_scroll_top_scene.gd` (monster roster starts at the top, reopens at the top after RAID -> BUILD, an already-open BUILD keeps the player's scroll position) |
 | Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only forged SELL button on monster/trap/corridor hover, token/glyph/gap click pins it, button click refunds 50% base price with 1g floor, disabled cut-edge corridor, item loss, eggs non-sellable, no affordance in RAID) |
 | Item equip flow (shipped) | `tests/test_item_equip_scene.gd` (monster -> item and item -> monster both buy + equip on that exact monster, selection ring/pinned SELL, one-item limit, armed card repeats, room-click fallback, pick clears on phase change/new run, prices unchanged) |
 | Corridor sprite (shipped) | `tests/test_corridor_sprite_scene.gd` (one sprite per graph corridor including the free starting L; no baked connector tiles remain and the Hoard is still reachable; side-by-side 3-row and stacked 2-row lintel variants snapped to the tile grid; gold purchase streak only on bought links; sale removes just that sprite; new run clears bought sprites) |

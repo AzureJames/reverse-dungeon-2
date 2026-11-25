@@ -64,16 +64,25 @@ func _test_seeded_draws() -> void:
 func _test_fixed_bosses() -> void:
 	var l10: Array[HeroState] = WaveSpawnerScript.spawn_for_level(10, 31337)
 	_check(l10[0].display_name == "Fighter Boss", "L10 always opens on the fighter boss")
-	_check(l10[0].max_hp == 90 and l10[0].attack == 10, "the L10 boss keeps 2x HP / 2x ATK")
+	_check(
+		l10[0].max_hp == 99 and l10[0].attack == 11,
+		"the L10 boss keeps 2x HP / 2x ATK plus the early tier"
+	)
 	_check(_boss_count(l10) == 1, "L10 has exactly one boss")
 
 	var l15: Array[HeroState] = WaveSpawnerScript.spawn_for_level(15, 31337)
 	_check(l15[0].display_name == "Dwarf Boss", "L15 always opens on the dwarf boss")
-	_check(l15[0].max_hp == 260 and l15[0].attack == 4, "the L15 boss keeps 4x HP")
+	_check(
+		l15[0].max_hp == 390 and l15[0].attack == 6,
+		"the L15 boss keeps 4x HP plus the mid tier"
+	)
 
 	var l20: Array[HeroState] = WaveSpawnerScript.spawn_for_level(20, 31337)
 	_check(l20[0].display_name == "Wizard Final Boss", "L20 always opens on the final boss")
-	_check(l20[0].max_hp == 54 and l20[0].attack == 30, "the final boss keeps 3x HP / 3x ATK")
+	_check(
+		l20[0].max_hp == 95 and l20[0].attack == 53,
+		"the final boss keeps 3x HP / 3x ATK plus the final tier"
+	)
 	_check(_boss_count(l20) == 1, "L20 has exactly one boss")
 	for seed_candidate in range(0, 12):
 		var wave: Array[HeroState] = WaveSpawnerScript.spawn_for_level(20, seed_candidate)

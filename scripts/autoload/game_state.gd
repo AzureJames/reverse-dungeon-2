@@ -154,10 +154,24 @@ func start_raid() -> bool:
 		push_error("GameState: economy data has no bounty_per_hero_level.")
 		last_error = "Bounty data is missing from economy.json."
 		return false
+	var bounty_reduced_from_level: int = DataDB.get_bounty_reduced_from_level()
+	if bounty_reduced_from_level < 1:
+		push_error("GameState: economy data has no bounty_reduced_from_level.")
+		last_error = "Bounty growth data is missing from economy.json."
+		return false
+	var late_bounty_per_level: int = DataDB.get_late_bounty_per_hero_level()
+	if late_bounty_per_level < 0:
+		push_error("GameState: economy data has no late_bounty_per_hero_level.")
+		last_error = "Late bounty data is missing from economy.json."
+		return false
 	var heroes: Array[HeroState] = WaveSpawner.spawn_for_level(run.level, run.run_seed)
 	raid = RaidSim.new(
-		graph, run, LootSystem.new(theft_per_level, bounty_per_level), heroes,
-		combat_modules
+		graph, run,
+		LootSystem.new(
+			theft_per_level, bounty_per_level,
+			bounty_reduced_from_level, late_bounty_per_level
+		),
+		heroes, combat_modules
 	)
 	raid.raid_finished.connect(_on_raid_finished)
 	raid.hero_downed.connect(_on_hero_downed)

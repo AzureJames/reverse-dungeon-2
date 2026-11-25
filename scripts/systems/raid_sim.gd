@@ -739,8 +739,9 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 		_down_hero(target)
 
 
-## A downed hero pays `10g x hero level` into the Hoard. Bounty income lands in
-## the same tick as the kill, so it can cover theft from the same raid.
+## A downed hero pays its tapered bounty into the Hoard (§6, L8+ flagged).
+## Bounty income lands in the same tick as the kill, so it can cover theft from
+## the same raid.
 func _down_hero(hero: HeroState) -> void:
 	if _downed_hero_ids.has(hero.id):
 		return

@@ -1,10 +1,10 @@
 extends SceneTree
 
 ## Headless M3 acceptance check: the Hoard economy. Killing a hero pays a
-## `10g x hero level` bounty into the same pile, a looting hero still takes
-## `7g x hero level`, and a clean escape pays nothing. The run-ending rules
-## (hoard empty; the breach rule is currently disabled) are checked in
-## `test_m3_scene.gd`.
+## bounty into the same pile (`10g x level` through L7, then `5g x level` from
+## L8, flagged §17), a looting hero still takes `7g x hero level`, and a clean
+## escape pays nothing. The run-ending rules (hoard empty; the breach rule is
+## currently disabled) are checked in `test_m3_scene.gd`.
 ## Run: godot --headless --path . --script res://tests/test_m3.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -30,6 +30,14 @@ func _run() -> void:
 	if data != null:
 		_check(data.get_theft_per_hero_level() == 7, "economy theft is 7g per hero level")
 		_check(data.get_bounty_per_hero_level() == 10, "economy bounty is 10g per hero level")
+		_check(
+			data.get_bounty_reduced_from_level() == 8,
+			"economy bounty growth drops from L8"
+		)
+		_check(
+			data.get_late_bounty_per_hero_level() == 5,
+			"economy late bounty grows 5g per hero level"
+		)
 	_test_bounty_math()
 	_test_combat_bounty()
 	_test_escape_pays_nothing()
@@ -39,11 +47,13 @@ func _run() -> void:
 
 func _test_bounty_math() -> void:
 	var run = DungeonRunScript.new(0, 100)
-	var loot = LootSystemScript.new(7, 10)
+	var loot = LootSystemScript.new(7, 10, 8, 5)
 	_check(loot.theft_for(1) == 7, "a level-1 theft is 7g")
 	_check(loot.bounty_for(1) == 10, "a level-1 bounty is 10g")
 	_check(loot.bounty_for(5) == 50, "a level-5 bounty is 50g")
-	_check(loot.bounty_for(20) == 200, "a level-20 bounty is 200g")
+	_check(loot.bounty_for(7) == 70, "bounty growth is linear through L7")
+	_check(loot.bounty_for(8) == 75, "the bounty growth drops from L8")
+	_check(loot.bounty_for(20) == 135, "a level-20 bounty is 135g")
 	_check(loot.pay_bounty(run, 2) == 20, "pay_bounty returns the earned gold")
 	_check(run.gold == 120, "the bounty lands in the hoard")
 	_check(loot.pay_bounty(run, 0) == 0, "a level-0 bounty pays nothing")
@@ -131,7 +141,7 @@ func _defs() -> Dictionary:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M3 logic checks passed (hoard theft, linear bounties, escape pays nothing).")
+		print("M3 logic checks passed (hoard theft, tapered bounties, escape pays nothing).")
 		quit(0)
 	else:
 		push_error("M3 logic checks failed: %d" % _failures)
