@@ -101,11 +101,11 @@ func _run() -> void:
 		"good bar reads 3.45x a normal attack"
 	)
 	_check(UltimateFx.verdict_text("miss", 2.5) == "MISS", "a miss has no multiplier")
-	#_check(
-		#VfxLayer.circle_result_text("peak") == "CIRCLE PEAK x2.5"
-			#and VfxLayer.circle_result_text("late") == "CIRCLE TOO LATE x1",
-		#"the circle stamp names its own band instead of the final verdict"
-	#)
+	_check(
+		VfxLayer.circle_result_text("peak") == "PERFECT! x2.5"
+			and VfxLayer.circle_result_text("late") == "TOO LATE",
+		"the circle stamp names its own band instead of the final verdict"
+	)
 	_check(
 		VfxLayer.circle_result_color("peak").g > 0.9
 			and VfxLayer.circle_result_color("late").g < 0.2,
@@ -161,32 +161,66 @@ func _run() -> void:
 	# 8. The controller maps the bus event to VFX + a presentation-only hold.
 	var gold_before: int = state.run.gold
 	var phase_before: int = state.phase
+	# Freeze the camera so a scripted pan can verify that result stamps re-anchor
+	# to the viewport centre instead of drifting with a world-space room point.
+	var camera: Camera2D = dungeon.get_node_or_null("Camera2D")
+	if camera != null:
+		camera.set_process(false)
 	# Result timing: the verdict stamp is resolution-only. Ready/circle events
 	# never paint a result over the live ring.
 	bus.emit_signal("ultimate_ready", 1)
 	bus.emit_signal("ultimate_circle_resolved", 1, "peak", 2.5)
-	_check(_find_label(scene_vfx, "PERFECT!") == null, "no verdict while the ring is live")
-	var circle_result = _find_label(scene_vfx, "CIRCLE PEAK x2.5")
+	_check(
+		_find_label(scene_vfx, "PERFECT! 5.25x") == null,
+		"no verdict while the ring is live"
+	)
+	var circle_result = _find_label(scene_vfx, "PERFECT! x2.5")
 	_check(circle_result != null, "the circle resolution spawns its own result stamp")
 	if circle_result != null:
+		var expected_circle: Vector2 = (
+			VfxLayer.center_local(scene_vfx) + VfxLayer.CIRCLE_RESULT_OFFSET
+		)
 		_check(
-			circle_result.position == (
-				state.graph.room_center_px(1) + VfxLayer.CIRCLE_RESULT_OFFSET
-			),
-			"the circle result sits off to the side of the room"
+			is_equal_approx(circle_result.position.x, expected_circle.x)
+				and is_equal_approx(circle_result.position.y, expected_circle.y),
+			"the circle result sits at the viewport centre"
 		)
 		_check(
 			int(circle_result.get_theme_constant("outline_size")) == 3,
 			"the circle result keeps the shared hard outline"
 		)
+		if camera != null:
+			camera.position += Vector2(48.0, 0.0)
+			await process_frame
+			var panned_center: Vector2 = VfxLayer.center_local(scene_vfx)
+			_check(
+				is_equal_approx(
+					circle_result.position.x,
+					panned_center.x + VfxLayer.CIRCLE_RESULT_OFFSET.x
+				),
+				"the circle result stays centred while the RAID camera pans"
+			)
 	bus.emit_signal("ultimate_resolved", 1, "perfect", 41)
-	var verdict = _find_label(scene_vfx, "PERFECT!")
+	var verdict = _find_label(scene_vfx, "PERFECT! 5.25x")
 	_check(verdict != null, "the verdict stamp appears on resolution")
 	_check(
-		_find_label(scene_vfx, "CIRCLE PEAK x2.5") != null,
+		_find_label(scene_vfx, "PERFECT!") == null,
+		"no bare medieval verdict copy remains beside the multiplier"
+	)
+	_check(
+		_find_label(scene_vfx, "PERFECT! x2.5") != null,
 		"the circle result stays up independently while the bar verdict lands"
 	)
 	if verdict != null:
+		var expected_verdict: Vector2 = (
+			VfxLayer.center_local(scene_vfx)
+				+ VfxLayer.verdict_offset("PERFECT! 5.25x", 22)
+		)
+		_check(
+			is_equal_approx(verdict.position.x, expected_verdict.x)
+				and is_equal_approx(verdict.position.y, expected_verdict.y),
+			"the bar verdict stamps at the viewport centre"
+		)
 		_check(
 			int(verdict.get_theme_constant("outline_size")) == 3,
 			"the verdict stamp keeps its hard outline"
@@ -197,6 +231,24 @@ func _run() -> void:
 			),
 			"the verdict outline is opaque"
 		)
+	# One large medieval stamp owns the whole double-ULT multiplier; no separate
+	# small fallback-font caption is drawn over it.
+	var merged_vfx := VfxLayer.new()
+	root.add_child(merged_vfx)
+	merged_vfx.spawn_verdict("perfect", 2.5)
+	var merged = _find_label(merged_vfx, "PERFECT! 13.13x")
+	_check(merged != null, "the large verdict absorbs the double-ULT multiplier")
+	if merged != null:
+		_check(
+			merged.get_theme_font("font") == VfxLayer.FONT,
+			"the merged verdict keeps the medieval face"
+		)
+		_check(
+			int(merged.get_theme_font_size("font_size")) == 22,
+			"the merged verdict keeps the large size"
+		)
+	if camera != null:
+		camera.set_process(true)
 	_check(_find_burst(scene_vfx) != null, "ultimate_resolved spawns a burst")
 	_check(_find_vignette(scene_vfx) != null, "ultimate_resolved spawns a vignette")
 	_check(controller.get("_ult_freeze_frames") == 2, "perfect arms a two-frame hold")
@@ -223,7 +275,7 @@ func _run() -> void:
 
 	# 10. Transient effects free themselves after their short lifetimes.
 	await create_timer(1.0).timeout
-	_check(_find_label(scene_vfx, "CIRCLE PEAK x2.5") == null, "the circle result frees itself")
+	_check(_find_label(scene_vfx, "PERFECT! x2.5") == null, "the circle result frees itself")
 	_check(_find_burst(layer) == null, "the burst frees itself")
 	_check(_find_vignette(layer) == null, "the vignette effect frees itself")
 	_check(_find_burst(layer_miss) == null, "the miss burst path stays empty")

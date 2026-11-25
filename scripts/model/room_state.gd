@@ -86,7 +86,9 @@ func has_living_defenders() -> bool:
 	return has_living_monsters() or has_living_eggs()
 
 
-## True when a living, settled monster in this room holds hero bait (§8).
+## True when a living monster in this room lures heroes: innate (Mimic) or via
+## the hero-bait item (§8, §10). Route scoring reads this at raid start; the view
+## additionally hides the shimmer while a roaming holder is in flight.
 func has_baited_monster() -> bool:
 	for monster in living_monsters():
 		if monster.is_baited():

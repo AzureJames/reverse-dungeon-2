@@ -86,6 +86,12 @@ func _run() -> void:
 	_check(data.get_monster_def("slime").regen == 1.0, "slime regenerates 1 HP/s")
 	_check(data.get_monster_def("zombie").regen == 3.5, "zombie regenerates 3.5 HP/s")
 	_check(data.get_monster_def("bat").regen == 1.0, "bat regenerates 1 HP/s")
+	_check(data.get_monster_def("mimic").draws_heroes, "the mimic carries an innate lure")
+	var innate_lures: int = 0
+	for def_id in defs:
+		if data.get_monster_def(str(def_id)).draws_heroes:
+			innate_lures += 1
+	_check(innate_lures == 1, "only the mimic lures by default")
 	var weak_ult_ids: Array[String] = ["slime", "bat", "goblin"]
 	for def_id in defs:
 		var weak: bool = weak_ult_ids.has(str(def_id))
@@ -222,7 +228,7 @@ func _run() -> void:
 		str(state.raid.last_circle.get("circle_band", "")) == RhythmUltimateScript.CIRCLE_PEAK,
 		"a peak tap is recorded"
 	)
-	_check("PEAK" in status_label.text, "the HUD reports the circle multiplier")
+	_check("PERFECT! x2.5" in status_label.text, "the HUD reports the circle multiplier")
 	raid_view.queue_redraw()
 	await process_frame  # draw the parked preview once while the sim is paused
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
@@ -237,7 +243,7 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.raid.ultimate.perfects == 1, "a click at the centre lands the perfect band")
 	_check(not bool(hud.get("_tutorials_paused")), "the resolution releases waiting hints")
-	_check("PERFECT!" in status_label.text, "the HUD reports the perfect")
+	_check("PERFECT! 13.13x" in status_label.text, "the HUD reports the perfect")
 	_check("13.13x" in status_label.text, "the HUD reports the total ULT multiplier")
 	_check(
 		int(state.raid.last_ultimate.get("damage", 0)) == 79,

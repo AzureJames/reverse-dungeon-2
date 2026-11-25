@@ -218,6 +218,23 @@ func step() -> void:
 	_check_finished()
 
 
+## Advances only the deterministic ULT clock while the timing minigame owns
+## screen centre. Heroes, traps, regen, monsters, theft/bounty, and finish
+## checks stay frozen; taps still resolve through [method tap_ultimate], so the
+## ring/bar can finish without any movement or combat happening behind it.
+func step_ultimate_only() -> void:
+	if _finished or not is_ultimate_active():
+		return
+	tick += 1
+	_advance_ultimate()
+
+
+## True while a circle, parked preview, or timing bar is live. The controller
+## uses this to freeze movement/damage without freezing the minigame itself.
+func is_ultimate_active() -> bool:
+	return ultimate != null and ultimate.active_room() >= 0
+
+
 func is_finished() -> bool:
 	return _finished
 

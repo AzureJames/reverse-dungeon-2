@@ -38,14 +38,19 @@ const DEPLOY_ARROW_LIFETIME: float = 0.5
 const DEPLOY_ARROW_DOTS: int = 10
 const DEPLOY_ARROW_LIFT: float = 26.0
 const DEPLOY_ARROW_COLOR: Color = Color(1.0, 0.86, 0.36, 1.0)
-## The circle tap gets its own side stamp before the bar verdict, so the first
-## multiplier reads as its own result instead of vanishing into the ring. Kept
-## above-right of the room, clear of the ring/bar labels and the final verdict.
+## The circle tap gets its own stamp before the bar verdict, so the first
+## multiplier reads as its own result instead of vanishing into the ring. It sits
+## just above the viewport-centre ring/bar, clear of the later verdict stamp.
 const CIRCLE_RESULT_SIZE: int = 15
 const CIRCLE_RESULT_WIDTH: float = 120.0
-const CIRCLE_RESULT_OFFSET: Vector2 = Vector2(-8.0, -72.0)
+const CIRCLE_RESULT_OFFSET: Vector2 = Vector2(-CIRCLE_RESULT_WIDTH * 0.5, -72.0)
 const CIRCLE_RESULT_RISE: float = 10.0
 const CIRCLE_RESULT_LIFETIME: float = 0.95
+## Final verdict uses the same screen-centre anchor, centred by measured text
+## width so every medieval verdict, including the long total-multiplier copy,
+## lines up.
+const VERDICT_RISE: float = 14.0
+const VERDICT_OFFSET_Y: float = -26.0
 ## ULT hit flourish: a style-driven sweeping arc plus a screen-edge vignette.
 ## Both are transient and driven entirely by UltimateFx data + timing bands.
 const ULTIMATE_BURST_LIFETIME: float = 0.55
@@ -73,6 +78,28 @@ const RESTORE_SWEEP_COLOR: Color = Color(0.48, 1.0, 0.55, 1.0)
 
 var _fade_mote_layers: Array[Node] = []
 var _board_reveal_fx: BoardRevealFx = null
+
+
+## Shared viewport-centre anchor for the ULT minigame and its result stamps.
+## Converting the visible midpoint through the CanvasItem's canvas transform
+## keeps overlays pinned to the screen while the RAID camera follows heroes or
+## shakes, without either view copying camera maths. Presentation-only.
+static func center_local(canvas_item: CanvasItem) -> Vector2:
+	if canvas_item == null or not is_instance_valid(canvas_item):
+		return Vector2.ZERO
+	var viewport: Viewport = canvas_item.get_viewport()
+	if viewport == null:
+		return Vector2.ZERO
+	var screen_center: Vector2 = viewport.get_visible_rect().get_center()
+	return canvas_item.get_global_transform_with_canvas().affine_inverse() * screen_center
+
+
+## Top-left offset that centres a short verdict string on the screen anchor.
+static func verdict_offset(text: String, font_size: int) -> Vector2:
+	var extent: Vector2 = FONT.get_string_size(
+		text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
+	)
+	return Vector2(-extent.x * 0.5, VERDICT_OFFSET_Y)
 
 
 ## Spawns a floating damage number above a world-space hit. `source` selects
@@ -106,9 +133,10 @@ func spawn_damage(world_position: Vector2, amount: int, source: String) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
-## Pure copy/palette for the circle's own result stamp. It says "CIRCLE" so it
-## never reads as the final bar verdict, and reuses RaidView's band colours so
-## the stamp matches the ring that was just tapped.
+## Pure copy/palette for the circle's own result stamp. It reuses the committed
+## band label from RhythmUltimate (e.g. "PERFECT! x2.5" or "TOO LATE") and the
+## ring's band colour; its screen-centre placement and short life keep it
+## distinct from the later total-multiplier verdict.
 static func circle_result_text(band: String) -> String:
 	return "%s" % RhythmUltimate.circle_label(band)
 
@@ -117,10 +145,23 @@ static func circle_result_color(band: String) -> Color:
 	return UltimateFx.circle_color(band)
 
 
-## Off-to-the-side result for the first (circle) tap, held through the parked
+## Keeps a result stamp pinned to the viewport centre while its tween rises.
+## Recomputing the anchor every frame means a RAID camera pan or shake cannot
+## leave the stamp behind. Presentation-only.
+func _place_screen_label(
+	label: Label, offset: Vector2, rise: float, progress: float
+) -> void:
+	if not is_instance_valid(label):
+		return
+	label.position = (
+		center_local(self) + offset + Vector2(0.0, -rise * clampf(progress, 0.0, 1.0))
+	)
+
+
+## Screen-centre result for the first (circle) tap, held through the parked
 ## preview and briefly into the bar sweep. The later bar verdict is a separate
 ## stamp, so the two multipliers read independently. Presentation-only.
-func spawn_circle_result(world_position: Vector2, band: String) -> void:
+func spawn_circle_result(band: String) -> void:
 	var label: Label = _make_label(
 		circle_result_text(band), circle_result_color(band), CIRCLE_RESULT_SIZE
 	)
@@ -128,7 +169,7 @@ func spawn_circle_result(world_position: Vector2, band: String) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.size = Vector2(CIRCLE_RESULT_WIDTH, 24.0)
-	label.position = world_position + CIRCLE_RESULT_OFFSET
+	label.position = center_local(self) + CIRCLE_RESULT_OFFSET
 	label.scale = Vector2(0.82, 0.82)
 	_add_label(label)
 
@@ -137,8 +178,11 @@ func spawn_circle_result(world_position: Vector2, band: String) -> void:
 	tween.tween_property(
 		label, "scale", Vector2(1.0, 1.0), 0.12
 	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(
-		label, "position:y", label.position.y - CIRCLE_RESULT_RISE, CIRCLE_RESULT_LIFETIME
+	tween.tween_method(
+		func(progress: float) -> void: _place_screen_label(
+			label, CIRCLE_RESULT_OFFSET, CIRCLE_RESULT_RISE, progress
+		),
+		0.0, 1.0, CIRCLE_RESULT_LIFETIME
 	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(
 		label, "modulate:a", 0.0, 0.45
@@ -146,33 +190,32 @@ func spawn_circle_result(world_position: Vector2, band: String) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
-## Spawns a big verdict stamp over a room when the rhythm ultimate resolves.
-## Presentation-only: the sim has already applied damage and recorded the band.
-func spawn_verdict(world_position: Vector2, band: String) -> void:
-	var text: String = ""
+## Spawns the one big verdict stamp at the viewport centre when the rhythm
+## ultimate resolves. Its medieval copy already carries the whole ULT multiplier
+## (base x circle x bar), so no second small caption is drawn. Presentation-only:
+## the sim has already applied damage and recorded the band.
+func spawn_verdict(band: String, circle_multiplier: float = 1.0) -> void:
 	var color: Color = DAMAGE_COLOR
 	var font_size: int = 18
 	match band:
 		"perfect":
-			text = "PERFECT!"
 			color = ULTIMATE_COLOR
 			font_size = 22
 		"good":
-			text = "GOOD"
 			color = TRAP_COLOR
 			font_size = 19
 		"baseline":
-			text = "HIT"
 			color = Color(0.92, 0.92, 0.86, 1.0)
 			font_size = 16
 		"miss":
-			text = "MISS"
 			color = Color(0.72, 0.72, 0.76, 1.0)
 			font_size = 18
 		_:
 			return
+	var text: String = UltimateFx.verdict_text(band, circle_multiplier)
 	var label: Label = _make_label(text, color, font_size)
-	label.position = world_position + Vector2(-20.0, -26.0)
+	var offset: Vector2 = verdict_offset(text, font_size)
+	label.position = center_local(self) + offset
 	label.scale = Vector2(0.7, 0.7)
 	_add_label(label)
 
@@ -182,9 +225,12 @@ func spawn_verdict(world_position: Vector2, band: String) -> void:
 		Tween.TRANS_BACK
 	).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "scale", Vector2(1.0, 1.0), 0.18).set_delay(0.12)
-	tween.tween_property(label, "position:y", label.position.y - 14.0, 0.85).set_trans(
-		Tween.TRANS_CUBIC
-	).set_ease(Tween.EASE_OUT)
+	tween.tween_method(
+		func(progress: float) -> void: _place_screen_label(
+			label, offset, VERDICT_RISE, progress
+		),
+		0.0, 1.0, 0.85
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, 0.85).set_delay(0.15).set_ease(
 		Tween.EASE_IN
 	)

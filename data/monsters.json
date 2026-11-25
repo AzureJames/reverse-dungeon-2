@@ -127,6 +127,7 @@
 	  "cost": 110,
 	  "regen": 1.5,
 	  "single_ult": false,
+	  "draws_heroes": true,
 	  "desc": "Lures heroes then attacks."
 	},
 	{

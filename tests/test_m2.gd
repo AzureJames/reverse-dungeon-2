@@ -46,7 +46,7 @@ func _initialize() -> void:
 
 func _test_roster_and_windows() -> void:
 	var defs: Dictionary = _defs()
-	_check(defs.size() == 5, "the test roster has five monsters")
+	_check(defs.size() == 6, "the test roster has six monsters")
 	var slime: MonsterDef = defs["slime"]
 	var skeleton: MonsterDef = defs["skeleton"]
 	_check(slime.max_hp == 25 and slime.attack == 3 and slime.cost == 15, "slime statline")
@@ -106,18 +106,26 @@ func _test_roster_and_windows() -> void:
 	_check(RhythmUltimateScript.circle_band_for(0.75) == RhythmUltimateScript.CIRCLE_STRONG, "75% is 2x")
 	_check(RhythmUltimateScript.circle_band_for(0.949) == RhythmUltimateScript.CIRCLE_STRONG, "75-95% is 2x")
 	_check(RhythmUltimateScript.circle_band_for(0.95) == RhythmUltimateScript.CIRCLE_PEAK, "95% is 2.5x")
-	_check(RhythmUltimateScript.circle_band_for(0.99) == RhythmUltimateScript.CIRCLE_PEAK, "95-99% is 2.5x")
+	_check(
+		RhythmUltimateScript.circle_band_for(0.999) == RhythmUltimateScript.CIRCLE_PEAK,
+		"the green peak pays 2.5x right up to the late boundary"
+	)
 	_check(RhythmUltimateScript.circle_band_for(1.0) == RhythmUltimateScript.CIRCLE_LATE, "100% is too late")
 	_check(
 		RhythmUltimateScript.circle_multiplier_for(RhythmUltimateScript.CIRCLE_LATE) == 1.0,
 		"a late circle still gives the 1x baseline"
 	)
 	_check(
-		RhythmUltimateScript.circle_label(RhythmUltimateScript.CIRCLE_PEAK) == "PEAK x2.5",
-		"the circle label carries its multiplier"
+		RhythmUltimateScript.circle_label(RhythmUltimateScript.CIRCLE_PEAK) == "PERFECT! x2.5"
+			and RhythmUltimateScript.circle_label(RhythmUltimateScript.CIRCLE_LATE) == "TOO LATE",
+		"the circle labels keep the committed band copy"
 	)
-	_check(RhythmUltimateScript.perfect_half_ticks(15) == 6, "chaff perfect window is wide")
-	_check(RhythmUltimateScript.perfect_half_ticks(35) == 3, "mid perfect window is narrower")
+	_check(
+		int(RhythmUltimateScript.PERFECT_WINDOW_MS["chaff"]) == 200,
+		"the easy chaff perfect window is halved"
+	)
+	_check(RhythmUltimateScript.perfect_half_ticks(15) == 3, "chaff perfect half is 3 ticks")
+	_check(RhythmUltimateScript.perfect_half_ticks(35) == 3, "mid perfect window is unchanged")
 	_check(RhythmUltimateScript.perfect_half_ticks(110) == 1, "elite perfect window is narrow")
 	_check(RhythmUltimateScript.good_half_ticks(15) == 12, "chaff good band")
 	_check(RhythmUltimateScript.good_half_ticks(35) == 7, "mid good band")
@@ -132,6 +140,34 @@ func _test_placement_and_caps() -> void:
 	_check(not build.last_error.is_empty(), "fixed-room refusal explains itself")
 	_check(not build.place_monster(3, "slime"), "a sealed room cannot hold a monster")
 	_check(run.gold == 120, "refused placements cost nothing")
+
+	# A room can stay unlocked after its last corridor is sold, but isolation
+	# must still refuse new content until a corridor reconnects it.
+	var orphan_graph = DungeonGraphScript.new()
+	orphan_graph.get_room(3).unlocked = true
+	var orphan_run = DungeonRunScript.new(0, 120)
+	var orphan_build = BuildSystemScript.new(orphan_graph, orphan_run, COSTS, _defs())
+	_check(orphan_graph.corridor_neighbors(3).is_empty(), "room 3 is unlocked but isolated")
+	for content in [
+		RoomValidatorScript.CONTENT_MONSTER,
+		RoomValidatorScript.CONTENT_EGG,
+		RoomValidatorScript.CONTENT_TRAP,
+	]:
+		_check(
+			not RoomValidatorScript.content_error(orphan_graph, 3, content).is_empty(),
+			"an isolated room rejects %s" % content
+		)
+	_check(not orphan_build.place_monster(3, "slime"), "an isolated room cannot buy a monster")
+	_check(orphan_run.gold == 120, "the isolated refusal costs nothing")
+	_check("corridor" in orphan_build.last_error, "the isolation refusal explains the fix")
+	orphan_graph.add_corridor(0, 3)
+	_check(
+		RoomValidatorScript.content_error(
+			orphan_graph, 3, RoomValidatorScript.CONTENT_MONSTER
+		).is_empty(),
+		"reconnecting the room reopens placements"
+	)
+
 	_check(RoomValidatorScript.MONSTER_CAP == 4, "a room holds four monster slots")
 	_check(build.place_monster(1, "slime"), "place a slime in the open room 1")
 	_check(run.gold == 105, "the slime costs 15g")
@@ -232,6 +268,29 @@ func _test_priority_pathfinding() -> void:
 	_check(
 		PathfinderScript.find_path(graph, 0, 11) == direct,
 		"a dead baited monster does not bend the route"
+	)
+
+	# The Mimic's innate chest lure uses the same bait weight without an item.
+	graph.get_room(3).monsters.clear()
+	var mimic: MonsterState = MonsterStateScript.new(_defs()["mimic"], 3, 420)
+	graph.get_room(3).monsters.append(mimic)
+	_check(
+		mimic.draws_heroes and mimic.is_baited() and mimic.item_id.is_empty(),
+		"a mimic lures without consuming an item slot"
+	)
+	_check(
+		PathfinderScript.priority_for(graph.get_room(3))
+			== PathfinderScript.PRIORITY_BAITED_MONSTER,
+		"a mimic room reads as baited for A*"
+	)
+	_check(
+		PathfinderScript.find_path(graph, 0, 11) == detour,
+		"the innate lure bends the hero route like hero bait"
+	)
+	mimic.state = MonsterStateScript.State.DOWNED
+	_check(
+		PathfinderScript.find_path(graph, 0, 11) == direct,
+		"a downed mimic stops luring"
 	)
 
 	graph.get_room(3).monsters.clear()
@@ -877,6 +936,12 @@ func _defs() -> Dictionary:
 		"id": "golem", "name": "Golem", "role": "tank", "hp": 70,
 		"attack": 8, "speed": "slow", "attack_interval": 1.2,
 		"trait": "blocks", "cost": 110, "regen": 0.5,
+	})
+	defs["mimic"] = MonsterDefScript.from_dict({
+		"id": "mimic", "name": "Mimic", "role": "trap", "hp": 80,
+		"attack": 8, "speed": "med", "attack_interval": 1.0,
+		"trait": "chest lure", "cost": 110, "regen": 1.5,
+		"draws_heroes": true,
 	})
 	defs["dragon_whelp"] = MonsterDefScript.from_dict({
 		"id": "dragon_whelp", "name": "Dragon Whelp", "role": "artillery",

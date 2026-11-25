@@ -37,6 +37,9 @@ const EGG_RADIUS_Y: float = 7.0
 const BAT_TRAIL_COLOR: Color = Color(0.76, 0.62, 0.98, 1.0)
 const BAT_FLUTTER_COLOR: Color = Color(0.92, 0.82, 1.0, 1.0)
 const BAT_CUE_WIDTH: float = 1.6
+## A gold ring marks the placed monster picked for the two-click item flow.
+const SELECT_RING: Color = Color(1.0, 0.86, 0.36, 0.95)
+const SELECT_RING_SOFT: Color = Color(1.0, 0.86, 0.36, 0.35)
 
 ## BUILD sell affordance: the same forged-button language as the RAID ULT
 ## button, but gold and anchored to the hovered/pinned monster token.
@@ -73,6 +76,8 @@ const SELL_GLEAM_WIDTH: float = 14.0
 
 var hovered_monster_id: int = -1
 var pinned_monster_id: int = -1
+## BUILD-only pick for the item flow: monster -> item or item -> monster.
+var selected_monster_id: int = -1
 ## One trap per room, so the room id is its sell identity.
 var hovered_trap_room: int = -1
 var pinned_trap_room: int = -1
@@ -356,6 +361,15 @@ func set_pinned_monster(monster_id: int) -> void:
 	if monster_id == pinned_monster_id:
 		return
 	pinned_monster_id = monster_id
+	queue_redraw()
+
+
+## Marks one placed monster as picked. Only presentation: the controller owns
+## what a second click does.
+func set_selected_monster_id(monster_id: int) -> void:
+	if monster_id == selected_monster_id:
+		return
+	selected_monster_id = monster_id
 	queue_redraw()
 
 
@@ -829,6 +843,11 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 	var scale: float = HitFx.scale(hit)
 	var flash: float = HitFx.flash_alpha(hit)
 	var squash: float = placement_squash(float(_placement_stamps.get(monster.instance_id, 0.0)))
+	if (
+		GameState.phase == GameState.Phase.BUILD
+		and monster.instance_id == selected_monster_id
+	):
+		_draw_selection_ring(position, scale)
 	if monster.roams_between_rooms and monster.is_alive():
 		_draw_bat_cues(position, monster)
 	_draw_token(position, monster, scale, flash, squash)
@@ -873,6 +892,13 @@ func _draw_bat_cues(position: Vector2, monster: MonsterState) -> void:
 	flutter.a = alpha
 	draw_arc(position, radius, -0.95 * PI, -0.08 * PI, 10, flutter, BAT_CUE_WIDTH, true)
 	draw_arc(position, radius, 1.08 * PI, 1.95 * PI, 10, flutter, BAT_CUE_WIDTH, true)
+
+
+## Two thin gold rings read as a selection halo without changing the token art.
+func _draw_selection_ring(position: Vector2, scale: float = 1.0) -> void:
+	var radius: float = TOKEN_RADIUS * scale + 3.0
+	draw_arc(position, radius, 0.0, TAU, 24, SELECT_RING, 1.8, true)
+	draw_arc(position, radius + 2.0, 0.0, TAU, 24, SELECT_RING_SOFT, 1.0, true)
 
 
 ## Small gold pip marks an equipped item; the item slot rides the token.

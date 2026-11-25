@@ -193,6 +193,20 @@ static func _reachable_without_edges(
 	return false
 
 
+## Empty string when [param room_id] has at least one built corridor. A room can
+## stay unlocked after its last corridor is sold, but an isolated room has no way
+## for heroes to reach its contents, so it cannot take new content or items.
+static func connection_error(graph: DungeonGraph, room_id: int) -> String:
+	if graph == null:
+		return MESSAGE_NO_BOARD
+	var room: RoomState = graph.get_room(room_id)
+	if room == null:
+		return "There is no room %d." % room_id
+	if graph.corridor_neighbors(room_id).is_empty():
+		return "Buy a corridor to %s first." % room.display_name()
+	return ""
+
+
 ## Empty string when [param content] can be placed in [param room_id].
 ## Content is [constant CONTENT_MONSTER], [constant CONTENT_EGG], or
 ## [constant CONTENT_TRAP]. Guards and eggs share the four monster slots.
@@ -206,6 +220,9 @@ static func content_error(graph: DungeonGraph, room_id: int, content: String) ->
 		return "Buy a corridor to %s first." % room.display_name()
 	if room.is_fixed():
 		return "%s cannot hold monsters, eggs, or traps." % room.display_name()
+	var link_error: String = connection_error(graph, room_id)
+	if not link_error.is_empty():
+		return link_error
 	if content == CONTENT_TRAP:
 		if room.has_trap():
 			return "%s already holds a trap." % room.display_name()

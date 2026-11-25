@@ -5,8 +5,9 @@ extends RefCounted
 ## CODE_PLAN.md), plus the per-archetype routing strategies of §10 PLAN.md.
 ##
 ## Rooms are nodes, corridors are edges. Entering a room adds `STEP_COST` minus
-## that room's content priority, so heroes prefer baited monster rooms (+0.2)
-## and avoid monster rooms (-1). Empty and trap rooms share the -0.1 baseline:
+## that room's content priority, so heroes prefer baited monster rooms (+0.2) —
+## including a Mimic's innate chest lure — and avoid monster rooms (-1). Empty
+## and trap rooms share the -0.1 baseline:
 ## trap avoidance stays local and never reroutes the graph. Priorities are
 ## stored in tenths to keep A* integer and bit-for-bit deterministic.
 ##
@@ -21,8 +22,9 @@ extends RefCounted
 const NO_PATH: Array[int] = []
 
 ## Content priorities in tenths (PLAN.md §10): monster -1, nothing -0.1,
-## trap -0.1, baited monster +0.2. A `seek` hero flips the monster rows to a
-## lure (+1) so fighters charge guards instead of walking around them.
+## trap -0.1, baited monster +0.2 (hero-bait item or innate Mimic lure). A `seek`
+## hero flips the monster rows to a lure (+1) so fighters charge guards instead
+## of walking around them.
 const PRIORITY_MONSTER: int = -10
 const PRIORITY_EMPTY: int = -1
 const PRIORITY_TRAP: int = -1
@@ -139,8 +141,9 @@ static func find_random_path(
 	return path
 
 
-## Content priority for one room, in tenths (§10). A living baited monster
-## overrides the monster penalty: the lure is the routing signal, not the guard.
+## Content priority for one room, in tenths (§10). A living baited monster —
+## item-baited or an innate Mimic — overrides the monster penalty: the lure is
+## the routing signal, not the guard.
 ## A `seek` hero treats any living guard (baited or not) as the lure instead.
 static func priority_for(
 	room: RoomState, strategy: String = HeroState.STRATEGY_AVOID

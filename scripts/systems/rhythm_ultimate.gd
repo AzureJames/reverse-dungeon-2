@@ -23,7 +23,7 @@ enum RoomState { DORMANT, READY, CIRCLE, PREVIEW, METER, SPENT }
 const TICKS_PER_SECOND: int = 30
 const READY_TICKS: int = 4 * TICKS_PER_SECOND
 ## Seeded randf() circle length. The old windup was 1-30 ticks; the minimum is
-## now 20 so every band (including the 95-99% peak) is reachable. Flagged tweak.
+## now 20 so every band (including the 95%-<100% peak) is reachable. Flagged tweak.
 const CIRCLE_MIN_TICKS: int = 20
 const CIRCLE_MAX_TICKS: int = 30
 ## The ring is drawn but held at zero fill for 0.5 s after activation so the
@@ -81,7 +81,7 @@ const DAMAGE_BASE_MULTIPLIER: float = 3.0
 const CHAFF_MAX_COST: int = 25
 const MID_MAX_COST: int = 59
 const PERFECT_WINDOW_MS: Dictionary = {
-	"chaff": 400,
+	"chaff": 200,
 	"mid": 250,
 	"elite": 100,
 }
@@ -478,7 +478,7 @@ static func good_half_ticks(cost: int) -> int:
 
 
 ## One seeded randf() roll per activation: CIRCLE_MIN..CIRCLE_MAX ticks
-## (0.67-1 s). The floor keeps the 95-99% peak band reachable.
+## (0.67-1 s). The floor keeps the 95%-<100% peak band reachable.
 func _next_circle_ticks() -> int:
 	var roll: float = _rng.randf()
 	var span: int = CIRCLE_MAX_TICKS - CIRCLE_MIN_TICKS + 1

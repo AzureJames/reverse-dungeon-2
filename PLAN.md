@@ -31,6 +31,8 @@ Die, keep meta-progression, go deeper.
 4. **Cheap eggs, delayed power.** The economy tempts you to buy cheap eggs now that
    hatch into monsters later — an investment curve that creates tension.
 5. **8-bit clarity.** One screen, readable at a glance, chunky pixels, no UI soup.
+   Small text is rasterized at **2× glyph oversampling** (project face and HUD
+   body face) so 10–14px copy stays crisp without rescaling the layout.
 
 ## 3. Core Loop
 
@@ -147,7 +149,9 @@ This table is the **monster/trap cap** and nothing else. Items (§8) are
   and traps. The sale is disabled for the one locked door and for any corridor
   whose removal would leave the Entrance without a board path to the Hoard or the
   Key Room (the locked door still counts as a link once the key is fetched).
-  Rooms stay open; only the link disappears.
+  Rooms stay open; only the link disappears. An isolated room keeps whatever it
+  already holds but **refuses new monsters, eggs, traps, items, and re-arms** until
+  another corridor reconnects it.
 - **Board cap is 12 rooms, fixed** (no depth growth): the 4×3 board is the whole
   board for all 20 levels. The cap is **not** the constraint — gold is. With
   monster/trap/upgrade prices doing the limiting, 12 rooms is comfortably more
@@ -180,7 +184,7 @@ one healer (same rule for heroes, §10).
 | m6 | Zombie      | tank        | 75  |  5  | slow  | 1.2 | 3.5 | Grapples: hero can't retreat            | 100 |
 | m7 | Wraith      | glass cannon| 100 | 11  | fast  | 0.7 | 1.0 | Phases: 50% dodge (evasive, high damage)| 200 |
 | m8 | Golem       | tank        | 200 | 11  | slow  | 1.2 | 2.0 | Blocks the room's exit until killed     | 250 |
-| m9 | Mimic       | trap        | 80  |  8  | med   | 1.0 | 1.5 | Disguises as a **trap chest** (§8)      | 110 |
+| m9 | Mimic       | trap        | 80  |  8  | med   | 1.0 | 1.5 | Disguises as a **trap chest**; innate hero **lure** (§8, §10) | 110 |
 | m10| Dragon whelp| artillery   | 250 | 22  | med   | 1.2 | 3.0 | Room-scale burn, unlocks via egg only   | 400* |
 | m11| Shaman      | healer      | 100 |  4  | med   | 1.2 | 1.5 | Heals all monsters in its room 3 HP/s   | 150 |
 | m12| Imp         | glass cannon| 55  | 14  | fast  | 1.0 | 1.0 | Ranged; hits from the back row          | 150 |
@@ -333,7 +337,8 @@ each rounded down with a 1g floor (Slime 20g → 10g, Skeleton 60g → 30g; Spik
 hover/click affordance; items are lost, eggs cannot be sold, trap re-arm fees /
 spent uses are not refunded, and a corridor sale is refused for the locked door
 or when it would strand the Hoard or Key Room. Rooms stay open after a corridor
-sale.
+sale, but an isolated room refuses new content and item purchases until it is
+reconnected.
 
 **Trap hit values** (flat damage per trigger, before hero HP scaling):
 
@@ -478,6 +483,13 @@ up, and killing the holder drops nothing.
 | i4 | Vitality totem | 35g | **+25% max HP**                          |
 
 - Items never count against the monster/trap cap — they ride on a monster.
+- **Two-click equip in BUILD:** click a placed monster to select it (gold
+  selection ring; its SELL button stays pinned), then click an item card to
+  **buy + equip** that exact monster; the reverse order — item card first, then
+  the monster — does the same. A room click still equips the first empty holder.
+  Equipping clears the monster pick, while the item card stays armed for repeat
+  copies. Prices, gold checks, and the one-item limit stay in
+  `BuildSystem.buy_item()`.
 - **No purchase cap: copies stack across the roster.** The same item can be
   bought repeatedly and equipped on different monsters (still max **1 per
   monster**), so every monster slot is also an item slot — up to **40 item
@@ -493,7 +505,8 @@ up, and killing the holder drops nothing.
   trap chest (opener is poisoned). Heroes open trap chests but never pick up
   monster equipment — the two are different layers.
 - The **Mimic** (§5) disguises itself as a trap chest, so "chest" bait fights
-  back. The **Rusty key** is not an item — it is the lock objective (§4.1).
+  back: it **innately lures heroes to its room** (§10) without equipping an item.
+  The **Rusty key** is not an item — it is the lock objective (§4.1).
 
 ## 9. Traps
 
@@ -564,8 +577,10 @@ trap-room trap.
   instantly** — no exit gauntlet.
 - **Priority pathing (M2 implemented):** A* scores each room it enters as
   `1 - priority`: monster **-1**, nothing **-0.1**, trap **-0.1**, baited
-  monster **+0.2**. A living baited monster overrides the room's monster
-  penalty — the lure is the routing signal, not the guard. Lower total cost
+  monster **+0.2**. A living baited monster — item-baited or the **Mimic's
+  innate chest lure** — overrides the room's monster penalty: the lure is the
+  routing signal, not the guard. Both use the same **+0.2** weight (flagged;
+  not a stronger pull), and the Mimic needs no item slot. Lower total cost
   wins; ties go to the lowest room id. Traps keep the empty-room graph weight
   because avoidance is **local** (§9); the route is chosen at raid start.
 - **Archetype path strategies (M9+):** the A* weights above are the **Peasant
@@ -751,7 +766,7 @@ interpreted as skipping the circle entirely rather than shortening it.
   Activating shows the ring and **holds it at zero fill for 0.5 s** so the
   colour bands read before anything moves (taps ignored in this lead-in), then
   a seeded **20–30 tick (0.67–1 s) circle** fills — a flagged floor (§17) so
-  every band, including 95–99%, is reachable. A tap locks the circle band and
+  every band, including 95%–<100%, is reachable. A tap locks the circle band and
   **parks the bar marker at the start for a 0.6 s hold** (taps ignored), then
   the **1 s sweep** begins with the perfect centre at **0.5 s into the sweep**. Hitting **100%** is **too late**
   (x1, no bonus) but the bar still runs — it is not a miss; an unused ready
@@ -765,18 +780,18 @@ interpreted as skipping the circle entirely rather than shortening it.
 | 0–50% | Early | **x1** | **Red** | Too soon — no bonus |
 | 50–75% | Steady | **x1.5** | **Yellow** | Solid charge; TAP / SPACE cue opens here |
 | 75–95% | Strong | **x2** | **Lime** | Near the peak (flagged hue) |
-| 95–99% | Peak | **x2.5** | **Bright green** | The narrow skill-shot sliver |
+| 95–<100% | Peak | **x2.5** | **Bright green** | The narrow skill-shot sliver; green runs to the late boundary |
 | 100% | Too late | **x1** | **Maroon** | Overshoot — no bonus; the bar still runs |
 
 Both the main **CIRCLE / TAP / SPACE** prompt and the band name are drawn in a
 larger **opaque white font** with a hard **2px black font shadow** that follows
 the glyphs — no backing rectangle — so the ring stays legible over the tile art
 during the lead-in; only the halfway mark swaps the prompt to **TAP / SPACE**.
-The maroon sliver begins at **99%** so going past the green peak visibly reads
-as an overshoot before the **TOO LATE x1** label appears. It continues as a
-thick **dark-outlined maroon cap** for about **5px past the 100% endpoint**, so
-the too-late zone stays obvious after the green target; the cap is **view-only**
-and never moves the paid peak (95–99%) or late (100%) boundaries.
+The **bright-green peak now runs to the 100% boundary**, so a green ring always
+pays **x2.5** and the ring never turns maroon while the tap would still be peak.
+The thick **dark-outlined maroon cap** starts at that same point and runs about
+**5px past 100%**, so the **TOO LATE** label (x1) has an unmistakable visual cue. The cap is
+**view-only** and never moves the paid peak (95–<100%) or late (100%) boundaries.
 
 **Bar bands (hit-anywhere-in-bar model):**
 
@@ -787,12 +802,13 @@ and never moves the paid peak (95–99%) or late (100%) boundaries.
 | Baseline | **100%** | Anywhere else on the bar |
 | Miss the bar | standard attack | No ultimate this room |
 
-**Perfect-window width scales inversely with monster cost** — chaff is easy,
-premium monsters demand precision:
+**Perfect-window width scales inversely with monster cost** — the easy chaff
+sweet spot was halved because it was too forgiving; premium monsters still
+demand precision:
 
 | Monster tier | Cost | Perfect (175%) window | Good (115%) band |
 |--------------|------|----------------------|------------------|
-| Chaff | ≤25g | 400 ms (easy) | ±400 ms |
+| Chaff | ≤25g | **200 ms** | ±400 ms |
 | Mid | 26–59g | 250 ms | ±250 ms |
 | Elite | ≥60g | **100 ms** | ±150 ms |
 
@@ -812,15 +828,23 @@ premium monsters demand precision:
   three thresholds marked; the live arc stays **opaque at every progress** and
   **thickens/bulges** toward an oversized green peak target bracket, followed by
   a **~5px dark-outlined maroon too-late cap past 100%**, with the current
-  multiplier named beneath it. The first tap also stamps its own outlined
-  **CIRCLE <band> xN** result off to the upper-right of the room for about
-  **1 s**, so the circle multiplier reads independently before the bar verdict
-  lands. Both ring labels use opaque text with hard 2px font shadows and no
+  multiplier named beneath it. The **ring and bar draw at the viewport centre**
+  and follow the RAID camera, not the charged room. The first tap also stamps
+  its own outlined **band label** (e.g. **PERFECT! x2.5** or **TOO LATE**) just
+  above that centre for about **1 s**, so the circle multiplier reads
+  independently before the bar verdict; the final verdict stamps at the same
+  screen-centre anchor with the **total multiplier** (base × circle × bar) in the
+  one large medieval line — no separate small multiplier caption. Both ring labels use opaque text with hard 2px font shadows and no
   backing rectangle. Centre-screen tutorial hints are held while the ring/bar
   is live and resume after the resolution verdict, so no banner lands on the
-  circle text. Sim timings are unchanged.
-  The bar then appears as a chunky pixel gauge for ~1 s; no sim pause, no
-  player character — the dungeon still fights itself unless you nail the beat.
+  circle text. During the minigame the raid advances only the ULT clock:
+  movement, hero/monster damage, regen, traps, theft and finish checks stay
+  frozen, while taps and the ring/bar still resolve. A **visible tutorial card
+  freezes the whole raid** (including the ready clock) until it is read or
+  dismissed.
+  The bar then appears as a chunky pixel gauge for ~1 s; the hold is scoped to
+  the minigame/tutorial, never a generic pause menu, and there is still no
+  player character — the dungeon fights itself unless you nail the beat.
 
 ## 11. Roguelite Meta
 
@@ -977,9 +1001,14 @@ identity in the game is the dungeon.
   RESULTS hide it. Its Monsters tab scrolls the full 12-monster roster
   cheapest-first as per-monster rows with **Buy Monster** and **Buy Egg**
   buttons inline to the right of the title, then the incubation count and free
-  reserve. Every roster row ends with a full-width footer that lists `ATK` /
-  `HP` / `SPD` / `ROF` / `REGEN` and the roster description copy.
-  Traps lists the six §6.1 trap cards; Items lists the four §8 items;
+  reserve. Every roster row ends with a footer that lists `ATK` / `HP` / `SPD` /
+  `ROF` / `REGEN` and the roster description copy beside a **32px CC0 icon on the
+  left**. Traps lists the six §6.1 trap cards; Items lists the four §8 items,
+  and each trap/item card carries a **32px CC0 icon right-justified** beside its
+  price and subtitle (the LOCK + KEY card gets one too). All sidebar icons come
+  from `496_RPG_icons_cc0/` at nearest-filtered 32px and are presentation-only.
+  Click a placed monster to select it (gold ring + pinned SELL), then click an
+  item card to buy + equip; item card then monster works the same way (§8).
   Souls holds the session vault cards and the seed card. No numeric hotkey chip
   is drawn in the store; the starter **1/2/3** shortcuts stay active but
   unlabelled. The egg-only Dragon Whelp Buy Monster button stays disabled while its Buy Egg
@@ -1148,20 +1177,24 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
 - **Rhythm ultimate:** once per room per raid, the room's **highest-ATK
   monster** flashes a **gold/white ULT! button**; spacebar/click **activates**
   a **0.5 s still-lead-in** then a seeded **20–30 tick circle** (x1–x2.5;
-  red/yellow/lime/bright-green/maroon bands with a ~5px view-only too-late cap past 100%, TAP / SPACE cue at halfway, 100% = too late x1),
+  red/yellow/lime/bright-green-through-100%/maroon-cap-past-100% bands, TAP / SPACE cue at halfway, 100% = too late x1),
   then the bar marker **parks at the start for 0.6 s** and the **1 s sweep**
   starts. Bar bands:
   **175% (perfect) / 115% (good) / 100% (baseline)**. Perfect window: chaff
-  400 ms, mid 250 ms, elite **100 ms**. Damage = `ATK × 3 × circle × band`;
+  **200 ms**, mid 250 ms, elite **100 ms**. Damage = `ATK × 3 × circle × band`;
   both taps are logged for deterministic replays. **Weak ult** rows
   (`single_ult`: **Slime / Bat / Goblin**) skip the circle and fire the **bar
   only**; every other row fires the full **circle × bar**.
 - **ULT readability (presentation only):** the circle track, fill, backing and
   marks are **fully opaque**, and both the **CIRCLE / TAP / SPACE** prompt and
   band name are opaque text with hard **2px black font shadows**, never a dark
-  rectangle plate. Centre-screen tutorial hints pause while the ring/bar is
-  live and resume after the verdict; the verdict stamp appears on **resolution
-  only**. No sim timing or damage rule changes.
+  rectangle plate. Green ends exactly where the sim flips to **TOO LATE** (x1), so
+  the label never calls a still-green ring late. Centre-screen tutorial hints
+  pause while the ring/bar is live and resume after the verdict; the verdict
+  stamp appears on **resolution only**. During the minigame only the ULT clock
+  advances — movement, combat, regen, traps, loot and finish checks are held —
+  and a visible tutorial card holds the entire raid until dismissed. Band math
+  and payouts are unchanged.
 - **No trap disarming — avoidance is enough.** Wizards/bosses cannot remove
   traps; `detect` only lets a hero step around a revealed trap in the same
   room. Traps must be answered by routing, chaff, or tanking them.
@@ -1287,8 +1320,11 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   mid-read, and a board click or Space **advances** the current card early
   without eating that click. While an ULT ring/bar is live, hints are **paused**:
   the live card hides and queued cards wait until the verdict resolves, so the
-  0.35 s gap cannot drop a banner over the circle text. Presentation-only: the
-  sim never reads it.
+  0.35 s gap cannot drop a banner over the circle text. A **visible card holds
+  the whole raid sim** (movement, damage, regen, traps, loot, and the ULT ready
+  clock); queued cards and the inter-card gap do not. The rhythm minigame holds
+  everything except its own clock and taps. The HUD only reports visibility;
+  the controller owns the hold, so no build or economy rule reads card state.
 - **Top-left readouts:** the Hoard and Souls totals share one plate; Souls is
   right-justified inside it and stays a live readout, never a separate chip.
 - **Graph archetypes:** The Gauntlet (linear, max exposure) vs. The Labyrinth
@@ -1415,7 +1451,7 @@ a 30 s sim.
   should a room recharge it once per level so long runs keep the beat? M2 ships
   a **4 s ready window**, a **0.5 s still-lead-in** (flagged so the ring reads
   before it sweeps), a seeded **20–30 tick circle** (flagged 0.67–1 s
-  floor so the 95–99% band is reachable), a **0.6 s parked preview** (bar visible,
+  floor so the 95%–<100% band is reachable), a **0.6 s parked preview** (bar visible,
   marker at the start, taps ignored), and a **1 s sweep** (centre at 0.5 s) —
   playtest all five lengths,
   the circle bands/colours, and the reset rule. The **lime** hue on the x2
@@ -1473,7 +1509,7 @@ economy:
   kill_bounty: "10g * hero level (linear)"
   loss_check: "at raid end; hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 (50% is not a majority)"
   loot_recovery: none
-  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 20g->10g, 60g->30g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open"
+  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 20g->10g, 60g->30g; trap 20g->10g, 40g->20g, 35g->17g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; trap re-arm fees/spent uses not refunded; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
   diegetic_store: false
   costs:
   start_gold: 120
@@ -1528,6 +1564,7 @@ items:   # 1 per monster, monster-equipped, not room loot; repeatable copies
   speed_charm: {price: 45, effect: "-20% attack interval"}
   forged_armor: {price: 35, effect: "+25% max HP"}
   purchase_cap: none   # max 1 per monster -> up to 40 copies on a stocked board
+  equip_ui: "BUILD: click placed monster then item card, or item card then monster, to buy + equip; room click equips first empty holder; pick clears on equip/phase change/sale/new run; card stays armed for repeat copies"
 
 monsters:
   leveling: false
@@ -1586,7 +1623,8 @@ heroes:
   boss_scaling: "replace level scalar: L5 3x HP/2x ATK; L10 2x/2x; L15 4x HP; L20 3x/3x"
   detection: "non-dwarf 1-10%, dwarf 75%; shared party knowledge; local avoidance"
   path_priorities: {monster: -1.0, nothing: -0.1, trap: -0.1, baited_monster: 0.2}
-  path_rule: "enter-room cost = 1 - priority; living baited monster overrides monster; lower total wins; ties lowest room id; route chosen at raid start"
+  path_rule: "enter-room cost = 1 - priority; living baited monster (item or innate Mimic lure) overrides monster; lower total wins; ties lowest room id; route chosen at raid start"
+  mimic_lure: "the Mimic draws heroes to its room without an item at the same +0.2 as hero bait (strength flagged); the lure ends when it is downed"
   path_strategies: {peasant: avoid, dwarf: avoid, fighter: seek, wizard: random, cleric: follow}
   seek_priority: 1.0   # monster room entry is free for fighters; Hoard is still the goal
   random_detour_rooms: 4   # wizard random walk cap beyond the shortest route
@@ -1599,36 +1637,39 @@ rhythm_ultimate:
   reset: room_per_raid
   ready_window_s: 4
   circle_lead_ticks: 15   # 0.5 s still-lead-in: ring visible, taps ignored (flagged tweak)
-  circle_ticks: "20..30 seeded (0.67-1 s); flagged min so the 95-99% band is reachable"
+  circle_ticks: "20..30 seeded (0.67-1 s); flagged min so the 95-<100% band is reachable"
   circle_hint_progress: 0.5   # TAP / SPACE cue appears halfway through
   circle_bands: {early: 1.0, steady: 1.5, strong: 2.0, peak: 2.5, late: 1.0}
-  circle_fill_ranges: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-99%", late: "100%"}
+  circle_fill_ranges: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-<100%", late: "100%"}
   circle_colors: {early: red, steady: yellow, strong: lime, peak: bright_green, late: maroon}
-  circle_drawn_spans: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-99%", late: "99-100%"}
-  circle_too_late_cap: "view-only dark-outlined maroon cap ~5px past 100%; paid peak stays 95-99% and late stays 100%"
+  circle_drawn_spans: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-100%", late: "100%-cap"}
+  circle_too_late_cap: "view-only dark-outlined maroon cap starts at 100% and runs ~5px past it; green pays x2.5 up to the boundary and maroon never does"
   late_circle: "no bonus but the bar still runs; not a miss"
   ult_types: "single_ult rows (slime, bat, goblin) skip the circle and log no circle event; every monster gets the bar at x1 circle"
   circle_vfx: "fully opaque band-coloured track, fill, backing and marks; arc thickens/bulges in better bands; oversized peak target bracket; ~5px dark-outlined maroon too-late cap past 100%; CIRCLE / TAP / SPACE prompt + band name as opaque text with hard 2px black font shadows, no backing rectangle; current multiplier labelled; tutorial hints pause until the resolution verdict"
-  circle_result_stamp: "circle tap stamps its own outlined CIRCLE <band> xN label off to the upper-right for ~1s, independent of the later bar verdict; presentation-only"
+  ult_anchor: "ring, timing bar, circle result stamp and final verdict all anchor to the viewport centre via the shared CanvasItem screen-centre helper and re-anchor as the RAID camera follows/shakes; the flashing ULT button stays on the charged room as the click target"
+  circle_result_stamp: "circle tap stamps its own outlined band label (e.g. PERFECT! x2.5 / TOO LATE) just above screen centre for ~1s, independent of the later bar verdict; presentation-only"
+  final_verdict_stamp: "one large MedievalSharp stamp at the viewport centre on sweep resolution carries the whole ULT multiplier (base x circle x bar, e.g. PERFECT! 13.13x); no second small multiplier caption is drawn"
   preview_s: 0.6      # bar visible, marker parked at the start; taps ignored
   sweep_s: 1          # one real sweep; perfect centre at 0.5 s; a lapse is a miss
   bands_pct: {perfect: 175, good: 115, baseline: 100}
-  perfect_window_ms: {chaff: 400, mid: 250, elite: 100}
+  perfect_window_ms: {chaff: 200, mid: 250, elite: 100}
   damage: "ATK * 3 * circle * band (rounded)"
   determinism: "both taps logged; circle roll comes from the run seed + input log"
+  holds: "visible tutorial card freezes the whole raid sim; during circle/preview/bar only the ULT clock and taps advance while movement, damage, regen, traps, loot and finish checks stay frozen; queued hints do not hold the sim"
 
 board:
   room_cap: 12
   rooms_exist: true      # slots are already on the map; only corridors are bought
   corridor_purchase: "specific gap between adjacent rooms; >=1 endpoint open; sealed endpoint unlocks, open-to-open = routing shortcut"
-  corridor_sale: "BUILD-only; 50% refund (15g->7g); refused for the one locked door or when the sale strands the Hoard or Key Room; rooms stay open"
+  corridor_sale: "BUILD-only; 50% refund (15g->7g); refused for the one locked door or when the sale strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
   starting_layout: "top row + right column open/connected (0-1-2-5-8-11)"
   target_filled: "6-9"
   limiter: gold
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four-tab sidebar (Monsters/Traps/Items/Souls; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 12-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, Souls gates direct stock only with the locked price shown in purple as N SOULS; SoulVault cards also price their unlocks as N SOULS + seed card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre), action START NEXT WAVE, run-end-only NEW RUN button below the Souls award card (R still restarts), short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four-tab sidebar (Monsters/Traps/Items/Souls; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 12-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, a 32px nearest-filtered CC0 icon left of each stat/description footer, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls gates direct stock only with the locked price shown in purple as N SOULS; SoulVault cards also price their unlocks as N SOULS + seed card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, run-end-only NEW RUN button below the Souls award card (R still restarts), short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
@@ -1638,6 +1679,7 @@ architecture:
   persistence: "mid-run save + seed cards (seed + module flags)"
   hero_budget_cap: 12
   tick_rate_hz: 30
+  sim_holds: "controller._process owns the fixed-step drive; HUD.is_tutorial_visible() freezes the whole raid; RaidSim.is_ultimate_active()/step_ultimate_only() keeps only the ULT clock and taps live during circle/preview/bar; RaidSim.step() stays pure for headless tests and the balance harness"
 
 future_modules:   # off by default, M8+
   contract: "data/combat/<id>.json + combat.modules.<id> flag + one sim hook"
@@ -1648,6 +1690,9 @@ future_modules:   # off by default, M8+
 art:
   tiles: dungeon_tiles.png
   creatures: roguelikecreatures.png
+  font: MedievalSharp-Regular.ttf
+  font_oversampling: 2.0   # project face: small UI/VFX glyphs rasterize at 2x then downsample
+  body_font_oversampling: 2.0   # HUD serif SystemFont copy matches the project face
   credit: "@JoeCreates (credit.txt)"
 
 decisions:
@@ -1656,7 +1701,7 @@ decisions:
   - "starting layout: top row + right column (0-1-2-5-8-11) open/connected; other rooms via corridors"
   - "locks: max 1 lock+key; 60g pair on an already-built corridor; Key Room auto-chosen as the eligible entrance-side room nearest the Entrance (farthest from the lock; key is a free marker using no slot, normal content rules apply); wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
   - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused, re-arm fees lost) + buy bigger; no perma-death"
-  - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open"
+  - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open but an isolated room refuses new placements and items until reconnected"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
   - "buyable depth: monster prices 10-400g + repeatable items (20-45g, no cap) + re-arms absorb late income"
   - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"
@@ -1666,6 +1711,7 @@ decisions:
   - "egg risk UI: Buy Egg hover expands FRAGILE DEFENDER / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"
   - "HATCHED MONSTERS! section is hidden until at least one monster has hatched; when shown it carries the incubation count + reserve list and a MONSTERS divider leads the roster; layout/copy only"
   - "hero path priorities: monster -1, nothing -0.1, trap -0.1, baited monster +0.2; living bait overrides monster; ties lowest room id"
+  - "mimic lure (strength flagged): the Mimic draws heroes to its room innately — no item slot — using the same +0.2 A* weight as hero bait, and stops luring when downed"
   - "no Rebirth; Souls unlock options only; the Souls tab uses a session-wide vault that gates direct stock rows (rows/costs flagged) and never sells flat power or Buy Egg; seed card shares the run seed"
   - "L20 win when the final boss is downed; an escaped final boss keeps L20 retryable; Souls award on win or loss, carry across session runs, and show in the HUD (formula flagged)"
   - "hero names reused by same-class heroes; no rivals"
@@ -1680,12 +1726,14 @@ decisions:
   - "merged store: one real scene (dungeon); the shop is the same four-tab Monsters/Traps/Items/Souls sidebar used in BUILD, with Buy Monster/Buy Egg rows and corridors bought on board gaps; store.tscn removed"
   - "store row layout: monster title on the left with Buy Monster and Buy Egg inline to its right; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
   - "no initial stock selection: sidebar and controller start with no selected stock card; room clicks stay inert until an explicit Buy button, hotkey, or stock pick, and resets clear both sides"
-  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard); 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; presentation-only"
+  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard); 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; the HUD owns copy/fade and reports visibility, and a visible card freezes the raid sim"
   - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"
   - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
-  - "rhythm ultimate: activation first holds the colour-coded ring still for 0.5 s (taps ignored), then a seeded 20-30 tick randf circle (x1-x2.5; red/yellow/lime/bright-green peak/maroon overshoot bands, TAP / SPACE cue at halfway, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle; the hardcoded preview drops from 1 s to 0.6 s and the marker parks at the start for that hold before its one sweep; the 4 s ready window and 1 s sweep stay unchanged"
+  - "rhythm ultimate: activation first holds the colour-coded ring still for 0.5 s (taps ignored), then a seeded 20-30 tick randf circle (x1-x2.5; red/yellow/lime/bright-green through 100% then a view-only maroon cap, TAP / SPACE cue at halfway, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle, with the chaff perfect sweet spot halved to 200 ms; the hardcoded preview drops from 1 s to 0.6 s and the marker parks at the start for that hold before its one sweep; the 4 s ready window and 1 s sweep stay unchanged"
   - "single/double ult: per-monster single_ult flag defaults false (circle x bar); Slime/Bat/Goblin are true and fire the bar only with no circle roll, while every monster still gets the same bar bands; their descriptions end with 'Weak ult.' and the ready button reads WEAK ULT"
-  - "ULT readability (presentation only): circle track/fill/marks and both labels are fully opaque; labels use hard 2px black font shadows and no backing rectangle; the too-late zone gets a ~5px dark-outlined maroon cap past 100% so it reads clearly after the green peak, with paid boundaries unchanged; the circle tap gets its own outlined CIRCLE <band> xN stamp off to the upper-right for ~1s so it reads independently before the bar verdict; centre-screen tutorials pause while the ring/bar is live and resume after the resolution verdict; sim timing and damage are unchanged"
+  - "ULT readability (presentation only): circle track/fill/marks and both labels are fully opaque; labels use hard 2px black font shadows and no backing rectangle; green runs to the exact late boundary and the ~5px dark-outlined maroon cap starts at 100%, so a ring never looks green while the label says TOO LATE; the ring/bar and both result stamps anchor to the viewport centre and follow the RAID camera, while the flashing ULT button stays on the charged room; the circle tap gets its own outlined band-label stamp (e.g. PERFECT! x2.5 / TOO LATE) just above centre for ~1s so it reads independently before the bar verdict; the final bar verdict folds the total multiplier into its one large medieval line with no separate small caption; centre-screen tutorials pause while the ring/bar is live and resume after the resolution verdict; band math and payouts are unchanged, and the ULT hold freezes other sim work while keeping its own clock live"
+  - "text crispness (presentation only): MedievalSharp and the HUD body SystemFont rasterize glyphs at 2x oversampling so 10-14px copy stays readable at the existing layout sizes; no MSDF, no sim or layout rules"
+  - "sim holds: a visible tutorial card freezes the whole raid sim (movement, damage, regen, traps, loot, ready clock); the rhythm ULT freezes everything except its own clock and taps while the ring/preview/bar is live; pure RaidSim.step() is unchanged for headless tests and the balance harness"
 
 nice to have:
   - chaotic ai pathfinding within rooms so the game is less on rails. Try adding if game works well with current navigation.

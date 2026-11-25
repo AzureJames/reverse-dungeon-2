@@ -20,6 +20,9 @@ var regen: float = 0.0
 ## Weak-ult monsters skip the circle phase; the timing bar still fires for
 ## every monster (§10 PLAN.md). Defaults to false (= double ult).
 var single_ult: bool = false
+## Innate hero lure (the Mimic's chest disguise): routes like a baited monster
+## without consuming an item slot. Flagged strength: same +0.2 weight as bait.
+var draws_heroes: bool = false
 var desc: String = ""
 
 ## Slime-style growth: at the next build phase, a living instance that was
@@ -47,5 +50,6 @@ static func from_dict(data: Dictionary) -> MonsterDef:
 	monster.roams_between_rooms = bool(data.get("roams_between_rooms", false))
 	monster.regen = float(data.get("regen", 1.0))
 	monster.single_ult = bool(data.get("single_ult", false))
+	monster.draws_heroes = bool(data.get("draws_heroes", false))
 	monster.desc = str(data.get("desc", ""))
 	return monster

@@ -29,6 +29,9 @@ signal action_pressed()
 signal new_run_pressed()
 
 const UI_FONT = preload("res://MedievalSharp-Regular.ttf")
+## The imported MedievalSharp face already renders at 2x oversampling; the HUD's
+## serif body face matches it so 10-14px copy stays crisp without rescaling UI.
+const BODY_FONT_OVERSAMPLING: float = 2.0
 const TAB_MONSTERS: String = "monsters"
 const TAB_TRAPS: String = "traps"
 const TAB_ITEMS: String = "items"
@@ -40,6 +43,44 @@ const SELECT_ITEM: String = "item"
 const SELECT_EGG: String = "egg"
 const SELECT_RESERVE: String = "reserve"
 const SELECT_LOCK: String = "lock"
+
+## Sidebar icons come from the existing CC0 34x34 pack and display at 32px with
+## nearest filtering. Stock icons sit at the far right of trap/item cards; a
+## monster icon sits left of its stat/description footer. Presentation only.
+const ICON_ROOT: String = "res://496_RPG_icons_cc0/"
+const ICON_SIZE: float = 32.0
+const STOCK_ICON_INSET: float = 6.0
+const STOCK_ICON_NAME_WIDTH: float = 116.0
+const STOCK_ICON_PRICE_WIDTH: float = 48.0
+const STOCK_ICON_TEXT_WIDTH: float = 164.0
+const MONSTER_ICON_GAP: float = 5.0
+const STOCK_ICON_FILES: Dictionary = {
+	"lock": "I_Key02.png",
+	"spike_pit": "S_Earth03.png",
+	"choke_vent": "S_Wind01.png",
+	"boulder": "I_Rock03.png",
+	"gas_vent": "S_Poison05.png",
+	"silent_maw": "I_Fang.png",
+	"skullsplitter": "W_Axe001.png",
+	"hero_bait": "I_C_Cheese.png",
+	"whetstone": "W_Sword001.png",
+	"quickening_charm": "I_Feather01.png",
+	"vitality_totem": "P_Medicine01.png",
+}
+const MONSTER_ICON_FILES: Dictionary = {
+	"slime": "P_Green03.png",
+	"bat": "I_BatWing.png",
+	"skeleton": "E_Bones02.png",
+	"goblin": "I_Eye.png",
+	"spider": "I_ScorpionClaw.png",
+	"zombie": "E_Bones03.png",
+	"wraith": "S_Shadow07.png",
+	"golem": "I_Rock05.png",
+	"mimic": "I_Chest01.png",
+	"dragon_whelp": "S_Fire05.png",
+	"shaman": "W_Staff03.png",
+	"imp": "S_Shadow12.png",
+}
 
 const INK: Color = Color(0.10, 0.07, 0.03, 1.0)
 const INK_MUTED: Color = Color(0.30, 0.22, 0.12, 0.95)
@@ -64,9 +105,9 @@ const CARD_ENABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 1.0)
 const CARD_DISABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 0.45)
 
 const CARD_HEIGHT: float = 48.0
-## Every roster row carries a full-width footer under the buttons: two short stat
-## lines plus the roster's description copy. The height is fixed so the
-## pre-wrapped label cannot overlap the next card (3 lines x 15px at font 12).
+## Every roster row carries a footer under the buttons: a 32px CC0 icon, then
+## two short stat lines plus the roster's description copy. The height is fixed
+## so the wrapped label cannot overlap the next card (3 lines x 15px at font 12).
 const MONSTER_DESCRIPTION_HEIGHT: float = 45.0
 const MONSTER_ROW_HEIGHT: float = CARD_HEIGHT + 3.0 + MONSTER_DESCRIPTION_HEIGHT
 ## The hover-expanded Buy Egg warning is three short lines; the row grows by this
@@ -193,8 +234,10 @@ var award_label: Label
 var monster_rows: Dictionary = {}
 var monster_buttons: Dictionary = {}
 var monster_egg_buttons: Dictionary = {}
-## def_id -> full-width stat + description footer at the bottom of the row.
+## def_id -> stat + description footer at the bottom of the row, beside its icon.
 var monster_descriptions: Dictionary = {}
+## def_id -> 32px CC0 icon to the left of that footer.
+var monster_icons: Dictionary = {}
 ## def_id -> the visible price label in the row title. The hidden "Price" child
 ## on the Buy button is kept for the shared card API; a Souls gate recolours this
 ## visible label (and the hidden one) into the purple Souls price.
@@ -311,6 +354,7 @@ func _ensure_body_font() -> void:
 	font.font_names = PackedStringArray([
 		"Times New Roman", "Times New Roman MT", "Georgia", "Noto Serif", "serif"
 	])
+	font.oversampling = BODY_FONT_OVERSAMPLING
 	_body_font = font
 
 
@@ -535,9 +579,13 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	# hide it so the fight and the read-only beat stay clear; the post-raid fade
 	# returns straight to BUILD with the same sidebar and the next wave armed.
 	var sidebar_visible: bool = phase == GameState.Phase.BUILD
+	var was_visible: bool = _sidebar_visible
 	_sidebar_visible = sidebar_visible
 	if _sidebar != null:
 		_sidebar.visible = sidebar_visible
+	# The store popup reopens on BUILD; start the roster at the top each time.
+	if sidebar_visible and not was_visible:
+		scroll_monster_tab_to_top()
 	# The restart button is the only out-of-run action; show it on the game-over
 	# screen (including VICTORY) and keep it off the build board and every
 	# in-raid beat. set_phase() runs on every transition and on fresh runs.
@@ -604,6 +652,14 @@ func set_status(text: String) -> void:
 func set_help(text: String) -> void:
 	if help_label != null:
 		help_label.text = text
+
+
+## True while a centre-screen tutorial card is actually visible. The controller
+## freezes the raid sim on this state so a hint cannot scroll past while heroes
+## keep moving or fighting. Queued cards and the inter-card gap do not hold the
+## sim because nothing is on screen yet.
+func is_tutorial_visible() -> bool:
+	return _tutorial_active
 
 
 ## Shows a short centre-screen onboarding card once per scene lifetime. The key
@@ -991,7 +1047,7 @@ func set_lock_placed(placed: bool) -> void:
 	lock_button.disabled = placed
 	var name_label: Label = lock_button.get_node_or_null("Name")
 	var price_label: Label = lock_button.get_node_or_null("Price")
-	var subtitle: Label = lock_button.get_node_or_null("Subtitle")
+	var subtitle: Label = _stock_subtitle(lock_button)
 	if name_label != null:
 		name_label.text = "LOCK PLACED" if placed else "LOCK + KEY"
 	if price_label != null:
@@ -1461,6 +1517,7 @@ func _build_sidebar() -> void:
 	_build_soul_rows()
 
 	_select_tab(TAB_MONSTERS)
+	scroll_monster_tab_to_top()
 
 	help_label = Label.new()
 	help_label.name = "HelpLabel"
@@ -1497,6 +1554,15 @@ func _build_sidebar() -> void:
 	_tab_wipe.z_index = 20
 	_tab_wipe.visible = false
 	panel.add_child(_tab_wipe)
+
+
+## Puts the monster roster back at the top when the store sidebar (re)opens.
+## Deferred so the scroll container lays out its rows before it clamps.
+func scroll_monster_tab_to_top() -> void:
+	if _card_scroll == null:
+		return
+	_card_scroll.scroll_vertical = 0
+	_card_scroll.set_deferred("scroll_vertical", 0)
 
 
 func _make_list_scroll(parent: VBoxContainer, scroll_name: String) -> ScrollContainer:
@@ -1891,7 +1957,7 @@ func _item_effect_line(def: ItemDef) -> String:
 ## MONSTERS divider appear above the cheapest-first roster only once something
 ## has hatched. Every monster with an egg row gets Buy Monster and Buy Egg
 ## sub-buttons; Dragon Whelp only enables Buy Egg. Each row ends with a
-## full-width stat/description footer.
+## stat/description footer beside its 32px CC0 icon.
 func _build_monster_rows(card_list: VBoxContainer) -> void:
 	reserve_header = _section_label("HATCHED MONSTERS!")
 	reserve_header.name = "ReserveHeader"
@@ -2102,9 +2168,21 @@ func _make_monster_row(def_id: String) -> Panel:
 	)
 	column.add_child(egg_detail)
 
-	# Full-width footer at the bottom of the card: stats first, then the
-	# description. It stays visible in every phase; only the Buy Egg warning
+	# Footer at the bottom of the card: a 32px CC0 chip sits left of the stats
+	# and description. It stays visible in every phase; only the Buy Egg warning
 	# above it expands.
+	var description_row := HBoxContainer.new()
+	description_row.name = "DescriptionRow"
+	description_row.custom_minimum_size = Vector2(0.0, MONSTER_DESCRIPTION_HEIGHT)
+	description_row.add_theme_constant_override("separation", MONSTER_ICON_GAP)
+	description_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(description_row)
+
+	var icon_file: String = str(MONSTER_ICON_FILES.get(def_id, ""))
+	var icon := _make_icon(icon_file, "DescriptionIcon")
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	description_row.add_child(icon)
+
 	var description := _small_label(_monster_description_text(def), 12, MUTED, _get_body_font())
 	description.name = "Description"
 	description.custom_minimum_size = Vector2(0.0, MONSTER_DESCRIPTION_HEIGHT)
@@ -2114,13 +2192,14 @@ func _make_monster_row(def_id: String) -> Panel:
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.add_theme_constant_override("line_spacing", 0)
 	description.clip_text = true
-	column.add_child(description)
+	description_row.add_child(description)
 
 	monster_rows[def_id] = row
 	monster_buttons[def_id] = buy
 	monster_egg_buttons[def_id] = egg_button
 	monster_egg_details[def_id] = egg_detail
 	monster_descriptions[def_id] = description
+	monster_icons[def_id] = icon
 	return row
 
 
@@ -2347,7 +2426,9 @@ func _clear_egg_status_pulse() -> void:
 		egg_status_label.scale = Vector2.ONE
 
 
-## Shared stock card: name top-left, price top-right, effect/uses below.
+## Shared stock card: name top-left, price top-right, effect/uses below. Trap,
+## lock, and item cards reserve the far-right 32px for their CC0 icon; the Souls
+## and reserve cards stay full-width because they have no icon mapping.
 func _make_stock_card(
 	stock_id: String,
 	display_name: String,
@@ -2362,20 +2443,49 @@ func _make_stock_card(
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	card.tooltip_text = "%s — %s" % [display_name, tooltip]
+	var has_icon: bool = STOCK_ICON_FILES.has(stock_id)
 
-	# "N SOULS" is longer than a gold price, so the right-hand price slot is a
-	# little wider and the name yields the difference (all stock names still fit).
-	card.add_child(_small_label_at(display_name, "Name", 10.0, 4.0, 122.0, 20.0, 16, TEXT))
+	# Icon cards reserve the far-right chip column and use a compact top row so
+	# even the longest Souls price ("10 SOULS") fits beside the name. Iconless
+	# cards keep the original wide title/price layout.
+	var name_width: float = STOCK_ICON_NAME_WIDTH if has_icon else 122.0
+	var name_size: int = 13 if has_icon else 16
+	card.add_child(_small_label_at(display_name, "Name", 10.0, 4.0, name_width, 20.0, name_size, TEXT))
+	var price_x: float = 128.0 if has_icon else 138.0
+	var price_width: float = STOCK_ICON_PRICE_WIDTH if has_icon else 78.0
+	var price_size: int = 11 if has_icon else 14
 	var price_label: Label = _small_label_at(
-		price_text, "Price", 138.0, 5.0, 78.0, 18.0, 14, GOLD
+		price_text, "Price", price_x, 5.0, price_width, 18.0, price_size, GOLD
 	)
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	card.add_child(price_label)
-	var sub_label: Label = _small_label_at(
-		subtitle, "Subtitle", 10.0, 25.0, 206.0, 18.0, 12, MUTED, _get_body_font()
-	)
-	sub_label.clip_text = true
-	card.add_child(sub_label)
+	var sub_width: float = STOCK_ICON_TEXT_WIDTH if has_icon else 206.0
+	if has_icon:
+		# A bare Label expands its rect to the full unwrapped copy, which would
+		# run under the chip. A fixed-size clip parent keeps the visible column
+		# inside the icon-free width while the label keeps its full text/tooltip.
+		var clip := Control.new()
+		clip.name = "SubtitleClip"
+		clip.position = Vector2(10.0, 25.0)
+		clip.custom_minimum_size = Vector2(sub_width, 49.0)
+		clip.size = Vector2(sub_width, 49.0)
+		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.clip_children = Control.CLIP_CHILDREN_ONLY
+		card.add_child(clip)
+		var sub_label: Label = _small_label(subtitle, 10, MUTED, _get_body_font())
+		sub_label.name = "Subtitle"
+		sub_label.position = Vector2.ZERO
+		sub_label.custom_minimum_size = Vector2(sub_width, 18.0)
+		sub_label.clip_text = true
+		sub_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		clip.add_child(sub_label)
+	else:
+		var sub_label: Label = _small_label_at(
+			subtitle, "Subtitle", 10.0, 25.0, sub_width, 18.0, 12, MUTED, _get_body_font()
+		)
+		sub_label.clip_text = true
+		card.add_child(sub_label)
+	_attach_stock_icon(card, stock_id)
 
 	_apply_card_style(card, false)
 	_connect_card_lift(card)
@@ -2408,6 +2518,55 @@ func _small_label(text: String, font_size: int, color: Color, font: Font = null)
 	label.add_theme_color_override("font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Icon-bearing stock cards tuck the label inside a fixed-width clip; older
+## iconless cards keep it as a direct child. Both expose the same Subtitle node.
+func _stock_subtitle(card: Node) -> Label:
+	var label: Label = card.get_node_or_null("Subtitle") as Label
+	if label != null:
+		return label
+	return card.get_node_or_null("SubtitleClip/Subtitle") as Label
+
+
+func _icon_texture(file_name: String) -> Texture2D:
+	if file_name.is_empty():
+		return null
+	var path: String = ICON_ROOT + file_name
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+
+func _make_icon(file_name: String, node_name: String) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.name = node_name
+	icon.texture = _icon_texture(file_name)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# The pack is 34x34; ignore its expanded rect so every chip is exactly 32px.
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
+	icon.size = Vector2(ICON_SIZE, ICON_SIZE)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
+
+
+## Pins a 32px CC0 chip to the far right of a trap/lock/item stock card. The
+## price and subtitle yield width first, so the icon never covers live copy.
+func _attach_stock_icon(card: Button, stock_id: String) -> void:
+	if not STOCK_ICON_FILES.has(stock_id):
+		return
+	var icon := _make_icon(str(STOCK_ICON_FILES[stock_id]), "Icon")
+	card.add_child(icon)
+	icon.anchor_left = 1.0
+	icon.anchor_right = 1.0
+	icon.anchor_top = 0.0
+	icon.anchor_bottom = 0.0
+	icon.offset_left = -(STOCK_ICON_INSET + ICON_SIZE)
+	icon.offset_right = -STOCK_ICON_INSET
+	icon.offset_top = (card.custom_minimum_size.y - ICON_SIZE) * 0.5
+	icon.offset_bottom = icon.offset_top + ICON_SIZE
 
 
 ## Cheapest first, so the sidebar reads as a price ladder; id breaks cost ties.
@@ -2459,7 +2618,7 @@ func _apply_card_style(card: Button, selected: bool, hatched: bool = false) -> v
 	var price_label: Label = card.get_node_or_null("Price")
 	if price_label != null:
 		price_label.add_theme_color_override("font_color", INK_MUTED if selected else MUTED)
-	var subtitle_label: Label = card.get_node_or_null("Subtitle")
+	var subtitle_label: Label = _stock_subtitle(card)
 	if subtitle_label != null:
 		subtitle_label.add_theme_color_override("font_color", INK_MUTED if selected else MUTED)
 	var action_label: Label = card.get_node_or_null("Action")

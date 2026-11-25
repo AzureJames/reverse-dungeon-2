@@ -59,7 +59,7 @@ func _run() -> void:
 	_check(lock_button.get_node("Name").text == "LOCK + KEY", "the card names the pair")
 	_check(lock_button.get_node("Price").text == "60g", "the card shows the 60g price")
 	_check(
-		"one per dungeon" in lock_button.get_node("Subtitle").text,
+		"one per dungeon" in lock_button.get_node("SubtitleClip/Subtitle").text,
 		"the card says there is one per dungeon"
 	)
 
@@ -105,7 +105,7 @@ func _run() -> void:
 	_check(lock_button.get_node("Name").text == "LOCK PLACED", "the card becomes a readout")
 	_check(lock_button.get_node("Price").text == "—", "the used card has no price")
 	_check(
-		lock_button.get_node("Subtitle").text == "regenerates every raid",
+		lock_button.get_node("SubtitleClip/Subtitle").text == "regenerates every raid",
 		"the used card explains regeneration"
 	)
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "the bought pair is board-legal")
@@ -190,7 +190,7 @@ func _run() -> void:
 	_check(lock_button.get_node("Name").text == "LOCK + KEY", "the fresh card gets its name back")
 	_check(lock_button.get_node("Price").text == "60g", "the fresh card gets its price back")
 	_check(
-		"one per dungeon" in lock_button.get_node("Subtitle").text,
+		"one per dungeon" in lock_button.get_node("SubtitleClip/Subtitle").text,
 		"the fresh card gets its subtitle back"
 	)
 

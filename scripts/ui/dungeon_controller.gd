@@ -84,6 +84,9 @@ var selected_trap_id: String = ""
 var selected_item_id: String = ""
 var selected_egg_id: String = ""
 var selected_reserve_id: int = -1
+## Instance id of a placed monster picked in BUILD. A second click on an item
+## buys + equips it; an armed item makes the next monster click do the same.
+var selected_placed_monster: int = -1
 var _sim_accumulator: float = 0.0
 var _results_exiting: bool = false
 var _results_elapsed: float = 0.0
@@ -161,21 +164,38 @@ func _process(delta: float) -> void:
 	if GameState.phase != GameState.Phase.RAID:
 		_sim_accumulator = 0.0
 		return
-	# Perfect-timing hitstop: hold the frame before stepping the sim, without
-	# touching raid state, ticks logged, or any economy/build rule.
-	if _consume_ult_freeze():
-		return
 	var raid: RaidSim = GameState.raid
 	if raid == null:
 		return
-	_sim_accumulator += minf(delta, MAX_FRAME_DELTA)
-	var steps: int = 0
-	while _sim_accumulator >= SIM_STEP_SECONDS and steps < MAX_STEPS_PER_FRAME:
-		if raid.is_finished() or GameState.phase != GameState.Phase.RAID:
-			break
-		raid.step()
-		_sim_accumulator -= SIM_STEP_SECONDS
-		steps += 1
+	# Perfect-timing hitstop: hold the frame before stepping the sim, without
+	# touching raid state, ticks logged, or any economy/build rule.
+	var holds_sim: bool = _consume_ult_freeze()
+	# A visible tutorial card freezes the whole raid — movement, damage, regen,
+	# traps, theft, and even the ULT ready clock. Queued cards and the gap
+	# between them do not hold the sim because nothing is on screen yet.
+	if hud != null and hud.is_tutorial_visible():
+		_sim_accumulator = 0.0
+		holds_sim = true
+	if not holds_sim:
+		_sim_accumulator += minf(delta, MAX_FRAME_DELTA)
+		var steps: int = 0
+		while _sim_accumulator >= SIM_STEP_SECONDS and steps < MAX_STEPS_PER_FRAME:
+			if raid.is_finished() or GameState.phase != GameState.Phase.RAID:
+				break
+			if hud != null and hud.is_tutorial_visible():
+				# A hint can fire from a signal raised inside raid.step(); hold
+				# the rest of this frame rather than stacking more sim on top.
+				_sim_accumulator = 0.0
+				break
+			# The rhythm minigame owns screen centre: keep its deterministic
+			# clock (and taps) live, but freeze movement and every other damage
+			# source while the ring/preview/bar is on screen.
+			if raid.is_ultimate_active():
+				raid.step_ultimate_only()
+			else:
+				raid.step()
+			_sim_accumulator -= SIM_STEP_SECONDS
+			steps += 1
 	raid_view.queue_redraw()
 	unit_view.queue_redraw()
 
@@ -282,12 +302,12 @@ func _handle_click_at(mouse: Vector2) -> void:
 		return
 	var placed: MonsterState = unit_view.monster_at_position(mouse)
 	if placed != null:
-		unit_view.set_pinned_trap(-1)
-		unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
-		unit_view.set_pinned_monster(placed.instance_id)
-		_set_status("%s — SELL %dg for 50%%; items are lost." % [
-			placed.display_name, placed.sell_refund()
-		])
+		# Item -> monster: an armed item buys and equips on this exact token.
+		if selected_kind == HUD.SELECT_ITEM:
+			_equip_item_on_monster(placed, selected_item_id)
+			return
+		# Monster first: select it so the next item click can equip it.
+		_select_placed_monster(placed)
 		return
 	var placed_trap: TrapState = unit_view.trap_at_position(mouse)
 	if placed_trap != null:
@@ -412,6 +432,8 @@ func _place_selected_monster(room: RoomState) -> void:
 ## refund succeeds or fails so a stale button never follows a removed token.
 func _sell_monster(monster_id: int) -> void:
 	var refund: int = unit_view.sell_refund(monster_id)
+	if selected_placed_monster == monster_id:
+		clear_placed_monster_selection()
 	unit_view.set_pinned_monster(-1)
 	unit_view.set_hovered_monster(-1)
 	if not GameState.build.sell_monster(monster_id):
@@ -529,7 +551,6 @@ func _place_or_rearm_trap(room: RoomState) -> void:
 	unit_view.queue_redraw()
 
 
-## Equips the selected item on the first monster in the room that has no item.
 ## Buys the one lock + key pair onto an already-built corridor. The validator
 ## picks the Key Room, so a failed purchase leaves the card armed.
 func _place_lock(edge: Vector2i) -> void:
@@ -538,29 +559,92 @@ func _place_lock(edge: Vector2i) -> void:
 		return
 
 
+## Selects a placed monster for the two-click item flow and keeps its forged
+## SELL button reachable. Any other armed stock card is dropped so the pick is
+## unambiguous.
+func _select_placed_monster(monster: MonsterState) -> void:
+	if selected_kind != HUD.SELECT_NONE:
+		_clear_stock_pick()
+		_update_build_ghost()
+	selected_placed_monster = monster.instance_id
+	unit_view.set_selected_monster_id(selected_placed_monster)
+	unit_view.set_pinned_trap(-1)
+	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
+	unit_view.set_pinned_monster(selected_placed_monster)
+	if monster.item_id.is_empty():
+		_set_status("%s selected — click an item to buy + equip, or SELL %dg." % [
+			monster.display_name, monster.sell_refund()
+		])
+		return
+	var item_def: ItemDef = DataDB.get_item_def(monster.item_id)
+	var item_name: String = monster.item_id if item_def == null else item_def.display_name
+	_set_status("%s selected — holds %s; SELL %dg." % [
+		monster.display_name, item_name, monster.sell_refund()
+	])
+
+
+## Clears the placed-monster pick (and its ring). Used on phase changes, new
+## runs, sales, and any other stock pick.
+func clear_placed_monster_selection() -> void:
+	selected_placed_monster = -1
+	if unit_view != null:
+		unit_view.set_selected_monster_id(-1)
+
+
+## Finds a placed monster by instance id; null once it has been sold.
+func _placed_monster_by_id(monster_id: int) -> MonsterState:
+	if GameState.graph == null or monster_id <= 0:
+		return null
+	for room_id in GameState.graph.room_ids():
+		var room: RoomState = GameState.graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if monster != null and monster.instance_id == monster_id:
+				return monster
+	return null
+
+
+## Buys one item and equips it on a specific monster. Both click orders land
+## here, so price, gold, and one-item-per-monster checks stay in BuildSystem.
+func _equip_item_on_monster(monster: MonsterState, item_id: String) -> bool:
+	var def: ItemDef = DataDB.get_item_def(item_id)
+	var item_name: String = item_id if def == null else def.display_name
+	if not GameState.build.buy_item(monster.instance_id, item_id):
+		_set_status(GameState.build.last_error)
+		return false
+	var cost: int = 0 if def == null else def.price
+	_set_status("%s equipped on %s (%dg)." % [item_name, monster.display_name, cost])
+	clear_placed_monster_selection()
+	unit_view.set_pinned_monster(-1)
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+	return true
+
+
+## Equips the armed item on a room click. Prefers the selected placed monster
+## when it lives in this room; otherwise picks the first empty holder (§8).
 func _equip_selected_item(room: RoomState) -> void:
 	if room.monsters.is_empty():
 		_set_status("%s has no monster to equip." % room.display_name())
 		return
 	var target: MonsterState = null
-	for monster in room.monsters:
-		if monster != null and monster.item_id.is_empty():
-			target = monster
-			break
+	if selected_placed_monster > 0:
+		var selected: MonsterState = _placed_monster_by_id(selected_placed_monster)
+		if (
+			selected != null and room.monsters.has(selected)
+			and selected.item_id.is_empty()
+		):
+			target = selected
+	if target == null:
+		for monster in room.monsters:
+			if monster != null and monster.item_id.is_empty():
+				target = monster
+				break
 	if target == null:
 		_set_status("Every monster in %s already holds an item." % room.display_name())
 		return
-	var def: ItemDef = DataDB.get_item_def(selected_item_id)
-	var item_name: String = selected_item_id if def == null else def.display_name
-	if not GameState.build.buy_item(target.instance_id, selected_item_id):
-		_set_status(GameState.build.last_error)
-		return
-	var cost: int = 0 if def == null else def.price
-	_set_status("%s equipped on %s (%dg)." % [
-		item_name, target.display_name, cost
-	])
-	overlay.queue_redraw()
-	unit_view.queue_redraw()
+	_equip_item_on_monster(target, selected_item_id)
 
 
 # --- End-of-raid transition -------------------------------------------------
@@ -660,6 +744,14 @@ func _finish_results() -> void:
 ## Clears every stock selection and the build ghost. Used on startup, new runs,
 ## and phase resets so a room click can never buy a silent default monster.
 func clear_stock_selection() -> void:
+	_clear_stock_pick()
+	clear_placed_monster_selection()
+	_update_build_ghost()
+
+
+## Drops the sidebar pick only. The placed-monster pick is cleared separately so
+## selecting a token does not wipe the card highlight mid-flow.
+func _clear_stock_pick() -> void:
 	selected_kind = HUD.SELECT_NONE
 	selected_trap_id = ""
 	selected_item_id = ""
@@ -667,12 +759,12 @@ func clear_stock_selection() -> void:
 	selected_egg_id = ""
 	selected_reserve_id = -1
 	hud.clear_stock_selection()
-	_update_build_ghost()
 
 
 ## Resets the sidebar selection without running a purchase. Used after tab /
 ## phase resets so no stale trap or item card stays highlighted.
 func select_stock(kind: String, stock_id: String) -> void:
+	clear_placed_monster_selection()
 	selected_kind = kind
 	selected_trap_id = "" if kind != HUD.SELECT_TRAP else stock_id
 	selected_item_id = "" if kind != HUD.SELECT_ITEM else stock_id
@@ -879,6 +971,7 @@ func _select_monster(def_id: String) -> void:
 	if def.egg_only:
 		_set_status("%s is egg-only." % def.display_name)
 		return
+	clear_placed_monster_selection()
 	selected_kind = HUD.SELECT_MONSTER
 	selected_monster_id = def_id
 	selected_trap_id = ""
@@ -898,6 +991,7 @@ func _select_trap(trap_id: String) -> void:
 	if def == null:
 		_set_status("Unknown trap.")
 		return
+	clear_placed_monster_selection()
 	selected_kind = HUD.SELECT_TRAP
 	selected_trap_id = trap_id
 	selected_monster_id = ""
@@ -927,7 +1021,15 @@ func _select_item(item_id: String) -> void:
 	selected_reserve_id = -1
 	hud.set_selected_item(item_id)
 	_update_build_ghost()
-	_set_status("%s — %dg. Click a room to equip a monster." % [
+	# Monster -> item: a placed monster already picked consumes the purchase
+	# immediately, through the same path as item -> monster.
+	if selected_placed_monster > 0:
+		var target: MonsterState = _placed_monster_by_id(selected_placed_monster)
+		if target != null:
+			_equip_item_on_monster(target, item_id)
+			return
+		clear_placed_monster_selection()
+	_set_status("%s — %dg. Click a monster to buy + equip (or a room)." % [
 		def.display_name, def.price
 	])
 
@@ -945,6 +1047,7 @@ func _select_egg(egg_id: String) -> void:
 	if GameState.run != null and not def.is_offered_at(GameState.run.level):
 		_set_status("%s unlocks at level %d." % [def.display_name, def.min_level])
 		return
+	clear_placed_monster_selection()
 	selected_kind = HUD.SELECT_EGG
 	selected_egg_id = egg_id
 	selected_monster_id = ""
@@ -971,6 +1074,7 @@ func _select_lock() -> void:
 	if GameState.graph.has_lock():
 		_set_status("The dungeon already has its one lock.")
 		return
+	clear_placed_monster_selection()
 	selected_kind = HUD.SELECT_LOCK
 	selected_monster_id = ""
 	selected_trap_id = ""
@@ -993,6 +1097,7 @@ func _select_reserve(monster_id: int) -> void:
 	if monster == null:
 		_set_status("That monster is no longer in the reserve.")
 		return
+	clear_placed_monster_selection()
 	selected_kind = HUD.SELECT_RESERVE
 	selected_reserve_id = monster_id
 	selected_monster_id = ""
@@ -1097,6 +1202,11 @@ func _refresh() -> void:
 		and GameState.build.find_reserve(selected_reserve_id) == null
 	):
 		clear_stock_selection()
+	if (
+		selected_placed_monster > 0
+		and _placed_monster_by_id(selected_placed_monster) == null
+	):
+		clear_placed_monster_selection()
 	var lock_placed: bool = GameState.graph != null and GameState.graph.has_lock()
 	if selected_kind == HUD.SELECT_LOCK and lock_placed:
 		clear_stock_selection()
@@ -1288,6 +1398,7 @@ func _on_phase_changed(_from_phase: int, to_phase: int) -> void:
 		_reset_results_exit()
 		_clear_ult_presentation()
 	if to_phase != GameState.Phase.BUILD:
+		clear_placed_monster_selection()
 		unit_view.clear_sell_target()
 	_refresh()
 
@@ -1424,13 +1535,11 @@ func _on_ultimate_circle_resolved(
 ) -> void:
 	if raid_view != null:
 		raid_view.queue_redraw()
-	# The first tap is a result in its own right: stamp the circle multiplier off
-	# to the side so it stays readable while the bar preview starts. The later
-	# bar verdict is a separate stamp and never replaces it.
-	if vfx_layer != null and GameState.graph != null:
-		vfx_layer.spawn_circle_result(
-			GameState.graph.room_center_px(room_id), circle_band
-		)
+	# The first tap is a result in its own right: stamp the circle multiplier at
+	# the viewport centre so it stays readable while the bar preview starts. The
+	# later bar verdict is a separate stamp and never replaces it.
+	if vfx_layer != null:
+		vfx_layer.spawn_circle_result(circle_band)
 	if circle_band == RhythmUltimate.CIRCLE_LATE:
 		_set_status("Too late on the circle — x1. Watch the bar.")
 	else:
@@ -1438,13 +1547,16 @@ func _on_ultimate_circle_resolved(
 
 
 func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
-	# The verdict stamp replaces the circle, so screen centre is free again and
-	# any hint that waited through the ULT can resume on its normal gap.
+	# The verdict stamp lands on the same screen-centre anchor after the ring and
+	# bar, so any hint that waited through the ULT can resume on its normal gap.
 	if hud != null:
 		hud.set_tutorials_paused(false)
+	var circle_mult: float = 1.0
+	if GameState.raid != null:
+		circle_mult = float(GameState.raid.last_ultimate.get("circle_mult", 1.0))
 	if vfx_layer != null and GameState.graph != null:
+		vfx_layer.spawn_verdict(band, circle_mult)
 		var center: Vector2 = GameState.graph.room_center_px(room_id)
-		vfx_layer.spawn_verdict(center, band)
 		var style_id: String = str(
 			_ult_style_by_room.get(room_id, UltimateFx.DEFAULT_STYLE_ID)
 		)
@@ -1452,9 +1564,6 @@ func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 	_ult_style_by_room.erase(room_id)
 	_ult_freeze_frames = UltimateFx.freeze_frames(band)
 	var room_name: String = _room_name(room_id)
-	var circle_mult: float = 1.0
-	if GameState.raid != null:
-		circle_mult = float(GameState.raid.last_ultimate.get("circle_mult", 1.0))
 	var verdict: String = UltimateFx.verdict_text(band, circle_mult)
 	if band == RhythmUltimate.BAND_MISS:
 		_set_status("ULT lapsed in %s." % room_name)

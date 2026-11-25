@@ -180,7 +180,7 @@ func buy_lock(room_a: int, room_b: int) -> bool:
 	return true
 
 
-## Places one monster in an unlocked, non-fixed room with a free monster slot.
+## Places one monster in a connected, unlocked, non-fixed room with a free slot.
 ## The roster row supplies the price and statline (§5 PLAN.md).
 func place_monster(room_id: int, def_id: String) -> bool:
 	last_error = ""
@@ -278,7 +278,7 @@ func place_egg(room_id: int, egg_id: String) -> bool:
 
 
 ## Deploys one reserve monster for free. The monster was already paid for by the
-## egg; only the room's slot cap and trap XOR can refuse it.
+## egg; only room connectivity, the slot cap, and trap XOR can refuse it.
 func place_reserve(monster_id: int, room_id: int) -> bool:
 	last_error = ""
 	var index: int = _reserve_index(monster_id)
@@ -358,7 +358,7 @@ func find_reserve(monster_id: int) -> MonsterState:
 	return null if index < 0 else reserve[index]
 
 
-## Places one trap in an unlocked, non-fixed room with no other content. The
+## Places one trap in a connected, unlocked, non-fixed room with no other content. The
 ## room holds one trap for the rest of the run; detection is per raid (§9).
 func place_trap(room_id: int, trap_id: String) -> bool:
 	last_error = ""
@@ -410,6 +410,10 @@ func buy_item(monster_id: int, item_id: String) -> bool:
 		return false
 	var monster: MonsterState = found["monster"]
 	var room: RoomState = found["room"]
+	var link_error: String = RoomValidator.connection_error(graph, room.id)
+	if not link_error.is_empty():
+		last_error = link_error
+		return false
 	if not monster.item_id.is_empty():
 		last_error = "%s already holds an item." % monster.display_name
 		return false
@@ -436,6 +440,10 @@ func rearm_trap(room_id: int) -> bool:
 	var room: RoomState = graph.get_room(room_id) if graph != null else null
 	if room == null or room.trap == null:
 		last_error = "There is no trap to re-arm there."
+		return false
+	var link_error: String = RoomValidator.connection_error(graph, room_id)
+	if not link_error.is_empty():
+		last_error = link_error
 		return false
 	var trap: TrapState = room.trap
 	if not trap.is_limited():

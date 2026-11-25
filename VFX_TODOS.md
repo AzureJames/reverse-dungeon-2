@@ -14,11 +14,16 @@ rest are queued.
 - [x] **Coin popups + fly-to-Hoard** — `+Ng` bounty and `-Ng` theft readouts arc
   from the hero toward the Hoard plate. `VfxLayer.spawn_coin()` is fed by
   `bounty_paid` / `theft_taken` and anchored by `HUD.hoard_screen_position()`.
-- [x] **Ultimate verdict stamp** — `PERFECT!`, `GOOD`, `HIT`, or `MISS` stamp pops
-  over the room **only on sweep resolution** (`VfxLayer.spawn_verdict()`, driven
-  by `ultimate_resolved`; ready/circle events paint no result); hits carry the
-  total multiplier versus a normal attack (`PERFECT! 13.13x`) from
-  `UltimateFx.verdict_text()` in both the stamp and HUD.
+- [x] **Ultimate verdict stamp** — one large medieval `PERFECT! 13.13x` /
+  `GOOD` / `HIT` / `MISS` stamp pops at the **viewport centre** **only on sweep
+  resolution** (`VfxLayer.spawn_verdict()`, driven by `ultimate_resolved`;
+  ready/circle events paint no result). The total multiplier versus a normal
+  attack comes from `UltimateFx.verdict_text()` and lives in that same large
+  stamp and the HUD — no separate small multiplier caption.
+- [x] **Crisp oversampled text** — the project `MedievalSharp` face and the HUD
+  serif body `SystemFont` rasterize glyphs at **2× oversampling**, so small
+  10–14px UI/VFX copy stays readable at the existing layout sizes. Pure
+  presentation: no MSDF, no layout, economy, or sim changes.
 
 ## Highest impact / low risk
 
@@ -34,17 +39,19 @@ rest are queued.
 - [x] **Corridor gap shimmer** — dashed animated highlight on purchasable gaps.
 - [x] **Ultimate circle VFX** — the ring appears and **holds still for 0.5 s**
   (taps ignored) so its **band colours** read before the fill: early **red** →
-  steady **yellow** → strong **lime** → **bright green** on the x2.5 peak →
-  **maroon** on the last sliver as the too-late overshoot, with 50/75/95% marks.
-  That maroon zone now continues as a **dark-outlined cap ~5px past 100%** so
-  the too-late section stays obvious after the green peak; paid boundaries do
-  not move. The track, fill, backing and marks are now **fully opaque**, and the arc
+  steady **yellow** → strong **lime** → **bright green through 100%** on the
+  x2.5 peak → **maroon** only after the late boundary, with 50/75/95% marks.
+  The maroon cap is **dark-outlined and 5px past 100%**; it starts exactly where
+  the label flips to **TOO LATE** (x1), so colour and payout agree. The track, fill, backing and marks are now **fully opaque**, and the arc
   thickens/bulges into an oversized green peak target bracket; both the main
   **CIRCLE / TAP / SPACE** prompt and the band name are opaque text with hard
   **2px black font shadows** (no backing rectangles) so they stay readable over
   the tile art during the hold — the prompt switches to **TAP / SPACE** only at
-  **halfway**. The circle tap now spawns its own outlined **`CIRCLE <band> xN`**
-  stamp off to the upper-right for ~1 s, in the matching ring colour, so the
+  **halfway**. The ring, bar, and both result stamps use the shared
+  `VfxLayer.center_local()` anchor, so they sit at the **viewport centre** and
+  follow the RAID camera. The circle tap now spawns its own outlined **band label**
+  (e.g. **`PERFECT! x2.5`** or **`TOO LATE`**) just above that centre for ~1 s,
+  in the matching ring colour, so the
   first multiplier reads independently before the later `PERFECT!` verdict;
   both stamps stay. The bar marker then **parks at the start** for the 0.6 s
   preview (only a pulse animates), so there is one real sweep instead of two
@@ -70,8 +77,10 @@ rest are queued.
   of cutting each other off, and click/Space advances them (the click still
   lands on the board). While the ULT ring/bar is live, the live card hides and
   the queue waits until the verdict resolves, so a 0.35 s inter-card gap cannot
-  cover the circle text. The HUD owns copy/fade; the controller picks the
-  moment; no sim or build rule reads it.
+  cover the circle text. The HUD owns copy/fade and reports visibility; the
+  controller picks the moment and freezes the raid while a card is visible
+  (and freezes all but the ULT clock during the ring/bar). No build or economy
+  rule reads it.
 - [x] **Tab switch wipe** — a thin gold band sweeps across the sidebar while the
   incoming Monsters/Traps/Items/Souls list fades up. `hud.gd` swaps the stock at
   once and owns the 0.18 s sweep; rapid switches restore every list to full alpha
@@ -234,9 +243,9 @@ rest are queued.
   `_ult_freeze_frames` from `UltimateFx.freeze_frames()` and consumes them in
   `_process()` before stepping the sim; presentation-only, so ticks/gold/rules
   are untouched.
-- [x] **Verdict stamps** — `PERFECT`, `GOOD`, or `MISS` over the room on
-  resolution only. Covered by the checked Ultimate verdict stamp plus
-  `RaidView._draw_last_ultimate()`.
+- [x] **Verdict stamps** — `PERFECT`, `GOOD`, or `MISS` on resolution only.
+  Covered by the checked Ultimate verdict stamp; the small fallback-font
+  `RaidView._draw_last_ultimate()` caption is gone.
 - [x] **Gold vignette** on perfect; muted gray flash on miss. `UltimateFx`
   band profiles tint a four-edge `UltimateVignetteFx` pinned to the screen
   edges; misses draw no arc/sparks, only the muted gray flash.

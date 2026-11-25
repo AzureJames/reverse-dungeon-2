@@ -81,11 +81,30 @@ func _run() -> void:
 	# while the zone colours stay keyed to the sim's multiplier thresholds. The
 	# script comes from the live node so this SceneTree test does not compile the
 	# autoload-dependent RaidView script before the autoloads are registered.
-	var raid_view_script: Script = dungeon.get_node("RaidView").get_script()
+	var raid_view_node: Node2D = dungeon.get_node("RaidView") as Node2D
+	var raid_view_script: Script = raid_view_node.get_script()
 	_check(raid_view_script != null, "the RaidView script is available for pure checks")
 	if raid_view_script == null:
 		_finish()
 		return
+	# The ring/bar draw at the same screen-centre anchor as the result stamps, and
+	# that anchor re-resolves as the RAID camera moves.
+	var anchor_before: Vector2 = raid_view_node.call("ult_center_local")
+	_check(
+		anchor_before.is_equal_approx(VfxLayer.center_local(raid_view_node)),
+		"the ULT minigame uses the shared viewport-centre anchor"
+	)
+	var camera: Camera2D = dungeon.get_node("Camera2D") as Camera2D
+	if camera != null:
+		camera.set_process(false)
+		camera.position += Vector2(32.0, 0.0)
+		await process_frame
+		var anchor_after: Vector2 = raid_view_node.call("ult_center_local")
+		_check(
+			not is_equal_approx(anchor_after.x, anchor_before.x),
+			"the ULT anchor follows the RAID camera"
+		)
+		camera.set_process(true)
 	var circle_constants: Dictionary = raid_view_script.get_script_constant_map()
 	_check(
 		is_equal_approx(
@@ -189,33 +208,32 @@ func _run() -> void:
 		"the parked preview marker pulses in place during the hold"
 	)
 	var spans: Dictionary = circle_constants.get("CIRCLE_BAND_SPANS", {})
-	var overshoot: float = float(circle_constants.get("CIRCLE_VIEW_OVERSHOOT_START", -1.0))
+	var late_start: float = RhythmUltimate.CIRCLE_LATE_START
+	var tail_end: float = float(raid_view_script.call("circle_overshoot_tail_end"))
 	_check(
-		float(spans[RhythmUltimate.CIRCLE_EARLY][1]) == RhythmUltimate.CIRCLE_STEADY_START
+		not circle_constants.has("CIRCLE_VIEW_OVERSHOOT_START")
+			and float(spans[RhythmUltimate.CIRCLE_EARLY][1]) == RhythmUltimate.CIRCLE_STEADY_START
 			and float(spans[RhythmUltimate.CIRCLE_STEADY][0]) == RhythmUltimate.CIRCLE_STEADY_START
 			and float(spans[RhythmUltimate.CIRCLE_STEADY][1]) == RhythmUltimate.CIRCLE_STRONG_START
 			and float(spans[RhythmUltimate.CIRCLE_STRONG][0]) == RhythmUltimate.CIRCLE_STRONG_START
 			and float(spans[RhythmUltimate.CIRCLE_STRONG][1]) == RhythmUltimate.CIRCLE_PEAK_START
 			and float(spans[RhythmUltimate.CIRCLE_PEAK][0]) == RhythmUltimate.CIRCLE_PEAK_START
-			and float(spans[RhythmUltimate.CIRCLE_PEAK][1]) == overshoot
-			and float(spans[RhythmUltimate.CIRCLE_LATE][0]) == overshoot
-			and float(spans[RhythmUltimate.CIRCLE_LATE][1]) == RhythmUltimate.CIRCLE_LATE_START,
-		"paid zones meet the sim's boundaries; only the overshoot sliver is view-only"
+			and float(spans[RhythmUltimate.CIRCLE_PEAK][1]) == late_start
+			and float(spans[RhythmUltimate.CIRCLE_LATE][0]) == late_start
+			and float(spans[RhythmUltimate.CIRCLE_LATE][1]) == tail_end,
+		"green pays x2.5 until the sim's late boundary; maroon starts exactly there"
 	)
-	# The too-late cue continues ~5px past 100% as a thick dark-outlined maroon
-	# cap. No paid boundary moves: 95-99% stays peak and 100% stays late.
+	# The too-late cue is a thick dark-outlined maroon cap of 5px past 100%.
+	# No paid boundary moves, and no maroon is drawn before the late boundary.
 	var tail_px: float = float(raid_view_script.call("circle_overshoot_tail_px"))
-	var tail_end: float = float(raid_view_script.call("circle_overshoot_tail_end"))
 	var tail_constant: float = float(circle_constants.get("CIRCLE_OVERSHOOT_TAIL_PX", -1.0))
 	var radius: float = float(circle_constants.get("CIRCLE_RADIUS", -1.0))
 	_check(
 		is_equal_approx(tail_constant, 5.0)
-			and tail_px >= 5.0 and tail_px <= 7.0
-			and tail_end > RhythmUltimate.CIRCLE_LATE_START
-			and is_equal_approx(
-				(tail_end - RhythmUltimate.CIRCLE_LATE_START) * TAU * radius, 5.0
-			),
-		"the too-late cap runs ~5px past the 100% endpoint"
+			and is_equal_approx(tail_px, 5.0)
+			and tail_end > late_start
+			and is_equal_approx((tail_end - late_start) * TAU * radius, 5.0),
+		"the too-late cap runs 5px past the 100% endpoint and starts there"
 	)
 	_check(
 		late_color.a == 1.0

@@ -64,12 +64,16 @@ const CIRCLE_COLOR_STRONG: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCL
 const CIRCLE_COLOR_PEAK: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCLE_PEAK]
 const CIRCLE_COLOR_LATE: Color = UltimateFx.CIRCLE_COLORS[RhythmUltimate.CIRCLE_LATE]
 const CIRCLE_TARGET_WIDTH: float = 12.0
-## View-only maroon sliver before the sim's 100% timeout. The sim still pays the
-## peak multiplier up to 1.0; this only makes "too late" legible earlier. A short
-## dark-outlined maroon cap continues past 100% so the overshoot reads clearly
-## after the green peak without moving any paid boundary.
-const CIRCLE_VIEW_OVERSHOOT_START: float = 0.99
+## The bright-green peak band now runs all the way to the sim's 1.0 late
+## boundary, so green always means x2.5. The maroon too-late cap is purely
+## view-only and starts exactly at 1.0, keeping colour and payout in lockstep.
 const CIRCLE_OVERSHOOT_TAIL_PX: float = 5.0
+const CIRCLE_OVERSHOOT_TAIL_FRACTION: float = (
+	CIRCLE_OVERSHOOT_TAIL_PX / (TAU * CIRCLE_RADIUS)
+)
+const CIRCLE_LATE_DRAW_END: float = (
+	RhythmUltimate.CIRCLE_LATE_START + CIRCLE_OVERSHOOT_TAIL_FRACTION
+)
 ## The parked preview marker: it pulses in place during the hold, then the real
 ## METER_MARKER takes over for the one sweep.
 const PREVIEW_HOLD_COLOR: Color = Color(1.0, 0.9, 0.35, 0.65)
@@ -97,8 +101,8 @@ const CIRCLE_MARKS: Array[float] = [
 	RhythmUltimate.CIRCLE_STRONG_START,
 	RhythmUltimate.CIRCLE_PEAK_START,
 ]
-## Start/end fraction of each drawn zone. Only the overshoot sliver is view-only;
-## every paid band comes straight from [RhythmUltimate].
+## Start/end fraction of each drawn zone. Green ends exactly where the sim stops
+## paying peak; only the maroon cap past 100% is view-only.
 const CIRCLE_BAND_SPANS: Dictionary = {
 	RhythmUltimate.CIRCLE_EARLY: [0.0, RhythmUltimate.CIRCLE_STEADY_START],
 	RhythmUltimate.CIRCLE_STEADY: [
@@ -108,9 +112,9 @@ const CIRCLE_BAND_SPANS: Dictionary = {
 		RhythmUltimate.CIRCLE_STRONG_START, RhythmUltimate.CIRCLE_PEAK_START
 	],
 	RhythmUltimate.CIRCLE_PEAK: [
-		RhythmUltimate.CIRCLE_PEAK_START, CIRCLE_VIEW_OVERSHOOT_START
+		RhythmUltimate.CIRCLE_PEAK_START, RhythmUltimate.CIRCLE_LATE_START
 	],
-	RhythmUltimate.CIRCLE_LATE: [CIRCLE_VIEW_OVERSHOOT_START, RhythmUltimate.CIRCLE_LATE_START],
+	RhythmUltimate.CIRCLE_LATE: [RhythmUltimate.CIRCLE_LATE_START, CIRCLE_LATE_DRAW_END],
 }
 
 const BUTTON_FONT = preload("res://MedievalSharp-Regular.ttf")
@@ -364,8 +368,9 @@ func _draw_route(hero: HeroState, start: Vector2) -> void:
 		draw_line(points[index], points[index + 1], bait, ROUTE_GLOW_WIDTH, true)
 
 
-## Read-only bait check shared by every drawn route segment. A baited guard only
-## matters while alive and settled, matching MonsterState.is_baited()'s contract.
+## Read-only bait check shared by every drawn route segment. An innate Mimic
+## lure or an item-baited guard only matters while alive and settled, matching
+## MonsterState.is_baited()'s contract.
 func _room_has_baited_defender(room_id: int) -> bool:
 	if GameState.graph == null:
 		return false
@@ -531,6 +536,13 @@ func _draw_traps(raid: RaidSim) -> void:
 	)
 
 
+## Viewport-centre anchor for the whole ULT minigame. It is recomputed on every
+## redraw, so the ring/bar/verdict stay centred while the RAID camera follows
+## heroes. The shared helper keeps this identical to the VFX result stamps.
+func ult_center_local() -> Vector2:
+	return VfxLayer.center_local(self)
+
+
 func _draw_ultimate(raid: RaidSim) -> void:
 	if raid.ultimate == null:
 		return
@@ -540,10 +552,9 @@ func _draw_ultimate(raid: RaidSim) -> void:
 		var active_room: int = raid.ultimate.active_room()
 		if active_room >= 0:
 			if raid.ultimate.is_circling():
-				_draw_circle(active_room, raid.ultimate, raid.tick)
+				_draw_circle(raid.ultimate, raid.tick)
 			else:
 				_draw_timing_meter(active_room, raid.ultimate, raid.tick)
-	_draw_last_ultimate(raid)
 
 
 func _draw_ready_signal(room_id: int, now: int, has_circle: bool = true) -> void:
@@ -662,11 +673,8 @@ func _draw_button_label(button: Rect2, glow: Color, has_circle: bool = true) -> 
 ## tinted in advance, every part of the ring stays opaque, and the better bands
 ## thicken/bulge toward the enlarged peak target. The bar stays hidden until the
 ## ring is tapped or fills, matching the sim's phase hand-off.
-func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
-	var graph: DungeonGraph = GameState.graph
-	if graph == null:
-		return
-	var center: Vector2 = graph.room_center_px(room_id)
+func _draw_circle(ultimate: RhythmUltimate, now: int) -> void:
+	var center: Vector2 = ult_center_local()
 	var progress: float = ultimate.circle_progress(now)
 	var band: String = RhythmUltimate.circle_band_for(progress)
 	var glow: Color = circle_band_color(band)
@@ -689,25 +697,25 @@ func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
 	draw_arc(
 		center, target_radius,
 		-PI * 0.5 + TAU * RhythmUltimate.CIRCLE_PEAK_START,
-		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
+		-PI * 0.5 + TAU * RhythmUltimate.CIRCLE_LATE_START,
 		6, peak_color,
 		CIRCLE_TARGET_WIDTH, true
 	)
-	# The paid peak ends at 1.0, but a tiny 1.5px maroon sliver was easy to miss.
-	# Continue the band as a thick, dark-outlined cap for ~5px past the timeout so
-	# "too late" is obvious after the green target. This is view-only; the sim
-	# keeps paying peak up to 1.0 and late from 1.0, unchanged.
+	# Green now ends exactly at the sim's late boundary. A thick, dark-outlined
+	# maroon cap starts at that same point and runs ~5px past it, so the visual
+	# never says "too late" while the tap would still pay peak. The cap is
+	# view-only; the sim keeps paying peak below 1.0 and late from 1.0.
 	var tail_end: float = circle_overshoot_tail_end()
 	draw_arc(
 		center, target_radius,
-		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
+		-PI * 0.5 + TAU * RhythmUltimate.CIRCLE_LATE_START,
 		-PI * 0.5 + TAU * tail_end,
 		6, CIRCLE_BACK_COLOR,
 		CIRCLE_TARGET_WIDTH + 4.0, true
 	)
 	draw_arc(
 		center, target_radius,
-		-PI * 0.5 + TAU * CIRCLE_VIEW_OVERSHOOT_START,
+		-PI * 0.5 + TAU * RhythmUltimate.CIRCLE_LATE_START,
 		-PI * 0.5 + TAU * tail_end,
 		6, circle_band_color(RhythmUltimate.CIRCLE_LATE),
 		CIRCLE_TARGET_WIDTH, true
@@ -808,17 +816,14 @@ static func circle_draw_radius(band: String) -> float:
 ## View-only end of the maroon too-late cap: 5px of arc past the sim's 1.0
 ## timeout. The billing boundaries in [RhythmUltimate] are untouched.
 static func circle_overshoot_tail_end() -> float:
-	return (
-		RhythmUltimate.CIRCLE_LATE_START
-		+ CIRCLE_OVERSHOOT_TAIL_PX / (TAU * CIRCLE_RADIUS)
-	)
+	return CIRCLE_LATE_DRAW_END
 
 
-## Arc length of the drawn cap, including the 0.99-1.0 view-only sliver. Kept
-## as a helper so the test can assert the cue is visibly ~5px after 100%.
+## Arc length of the drawn cap. Kept as a helper so the test can assert the cue
+## is visibly 5px after 100% and that no maroon is drawn before it.
 static func circle_overshoot_tail_px() -> float:
 	return (
-		(circle_overshoot_tail_end() - CIRCLE_VIEW_OVERSHOOT_START)
+		(circle_overshoot_tail_end() - RhythmUltimate.CIRCLE_LATE_START)
 		* TAU * CIRCLE_RADIUS
 	)
 
@@ -844,13 +849,10 @@ static func circle_band_color(band: String) -> Color:
 
 
 func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
-	var graph: DungeonGraph = GameState.graph
-	if graph == null:
-		return
 	var info: Dictionary = ultimate.room_info(room_id)
 	if info.is_empty():
 		return
-	var center: Vector2 = graph.room_center_px(room_id) + Vector2(0.0, -44.0)
+	var center: Vector2 = ult_center_local() + Vector2(0.0, -44.0)
 	var left: float = center.x - METER_WIDTH * 0.5
 	var top: float = center.y - METER_HEIGHT * 0.5
 	var ticks_to_px: float = METER_WIDTH / float(RhythmUltimate.METER_TICKS)
@@ -909,46 +911,6 @@ func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> voi
 		-1,
 		10,
 		READY_COLOR if previewing else METER_EDGE
-	)
-
-
-func _draw_last_ultimate(raid: RaidSim) -> void:
-	if raid.last_ultimate.is_empty():
-		return
-	var event: Dictionary = raid.last_ultimate
-	var event_tick: int = int(event.get("tick", -1))
-	if event_tick < 0 or raid.tick - event_tick > 45:
-		return
-	var room_id: int = int(event.get("room_id", -1))
-	if room_id < 0:
-		return
-	var band: String = str(event.get("band", ""))
-	var circle_mult: float = float(event.get("circle_mult", 1.0))
-	# The verdict carries the total multiplier versus a normal monster attack;
-	# the actual damage number already floats over the hero from hero_damaged.
-	var text: String = UltimateFx.verdict_text(band, circle_mult)
-	var color: Color = METER_EDGE
-	match band:
-		RhythmUltimate.BAND_PERFECT:
-			color = METER_PERFECT
-		RhythmUltimate.BAND_GOOD:
-			color = METER_GOOD
-		RhythmUltimate.BAND_BASELINE:
-			color = READY_COLOR
-		_:
-			color = DOWNED_COLOR
-	var graph: DungeonGraph = GameState.graph
-	if graph == null:
-		return
-	var position: Vector2 = graph.room_center_px(room_id) + Vector2(-26.0, -60.0)
-	draw_string(
-		ThemeDB.fallback_font,
-		position,
-		text,
-		HORIZONTAL_ALIGNMENT_LEFT,
-		-1,
-		12,
-		color
 	)
 
 

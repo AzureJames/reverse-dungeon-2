@@ -59,6 +59,10 @@ https://opengameart.org/content/dark-ruins-tilesets-isometric
 gates, the colonnade circle, rubble). In use: the dungeon dressing (the
 `DRESSING` table in `world/dungeon.gd`).
 
+**496 RPG Icons** - CC0
+`496_RPG_icons_cc0/` - the 34x34 icon pack; used at 32px with nearest filtering
+for the BUILD sidebar's trap/item/lock cards and monster stat footers.
+
 ## Fonts
 
 **MedievalSharp** - Robert E. Leuschke - free for personal and commercial use

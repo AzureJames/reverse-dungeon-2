@@ -206,6 +206,9 @@ func _run() -> void:
 		_check(int(event[0]) == 7, "the theft readout is 7g per level-1 hero")
 	_check(bounty_events.is_empty(), "no bounty coins are paid without defenders")
 	_check(vfx.get_child_count() > 2, "coin labels are spawned for the theft events")
+	# The tracked-coin check leaves a live tween bound to this layer; free it now
+	# so its lambda cannot fire after the headless test has torn down the scene.
+	vfx.free()
 	_check("Raid over" in status_label.text, "the results line is visible")
 	_check(not hud.action_button.is_visible_in_tree(), "the results HUD hides the action button")
 	_check(help_label.text.strip_edges().is_empty(), "the results help stays quiet")
@@ -335,8 +338,8 @@ func _run() -> void:
 	_check(title_name.text == "Slime", "the row title names the monster")
 	_check(title_price.text == "20g", "the row title shows its price")
 
-	# Every row ends with a full-width footer: ATK/HP/SPD, ROF/REGEN, then the
-	# roster description copy.
+	# Every row ends with a footer: a 32px icon, then ATK/HP/SPD, ROF/REGEN, and
+	# the roster description copy.
 	var descriptions: Dictionary = hud.monster_descriptions
 	_check(descriptions.size() == 12, "every roster row has a description footer")
 	var slime_description: Label = descriptions.get("slime", null)
@@ -370,8 +373,37 @@ func _run() -> void:
 	)
 	_check(
 		slime_description != null
-		and slime_description.size.x >= slime_row.size.x - 2.0,
-		"the description spans the card width"
+		and slime_description.size.x >= slime_row.size.x - hud.ICON_SIZE - 12.0,
+		"the description fills the width left by its icon"
+	)
+	var slime_icon: TextureRect = hud.monster_icons.get("slime", null)
+	_check(
+		slime_icon != null and slime_icon.texture != null,
+		"the slime footer carries a loaded CC0 icon"
+	)
+	_check(
+		slime_icon != null
+		and is_equal_approx(slime_icon.custom_minimum_size.x, hud.ICON_SIZE)
+		and is_equal_approx(slime_icon.custom_minimum_size.y, hud.ICON_SIZE)
+		and slime_icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
+		"the monster icon is a crisp 32px chip"
+	)
+	_check(
+		slime_icon != null and slime_description != null
+		and slime_icon.get_global_rect().end.x
+			<= slime_description.get_global_rect().position.x + 0.5
+		and absf(slime_icon.get_global_rect().position.x - slime_row.get_global_rect().position.x)
+			<= 2.0,
+		"the monster icon sits left of the stat/description text"
+	)
+	var missing_monster_icons: Array[String] = []
+	for def_id in hud.monster_rows:
+		var icon: TextureRect = hud.monster_icons.get(def_id, null)
+		if icon == null or icon.texture == null:
+			missing_monster_icons.append(str(def_id))
+	_check(
+		missing_monster_icons.is_empty(),
+		"all 12 monsters have icons (missing: %s)" % ", ".join(missing_monster_icons)
 	)
 	for def_id in descriptions:
 		var footer: Label = descriptions[def_id]
@@ -473,16 +505,23 @@ func _run() -> void:
 		traps_tab.pressed.emit()
 		_check(trap_list != null and trap_list.is_visible_in_tree(), "the traps tab shows traps")
 		_check(not monster_list.is_visible_in_tree(), "the monsters list hides")
+		await process_frame
 		var spike_card: Button = hud.trap_buttons.get("spike_pit", null)
 		_check(spike_card != null, "the traps tab lists the spike pit")
 		_check(hud.lock_button != null and hud.lock_button.get_parent() == trap_list, "the lock card is here")
 		if spike_card != null:
 			var spike_price: Label = spike_card.get_node_or_null("Price")
 			_check(spike_price != null and spike_price.text == "20g", "the spike pit card shows 20g")
+		for stock_id in hud.trap_buttons:
+			_check_stock_icon(hud.trap_buttons[stock_id], hud, str(stock_id))
+		_check_stock_icon(hud.lock_button, hud, "lock")
 	if items_tab != null:
 		items_tab.pressed.emit()
 		_check(items_list != null and items_list.is_visible_in_tree(), "the items tab shows the stock")
 		_check(trap_list != null and not trap_list.is_visible_in_tree(), "traps hide again")
+		await process_frame
+		for stock_id in hud.item_buttons:
+			_check_stock_icon(hud.item_buttons[stock_id], hud, str(stock_id))
 	if souls_tab != null:
 		souls_tab.pressed.emit()
 		_check(soul_list != null and soul_list.is_visible_in_tree(), "the souls tab shows the vault")
@@ -508,6 +547,48 @@ func _run() -> void:
 	_check(not sidebar.is_visible_in_tree(), "the sidebar hides during a raid")
 
 	_finish()
+
+
+func _check_stock_icon(card: Button, hud, stock_id: String) -> void:
+	var icon: TextureRect = card.get_node_or_null("Icon")
+	_check(icon != null and icon.texture != null, "%s card carries a loaded CC0 icon" % stock_id)
+	if icon == null or icon.texture == null:
+		return
+	_check(
+		icon.texture.resource_path.begins_with("res://496_RPG_icons_cc0/"),
+		"%s icon comes from the CC0 pack" % stock_id
+	)
+	_check(
+		is_equal_approx(icon.custom_minimum_size.x, hud.ICON_SIZE)
+		and is_equal_approx(icon.custom_minimum_size.y, hud.ICON_SIZE),
+		"%s icon is 32px" % stock_id
+	)
+	_check(
+		icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
+		"%s icon uses nearest filtering" % stock_id
+	)
+	var card_rect: Rect2 = card.get_global_rect()
+	var icon_rect: Rect2 = icon.get_global_rect()
+	var right_gap: float = card_rect.end.x - icon_rect.end.x
+	_check(
+		right_gap >= 4.0 and right_gap <= hud.STOCK_ICON_INSET + 2.0,
+		"%s icon is right-justified" % stock_id
+	)
+	var price: Label = card.get_node_or_null("Price")
+	var subtitle: Label = hud.call("_stock_subtitle", card)
+	_check(
+		price != null and icon_rect.position.x >= price.get_global_rect().end.x - 0.5,
+		"%s icon clears the price" % stock_id
+	)
+	# Icon cards keep the label inside a fixed-width clip; the clip is the
+	# visible text column that has to stay clear of the chip.
+	var subtitle_rect: Rect2 = subtitle.get_parent().get_global_rect()
+	if subtitle.get_parent() == card:
+		subtitle_rect = subtitle.get_global_rect()
+	_check(
+		subtitle != null and icon_rect.position.x >= subtitle_rect.end.x - 0.5,
+		"%s icon clears the subtitle" % stock_id
+	)
 
 
 func _has_property(obj: Object, property_name: String) -> bool:

@@ -42,6 +42,9 @@ var regen_milli_per_second: int = 0
 var regen_milli_accumulator: int = 0
 ## Weak ult (Slime/Bat/Goblin): bar only, no circle phase (§10 PLAN.md).
 var single_ult: bool = false
+## Innate lure from the roster row (Mimic). Uses the same routing weight as the
+## hero-bait item and needs no equipment; lives only as long as this monster does.
+var draws_heroes: bool = false
 ## Optional combat-module fields (§16.2). Zero/false is the base-game default;
 ## only an enabled module may attach non-default values at raid start.
 var armor: int = 0
@@ -85,6 +88,7 @@ func _init(def: MonsterDef, p_room_id: int, p_instance_id: int) -> void:
 	regen = maxf(0.0, def.regen)
 	regen_milli_per_second = roundi(regen * 1000.0)
 	single_ult = def.single_ult
+	draws_heroes = def.draws_heroes
 
 
 func is_alive() -> bool:
@@ -101,10 +105,15 @@ func is_roaming() -> bool:
 	return roams_between_rooms and roam_target_room >= 0
 
 
-## True when the monster holds the hero-bait routing item (§8). Bait only
-## matters while the holder is alive and settled in its room.
+## True when the room should read as a lure for routing (§8, §10): an innate
+## Mimic draw or the hero-bait item. Both use the same A* weight; a lure only
+## matters while the holder is alive (and settled, for roaming monsters).
 func is_baited() -> bool:
-	return item_id == HERO_BAIT_ITEM_ID or item_effect == ItemDef.EFFECT_HERO_BAIT
+	return (
+		draws_heroes
+		or item_id == HERO_BAIT_ITEM_ID
+		or item_effect == ItemDef.EFFECT_HERO_BAIT
+	)
 
 
 ## Equips one item. One item per monster; stat multipliers are applied to the
