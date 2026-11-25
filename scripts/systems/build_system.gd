@@ -67,23 +67,205 @@ func _init(
 	soul_vault = p_soul_vault
 
 
+## Read-only legality checks for every BUILD mutator below. An empty string
+## means the matching action is legal right now. Preview callers pass
+## report_data_errors=false; mutators pass true so the legacy push_error calls
+## for missing data still fire.
+
+
+func can_buy_corridor(room_a: int, room_b: int, report_data_errors: bool = false) -> String:
+	var validation_error: String = RoomValidator.corridor_error(graph, room_a, room_b)
+	if not validation_error.is_empty():
+		return validation_error
+	var cost: int = _cost(KIND_CORRIDOR, report_data_errors)
+	if cost < 0:
+		return "Corridor price is missing from economy data."
+	if run == null:
+		return "The hoard is not ready."
+	if not run.can_afford(cost):
+		return "Need %dg for a corridor; the hoard has %dg." % [cost, run.gold]
+	return ""
+
+
+func can_sell_corridor(room_a: int, room_b: int) -> String:
+	var validation_error: String = RoomValidator.corridor_sale_error(graph, room_a, room_b)
+	if not validation_error.is_empty():
+		return validation_error
+	if _corridor_sell_refund(false) <= 0:
+		return "The corridor has no sell value."
+	return ""
+
+
+func can_buy_lock(room_a: int, room_b: int, report_data_errors: bool = false) -> String:
+	var validation_error: String = RoomValidator.lock_error(graph, room_a, room_b)
+	if not validation_error.is_empty():
+		return validation_error
+	if RoomValidator.key_room_for_lock(graph, room_a, room_b) < 0:
+		return RoomValidator.MESSAGE_NO_KEY_ROOM
+	var cost: int = _cost("lock_and_key", report_data_errors)
+	if cost < 0:
+		return "Lock + key price is missing from economy data."
+	if run == null:
+		return "The hoard is not ready."
+	if not run.can_afford(cost):
+		return "Need %dg for the lock + key; the hoard has %dg." % [cost, run.gold]
+	return ""
+
+
+func can_place_monster(room_id: int, def_id: String, report_data_errors: bool = false) -> String:
+	var validation_error: String = RoomValidator.content_error(
+		graph, room_id, RoomValidator.CONTENT_MONSTER
+	)
+	if not validation_error.is_empty():
+		return validation_error
+	var def: MonsterDef = monster_defs.get(def_id, null) as MonsterDef
+	if def == null:
+		if report_data_errors:
+			push_error("BuildSystem: monsters.json has no '%s'." % def_id)
+		return "That monster is not in the roster."
+	if def.egg_only:
+		return "%s is egg-only and cannot be bought directly." % def.display_name
+	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_MONSTER, def_id):
+		return "%s is locked — unlock it with Souls." % def.display_name
+	if run == null:
+		return "The hoard is not ready."
+	if not run.can_afford(def.cost):
+		return "Need %dg for a %s; the hoard has %dg." % [
+			def.cost, def.display_name, run.gold
+		]
+	return ""
+
+
+func can_sell_monster(monster_id: int) -> String:
+	var found: Dictionary = _find_monster(monster_id)
+	if found.is_empty():
+		return "That monster is no longer on the board."
+	var monster: MonsterState = found["monster"]
+	if monster.sell_refund() <= 0:
+		return "%s has no sell value." % monster.display_name
+	return ""
+
+
+func can_place_egg(room_id: int, egg_id: String, report_data_errors: bool = false) -> String:
+	var validation_error: String = RoomValidator.content_error(
+		graph, room_id, RoomValidator.CONTENT_EGG
+	)
+	if not validation_error.is_empty():
+		return validation_error
+	var def: EggDef = egg_defs.get(egg_id, null) as EggDef
+	if def == null:
+		if report_data_errors:
+			push_error("BuildSystem: eggs.json has no '%s'." % egg_id)
+		return "That egg is not in the pool."
+	if run == null:
+		return "The hoard is not ready."
+	if not def.is_offered_at(run.level):
+		return "%s is not available at level %d." % [def.display_name, run.level]
+	if not run.can_afford(def.price):
+		return "Need %dg for a %s; the hoard has %dg." % [
+			def.price, def.display_name, run.gold
+		]
+	return ""
+
+
+func can_place_reserve(monster_id: int, room_id: int) -> String:
+	if _reserve_index(monster_id) < 0:
+		return "That monster is no longer in the reserve."
+	return RoomValidator.content_error(graph, room_id, RoomValidator.CONTENT_MONSTER)
+
+
+func can_place_trap(room_id: int, trap_id: String, report_data_errors: bool = false) -> String:
+	var validation_error: String = RoomValidator.content_error(
+		graph, room_id, RoomValidator.CONTENT_TRAP
+	)
+	if not validation_error.is_empty():
+		return validation_error
+	var def: TrapDef = trap_defs.get(trap_id, null) as TrapDef
+	if def == null:
+		if report_data_errors:
+			push_error("BuildSystem: traps.json has no '%s'." % trap_id)
+		return "That trap is not in the stock."
+	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_TRAP, trap_id):
+		return "%s is locked — unlock it with Souls." % def.display_name
+	var cost: int = _cost("trap_%s" % trap_id, report_data_errors)
+	if cost < 0:
+		return "The %s price is missing from economy data." % def.display_name
+	if run == null:
+		return "The hoard is not ready."
+	if not run.can_afford(cost):
+		return "Need %dg for the %s; the hoard has %dg." % [
+			cost, def.display_name, run.gold
+		]
+	return ""
+
+
+func can_buy_item(monster_id: int, item_id: String, report_data_errors: bool = false) -> String:
+	var def: ItemDef = item_defs.get(item_id, null) as ItemDef
+	if def == null:
+		if report_data_errors:
+			push_error("BuildSystem: items.json has no '%s'." % item_id)
+		return "That item is not in the stock."
+	var found: Dictionary = _find_monster(monster_id)
+	if found.is_empty():
+		return "That monster is no longer on the board."
+	var monster: MonsterState = found["monster"]
+	var room: RoomState = found["room"]
+	var link_error: String = RoomValidator.connection_error(graph, room.id)
+	if not link_error.is_empty():
+		return link_error
+	if not monster.item_id.is_empty():
+		return "%s already holds an item." % monster.display_name
+	if run == null:
+		return "The hoard is not ready."
+	if not run.can_afford(def.price):
+		return "Need %dg for the %s; the hoard has %dg." % [
+			def.price, def.display_name, run.gold
+		]
+	return ""
+
+
+func can_rearm_trap(room_id: int, report_data_errors: bool = false) -> String:
+	var room: RoomState = graph.get_room(room_id) if graph != null else null
+	if room == null or room.trap == null:
+		return "There is no trap to re-arm there."
+	var link_error: String = RoomValidator.connection_error(graph, room_id)
+	if not link_error.is_empty():
+		return link_error
+	var trap: TrapState = room.trap
+	if not trap.is_limited():
+		return "%s is permanent and never needs re-arming." % trap.display_name()
+	if trap.uses_left >= trap.def.uses_per_raid:
+		return "%s is already fully armed." % trap.display_name()
+	var cost: int = _rearm_cost(trap.def_id, report_data_errors)
+	if cost < 0:
+		return "The %s re-arm price is missing." % trap.display_name()
+	if run == null:
+		return "The hoard is not ready."
+	if not run.can_afford(cost):
+		return "Need %dg to re-arm the %s; the hoard has %dg." % [
+			cost, trap.display_name(), run.gold
+		]
+	return ""
+
+
+func can_sell_trap(room_id: int) -> String:
+	var room: RoomState = null if graph == null else graph.get_room(room_id)
+	if room == null or room.trap == null:
+		return "That room has no trap to sell."
+	if room.trap.sell_refund() <= 0:
+		return "%s has no sell value." % room.trap.display_name()
+	return ""
+
+
 ## Buys the corridor across the gap between two adjacent rooms (§4.3 PLAN.md).
 ## At least one endpoint must already be open; a sealed endpoint unlocks on
 ## purchase. Two open endpoints buy a routing shortcut. One 15g purchase adds
 ## exactly one link, so the layout is the spend order.
 func buy_corridor(room_a: int, room_b: int) -> bool:
-	last_error = ""
-	var validation_error: String = RoomValidator.corridor_error(graph, room_a, room_b)
-	if not validation_error.is_empty():
-		last_error = validation_error
+	last_error = can_buy_corridor(room_a, room_b, true)
+	if not last_error.is_empty():
 		return false
 	var cost: int = _cost(KIND_CORRIDOR)
-	if cost < 0:
-		last_error = "Corridor price is missing from economy data."
-		return false
-	if not run.can_afford(cost):
-		last_error = "Need %dg for a corridor; the hoard has %dg." % [cost, run.gold]
-		return false
 	if not run.spend(cost):
 		last_error = "The hoard cannot cover the %dg corridor." % cost
 		return false
@@ -112,7 +294,11 @@ func buy_corridor(room_a: int, room_b: int) -> bool:
 
 ## BUILD sell value for the 15g corridor: 50%, rounded down, 1g floor.
 func corridor_sell_refund() -> int:
-	var cost: int = _cost(KIND_CORRIDOR)
+	return _corridor_sell_refund(true)
+
+
+func _corridor_sell_refund(report_data_errors: bool) -> int:
+	var cost: int = _cost(KIND_CORRIDOR, report_data_errors)
 	if cost <= 0:
 		return 0
 	return EconomyRules.sell_refund(cost)
@@ -122,17 +308,12 @@ func corridor_sell_refund() -> int:
 ## refused for the locked door, for the only remaining path to the Hoard, and
 ## for the only remaining entrance-side path to the Key Room. Rooms stay open.
 func sell_corridor(room_a: int, room_b: int) -> bool:
-	last_error = ""
-	var validation_error: String = RoomValidator.corridor_sale_error(
-		graph, room_a, room_b
-	)
-	if not validation_error.is_empty():
-		last_error = validation_error
+	last_error = can_sell_corridor(room_a, room_b)
+	if not last_error.is_empty():
+		if last_error == "The corridor has no sell value.":
+			corridor_sell_refund()  # keep the legacy missing-price push_error
 		return false
 	var refund: int = corridor_sell_refund()
-	if refund <= 0:
-		last_error = "The corridor has no sell value."
-		return false
 	if not graph.remove_corridor(room_a, room_b):
 		last_error = "No corridor links those rooms."
 		return false
@@ -147,22 +328,11 @@ func sell_corridor(room_a: int, room_b: int) -> bool:
 ## the Entrance (farthest from the lock), so the key run backtracks through the
 ## gauntlet.
 func buy_lock(room_a: int, room_b: int) -> bool:
-	last_error = ""
-	var validation_error: String = RoomValidator.lock_error(graph, room_a, room_b)
-	if not validation_error.is_empty():
-		last_error = validation_error
+	last_error = can_buy_lock(room_a, room_b, true)
+	if not last_error.is_empty():
 		return false
 	var key_room_id: int = RoomValidator.key_room_for_lock(graph, room_a, room_b)
-	if key_room_id < 0:
-		last_error = RoomValidator.MESSAGE_NO_KEY_ROOM
-		return false
 	var cost: int = _cost("lock_and_key")
-	if cost < 0:
-		last_error = "Lock + key price is missing from economy data."
-		return false
-	if not run.can_afford(cost):
-		last_error = "Need %dg for the lock + key; the hoard has %dg." % [cost, run.gold]
-		return false
 	if not run.spend(cost):
 		last_error = "The hoard cannot cover the %dg lock + key." % cost
 		return false
@@ -178,29 +348,10 @@ func buy_lock(room_a: int, room_b: int) -> bool:
 ## Places one monster in a connected, unlocked, non-fixed room with a free slot.
 ## The roster row supplies the price and statline (§5 PLAN.md).
 func place_monster(room_id: int, def_id: String) -> bool:
-	last_error = ""
-	var validation_error: String = RoomValidator.content_error(
-		graph, room_id, RoomValidator.CONTENT_MONSTER
-	)
-	if not validation_error.is_empty():
-		last_error = validation_error
+	last_error = can_place_monster(room_id, def_id, true)
+	if not last_error.is_empty():
 		return false
 	var def: MonsterDef = monster_defs.get(def_id, null) as MonsterDef
-	if def == null:
-		push_error("BuildSystem: monsters.json has no '%s'." % def_id)
-		last_error = "That monster is not in the roster."
-		return false
-	if def.egg_only:
-		last_error = "%s is egg-only and cannot be bought directly." % def.display_name
-		return false
-	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_MONSTER, def_id):
-		last_error = "%s is locked — unlock it with Souls." % def.display_name
-		return false
-	if not run.can_afford(def.cost):
-		last_error = "Need %dg for a %s; the hoard has %dg." % [
-			def.cost, def.display_name, run.gold
-		]
-		return false
 	if not run.spend(def.cost):
 		last_error = "The hoard cannot cover the %dg %s." % [def.cost, def.display_name]
 		return false
@@ -218,17 +369,13 @@ func place_monster(room_id: int, def_id: String) -> bool:
 ## Free upgrades (items) are lost with the monster; eggs cannot be sold. The
 ## historical `monsters_spawned` Souls counter is not rewound by a refund.
 func sell_monster(monster_id: int) -> bool:
-	last_error = ""
-	var found: Dictionary = _find_monster(monster_id)
-	if found.is_empty():
-		last_error = "That monster is no longer on the board."
+	last_error = can_sell_monster(monster_id)
+	if not last_error.is_empty():
 		return false
+	var found: Dictionary = _find_monster(monster_id)
 	var monster: MonsterState = found["monster"]
 	var room: RoomState = found["room"]
 	var refund: int = monster.sell_refund()
-	if refund <= 0:
-		last_error = "%s has no sell value." % monster.display_name
-		return false
 	room.monsters.erase(monster)
 	run.earn(refund)
 	purchase_refunded.emit(KIND_MONSTER, room.id, refund)
@@ -240,26 +387,10 @@ func sell_monster(monster_id: int) -> bool:
 ## fragile defender: heroes can destroy it during a raid, and a destroyed egg is
 ## erased from the room with no refund. Surviving eggs hatch at RESULTS->BUILD.
 func place_egg(room_id: int, egg_id: String) -> bool:
-	last_error = ""
-	var validation_error: String = RoomValidator.content_error(
-		graph, room_id, RoomValidator.CONTENT_EGG
-	)
-	if not validation_error.is_empty():
-		last_error = validation_error
+	last_error = can_place_egg(room_id, egg_id, true)
+	if not last_error.is_empty():
 		return false
 	var def: EggDef = egg_defs.get(egg_id, null) as EggDef
-	if def == null:
-		push_error("BuildSystem: eggs.json has no '%s'." % egg_id)
-		last_error = "That egg is not in the pool."
-		return false
-	if not def.is_offered_at(run.level):
-		last_error = "%s is not available at level %d." % [def.display_name, run.level]
-		return false
-	if not run.can_afford(def.price):
-		last_error = "Need %dg for a %s; the hoard has %dg." % [
-			def.price, def.display_name, run.gold
-		]
-		return false
 	if not run.spend(def.price):
 		last_error = "The hoard cannot cover the %dg %s." % [def.price, def.display_name]
 		return false
@@ -274,17 +405,10 @@ func place_egg(room_id: int, egg_id: String) -> bool:
 ## Deploys one reserve monster for free. The monster was already paid for by the
 ## egg; only room connectivity, the slot cap, and trap XOR can refuse it.
 func place_reserve(monster_id: int, room_id: int) -> bool:
-	last_error = ""
+	last_error = can_place_reserve(monster_id, room_id)
+	if not last_error.is_empty():
+		return false
 	var index: int = _reserve_index(monster_id)
-	if index < 0:
-		last_error = "That monster is no longer in the reserve."
-		return false
-	var validation_error: String = RoomValidator.content_error(
-		graph, room_id, RoomValidator.CONTENT_MONSTER
-	)
-	if not validation_error.is_empty():
-		last_error = validation_error
-		return false
 	var monster: MonsterState = reserve[index]
 	var room: RoomState = graph.get_room(room_id)
 	reserve.remove_at(index)
@@ -354,30 +478,11 @@ func find_reserve(monster_id: int) -> MonsterState:
 ## Places one trap in a connected, unlocked, non-fixed room with no other content. The
 ## room holds one trap for the rest of the run; detection is per raid (§9).
 func place_trap(room_id: int, trap_id: String) -> bool:
-	last_error = ""
-	var validation_error: String = RoomValidator.content_error(
-		graph, room_id, RoomValidator.CONTENT_TRAP
-	)
-	if not validation_error.is_empty():
-		last_error = validation_error
+	last_error = can_place_trap(room_id, trap_id, true)
+	if not last_error.is_empty():
 		return false
 	var def: TrapDef = trap_defs.get(trap_id, null) as TrapDef
-	if def == null:
-		push_error("BuildSystem: traps.json has no '%s'." % trap_id)
-		last_error = "That trap is not in the stock."
-		return false
-	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_TRAP, trap_id):
-		last_error = "%s is locked — unlock it with Souls." % def.display_name
-		return false
 	var cost: int = _cost("trap_%s" % trap_id)
-	if cost < 0:
-		last_error = "The %s price is missing from economy data." % def.display_name
-		return false
-	if not run.can_afford(cost):
-		last_error = "Need %dg for the %s; the hoard has %dg." % [
-			cost, def.display_name, run.gold
-		]
-		return false
 	if not run.spend(cost):
 		last_error = "The hoard cannot cover the %dg %s." % [cost, def.display_name]
 		return false
@@ -390,30 +495,13 @@ func place_trap(room_id: int, trap_id: String) -> bool:
 ## Equips one item on a placed monster. One item per monster; copies may be
 ## bought repeatedly for different holders (§8).
 func buy_item(monster_id: int, item_id: String) -> bool:
-	last_error = ""
+	last_error = can_buy_item(monster_id, item_id, true)
+	if not last_error.is_empty():
+		return false
 	var def: ItemDef = item_defs.get(item_id, null) as ItemDef
-	if def == null:
-		push_error("BuildSystem: items.json has no '%s'." % item_id)
-		last_error = "That item is not in the stock."
-		return false
 	var found: Dictionary = _find_monster(monster_id)
-	if found.is_empty():
-		last_error = "That monster is no longer on the board."
-		return false
 	var monster: MonsterState = found["monster"]
 	var room: RoomState = found["room"]
-	var link_error: String = RoomValidator.connection_error(graph, room.id)
-	if not link_error.is_empty():
-		last_error = link_error
-		return false
-	if not monster.item_id.is_empty():
-		last_error = "%s already holds an item." % monster.display_name
-		return false
-	if not run.can_afford(def.price):
-		last_error = "Need %dg for the %s; the hoard has %dg." % [
-			def.price, def.display_name, run.gold
-		]
-		return false
 	if not run.spend(def.price):
 		last_error = "The hoard cannot cover the %dg %s." % [def.price, def.display_name]
 		return false
@@ -427,31 +515,12 @@ func buy_item(monster_id: int, item_id: String) -> bool:
 
 ## Re-arms a spent masterwork between raids. Cheap traps never need this.
 func rearm_trap(room_id: int) -> bool:
-	last_error = ""
-	var room: RoomState = graph.get_room(room_id) if graph != null else null
-	if room == null or room.trap == null:
-		last_error = "There is no trap to re-arm there."
+	last_error = can_rearm_trap(room_id, true)
+	if not last_error.is_empty():
 		return false
-	var link_error: String = RoomValidator.connection_error(graph, room_id)
-	if not link_error.is_empty():
-		last_error = link_error
-		return false
+	var room: RoomState = graph.get_room(room_id)
 	var trap: TrapState = room.trap
-	if not trap.is_limited():
-		last_error = "%s is permanent and never needs re-arming." % trap.display_name()
-		return false
-	if trap.uses_left >= trap.def.uses_per_raid:
-		last_error = "%s is already fully armed." % trap.display_name()
-		return false
 	var cost: int = _rearm_cost(trap.def_id)
-	if cost < 0:
-		last_error = "The %s re-arm price is missing." % trap.display_name()
-		return false
-	if not run.can_afford(cost):
-		last_error = "Need %dg to re-arm the %s; the hoard has %dg." % [
-			cost, trap.display_name(), run.gold
-		]
-		return false
 	if not run.spend(cost):
 		last_error = "The hoard cannot cover the %dg re-arm." % cost
 		return false
@@ -464,16 +533,12 @@ func rearm_trap(room_id: int) -> bool:
 ## trap per room, so the room id is the sale identity. Re-arm fees and spent
 ## masterwork uses are not refunded; the refund uses the base trap price.
 func sell_trap(room_id: int) -> bool:
-	last_error = ""
-	var room: RoomState = null if graph == null else graph.get_room(room_id)
-	if room == null or room.trap == null:
-		last_error = "That room has no trap to sell."
+	last_error = can_sell_trap(room_id)
+	if not last_error.is_empty():
 		return false
+	var room: RoomState = graph.get_room(room_id)
 	var trap: TrapState = room.trap
 	var refund: int = trap.sell_refund()
-	if refund <= 0:
-		last_error = "%s has no sell value." % trap.display_name()
-		return false
 	room.trap = null
 	run.earn(refund)
 	purchase_refunded.emit(KIND_TRAP, room.id, refund)
@@ -538,9 +603,10 @@ func return_roamers() -> void:
 			monster.roam_pause_ticks = 0
 
 
-func _cost(cost_id: String) -> int:
+func _cost(cost_id: String, report_data_errors: bool = true) -> int:
 	if not costs.has(cost_id):
-		push_error("BuildSystem: economy data has no '%s' cost." % cost_id)
+		if report_data_errors:
+			push_error("BuildSystem: economy data has no '%s' cost." % cost_id)
 		return -1
 	return int(costs[cost_id])
 
@@ -553,9 +619,10 @@ func _reserve_index(monster_id: int) -> int:
 	return -1
 
 
-func _rearm_cost(trap_id: String) -> int:
+func _rearm_cost(trap_id: String, report_data_errors: bool = true) -> int:
 	if not rearm_costs.has(trap_id):
-		push_error("BuildSystem: economy.trap_rearm has no '%s' cost." % trap_id)
+		if report_data_errors:
+			push_error("BuildSystem: economy.trap_rearm has no '%s' cost." % trap_id)
 		return -1
 	return int(rearm_costs[trap_id])
 

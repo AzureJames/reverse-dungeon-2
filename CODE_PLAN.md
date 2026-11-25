@@ -948,6 +948,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Souls spend (shipped) | `tests/test_souls.gd` (Souls data + vault gating + purchases spend Souls only) + `tests/test_souls_scene.gd` (four tabs, seed/outcome card, vault purchase, gated stock opening without gold spend, `N SOULS` price copy on vault and gated cards, Buy Egg never Souls-gated) |
 | M8 harness (shipped) | `tests/test_balance_harness.gd` (CLI parsing, `all` expansion, report paths, per-level aggregates that keep breach as a reported rate, shared `RunScoring` helpers) + `scripts/tools/balance_harness.gd -- --seeds=3 --strategy=all` smoke run |
 | M9 modules (shipped) | `tests/test_m9.gd` (module data validates without rewriting base tables, default-off/config/per-run flags, `damage_calc` chip floor + pierce bypass, optional fields attach at `RaidSim.start()`) |
+| Refactor contracts (shipped) | `tests/test_refactor_goldens.gd` (deterministic replay golden for summary, input log, and final hero state) + `tests/test_signal_contract.gd` (EventBus signal names/arities plus the live relay path) + `tests/test_hud_contract.gd` (HUD façade, signals, nodes, and selection mirrors) + `tests/test_build_contract.gd` (controller/HUD selection mirrors and ghost kinds) + `tests/test_vfx_cleanup.gd` (VfxLayer façade and lifetime cleanup) |
 
 Tests run headless; no test may depend on real time, audio, or render order.
 New scene tests `extends TestBase` (`tests/support/test_base.gd`) and get the

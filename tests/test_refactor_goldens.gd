@@ -29,7 +29,7 @@ func _replay(state: Node, seed_value: int) -> String:
 	_check(state.build.place_monster(5, "bat"), "seed %d places the bat" % seed_value)
 	_check(state.build.place_trap(2, "spike_pit"), "seed %d places the trap" % seed_value)
 	_check(state.start_raid(), "seed %d starts the raid" % seed_value)
-	var raid: Node = state.raid
+	var raid: RaidSim = state.raid
 	if raid == null:
 		return "{}"
 	var guard: int = 0

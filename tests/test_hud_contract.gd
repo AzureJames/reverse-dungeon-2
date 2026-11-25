@@ -41,14 +41,14 @@ func _run() -> void:
 	for field_name in NODE_FIELDS:
 		_check(hud.get(field_name) != null, "HUD keeps node field %s" % field_name)
 
-	_check_selection(hud, "set_selected_monster", ["slime"], HUD.SELECT_MONSTER, "_selected_monster_id", "slime")
-	_check_selection(hud, "set_selected_trap", ["spike_pit"], HUD.SELECT_TRAP, "_selected_trap_id", "spike_pit")
-	_check_selection(hud, "set_selected_item", ["whetstone"], HUD.SELECT_ITEM, "_selected_item_id", "whetstone")
-	_check_selection(hud, "set_selected_egg", ["slime_egg"], HUD.SELECT_EGG, "_selected_egg_id", "slime_egg")
-	_check_selection(hud, "set_selected_reserve", [99], HUD.SELECT_RESERVE, "_selected_reserve_id", 99)
-	_check_selection(hud, "set_selected_lock", [], HUD.SELECT_LOCK, "", "")
+	_check_selection(hud, "set_selected_monster", ["slime"], "monster", "_selected_monster_id", "slime")
+	_check_selection(hud, "set_selected_trap", ["spike_pit"], "trap", "_selected_trap_id", "spike_pit")
+	_check_selection(hud, "set_selected_item", ["whetstone"], "item", "_selected_item_id", "whetstone")
+	_check_selection(hud, "set_selected_egg", ["slime_egg"], "egg", "_selected_egg_id", "slime_egg")
+	_check_selection(hud, "set_selected_reserve", [99], "reserve", "_selected_reserve_id", 99)
+	_check_selection(hud, "set_selected_lock", [], "lock", "", "")
 	hud.call("clear_stock_selection")
-	_check(str(hud.get("_selected_kind")) == HUD.SELECT_NONE, "clearing leaves no stock armed")
+	_check(str(hud.get("_selected_kind")) == "", "clearing leaves no stock armed")
 	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors).")
 
 

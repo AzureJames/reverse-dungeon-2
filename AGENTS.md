@@ -110,8 +110,9 @@ uncommitted. Don't commit, push, or open PRs unless asked.
 
 ## Test scope for agents
 
-**Default: run only the relevant tests for the area you touched.** Use the
-per-test coverage table in `CODE_PLAN.md` §11 as the source of truth, then run
+**Default: run only the tests related to the code you modified.** AI agents
+must not make the full suite their default; start from the per-test coverage
+table in `CODE_PLAN.md` §11 (the source of truth) and run
 `.\run_tests.ps1 -Filter <filename-substring>` once per named test (or shared
 substring). `-Filter` is a literal filename substring, not a regex or OR list.
 The no-argument runner still runs all tests; keep that for the final batch check,
@@ -129,6 +130,7 @@ Common quick map:
 | Tutorial / rhythm-ULT sim holds | `sim_hold`, `tutorial_scene`, `m1_scene`, `m2_scene` |
 | Eggs and reserve | `m5`, `egg_ux`, `egg_raid_fx`, `reserve_pop`, `hatched_header`, `egg_status_pulse` |
 | Souls, seed, run end | `souls`, `souls_roll`, `restart_button`, `seed_copy_flash`, `m7` |
+| Refactor contracts / regression goldens | `refactor_goldens`, `signal_contract`, `hud_contract`, `build_contract`, `vfx_cleanup` |
 | Fonts and general presentation | `font_crispness`, `vfx_scene` |
 | Tools / data tables | `balance_harness`, plus `scripts/tools/validate_data.gd` |
 

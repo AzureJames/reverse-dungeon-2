@@ -14,6 +14,9 @@ var build: BuildSystem = null
 var raid: RaidSim = null
 ## Per-run opt-in combat modules (§16.2). Rebuilt by [method new_run].
 var combat_modules: CombatModules = null
+## Pure build/run/raid -> EventBus fact bridge. Stateful counters and run end
+## stay in this autoload.
+var facts: FactRelay = null
 ## Session-wide Souls unlocks; survives [method new_run] like the Souls total.
 var soul_vault: SoulVault = null
 var last_raid_summary: Dictionary = {}
@@ -52,7 +55,7 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	var carried_souls: int = 0 if run == null else run.souls
 	run = DungeonRun.new(seed_value, _start_gold())
 	run.souls = carried_souls
-	combat_modules = CombatModules.new(module_flags)
+	combat_modules = CombatModules.new(module_flags, true, _combat_module_data())
 	graph = DungeonGraph.new()
 	build = BuildSystem.new(
 		graph,
@@ -72,16 +75,10 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	end_reason = ""
 	last_souls_award = 0
 	last_error = ""
-	run.gold_changed.connect(_on_gold_changed)
-	build.room_unlocked.connect(_on_room_unlocked)
-	build.corridor_bought.connect(_on_corridor_bought)
-	build.corridor_sold.connect(_on_corridor_sold)
-	build.lock_placed.connect(_on_lock_placed)
-	build.purchase_made.connect(_on_purchase_made)
-	build.purchase_refunded.connect(_on_purchase_refunded)
+	facts = FactRelay.new()
+	facts.connect_run(run)
+	facts.connect_build(build)
 	build.monster_placed.connect(_on_monster_placed)
-	build.monster_sold.connect(_on_monster_sold)
-	build.trap_sold.connect(_on_trap_sold)
 	build.reserve_placed.connect(_on_reserve_placed)
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
@@ -174,24 +171,7 @@ func start_raid() -> bool:
 		heroes, combat_modules
 	)
 	raid.raid_finished.connect(_on_raid_finished)
-	raid.hero_downed.connect(_on_hero_downed)
-	raid.unit_downed.connect(_on_unit_downed)
-	raid.egg_destroyed.connect(_on_egg_destroyed)
-	raid.ultimate_ready.connect(_on_ultimate_ready)
-	raid.ultimate_circle_resolved.connect(_on_ultimate_circle_resolved)
-	raid.ultimate_resolved.connect(_on_ultimate_resolved)
-	raid.trap_activated.connect(_on_trap_activated)
-	raid.trap_triggered.connect(_on_trap_triggered)
-	raid.trap_revealed.connect(_on_trap_revealed)
-	raid.unit_damaged.connect(_on_unit_damaged)
-	raid.hero_damaged.connect(_on_hero_damaged)
-	raid.hero_attacked.connect(_on_hero_attacked)
-	raid.monster_regenerated.connect(_on_monster_regenerated)
-	raid.bounty_paid.connect(_on_bounty_paid)
-	raid.theft_taken.connect(_on_theft_taken)
-	raid.lock_blocked.connect(_on_lock_blocked)
-	raid.lock_picked.connect(_on_lock_picked)
-	raid.key_retrieved.connect(_on_key_retrieved)
+	facts.connect_raid(raid)
 	if not raid.start():
 		last_error = raid.last_error
 		raid = null
@@ -248,6 +228,16 @@ func _restore_monsters() -> Array[int]:
 	return restored_rooms
 
 
+## Validated optional-module data is injected once per run. The framework never
+## reaches into the scene tree for DataDB.
+func _combat_module_data() -> Dictionary:
+	var data: Dictionary = {}
+	for module_id in CombatModules.ALL_MODULES:
+		var id: String = str(module_id)
+		data[id] = DataDB.get_combat_module(id)
+	return data
+
+
 func _start_gold() -> int:
 	var start_gold: int = DataDB.get_start_gold()
 	if start_gold < 0:
@@ -264,42 +254,6 @@ func _set_phase(next_phase: int) -> void:
 	EventBus.phase_changed.emit(previous_phase, next_phase)
 
 
-func _on_gold_changed(gold: int) -> void:
-	EventBus.hoard_changed.emit(gold)
-
-
-func _on_room_unlocked(room_id: int) -> void:
-	EventBus.room_unlocked.emit(room_id)
-
-
-func _on_corridor_bought(room_a: int, room_b: int, unlocked_room: int, cost: int) -> void:
-	EventBus.corridor_bought.emit(room_a, room_b, unlocked_room, cost)
-
-
-func _on_corridor_sold(room_a: int, room_b: int, refund: int) -> void:
-	EventBus.corridor_sold.emit(room_a, room_b, refund)
-
-
-func _on_lock_placed(room_a: int, room_b: int, key_room_id: int, cost: int) -> void:
-	EventBus.lock_placed.emit(room_a, room_b, key_room_id, cost)
-
-
-func _on_purchase_made(kind: String, room_id: int, cost: int) -> void:
-	EventBus.purchase_made.emit(kind, room_id, cost)
-
-
-func _on_purchase_refunded(kind: String, room_id: int, amount: int) -> void:
-	EventBus.purchase_refunded.emit(kind, room_id, amount)
-
-
-func _on_monster_sold(monster_id: int, room_id: int, refund: int) -> void:
-	EventBus.monster_sold.emit(monster_id, room_id, refund)
-
-
-func _on_trap_sold(room_id: int, refund: int) -> void:
-	EventBus.trap_sold.emit(room_id, refund)
-
-
 ## Run totals for the Souls award: paid placements and free reserve deploys
 ## both count as a monster fielded. Eggs are counted when they hatch + deploy.
 func _on_monster_placed(_room_id: int, _def_id: String) -> void:
@@ -310,82 +264,6 @@ func _on_monster_placed(_room_id: int, _def_id: String) -> void:
 func _on_reserve_placed(_monster_id: int, _room_id: int) -> void:
 	if run != null:
 		run.monsters_spawned += 1
-
-
-func _on_hero_downed(hero_id: int, room_id: int) -> void:
-	EventBus.hero_downed.emit(hero_id, room_id)
-
-
-func _on_unit_downed(unit_id: int, room_id: int) -> void:
-	EventBus.unit_downed.emit(unit_id, room_id)
-
-
-func _on_egg_destroyed(egg_id: int, room_id: int) -> void:
-	EventBus.egg_destroyed.emit(egg_id, room_id)
-
-
-func _on_ultimate_ready(room_id: int) -> void:
-	EventBus.ultimate_ready.emit(room_id)
-
-
-func _on_ultimate_circle_resolved(
-	room_id: int, circle_band: String, circle_multiplier: float
-) -> void:
-	EventBus.ultimate_circle_resolved.emit(room_id, circle_band, circle_multiplier)
-
-
-func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
-	EventBus.ultimate_resolved.emit(room_id, band, damage)
-
-
-func _on_trap_activated(room_id: int, trap_id: String) -> void:
-	EventBus.trap_activated.emit(room_id, trap_id)
-
-
-func _on_trap_triggered(
-	room_id: int, trap_id: String, hero_id: int, damage: int
-) -> void:
-	EventBus.trap_triggered.emit(room_id, trap_id, hero_id, damage)
-
-
-func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
-	EventBus.trap_revealed.emit(room_id, trap_id, hero_id)
-
-
-func _on_hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool) -> void:
-	EventBus.hero_attacked.emit(hero_id, room_id, def_id, is_boss)
-
-
-func _on_monster_regenerated(unit_id: int, room_id: int, amount: int) -> void:
-	EventBus.monster_regenerated.emit(unit_id, room_id, amount)
-
-
-func _on_unit_damaged(unit_id: int, room_id: int, damage: int, source: String) -> void:
-	EventBus.unit_damaged.emit(unit_id, room_id, damage, source)
-
-
-func _on_hero_damaged(hero_id: int, room_id: int, damage: int, source: String) -> void:
-	EventBus.hero_damaged.emit(hero_id, room_id, damage, source)
-
-
-func _on_bounty_paid(amount: int, room_id: int, hero_id: int) -> void:
-	EventBus.bounty_paid.emit(amount, room_id, hero_id)
-
-
-func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
-	EventBus.theft_taken.emit(amount, room_id, hero_id)
-
-
-func _on_lock_blocked(hero_id: int, room_id: int) -> void:
-	EventBus.lock_blocked.emit(hero_id, room_id)
-
-
-func _on_lock_picked(hero_id: int, room_id: int) -> void:
-	EventBus.lock_picked.emit(hero_id, room_id)
-
-
-func _on_key_retrieved(hero_id: int, room_id: int) -> void:
-	EventBus.key_retrieved.emit(hero_id, room_id)
 
 
 func _on_raid_finished(summary: Dictionary) -> void:

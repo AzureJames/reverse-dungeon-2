@@ -172,7 +172,8 @@ func _make_raid(enabled: bool, db, hero_id: String = "h1") -> Dictionary:
 	var heroes: Array[HeroState] = [hero]
 	var flags: Dictionary = {"armor_pierce": enabled}
 	var sim = RaidSimScript.new(
-		graph, run, LootSystemScript.new(7, 10), heroes, flags
+		graph, run, LootSystemScript.new(7, 10), heroes, flags,
+		db.get_combat_module("armor_pierce")
 	)
 	_check(sim.start(), "the armor test raid starts")
 	# Pin the hero in the monster room and call the hero-attack branch directly;

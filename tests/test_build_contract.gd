@@ -19,15 +19,15 @@ func _run() -> void:
 		return
 
 	dungeon.hovered_room = 1
-	_check_pick(dungeon, hud, "_select_monster", ["slime"], "monster", "_selected_monster_id", "slime", overlay, "monster")
-	_check_pick(dungeon, hud, "_select_trap", ["spike_pit"], "trap", "_selected_trap_id", "spike_pit", overlay, "trap")
-	_check_pick(dungeon, hud, "_select_item", ["whetstone"], "item", "_selected_item_id", "whetstone", overlay, "")
-	_check_pick(dungeon, hud, "_select_egg", ["slime_egg"], "egg", "_selected_egg_id", "slime_egg", overlay, "egg")
-	_check_pick(dungeon, hud, "_select_lock", [], "lock", "", "", overlay, "")
+	_check_pick(dungeon, hud, "_select_monster", ["slime"], "monster", "selected_monster_id", "_selected_monster_id", "slime", overlay, "monster")
+	_check_pick(dungeon, hud, "_select_trap", ["spike_pit"], "trap", "selected_trap_id", "_selected_trap_id", "spike_pit", overlay, "trap")
+	_check_pick(dungeon, hud, "_select_item", ["whetstone"], "item", "selected_item_id", "_selected_item_id", "whetstone", overlay, "")
+	_check_pick(dungeon, hud, "_select_egg", ["slime_egg"], "egg", "selected_egg_id", "_selected_egg_id", "slime_egg", overlay, "egg")
+	_check_pick(dungeon, hud, "_select_lock", [], "lock", "", "", "", overlay, "")
 
 	dungeon.call("clear_stock_selection")
-	_check(str(dungeon.get("selected_kind")) == HUD.SELECT_NONE, "clearing resets the controller kind")
-	_check(str(hud.get("_selected_kind")) == HUD.SELECT_NONE, "clearing resets the HUD kind")
+	_check(str(dungeon.get("selected_kind")) == "", "clearing resets the controller kind")
+	_check(str(hud.get("_selected_kind")) == "", "clearing resets the HUD kind")
 	_finish("Build contract checks passed (selection mirrors and ghost kinds).")
 
 
@@ -38,6 +38,7 @@ func _check_pick(
 	args: Array,
 	kind: String,
 	controller_field: String,
+	hud_field: String,
 	expected_id: Variant,
 	overlay: Node,
 	ghost_kind: String
@@ -47,7 +48,7 @@ func _check_pick(
 	_check(str(hud.get("_selected_kind")) == kind, "%s sets HUD kind" % method_name)
 	if not controller_field.is_empty():
 		_check(dungeon.get(controller_field) == expected_id, "%s sets %s" % [method_name, controller_field])
-		var hud_field: String = controller_field
+	if not hud_field.is_empty():
 		_check(hud.get(hud_field) == expected_id, "%s mirrors %s to HUD" % [method_name, hud_field])
 	dungeon.call("_update_build_ghost")
 	_check(str(overlay.get("ghost_kind")) == ghost_kind, "%s sets ghost kind %s" % [method_name, ghost_kind])

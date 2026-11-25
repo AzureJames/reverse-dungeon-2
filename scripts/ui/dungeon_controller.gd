@@ -84,6 +84,8 @@ var selected_trap_id: String = ""
 var selected_item_id: String = ""
 var selected_egg_id: String = ""
 var selected_reserve_id: int = -1
+## Single value object behind the mirrored `selected_*` fields above.
+var selection: BuildSelection = BuildSelection.new()
 ## Instance id of a placed monster picked in BUILD. A second click on an item
 ## buys + equips it; an armed item makes the next monster click do the same.
 var selected_placed_monster: int = -1
@@ -752,35 +754,48 @@ func clear_stock_selection() -> void:
 ## Drops the sidebar pick only. The placed-monster pick is cleared separately so
 ## selecting a token does not wipe the card highlight mid-flow.
 func _clear_stock_pick() -> void:
-	selected_kind = HUD.SELECT_NONE
-	selected_trap_id = ""
-	selected_item_id = ""
-	selected_monster_id = ""
-	selected_egg_id = ""
-	selected_reserve_id = -1
-	hud.clear_stock_selection()
+	_apply_selection(HUD.SELECT_NONE)
+
+
+## Mirrors one BuildSelection onto the primitive fields and the HUD. Every stock
+## selector goes through here so the value object cannot drift from either view.
+func _apply_selection(
+	kind: String, stock_id: String = "", reserve_id: int = -1
+) -> void:
+	if kind == HUD.SELECT_RESERVE:
+		selection.set_reserve(reserve_id)
+	elif kind == HUD.SELECT_NONE:
+		selection.clear()
+	else:
+		selection.set_stock(kind, stock_id)
+	selected_kind = selection.kind
+	selected_monster_id = selection.monster_id
+	selected_trap_id = selection.trap_id
+	selected_item_id = selection.item_id
+	selected_egg_id = selection.egg_id
+	selected_reserve_id = selection.reserve_id
+	match selection.kind:
+		HUD.SELECT_MONSTER:
+			hud.set_selected_monster(selection.monster_id)
+		HUD.SELECT_TRAP:
+			hud.set_selected_trap(selection.trap_id)
+		HUD.SELECT_ITEM:
+			hud.set_selected_item(selection.item_id)
+		HUD.SELECT_EGG:
+			hud.set_selected_egg(selection.egg_id)
+		HUD.SELECT_RESERVE:
+			hud.set_selected_reserve(selection.reserve_id)
+		HUD.SELECT_LOCK:
+			hud.set_selected_lock()
+		_:
+			hud.clear_stock_selection()
 
 
 ## Resets the sidebar selection without running a purchase. Used after tab /
 ## phase resets so no stale trap or item card stays highlighted.
 func select_stock(kind: String, stock_id: String) -> void:
 	clear_placed_monster_selection()
-	selected_kind = kind
-	selected_trap_id = "" if kind != HUD.SELECT_TRAP else stock_id
-	selected_item_id = "" if kind != HUD.SELECT_ITEM else stock_id
-	selected_monster_id = "" if kind != HUD.SELECT_MONSTER else stock_id
-	selected_egg_id = "" if kind != HUD.SELECT_EGG else stock_id
-	selected_reserve_id = -1 if kind != HUD.SELECT_RESERVE else selected_reserve_id
-	if kind == HUD.SELECT_LOCK:
-		hud.set_selected_lock()
-	elif kind == HUD.SELECT_TRAP:
-		hud.set_selected_trap(stock_id)
-	elif kind == HUD.SELECT_ITEM:
-		hud.set_selected_item(stock_id)
-	elif kind == HUD.SELECT_EGG:
-		hud.set_selected_egg(stock_id)
-	else:
-		hud.set_selected_monster(stock_id)
+	_apply_selection(kind, stock_id, selected_reserve_id)
 	_update_build_ghost()
 
 
@@ -834,13 +849,19 @@ func _update_build_ghost() -> void:
 		match kind:
 			HUD.SELECT_MONSTER:
 				stock_id = selected_monster_id
-				valid = _ghost_monster_valid(hovered_room, selected_monster_id)
+				valid = GameState.build != null and GameState.build.can_place_monster(
+					hovered_room, stock_id
+				).is_empty()
 			HUD.SELECT_TRAP:
 				stock_id = selected_trap_id
-				valid = _ghost_trap_valid(hovered_room, selected_trap_id)
+				valid = GameState.build != null and GameState.build.can_place_trap(
+					hovered_room, stock_id
+				).is_empty()
 			HUD.SELECT_EGG:
 				stock_id = selected_egg_id
-				valid = _ghost_egg_valid(hovered_room, selected_egg_id)
+				valid = GameState.build != null and GameState.build.can_place_egg(
+					hovered_room, stock_id
+				).is_empty()
 			_:
 				kind = ""
 				stock_id = ""
@@ -848,54 +869,6 @@ func _update_build_ghost() -> void:
 	overlay.ghost_id = stock_id
 	overlay.ghost_valid = valid
 
-
-func _ghost_monster_valid(room_id: int, def_id: String) -> bool:
-	if GameState.graph == null or GameState.run == null or def_id.is_empty():
-		return false
-	if not RoomValidator.content_error(
-		GameState.graph, room_id, RoomValidator.CONTENT_MONSTER
-	).is_empty():
-		return false
-	var def: MonsterDef = DataDB.get_monster_def(def_id)
-	if def == null:
-		return false
-	if GameState.soul_vault != null and not GameState.soul_vault.is_content_unlocked(
-		"monster", def_id
-	):
-		return false
-	return GameState.run.can_afford(def.cost)
-
-
-func _ghost_trap_valid(room_id: int, trap_id: String) -> bool:
-	if GameState.graph == null or GameState.run == null or trap_id.is_empty():
-		return false
-	if not RoomValidator.content_error(
-		GameState.graph, room_id, RoomValidator.CONTENT_TRAP
-	).is_empty():
-		return false
-	var def: TrapDef = DataDB.get_trap_def(trap_id)
-	if def == null:
-		return false
-	if GameState.soul_vault != null and not GameState.soul_vault.is_content_unlocked(
-		"trap", trap_id
-	):
-		return false
-	return GameState.run.can_afford(DataDB.get_trap_price(trap_id))
-
-
-func _ghost_egg_valid(room_id: int, egg_id: String) -> bool:
-	if GameState.graph == null or GameState.run == null or egg_id.is_empty():
-		return false
-	if not RoomValidator.content_error(
-		GameState.graph, room_id, RoomValidator.CONTENT_EGG
-	).is_empty():
-		return false
-	var def: EggDef = DataDB.get_egg_def(egg_id)
-	if def == null:
-		return false
-	if not def.is_offered_at(GameState.run.level):
-		return false
-	return GameState.run.can_afford(def.price)
 
 
 func _handle_raid_space() -> void:
@@ -972,13 +945,7 @@ func _select_monster(def_id: String) -> void:
 		_set_status("%s is egg-only." % def.display_name)
 		return
 	clear_placed_monster_selection()
-	selected_kind = HUD.SELECT_MONSTER
-	selected_monster_id = def_id
-	selected_trap_id = ""
-	selected_item_id = ""
-	selected_egg_id = ""
-	selected_reserve_id = -1
-	hud.set_selected_monster(selected_monster_id)
+	_apply_selection(HUD.SELECT_MONSTER, def_id)
 	_update_build_ghost()
 	_set_status("%s — %dg. Click a room." % [def.display_name, def.cost])
 
@@ -992,13 +959,7 @@ func _select_trap(trap_id: String) -> void:
 		_set_status("Unknown trap.")
 		return
 	clear_placed_monster_selection()
-	selected_kind = HUD.SELECT_TRAP
-	selected_trap_id = trap_id
-	selected_monster_id = ""
-	selected_item_id = ""
-	selected_egg_id = ""
-	selected_reserve_id = -1
-	hud.set_selected_trap(trap_id)
+	_apply_selection(HUD.SELECT_TRAP, trap_id)
 	_update_build_ghost()
 	_set_status("%s — %dg. Click an empty room." % [
 		def.display_name, DataDB.get_trap_price(trap_id)
@@ -1013,13 +974,7 @@ func _select_item(item_id: String) -> void:
 	if def == null:
 		_set_status("Unknown item.")
 		return
-	selected_kind = HUD.SELECT_ITEM
-	selected_item_id = item_id
-	selected_monster_id = ""
-	selected_trap_id = ""
-	selected_egg_id = ""
-	selected_reserve_id = -1
-	hud.set_selected_item(item_id)
+	_apply_selection(HUD.SELECT_ITEM, item_id)
 	_update_build_ghost()
 	# Monster -> item: a placed monster already picked consumes the purchase
 	# immediately, through the same path as item -> monster.
@@ -1048,13 +1003,7 @@ func _select_egg(egg_id: String) -> void:
 		_set_status("%s unlocks at level %d." % [def.display_name, def.min_level])
 		return
 	clear_placed_monster_selection()
-	selected_kind = HUD.SELECT_EGG
-	selected_egg_id = egg_id
-	selected_monster_id = ""
-	selected_trap_id = ""
-	selected_item_id = ""
-	selected_reserve_id = -1
-	hud.set_selected_egg(egg_id)
+	_apply_selection(HUD.SELECT_EGG, egg_id)
 	_update_build_ghost()
 	_set_status("%s — %dg. Click a room with a free monster slot." % [
 		def.display_name, def.price
@@ -1075,15 +1024,9 @@ func _select_lock() -> void:
 		_set_status("The dungeon already has its one lock.")
 		return
 	clear_placed_monster_selection()
-	selected_kind = HUD.SELECT_LOCK
-	selected_monster_id = ""
-	selected_trap_id = ""
-	selected_item_id = ""
-	selected_egg_id = ""
-	selected_reserve_id = -1
+	_apply_selection(HUD.SELECT_LOCK)
 	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
 	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
-	hud.set_selected_lock()
 	_update_build_ghost()
 	_set_status("Lock + key — %dg. Click a built corridor gap." % DataDB.get_cost("lock_and_key"))
 	_show_tutorial("lock_key")
@@ -1098,13 +1041,7 @@ func _select_reserve(monster_id: int) -> void:
 		_set_status("That monster is no longer in the reserve.")
 		return
 	clear_placed_monster_selection()
-	selected_kind = HUD.SELECT_RESERVE
-	selected_reserve_id = monster_id
-	selected_monster_id = ""
-	selected_trap_id = ""
-	selected_item_id = ""
-	selected_egg_id = ""
-	hud.set_selected_reserve(monster_id)
+	_apply_selection(HUD.SELECT_RESERVE, "", monster_id)
 	_update_build_ghost()
 	_set_status("%s is ready — click a room with a free monster slot." % monster.display_name)
 

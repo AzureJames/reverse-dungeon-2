@@ -127,9 +127,7 @@ func _load_combat_module(module_id: String) -> void:
 			path, str(version), SCHEMA_VERSION
 		])
 		return
-	for key in table.keys():
-		if not COMBAT_MODULE_FIELDS.has(str(key)):
-			_errors.append("DataDB: %s has unknown key '%s'" % [path, str(key)])
+	_reject_unknown_keys(table, COMBAT_MODULE_FIELDS, path)
 	var declared_id: String = str(table.get("id", ""))
 	if declared_id != module_id:
 		_errors.append("DataDB: %s id is '%s', expected '%s'" % [path, declared_id, module_id])
@@ -297,42 +295,17 @@ func _validate_monsters(table: Dictionary) -> void:
 
 func _validate_monster_entry(entry: Dictionary, where: String) -> bool:
 	var valid: bool = true
-	for key in entry.keys():
-		if not MONSTER_FIELDS.has(str(key)):
-			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
-			valid = false
-	for key in ["id", "name", "role", "speed", "trait"]:
-		var value: Variant = entry.get(key, null)
-		if typeof(value) != TYPE_STRING or str(value).strip_edges().is_empty():
-			_errors.append("DataDB: %s.%s must be a non-empty string" % [where, key])
-			valid = false
-	for key in ["hp", "attack", "cost"]:
-		if not _is_number(entry.get(key, null)):
-			_errors.append("DataDB: %s.%s must be a number" % [where, key])
-			valid = false
-		elif int(entry[key]) <= 0:
-			_errors.append("DataDB: %s.%s must be positive" % [where, key])
-			valid = false
-	if not _is_number(entry.get("attack_interval", null)):
-		_errors.append("DataDB: %s.attack_interval must be a number" % where)
+	if not _reject_unknown_keys(entry, MONSTER_FIELDS, where):
 		valid = false
-	elif float(entry["attack_interval"]) <= 0.0:
-		_errors.append("DataDB: %s.attack_interval must be positive" % where)
+	if not _require_non_empty_strings(entry, ["id", "name", "role", "speed", "trait"], where):
 		valid = false
-	if entry.has("egg_only") and typeof(entry["egg_only"]) != TYPE_BOOL:
-		_errors.append("DataDB: %s.egg_only must be a boolean" % where)
+	if not _require_positive_numbers(entry, ["hp", "attack", "cost"], where):
 		valid = false
-	if entry.has("splits_when_alone") and typeof(entry["splits_when_alone"]) != TYPE_BOOL:
-		_errors.append("DataDB: %s.splits_when_alone must be a boolean" % where)
+	if not _require_positive_floats(entry, ["attack_interval"], where):
 		valid = false
-	if entry.has("roams_between_rooms") and typeof(entry["roams_between_rooms"]) != TYPE_BOOL:
-		_errors.append("DataDB: %s.roams_between_rooms must be a boolean" % where)
-		valid = false
-	if entry.has("single_ult") and typeof(entry["single_ult"]) != TYPE_BOOL:
-		_errors.append("DataDB: %s.single_ult must be a boolean" % where)
-		valid = false
-	if entry.has("draws_heroes") and typeof(entry["draws_heroes"]) != TYPE_BOOL:
-		_errors.append("DataDB: %s.draws_heroes must be a boolean" % where)
+	if not _require_optional_bools(entry, [
+		"egg_only", "splits_when_alone", "roams_between_rooms", "single_ult", "draws_heroes"
+	], where):
 		valid = false
 	if entry.has("regen"):
 		if not _is_number(entry["regen"]):
@@ -384,15 +357,10 @@ func _validate_traps(table: Dictionary) -> void:
 
 func _validate_trap_entry(entry: Dictionary, where: String) -> bool:
 	var valid: bool = true
-	for key in entry.keys():
-		if not TRAP_FIELDS.has(str(key)):
-			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
-			valid = false
-	for key in ["id", "name", "trait"]:
-		var value: Variant = entry.get(key, null)
-		if typeof(value) != TYPE_STRING or str(value).strip_edges().is_empty():
-			_errors.append("DataDB: %s.%s must be a non-empty string" % [where, key])
-			valid = false
+	if not _reject_unknown_keys(entry, TRAP_FIELDS, where):
+		valid = false
+	if not _require_non_empty_strings(entry, ["id", "name", "trait"], where):
+		valid = false
 	var target: String = str(entry.get("target", ""))
 	if not TRAP_TARGETS.has(target):
 		_errors.append("DataDB: %s.target must be single or room" % where)
@@ -405,17 +373,9 @@ func _validate_trap_entry(entry: Dictionary, where: String) -> bool:
 	if not TRAP_TIERS.has(tier):
 		_errors.append("DataDB: %s.tier must be cheap or masterwork" % where)
 		valid = false
-	if not _is_number(entry.get("cooldown", null)):
-		_errors.append("DataDB: %s.cooldown must be a number" % where)
+	if not _require_positive_floats(entry, ["cooldown"], where):
 		valid = false
-	elif float(entry["cooldown"]) <= 0.0:
-		_errors.append("DataDB: %s.cooldown must be positive" % where)
-		valid = false
-	if entry.has("damage") and not _is_number(entry.get("damage", null)):
-		_errors.append("DataDB: %s.damage must be a number" % where)
-		valid = false
-	if entry.has("damage_percent") and not _is_number(entry.get("damage_percent", null)):
-		_errors.append("DataDB: %s.damage_percent must be a number" % where)
+	if not _require_optional_numbers(entry, ["damage", "damage_percent"], where):
 		valid = false
 	if target == TrapDef.TARGET_SINGLE:
 		var damage: int = int(entry.get("damage", 0))
@@ -437,10 +397,8 @@ func _validate_trap_entry(entry: Dictionary, where: String) -> bool:
 		elif int(entry["uses_per_raid"]) < 0:
 			_errors.append("DataDB: %s.uses_per_raid cannot be negative" % where)
 			valid = false
-	for flag in ["undetectable", "double", "fog"]:
-		if entry.has(flag) and typeof(entry[flag]) != TYPE_BOOL:
-			_errors.append("DataDB: %s.%s must be a boolean" % [where, flag])
-			valid = false
+	if not _require_optional_bools(entry, ["undetectable", "double", "fog"], where):
+		valid = false
 	return valid
 
 
@@ -473,24 +431,15 @@ func _validate_items(table: Dictionary) -> void:
 
 func _validate_item_entry(entry: Dictionary, where: String) -> bool:
 	var valid: bool = true
-	for key in entry.keys():
-		if not ITEM_FIELDS.has(str(key)):
-			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
-			valid = false
-	for key in ["id", "name", "trait"]:
-		var value: Variant = entry.get(key, null)
-		if typeof(value) != TYPE_STRING or str(value).strip_edges().is_empty():
-			_errors.append("DataDB: %s.%s must be a non-empty string" % [where, key])
-			valid = false
+	if not _reject_unknown_keys(entry, ITEM_FIELDS, where):
+		valid = false
+	if not _require_non_empty_strings(entry, ["id", "name", "trait"], where):
+		valid = false
 	var effect: String = str(entry.get("effect", ""))
 	if not ITEM_EFFECTS.has(effect):
 		_errors.append("DataDB: %s.effect is not a known item effect" % where)
 		valid = false
-	if not _is_number(entry.get("price", null)):
-		_errors.append("DataDB: %s.price must be a number" % where)
-		valid = false
-	elif int(entry["price"]) <= 0:
-		_errors.append("DataDB: %s.price must be positive" % where)
+	if not _require_positive_numbers(entry, ["price"], where):
 		valid = false
 	if not _is_number(entry.get("value", null)):
 		_errors.append("DataDB: %s.value must be a number" % where)
@@ -545,13 +494,9 @@ func _validate_eggs(table: Dictionary) -> void:
 
 func _validate_egg_entry(entry: Dictionary, where: String) -> bool:
 	var valid: bool = true
-	for key in entry.keys():
-		if not EGG_FIELDS.has(str(key)):
-			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
-			valid = false
-	var monster_id: Variant = entry.get("monster", null)
-	if typeof(monster_id) != TYPE_STRING or str(monster_id).strip_edges().is_empty():
-		_errors.append("DataDB: %s.monster must be a non-empty string" % where)
+	if not _reject_unknown_keys(entry, EGG_FIELDS, where):
+		valid = false
+	if not _require_non_empty_strings(entry, ["monster"], where):
 		valid = false
 	if not _is_number(entry.get("min_level", null)):
 		_errors.append("DataDB: %s.min_level must be a number" % where)
@@ -605,23 +550,14 @@ func _validate_souls(table: Dictionary) -> void:
 
 func _validate_soul_entry(entry: Dictionary, where: String) -> bool:
 	var valid: bool = true
-	for key in entry.keys():
-		if not SOUL_FIELDS.has(str(key)):
-			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
-			valid = false
-	for key in ["id", "kind", "ref_id", "name", "subtitle"]:
-		var value: Variant = entry.get(key, null)
-		if typeof(value) != TYPE_STRING or str(value).strip_edges().is_empty():
-			_errors.append("DataDB: %s.%s must be a non-empty string" % [where, key])
-			valid = false
+	if not _reject_unknown_keys(entry, SOUL_FIELDS, where):
+		valid = false
+	if not _require_non_empty_strings(entry, ["id", "kind", "ref_id", "name", "subtitle"], where):
+		valid = false
 	if not SOUL_KINDS.has(str(entry.get("kind", ""))):
 		_errors.append("DataDB: %s.kind must be monster or trap" % where)
 		valid = false
-	if not _is_number(entry.get("cost", null)):
-		_errors.append("DataDB: %s.cost must be a number" % where)
-		valid = false
-	elif int(entry["cost"]) <= 0:
-		_errors.append("DataDB: %s.cost must be positive" % where)
+	if not _require_positive_numbers(entry, ["cost"], where):
 		valid = false
 	return valid
 
@@ -654,6 +590,70 @@ func _role_present(role: String) -> bool:
 
 func _is_number(value: Variant) -> bool:
 	return typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT
+
+
+## Shared row checks. Each helper appends in the caller's field order and
+## reports whether its group passed, so callers accumulate `valid = false`
+## without resetting earlier failures.
+func _reject_unknown_keys(entry: Dictionary, allowed: PackedStringArray, where: String) -> bool:
+	var valid: bool = true
+	for key in entry.keys():
+		if not allowed.has(str(key)):
+			_errors.append("DataDB: %s has unknown key '%s'" % [where, str(key)])
+			valid = false
+	return valid
+
+
+func _require_non_empty_strings(entry: Dictionary, keys: Array, where: String) -> bool:
+	var valid: bool = true
+	for key in keys:
+		var value: Variant = entry.get(key, null)
+		if typeof(value) != TYPE_STRING or str(value).strip_edges().is_empty():
+			_errors.append("DataDB: %s.%s must be a non-empty string" % [where, key])
+			valid = false
+	return valid
+
+
+func _require_optional_bools(entry: Dictionary, keys: Array, where: String) -> bool:
+	var valid: bool = true
+	for key in keys:
+		if entry.has(key) and typeof(entry[key]) != TYPE_BOOL:
+			_errors.append("DataDB: %s.%s must be a boolean" % [where, key])
+			valid = false
+	return valid
+
+
+func _require_optional_numbers(entry: Dictionary, keys: Array, where: String) -> bool:
+	var valid: bool = true
+	for key in keys:
+		if entry.has(key) and not _is_number(entry[key]):
+			_errors.append("DataDB: %s.%s must be a number" % [where, key])
+			valid = false
+	return valid
+
+
+func _require_positive_numbers(entry: Dictionary, keys: Array, where: String) -> bool:
+	var valid: bool = true
+	for key in keys:
+		if not _is_number(entry.get(key, null)):
+			_errors.append("DataDB: %s.%s must be a number" % [where, key])
+			valid = false
+		elif int(entry[key]) <= 0:
+			_errors.append("DataDB: %s.%s must be positive" % [where, key])
+			valid = false
+	return valid
+
+
+func _require_positive_floats(entry: Dictionary, keys: Array, where: String) -> bool:
+	var valid: bool = true
+	for key in keys:
+		if not _is_number(entry.get(key, null)):
+			_errors.append("DataDB: %s.%s must be a number" % [where, key])
+			valid = false
+		elif float(entry[key]) <= 0.0:
+			_errors.append("DataDB: %s.%s must be positive" % [where, key])
+			valid = false
+	return valid
 
 
 func _require_number(table: Dictionary, key: String, where: String) -> void:

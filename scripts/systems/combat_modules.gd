@@ -14,13 +14,26 @@ const CONFIG_PREFIX: String = "combat.modules."
 const MAX_ARMOR: int = 15
 
 var _flags: Dictionary = {}
+## Validated optional-field data injected by the run owner. Never looked up
+## through the scene tree, so isolated sims stay data-free unless passed data.
+var _module_data: Dictionary = {}
 var last_error: String = ""
 
 
 ## [param p_flags] overrides config for that run; pass false values to force a
 ## module off even when a config key is set. [param p_read_config] exists for
 ## isolated tests and direct sim construction, which must stay module-free.
-func _init(p_flags: Dictionary = {}, p_read_config: bool = true) -> void:
+## [param p_module_data] is keyed by module id and supplied by GameState/DataDB.
+func _init(
+	p_flags: Dictionary = {}, p_read_config: bool = true, p_module_data: Dictionary = {}
+) -> void:
+	_module_data = p_module_data.duplicate(true)
+	# Accept a single module's raw table (direct sim construction) as well as the
+	# id-keyed bundle GameState injects. Keep both forms immutable to the caller.
+	if _module_data.has("hook"):
+		var module_id: String = str(_module_data.get("id", ""))
+		if ALL_MODULES.has(module_id):
+			_module_data = {module_id: _module_data}
 	for module_id in ALL_MODULES:
 		_flags[str(module_id)] = false
 	if p_read_config:
@@ -121,12 +134,7 @@ func damage_calc(
 func _attach_armor_pierce(graph: DungeonGraph, heroes: Array[HeroState]) -> void:
 	if graph == null:
 		return
-	var data: Dictionary = {}
-	var tree: MainLoop = Engine.get_main_loop()
-	if tree is SceneTree:
-		var db: Node = (tree as SceneTree).root.get_node_or_null("DataDB")
-		if db != null:
-			data = db.get_combat_module(ARMOR_PIERCE)
+	var data: Dictionary = _module_data.get(ARMOR_PIERCE, {})
 	if data.is_empty():
 		push_error("CombatModules: armor_pierce data did not load.")
 		return

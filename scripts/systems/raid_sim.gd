@@ -85,7 +85,8 @@ func _init(
 	p_run: DungeonRun,
 	p_loot: LootSystem,
 	p_heroes: Array[HeroState],
-	p_modules: Variant = null
+	p_modules: Variant = null,
+	p_module_data: Dictionary = {}
 ) -> void:
 	graph = p_graph
 	run = p_run
@@ -94,7 +95,7 @@ func _init(
 	if p_modules is CombatModules:
 		modules = p_modules
 	elif p_modules is Dictionary:
-		modules = CombatModules.new(p_modules, false)
+		modules = CombatModules.new(p_modules, false, p_module_data)
 	else:
 		modules = CombatModules.new({}, false)
 	traps = TrapSystem.new(modules)

@@ -76,7 +76,7 @@ func _run() -> void:
 	_check(state.build.place_monster(1, "slime"), "signal run places a slime")
 	_check(state.build.place_trap(2, "spike_pit"), "signal run places a trap")
 	_check(state.start_raid(), "signal run starts the raid")
-	var raid: Node = state.raid
+	var raid: RaidSim = state.raid
 	if raid != null:
 		var guard: int = 0
 		while not raid.call("is_finished") and guard < 6000:

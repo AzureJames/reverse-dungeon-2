@@ -11,7 +11,7 @@ const CombatModulesScript = preload("res://scripts/systems/combat_modules.gd")
 func _initialize() -> void:
 	# DataDB._init() already reloads and validates every file.
 	var db: Node = DataDBScript.new()
-	var errors: PackedStringArray = db._errors
+	var errors: PackedStringArray = db.get_errors()
 	db.free()
 	if errors.is_empty():
 		var checked: int = DataDBScript.FILES.size() + CombatModulesScript.ALL_MODULES.size()
