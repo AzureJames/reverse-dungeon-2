@@ -18,8 +18,8 @@ func _run() -> void:
 	# The closed gate pulse breathes between its min and max alpha.
 	var lo: float = overlay.lock_gate_pulse(overlay.LOCK_PULSE_PERIOD_SECONDS * 0.75)
 	var hi: float = overlay.lock_gate_pulse(overlay.LOCK_PULSE_PERIOD_SECONDS * 0.25)
-	_check(_approx(lo, overlay.LOCK_PULSE_MIN_ALPHA, 0.001), "the gate pulse dims to its minimum")
-	_check(_approx(hi, overlay.LOCK_PULSE_MAX_ALPHA, 0.001), "the gate pulse brightens to its maximum")
+	_check(TestHelpers.approx(lo, overlay.LOCK_PULSE_MIN_ALPHA, 0.001), "the gate pulse dims to its minimum")
+	_check(TestHelpers.approx(hi, overlay.LOCK_PULSE_MAX_ALPHA, 0.001), "the gate pulse brightens to its maximum")
 	_check(lo < hi, "the closed gate visibly breathes")
 
 	# The open lock is steady: no pulse tint, exactly the open color.
@@ -40,8 +40,8 @@ func _run() -> void:
 	var start: float = overlay.lock_glint_progress(0.0)
 	var mid: float = overlay.lock_glint_progress(overlay.LOCK_GLINT_PERIOD_SECONDS * 0.5)
 	var wrapped: float = overlay.lock_glint_progress(overlay.LOCK_GLINT_PERIOD_SECONDS + 0.1)
-	_check(_approx(start, 0.0, 0.001), "the glint starts at the left edge")
-	_check(_approx(mid, 0.5, 0.001), "the glint crosses the padlock")
+	_check(TestHelpers.approx(start, 0.0, 0.001), "the glint starts at the left edge")
+	_check(TestHelpers.approx(mid, 0.5, 0.001), "the glint crosses the padlock")
 	_check(wrapped > 0.0 and wrapped < 0.1, "the glint wraps to a fresh sweep")
 	_check(
 		overlay.lock_glint_progress(overlay.LOCK_GLINT_PERIOD_SECONDS * 0.5 + 0.01) > mid,
@@ -52,8 +52,8 @@ func _run() -> void:
 	var fade_in: float = overlay.lock_glint_alpha(0.0)
 	var peak: float = overlay.lock_glint_alpha(overlay.LOCK_GLINT_PERIOD_SECONDS * 0.5)
 	var fade_out: float = overlay.lock_glint_alpha(overlay.LOCK_GLINT_PERIOD_SECONDS)
-	_check(_approx(fade_in, 0.0, 0.001) and _approx(fade_out, 0.0, 0.001), "the glint fades at both ends")
-	_check(_approx(peak, overlay.LOCK_GLINT_ALPHA, 0.001), "the glint peaks mid-sweep")
+	_check(TestHelpers.approx(fade_in, 0.0, 0.001) and TestHelpers.approx(fade_out, 0.0, 0.001), "the glint fades at both ends")
+	_check(TestHelpers.approx(peak, overlay.LOCK_GLINT_ALPHA, 0.001), "the glint peaks mid-sweep")
 
 	# The driver is live in BUILD: _time advances, so the drawn glint changes.
 	var gold_before: int = state.run.gold
@@ -67,11 +67,11 @@ func _run() -> void:
 	await process_frame
 	_check(overlay._time > time_before, "the overlay clock advances in BUILD")
 	_check(
-		not _approx(overlay.lock_gate_pulse(overlay._time), pulse_before, 0.001),
+		not TestHelpers.approx(overlay.lock_gate_pulse(overlay._time), pulse_before, 0.001),
 		"the drawn gate pulse changes as the clock advances"
 	)
 	_check(
-		not _approx(overlay.lock_glint_progress(overlay._time), glint_before, 0.001),
+		not TestHelpers.approx(overlay.lock_glint_progress(overlay._time), glint_before, 0.001),
 		"the drawn glint changes as the clock advances"
 	)
 	_check(state.run.gold == gold_before, "the glint spends no gold")
@@ -79,7 +79,3 @@ func _run() -> void:
 	_check(state.graph.lock_open == open_before, "the glint never opens the door")
 	_check(state.phase == state.Phase.BUILD, "the glint leaves the phase alone")
 	_finish("Lock glint checks passed (gate breath, steady open lock, glint sweep/fade, live driver).")
-
-
-func _approx(a: float, b: float, tolerance: float) -> bool:
-	return absf(a - b) <= tolerance

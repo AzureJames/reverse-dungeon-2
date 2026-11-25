@@ -40,7 +40,7 @@ func _run() -> void:
 	_check(state.run.spend(state.run.gold - 10), "the hoard is set to 10g")
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the level-1 raid starts")
-	_step_raid_to_end(state)
+	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard ends the run")
 	_check(state.end_reason == "hoard_empty", "the run reports the empty hoard")
 	_check(int(state.last_souls_award) == 0, "this loss pays no Souls")
@@ -73,13 +73,6 @@ func _run() -> void:
 	_check(not restart.visible, "the restart button hides when BUILD returns")
 
 	_finish("Restart button checks passed (build hidden, run-end visible, fresh run, squash).")
-
-
-func _step_raid_to_end(state: Node) -> void:
-	var guard: int = 0
-	while state.phase == state.Phase.RAID and guard < 6000:
-		state.raid.step()
-		guard += 1
 
 
 func _check_squash(button: Button) -> void:

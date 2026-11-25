@@ -1,8 +1,9 @@
 extends SceneTree
 
 ## Headless M3 acceptance check: the Hoard economy. Killing a hero pays a
-## bounty into the same pile (`10g x level` through L7, then `5g x level` from
-## L8, flagged §17), a looting hero still takes `7g x hero level`, and a clean
+## bounty into the same pile (`10g x level` through L7, then
+## `10g x 7 + 5g x (L - 7)` from L8, flagged §17), a looting hero still takes
+## `7g x hero level`, and a clean
 ## escape pays nothing. The run-ending rules (hoard empty; the breach rule is
 ## currently disabled) are checked in `test_m3_scene.gd`.
 ## Run: godot --headless --path . --script res://tests/test_m3.gd

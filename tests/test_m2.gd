@@ -11,11 +11,13 @@ const MonsterDefScript = preload("res://scripts/model/monster_def.gd")
 const MonsterStateScript = preload("res://scripts/model/monster_state.gd")
 const TrapDefScript = preload("res://scripts/model/trap_def.gd")
 const TrapStateScript = preload("res://scripts/model/trap_state.gd")
+const ItemDefScript = preload("res://scripts/model/item_def.gd")
 const HeroStateScript = preload("res://scripts/model/hero_state.gd")
 const BuildSystemScript = preload("res://scripts/systems/build_system.gd")
 const RoomValidatorScript = preload("res://scripts/systems/room_validator.gd")
 const PathfinderScript = preload("res://scripts/systems/pathfinder.gd")
 const LootSystemScript = preload("res://scripts/systems/loot_system.gd")
+const TrapSystemScript = preload("res://scripts/systems/trap_system.gd")
 const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 const RhythmUltimateScript = preload("res://scripts/systems/rhythm_ultimate.gd")
 
@@ -27,6 +29,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	_test_roster_and_windows()
 	_test_placement_and_caps()
+	_test_trap_burst_flags()
 	_test_priority_pathfinding()
 	_test_monster_regen()
 	_test_combat_kills_hero()
@@ -37,7 +40,7 @@ func _initialize() -> void:
 	_test_single_ult()
 	_test_ultimate_lapse_and_determinism()
 	if _failures == 0:
-		print("M2 logic checks passed (monsters, regen, caps, priority routing, combat, roaming bats, slime split, circle x bar and bar-only ultimates).")
+		print("M2 logic checks passed (monsters, regen, caps, trap bursts, priority routing, combat, roaming bats, slime split, circle x bar and bar-only ultimates).")
 		quit(0)
 	else:
 		push_error("M2 logic checks failed: %d" % _failures)
@@ -205,7 +208,33 @@ func _test_placement_and_caps() -> void:
 	for index in 4:
 		graph3.get_room(1).monsters.append(MonsterStateScript.new(bat_def, 1, 200 + index))
 	var errors: PackedStringArray = RoomValidatorScript.board_errors(graph3)
-	_check(_errors_contain(errors, "cap 4"), "eight monsters trip the room cap")
+	_check(TestHelpers.errors_contain(errors, "cap 4"), "eight monsters trip the room cap")
+
+
+func _test_trap_burst_flags() -> void:
+	var graph = DungeonGraphScript.new()
+	var plain_def: TrapDef = _trap_def("spike_pit")
+	plain_def.damage = 20
+	graph.get_room(1).trap = TrapStateScript.new(plain_def, 1)
+	var plain_hero := HeroStateScript.archetype(HeroStateScript.FIGHTER, 1)
+	plain_hero.detect = 0.0
+	plain_hero.room_id = 1
+	var plain_traps = TrapSystemScript.new()
+	plain_traps.begin_raid(graph, 1)
+	plain_traps.on_hero_entered(plain_hero)
+	_check(plain_traps.trap_damage_total == 20, "a plain burst deals its flat damage")
+
+	var double_def: TrapDef = _trap_def("skullsplitter")
+	double_def.damage = 20
+	double_def.double_damage = true
+	graph.get_room(2).trap = TrapStateScript.new(double_def, 2)
+	var double_hero := HeroStateScript.archetype(HeroStateScript.FIGHTER, 1)
+	double_hero.detect = 0.0
+	double_hero.room_id = 2
+	var double_traps = TrapSystemScript.new()
+	double_traps.begin_raid(graph, 1)
+	double_traps.on_hero_entered(double_hero)
+	_check(double_traps.trap_damage_total == 40, "Skullsplitter doubles the burst")
 
 
 func _test_priority_pathfinding() -> void:
@@ -239,7 +268,8 @@ func _test_priority_pathfinding() -> void:
 		"heroes avoid a monster room on an equal-length route"
 	)
 
-	slime.item_id = MonsterStateScript.HERO_BAIT_ITEM_ID
+	slime.item_id = "hero_bait"
+	slime.item_effect = ItemDefScript.EFFECT_HERO_BAIT
 	_check(
 		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_BAITED_MONSTER,
 		"a baited monster has a +0.2 priority"
@@ -950,13 +980,6 @@ func _defs() -> Dictionary:
 		"regen": 1.0,
 	})
 	return defs
-
-
-func _errors_contain(errors: PackedStringArray, text: String) -> bool:
-	for message in errors:
-		if text in message:
-			return true
-	return false
 
 
 func _check(condition: bool, message: String) -> void:

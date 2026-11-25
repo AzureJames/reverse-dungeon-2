@@ -6,6 +6,8 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_balance_harness.gd
 
 const Harness = preload("res://scripts/tools/balance_harness.gd")
+const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
+const RunScoringScript = preload("res://scripts/model/run_scoring.gd")
 
 var _failures: int = 0
 
@@ -15,9 +17,10 @@ func _initialize() -> void:
 	_test_strategies()
 	_test_paths()
 	_test_summary()
+	_test_run_scoring()
 	_test_results_transition()
 	if _failures == 0:
-		print("Balance harness checks passed (options, strategies, aggregation, RESULTS -> BUILD).")
+		print("Balance harness checks passed (options, strategies, aggregation, shared run scoring, RESULTS -> BUILD).")
 		quit(0)
 	else:
 		push_error("Balance harness checks failed: %d" % _failures)
@@ -90,6 +93,21 @@ func _test_summary() -> void:
 	var totals: Dictionary = summary["totals"]
 	_check(int(totals["runs"]) == 3, "totals count every row")
 	_check(int(totals["breaches"]) == 1, "totals count breaches without enforcing the loss")
+
+
+func _test_run_scoring() -> void:
+	_check(RunScoringScript.cleared_levels(20, "win") == 20, "a win counts the final clear")
+	_check(RunScoringScript.cleared_levels(20, "loss") == 19, "a loss leaves its level open")
+	_check(RunScoringScript.cleared_levels(1, "loss") == 0, "a first-level loss clears nothing")
+	_check(RunScoringScript.rooms_opened(null) == 0, "a missing graph opens no rooms")
+	var graph = DungeonGraphScript.new()
+	_check(RunScoringScript.rooms_opened(graph) == 0, "the starting L adds no Souls rooms")
+	graph.get_room(3).unlocked = true
+	_check(RunScoringScript.rooms_opened(graph) == 1, "one bought room counts once")
+	_check(
+		RunScoringScript.souls_award(3, "loss", graph, 2, 1) == 6,
+		"the shared award adds cleared levels, rooms, kills, and fielded monsters"
+	)
 
 
 ## The harness advances each simulated level with finish_results() and requires

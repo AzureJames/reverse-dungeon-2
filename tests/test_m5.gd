@@ -60,7 +60,6 @@ func _test_egg_data(data) -> void:
 			var expected_hp: int = maxi(5, roundi(float(monster.max_hp) * 0.5))
 			_check(egg.hatch_hp == expected_hp, "%s HP is half the hatch monster" % egg_id)
 		_check(egg.min_level >= 1 and egg.min_level <= DungeonRun.MAX_LEVEL, "the depth gate is a level")
-		_check(egg.weight > 0, "the pool weight is positive")
 		_check(egg.incubation_raids == 1 or egg.incubation_raids == 2, "incubation is 1 or 2 raids")
 		_check(egg.is_offered_at(egg.min_level), "a row is offered at its own min level")
 		if egg.min_level > 1:
@@ -95,8 +94,8 @@ func _test_egg_data(data) -> void:
 	# The offer/depth-roll machinery is gone; min_level gates direct Buy Egg only.
 	var parts: Array = _new_build(0, 1, 120)
 	var build = parts[2]
-	_check(not _has_property(build, "egg_offer"), "BuildSystem has no egg_offer")
-	_check(not _has_property(build, "egg_offer_level"), "BuildSystem has no offer level")
+	_check(not TestHelpers.has_property(build, "egg_offer"), "BuildSystem has no egg_offer")
+	_check(not TestHelpers.has_property(build, "egg_offer_level"), "BuildSystem has no offer level")
 	_check(not build.has_method("refresh_egg_offer"), "the deterministic offer roll is gone")
 	_check(build.place_egg(1, "slime_egg"), "a level-1 egg is directly buyable")
 	_check(not build.place_egg(1, "dragon_whelp_egg"), "a level-12 egg is gated at level 1")
@@ -158,7 +157,7 @@ func _test_egg_placement_and_slots() -> void:
 
 	var fifth: EggState = EggStateScript.new(egg_def, 1, 903)
 	room.eggs.append(fifth)
-	_check(_errors_contain(RoomValidatorScript.board_errors(graph), "cap 4"), "five eggs trip the cap")
+	_check(TestHelpers.errors_contain(RoomValidatorScript.board_errors(graph), "cap 4"), "five eggs trip the cap")
 	room.eggs.erase(fifth)
 
 	var trap_graph = DungeonGraphScript.new()
@@ -413,7 +412,7 @@ func _test_game_state_cleanup_and_loss() -> void:
 	_check(state.run.gold == 120, "a fresh run refills the hoard")
 	_check(state.build.incubating_count() == 0, "a fresh run drops unhatched eggs")
 	_check(state.build.reserve.is_empty(), "a fresh run drops the reserve")
-	_check(not _has_property(state.build, "egg_offer"), "a fresh run has no offer card state")
+	_check(not TestHelpers.has_property(state.build, "egg_offer"), "a fresh run has no offer card state")
 
 
 func _new_build(run_seed: int, level: int, gold: int) -> Array:
@@ -431,20 +430,6 @@ func _new_build(run_seed: int, level: int, gold: int) -> Array:
 		_data.get_egg_defs()
 	)
 	return [graph, run, build]
-
-
-func _has_property(obj: Object, property_name: String) -> bool:
-	for info in obj.get_property_list():
-		if str(info.get("name", "")) == property_name:
-			return true
-	return false
-
-
-func _errors_contain(errors: PackedStringArray, text: String) -> bool:
-	for message in errors:
-		if text in message:
-			return true
-	return false
 
 
 func _finish() -> void:

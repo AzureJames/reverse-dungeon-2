@@ -385,12 +385,6 @@ func room_info(room_id: int) -> Dictionary:
 	return (_entries[room_id] as Dictionary).duplicate()
 
 
-func monster_for(room_id: int) -> MonsterState:
-	if not _entries.has(room_id):
-		return null
-	return (_entries[room_id] as Dictionary)["monster"] as MonsterState
-
-
 ## 0.0 at the start of the sweep, 1.0 at the end. Holds at 0.0 during the circle
 ## and preview so the bar never appears early.
 func meter_progress(now: int) -> float:

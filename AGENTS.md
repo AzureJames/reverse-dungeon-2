@@ -28,9 +28,10 @@ is the only loss condition. RESULTS
 holds for **1 s**, fades for **2 s**, then returns to the **same BUILD board with
 the four-tab sidebar** — there is no store phase, Continue/Back button, or scene
 switch. M4 adds the
-six-trap stock, the four-item shop, local trap avoidance, and bait-weighted
-routing. M5 adds **eggs**: a single depth-weighted pool (`data/eggs.json`) with a
-**Buy Egg** row per monster (`min_level` gates it, no deterministic offer), eggs
+six-trap stock (Skullsplitter's `double` is a 2× single-hero burst), the
+four-item shop, local trap avoidance, and bait-weighted routing. M5 adds
+**eggs**: a depth-gated per-monster pool (`data/eggs.json`) with a **Buy Egg**
+row per monster (`min_level` gates it, no deterministic offer), eggs
 sharing the room's four monster slots as **fragile destructible defenders**,
 incubation counted at RESULTS→BUILD for survivors only, and hatched monsters
 deployed **free** from a reserve. A destroyed, unhatched, or lost-run egg never
@@ -75,6 +76,7 @@ board gaps.
 | `README.md` | Short human-facing orientation: setup, run, tests, where the design lives. |
 | `run_tests.ps1` | Auto-discovering headless test runner; `-Import`, `-Filter`, `-VerboseOutput`. No args = full suite; agents use `-Filter` for the default targeted loop (see “Test scope for agents”). |
 | `tests/support/test_base.gd` | `TestBase` harness for new scene tests: `_check`, `_finish`, `boot_dungeon`, `at_rest`. |
+| `tests/support/test_helpers.gd` | `TestHelpers` static helpers shared by headless tests: approx, property/error probes, raid stepping, wave ids/levels. |
 | `PLAN.md` | **The design doc.** Prose + tables + a fenced YAML block at the end. |
 | `CODE_PLAN.md` | Implementation map: target tree, systems, data shapes, build order, conventions. |
 | `PROMPT.md` | Standing agent pre-prompt (the code-quality contract, fenced JSON). |
@@ -84,12 +86,12 @@ board gaps.
 | `data/monsters.json` | §5 12-row monster roster (stats, traits, prices); validated by `DataDB`. |
 | `data/traps.json` | §9 trap stock (four cheap + two masterworks); validated by `DataDB`. |
 | `data/items.json` | §8 four monster items (bait, ATK, interval, max HP); validated by `DataDB`. |
-| `data/eggs.json` | §7 single depth-weighted egg pool (`min_level`, `weight`, `incubation_raids`); prices derive from the roster at 50%. |
+| `data/eggs.json` | §7 depth-gated per-monster egg pool (`min_level`, `incubation_raids`); prices derive from the roster at 50%. |
 | `data/souls.json` | §11 first-pass Souls unlock rows/costs; gates direct store stock only (rows/costs flagged). |
 | `data/combat/` | §16.2 optional module data; `armor_pierce.json` ships with confirmed values and never rewrites base tables. |
 | `scripts/autoload/` | `EventBus` (signals), `DataDB` (JSON + validated optional module data), `GameState` (phase/gold/board/active raid/egg lifecycle/run end + Souls/vault purchases + per-run module flags). |
-| `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level + carried Souls + run totals), `HeroState` (five archetypes, scaling, bosses, per-archetype `path_strategy`), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen), `TrapDef`/`TrapState`, `ItemDef`, `EggDef`/`EggState` (M5 eggs), `SoulUnlockDef` (§11 option row). |
-| `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection + corridor sale path guards), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair + Soul gating), `Pathfinder` (archetype-strategy A* with priority weights, optional blocked edge, seeded random walk), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection), `RaidSim` (30 Hz combat + lock encounter/pick/key run + ULT-only step for minigame holds + one `damage_calc` hook), `CombatModules` (per-run flags, optional-field attach), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1–L5 scripted + seeded L6–20 draws + elites), `SoulVault` (session-wide unlocks). |
+| `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level + carried Souls + run totals), `HeroState` (five archetypes, scaling, bosses, per-archetype `path_strategy`), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen), `TrapDef`/`TrapState`, `ItemDef`, `EggDef`/`EggState` (M5 eggs), `SoulUnlockDef` (§11 option row), `RunScoring` (pure Souls award + rooms-opened helpers shared with the harness), `EconomyRules` (pure 50%-rounded-down sell refund shared by monsters, traps, and corridors). |
+| `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection + corridor sale path guards), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair + Soul gating), `Pathfinder` (archetype-strategy A* with priority weights, optional blocked edge, seeded random walk), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection + Skullsplitter double burst), `RaidSim` (30 Hz combat + lock encounter/pick/key run + ULT-only step for minigame holds + one `damage_calc` hook), `CombatModules` (per-run flags, optional-field attach), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1–L5 scripted + seeded L6–20 draws + elites), `SoulVault` (session-wide unlocks). |
 | `scripts/ui/` | `hud.gd` (contained HUD: panels, four-tab sidebar with a gold tab-switch wipe, 2px card hover lift/glow, a looping selected-card sheen, press-squash on Buy Monster/Buy Egg/START NEXT WAVE, a gold-bordered hatched reserve list with a 0.5 s delayed bounce pop on new cards, a 0.5 s delayed drop-in HATCHED MONSTERS! header, an incubation-line pulse on hatch, a run-end Souls count-up, and a seed-copy flash with a COPIED card, per-monster Buy Monster/Buy Egg rows with hover-expanded egg warning, stock cards with Souls locks, incubating count + reserve, lock card, Soul cards + seed card, centre-screen one-shot tutorial banner with ULT-time pause, START NEXT WAVE action, status), `dungeon_controller.gd` (clicks/raid stepping with tutorial/ULT sim holds/ultimate/results fade back to BUILD/egg deploy/lock purchase/Soul purchase/seed copy/egg-room help/one-shot tutorial triggers, plus BUILD VFX triggers: placement stamp, invalid-placement shake, room-unlock wipe, reserve-deploy arc, plus RAID VFX triggers: archetype attack arcs, entrance portals, loot afterimages, regen popups, death puffs/coins, destroyed-egg NO HATCH flash, RESULTS full-HP restore sweeps), `camera_rig.gd` (build framing + raid zoom/follow + tiny event-driven offset shake), `build_overlay.gd` (room overlays with a breathing warm/cool hover rim + red invalid-placement wobble, locked gate with a breathing red pulse + padlock with a periodic glint, Key Room border + bobbing key glyph with pulsing gold halo, BUILD egg hover tooltip), `unit_view.gd` (monster/egg tokens + trap glyphs + HP + egg glyphs/pips + BUILD-only hover/click SELL button for monsters, traps, and built corridors, a looping forge gleam on the live SELL button, a landing squash on placed tokens, EggFx-driven shell shimmer/cracks/about-to-hatch ring, and read-only roaming-bat streaks/landing flutter), `corridor_sprite.gd` / `corridor_sprite_layer.gd` (reusable square-tile sprite spawned for every graph corridor — free starting L included, with no baked tilemap art — with a stacked-room top lintel and a fading gold purchase streak on bought links only; sales/new runs clear stale sprites), `raid_view.gd` (heroes, living route glow with baited-segment shimmer, ULT circle ring/band marks/2-3 cue + parked preview hold + meter + circle/bar verdicts, RaidFx target reticle, boss nameplate/aura, and elite gold rim + ember), `egg_fx.gd` / `raid_fx.gd` (pure presentation envelopes + style registries), `fx_math.gd` / `hit_fx.gd` (shared pulse/fade/ring/loop/particle envelopes and one hit-feedback shape so views and FX modules do not drift), `vfx_layer.gd` (runtime-created floating damage/coin labels, ULT verdicts, egg hatch/shatter + NO HATCH flash, archetype attack arcs, spawn portals, loot afterimages, regen pulses, full-HP restore sweeps, death puffs/coins, and trap activation bursts above the views, below the HUD, plus BUILD placement dust, room-unlock wipe, and reserve-deploy arc). |
 | `scripts/tools/` | `balance_harness.gd` (headless CLI: N seeds × fixed `balanced`/`monsters`/`traps` policies → per-level win/breach/theft/gold rows, JSON report, invariant failures), `validate_data.gd` (standalone JSON-table check: exit 0 when all tables + combat modules validate, non-zero with the error list otherwise). |
 | `tests/` | Headless checks, one file per milestone/system. The per-test coverage table lives in `CODE_PLAN.md` §11; agents default to the relevant filters below, and no-arg `.\run_tests.ps1` still runs everything. Shared helpers are in `tests/support/`. |
@@ -101,12 +103,10 @@ board gaps.
 | `project.godot` | Godot 4.7, GL Compatibility renderer, main scene = `dungeon.tscn`. |
 | `CREDITS.md`, `credit.txt` | License/attribution lines. |
 
-`.gitignore` and `.gitattributes` exist, and this **is** a git repo (commits
-`e5c017e Initial commit`, `0a71e35 mystuff`, and `3940fda corridors` at HEAD).
-Monster regen, the M4 traps and items, all M5 egg + M6 key/lock + M7
-wave/win/Souls + Souls spend work, the M8 harness, the M9 module framework/
-`armor_pierce` work, and the BUILD-only sell affordance are uncommitted
-working-tree edits — don't commit, push, or open PRs unless asked.
+`.gitignore` and `.gitattributes` exist, and this **is** a git repo. Commit
+history and the working tree move as work lands; check `git log` and
+`git status` instead of trusting this file for HEAD or which milestones are
+uncommitted. Don't commit, push, or open PRs unless asked.
 
 ## Test scope for agents
 
@@ -444,8 +444,8 @@ living artifact and follow these rules:
 - **Slime split:** at RESULTS→BUILD, a **living** slime that was the only
   monster in its room splits into a free second slime, **before** every monster
   restores to full HP. A downed slime never splits.
-- **Eggs & reserve (M5):** `data/eggs.json` is one depth-weighted pool gated by
-  `min_level`; each row is priced at **50% of its monster** (rounded, 1g floor)
+- **Eggs & reserve (M5):** `data/eggs.json` is one depth-gated per-monster pool
+  gated by `min_level`; each row is priced at **50% of its monster** (rounded, 1g floor)
   and incubates **1–2 completed raids**. The Monsters tab's **Buy Egg** row
   buys that monster's egg whenever `run.level >= min_level` (repeatable, never
   Souls-gated); there is no deterministic offer. Hovering **Buy Egg** grows the
@@ -595,16 +595,15 @@ Keep helpers in `tests/support/` so the runner does not discover them as tests.
 
 ## Discrepancies to verify with the user (don't assume)
 
-1. **Art direction.** `PLAN.md` specifies **16×16 top-down 8-bit** and the live
-   scenes use the 16px tilesets. But `CREDITS.md` describes **64×64 isometric**
-   assets and a "keeper" 8-direction character. Confirm which direction is
-   current before wiring art or building visuals.
-2. **`CREDITS.md` references paths that don't exist** (`content/`, `world/dungeon.gd`,
-   `ui/theme.tres`, `content/sfx.json`). Treat `CREDITS.md` as a planned/aspirational
-   layout, not the current tree.
-3. **"Keeper" character.** `PLAN.md` says no player character; `CREDITS.md`
-   mentions a wired keeper sprite. Clarify whether the keeper is a UI/hoard
-   avatar or a scope change.
+1. **Creature-sheet license.** `roguelikecreatures.png` is wired and credited to
+   Joe Williamson (@JoeCreates), but no license line is recorded locally and the
+   listing did not expose one. Confirm before commercial distribution.
+2. **Art direction is settled for now.** `PLAN.md` and the live scene use the
+   16×16 top-down sheets; `CREDITS.md` now lists the isometric packs as bundled
+   but unwired. Confirm only if the user wants to switch art direction.
+3. **"Keeper" character is not wired.** There is no player character in the
+   design or code; `CREDITS.md` no longer claims a keeper sprite. Confirm only if
+   the user reopens that scope.
 
 When in doubt, ask the user rather than guessing — they move fast and correct
 the doc directly.

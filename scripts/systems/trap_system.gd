@@ -149,6 +149,9 @@ func _burst_damage(def: TrapDef, hero: HeroState) -> int:
 	var damage: int = def.damage
 	if def.damage_percent > 0.0:
 		damage = maxi(damage, roundi(float(hero.max_hp) * def.damage_percent))
+	## Skullsplitter's masterwork flag doubles the resolved burst on one hero.
+	if def.double_damage:
+		damage *= 2
 	return damage
 
 

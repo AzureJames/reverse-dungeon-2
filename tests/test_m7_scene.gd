@@ -82,7 +82,7 @@ func _run() -> void:
 	for hero in state.raid.heroes:
 		if not hero.is_boss:
 			state.raid._down_hero(hero)
-	_step_raid_to_end(state)
+	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RESULTS, "an escaped final boss is not a win")
 	_check(state.end_reason == "", "a boss escape sets no run-end reason")
 	_check(state.last_souls_award == 0, "Souls are paid only when the run ends")
@@ -105,7 +105,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.RAID, "the retried L20 raid starts")
 	for hero in state.raid.heroes:
 		state.raid._down_hero(hero)
-	_step_raid_to_end(state)
+	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "a downed final boss wins the run")
 	_check(state.end_reason == "win", "the run reports the win")
 	_check(state.phase == state.Phase.RUN_END and state.end_reason == "win", "the win lives in phase and end_reason")
@@ -155,7 +155,7 @@ func _run() -> void:
 	# income is checked separately in test_m3).
 	for hero in state.raid.heroes:
 		hero.state = HeroState.State.DOWNED
-	_step_raid_to_end(state)
+	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard still ends the run")
 	_check(state.end_reason == "hoard_empty", "the loss reports the empty hoard")
 	_check(state.last_souls_award >= 1, "the loss pays Souls for progress")
@@ -172,13 +172,6 @@ func _run() -> void:
 	)
 
 	_finish()
-
-
-func _step_raid_to_end(state: Node) -> void:
-	var guard: int = 0
-	while state.phase == state.Phase.RAID and guard < 6000:
-		state.raid.step()
-		guard += 1
 
 
 func _finish() -> void:

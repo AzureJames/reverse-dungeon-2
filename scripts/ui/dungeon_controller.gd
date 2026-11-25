@@ -1130,10 +1130,6 @@ func _start_new_run() -> void:
 	_set_status("New run — %dg." % GameState.run.gold)
 
 
-func _update_hover() -> void:
-	_update_hover_at(get_global_mouse_position())
-
-
 func _update_hover_at(mouse: Vector2) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:

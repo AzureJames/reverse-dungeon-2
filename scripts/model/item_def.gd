@@ -28,7 +28,3 @@ static func from_dict(data: Dictionary) -> ItemDef:
 	item.value = float(data.get("value", 0.0))
 	item.trait_text = str(data.get("trait", ""))
 	return item
-
-
-func is_routing_item() -> bool:
-	return effect == EFFECT_HERO_BAIT

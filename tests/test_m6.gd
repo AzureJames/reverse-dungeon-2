@@ -247,12 +247,12 @@ func _test_board_errors() -> void:
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "a legal lock has no board errors")
 	graph.key_room_id = 0
 	_check(
-		_errors_contain(RoomValidatorScript.board_errors(graph), "entrance or hoard"),
+		TestHelpers.errors_contain(RoomValidatorScript.board_errors(graph), "entrance or hoard"),
 		"the Entrance cannot be the Key Room"
 	)
 	graph.key_room_id = 11
 	_check(
-		_errors_contain(RoomValidatorScript.board_errors(graph), "without crossing the lock"),
+		TestHelpers.errors_contain(RoomValidatorScript.board_errors(graph), "without crossing the lock"),
 		"the Hoard is on the wrong side of the lock"
 	)
 	graph.key_room_id = 1
@@ -264,19 +264,19 @@ func _test_board_errors() -> void:
 	graph.get_room(1).trap = null
 	graph.lock_edge = Vector2i(0, 3)
 	_check(
-		_errors_contain(RoomValidatorScript.board_errors(graph), "not on a built corridor"),
+		TestHelpers.errors_contain(RoomValidatorScript.board_errors(graph), "not on a built corridor"),
 		"a lock on a bare gap is a board error"
 	)
 	graph.clear_lock()
 	graph.key_room_id = 1
 	_check(
-		_errors_contain(RoomValidatorScript.board_errors(graph), "without a lock"),
+		TestHelpers.errors_contain(RoomValidatorScript.board_errors(graph), "without a lock"),
 		"a Key Room without a lock is a board error"
 	)
 	graph.clear_lock()
 	graph.lock_edge = Vector2i(8, 11)
 	_check(
-		_errors_contain(RoomValidatorScript.board_errors(graph), "no Key Room"),
+		TestHelpers.errors_contain(RoomValidatorScript.board_errors(graph), "no Key Room"),
 		"a lock without a Key Room is a board error"
 	)
 
@@ -495,13 +495,6 @@ func _seed_for_first_roll(want_pick: bool) -> int:
 		if (roll <= RaidSimScript.LOCK_PICK_PERCENT) == want_pick:
 			return candidate
 	return -1
-
-
-func _errors_contain(errors: PackedStringArray, needle: String) -> bool:
-	for error in errors:
-		if needle in error:
-			return true
-	return false
 
 
 func _finish() -> void:

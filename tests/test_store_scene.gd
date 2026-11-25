@@ -268,7 +268,7 @@ func _run() -> void:
 		"the TAB_EGGS constant is gone"
 	)
 	_check(
-		not _has_property(hud, "egg_list") and not _has_property(hud, "egg_offer_card"),
+		not TestHelpers.has_property(hud, "egg_list") and not TestHelpers.has_property(hud, "egg_offer_card"),
 		"the EGGS tab widgets are gone"
 	)
 	var monsters_tab: Button = tab_buttons.get(hud.TAB_MONSTERS)
@@ -589,13 +589,6 @@ func _check_stock_icon(card: Button, hud, stock_id: String) -> void:
 		subtitle != null and icon_rect.position.x >= subtitle_rect.end.x - 0.5,
 		"%s icon clears the subtitle" % stock_id
 	)
-
-
-func _has_property(obj: Object, property_name: String) -> bool:
-	for info in obj.get_property_list():
-		if str(info.get("name", "")) == property_name:
-			return true
-	return false
 
 
 func _finish() -> void:

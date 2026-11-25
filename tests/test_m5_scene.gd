@@ -61,7 +61,7 @@ func _run() -> void:
 	_check(reserve_list != null, "the Monsters tab has a reserve list")
 	_check(reserve_list != null and reserve_list.get_parent() == monster_list, "the reserve lives on the Monsters tab")
 	_check(
-		not _has_property(hud, "egg_list") and not _has_property(hud, "egg_offer_card"),
+		not TestHelpers.has_property(hud, "egg_list") and not TestHelpers.has_property(hud, "egg_offer_card"),
 		"there is no EGGS tab offer machinery"
 	)
 	if egg_status_label == null or reserve_list == null:
@@ -233,7 +233,7 @@ func _run() -> void:
 	)
 	_check(monster_list.is_visible_in_tree(), "the board returns on the monsters tab")
 	_check(hud.action_button.text == "START NEXT WAVE", "the action starts the next wave")
-	_check(not _has_property(state.build, "egg_offer"), "no offer card is refreshed")
+	_check(not TestHelpers.has_property(state.build, "egg_offer"), "no offer card is refreshed")
 
 	# Deploy one hatched monster for free by clicking its reserve card, then a room.
 	var reserve_id: int = int(hud.reserve_buttons.keys()[0])
@@ -337,13 +337,6 @@ func _down_heroes(raid) -> void:
 	for hero in raid.heroes:
 		hero.state = HeroStateScript.State.DOWNED
 		hero.hp = 0
-
-
-func _has_property(obj: Object, property_name: String) -> bool:
-	for info in obj.get_property_list():
-		if str(info.get("name", "")) == property_name:
-			return true
-	return false
 
 
 func _finish() -> void:

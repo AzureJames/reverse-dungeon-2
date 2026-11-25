@@ -1,4 +1,3 @@
-class_name BalanceHarness
 extends SceneTree
 
 ## Headless balance harness (§13 PLAN.md). Runs N seeds × fixed build strategies
@@ -188,9 +187,7 @@ func _simulate_run(data: Node, state: Node, seed_value: int, strategy: String) -
 			break
 	if outcome == "level_cap" and state.phase == state.Phase.RUN_END:
 		outcome = str(state.end_reason)
-	var levels_cleared: int = (
-		state.run.level if outcome == "win" else maxi(state.run.level - 1, 0)
-	)
+	var levels_cleared: int = RunScoring.cleared_levels(state.run.level, outcome)
 	var run_report: Dictionary = {
 		"seed": seed_value,
 		"strategy": strategy,
@@ -199,7 +196,7 @@ func _simulate_run(data: Node, state: Node, seed_value: int, strategy: String) -
 		"levels_cleared": levels_cleared,
 		"souls_award": int(state.last_souls_award),
 		"final_gold": int(state.run.gold),
-		"rooms_opened": _rooms_opened(state.graph),
+		"rooms_opened": RunScoring.rooms_opened(state.graph),
 		"monsters_fielded": int(state.run.monsters_spawned),
 		"heroes_killed": int(state.run.heroes_killed),
 		"levels": rows,
@@ -508,17 +505,6 @@ static func _count_outcomes(run_reports: Array) -> Dictionary:
 		var outcome: String = str(run_report.get("outcome", "unknown"))
 		outcomes[outcome] = int(outcomes.get(outcome, 0)) + 1
 	return outcomes
-
-
-static func _rooms_opened(graph: DungeonGraph) -> int:
-	if graph == null:
-		return 0
-	var unlocked: int = 0
-	for room_id in graph.room_ids():
-		var room: RoomState = graph.get_room(room_id)
-		if room != null and room.unlocked:
-			unlocked += 1
-	return maxi(0, unlocked - DungeonGraph.STARTING_ROOM_IDS.size())
 
 
 static func _add_violation(

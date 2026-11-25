@@ -104,15 +104,6 @@ func are_adjacent(a: int, b: int) -> bool:
 	return neighbors(a).has(b)
 
 
-func unlocked_neighbors(room_id: int) -> Array[int]:
-	var result: Array[int] = []
-	for neighbor_id in neighbors(room_id):
-		var room: RoomState = get_room(neighbor_id)
-		if room != null and room.unlocked:
-			result.append(neighbor_id)
-	return result
-
-
 func has_corridor(a: int, b: int) -> bool:
 	return corridors.has(_edge(a, b))
 

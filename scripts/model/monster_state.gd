@@ -15,9 +15,6 @@ enum State { ALIVE, DOWNED }
 
 const SPEED_TILES: Dictionary = {"slow": 2.0, "med": 3.0, "fast": 4.5}
 
-## Monster-equipped item id that turns a guard into a hero lure (§8 PLAN.md).
-const HERO_BAIT_ITEM_ID: String = "hero_bait"
-
 var instance_id: int = 0
 var def_id: String = ""
 var display_name: String = ""
@@ -98,7 +95,7 @@ func is_alive() -> bool:
 ## BUILD sell value (§5): 50% of the roster price, rounded down, 1g floor.
 ## Equipped items are not refunded; the monster carries only its own roster cost.
 func sell_refund() -> int:
-	return maxi(1, int(float(cost) * 0.5))
+	return EconomyRules.sell_refund(cost)
 
 
 func is_roaming() -> bool:
@@ -109,11 +106,7 @@ func is_roaming() -> bool:
 ## Mimic draw or the hero-bait item. Both use the same A* weight; a lure only
 ## matters while the holder is alive (and settled, for roaming monsters).
 func is_baited() -> bool:
-	return (
-		draws_heroes
-		or item_id == HERO_BAIT_ITEM_ID
-		or item_effect == ItemDef.EFFECT_HERO_BAIT
-	)
+	return draws_heroes or item_effect == ItemDef.EFFECT_HERO_BAIT
 
 
 ## Equips one item. One item per monster; stat multipliers are applied to the

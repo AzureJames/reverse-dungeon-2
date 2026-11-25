@@ -1,87 +1,58 @@
 # Credits
 
-Every third-party asset this prototype uses, with the license line each one
-needs to ship. Keep this file with any distribution: the CC-BY and OGA-BY
-entries *require* the credit below, the CC0 entries ask for it but do not.
+This file records the third-party assets bundled with the repo. **Wired** assets
+are listed first; **bundled but unwired** packs follow. Keep this file with any
+distribution: the CC-BY / OGA-BY entries *require* the credit below, while the
+CC0 entries ask for it but do not. Anything marked **flagged** still needs
+confirmation before commercial distribution.
 
-## Art
+## Wired art and fonts
 
+**Dungeon tiles** — `dungeon_tiles.png` (23×24 cells of 16×16). “Tower Defense
+Prototyping Assets: 4 monsters, some tiles, a background image” by Stephen
+“Redshrike” Challener, licensed **CC-BY 3.0 / OGA-BY 3.0**. Credit: “Stephen
+Challener (Redshrike), hosted by OpenGameArt.org.” Used by `dungeon.tscn` and
+the generated corridor connectors.
 https://opengameart.org/content/tower-defense-prototyping-assets-4-monsters-some-tiles-a-background-image
 
-https://opengameart.org/content/flying-dragon-rework
+**Creature sheet / Hoard sprite** — `roguelikecreatures.png` (8×9 cells of
+16×16). “Roguelike Monsters” by Joe Williamson (**@JoeCreates**). The local
+credit line is `monsters (@JoeCreates) Joe Williamson` in `credit.txt`, and the
+source asks for a link to @JoeCreates when crediting. **Flagged:** no license
+line is recorded locally and the listing did not expose one; confirm the license
+before redistribution or commercial use.
+https://opengameart.org/content/roguelike-monsters
 
-add: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
-add: https://opengameart.org/content/four-characters-my-lpc-entries
+**Sidebar icons** — a subset of `496_RPG_icons_cc0/` (“496 pixel art icons for
+medieval/fantasy RPG”, repacked by MedicineStorm from 7Soul1’s CC0 /
+public-domain sets), drawn at 32px with nearest filtering for the Monsters,
+Traps, Items, and lock cards. **CC0 / public domain**; credit is optional.
+https://opengameart.org/content/496-pixel-art-icons-for-medievalfantasy-rpg
 
-**Isometric 64x64 Outside Tileset** - Yar - CC-BY 3.0
-https://opengameart.org/content/isometric-64x64-outside-tileset
-`content/iso-64x64-outside.png` - the town ground and the walk-out lane.
-
-**Isometric 64x64 Medieval Building Tileset** - Seth Galbraith - CC-BY 3.0
-https://opengameart.org/content/isometric-64x64-medieval-building-tileset
-`content/iso-64x64-building.png` - the floor/wall/roof tiles (the house, the
-dungeon). `content/house1.png`, `content/house1c.png`, `content/blacksmith.png`
-are the town buildings assembled from this set. Designed to pair with Yar's
-outside tiles above.
-
-**Knight Orc** - marcintokarski - OGA-BY 3.0
-https://opengameart.org/content/knight-orc
-`content/Walking/`, `content/Staying/`, `content/Attacking/`, `content/Dying/`,
-`content/TakingDamage/` - the keeper's 8-direction sets (walking and standing
-are wired; the rest wait for a beat that needs them).
-
-**Zombie Sprites** - Clint Bellanger - CC-BY 3.0
-https://opengameart.org/content/zombie-sprites
-`content/zombie_0.png` - one sheet, 128x128 frames, 8 directions, 36 frames
-each: stance 4, lurch 8, slam 4, bite 4, block 2, hit-and-die 6,
-critical-death 8. In use: the zombie species' camera-facing stance loop
-(row 6 south, 4 fps) renders in the dungeon view; the lurch, attack and death
-sets wait for their beats.
-
-**64x64 isometric roguelike tiles** - RLTiles (http://rltiles.sf.net), compiled
-by Mitsuhiro Itakura; uploaded to OpenGameArt by MedicineStorm - CC-BY 3.0
-https://opengameart.org/content/64x64-isometric-roguelike-tiles
-`content/rltiles-pack/` - the per-branch wall/door atlases plus the all-sheet
-(monsters, classes, items, effects). In use: the playback party's three
-archetype faces (fighter r10c0, rogue r7c12, priest r10c1) and the monster
-species' bodies (goblin r7c9, wolf r8c7, slime r11c0), and the dungeon's
-three still pools (magma r4c7, water r4c8, cyan r4c9); the branch atlases wait.
-Required notice, printed here per the pack's instructions:
-"Part of (or All) the graphic tiles used in this program is the public domain
-roguelike tileset 'RLTiles'. You can find the original tileset at:
-http://rltiles.sf.net"
-(If any tile is ever altered, add the instructed line: "Some of the tiles have
-been modified by <name>.")
-
-**Dark Ruins Tilesets - Isometric** - Cethiel - CC0
-https://opengameart.org/content/dark-ruins-tilesets-isometric
-`content/Isometric - Dark Ruins/` - 21 ruined-stonework pieces (wall runs,
-gates, the colonnade circle, rubble). In use: the dungeon dressing (the
-`DRESSING` table in `world/dungeon.gd`).
-
-**496 RPG Icons** - CC0
-`496_RPG_icons_cc0/` - the 34x34 icon pack; used at 32px with nearest filtering
-for the BUILD sidebar's trap/item/lock cards and monster stat footers.
-
-## Fonts
-
-**MedievalSharp** - Robert E. Leuschke - free for personal and commercial use
+**Font** — `MedievalSharp-Regular.ttf` by Robert E. Leuschke, **free for
+personal and commercial use**. Used by the HUD, unit and raid views, and VFX,
+imported at 2× glyph oversampling for small readable text.
 https://www.1001fonts.com/medievalsharp/
-`content/MedievalSharp-Regular.ttf` - the project's face, carried by the project
-theme (`ui/theme.tres`): every label, panel, and button, plus the labels the map
-draws itself.
 
-## Audio
+## Bundled but not wired
 
-**RPG Sound Pack** - artisticdude - CC0
-https://opengameart.org/content/rpg-sound-pack
-`content/RPG Sound Pack/` - every cue in `content/sfx.json` maps into this pack.
+- `isometric-parts-02/flying_dragon-1.1/` — “Flying Dragon Rework” 1.1 by
+  ZaPaper & Jordan Irwin (AntumDeluge), **CC BY 3.0**; see the local
+  `README.txt` and `LICENSE.txt`.
+  https://opengameart.org/node/83655
+- `isometric-parts-02/isometric tilescc0/` — isometric tile/icon pack. The
+  directory name says CC0, but no local license or provenance file was found.
+  **Flagged:** confirm before wiring or shipping.
+- `rpg_sound_pack/` — “RPG Sound Pack” by artisticdude, **CC0**. No cues are
+  wired into the project.
+  https://opengameart.org/content/rpg-sound-pack
+- `egg.png` (32×32), `wolf_pup.png` (60×48), and `painting-16.jpg` (512×512) —
+  loose art kept in the repo but not referenced by any scene. **Flagged:**
+  provenance and license are not recorded locally.
 
-## Not in the repo yet
+## Not used
 
-**Isometric Hero and Heroine** - Clint Bellanger - CC-BY 3.0
-https://opengameart.org/content/isometric-hero-and-heroine
-The Flare hero/heroine bases (8 directions, 128x128 frames, layered armor /
-weapons / heads; the party-sprite candidate). Page's additional credits:
-distressed leather by D. Sharon Pruitt (CC-BY); a few weapons loosely inspired
-by Naraphim (CC-BY-SA).
+The old 64×64 isometric art plan, the eight-direction “keeper” sprite, and the
+`content/` / `world/dungeon.gd` / `ui/theme.tres` / `content/sfx.json` paths from
+that plan are not in the shipped tree and are not referenced by the game. There
+is no player character; the Hoard uses `roguelikecreatures.png`.

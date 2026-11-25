@@ -131,10 +131,10 @@ func _test_waves() -> void:
 	var l6: Array[HeroState] = WaveSpawnerScript.spawn_for_level(6)
 	_check(l6.size() == 3, "L6 opens the full-roster window")
 	_check(_all_known_archetypes(l6), "L6 draws from the five §10 archetypes")
-	_check(_all_at_level(l6, 6) and not l6[0].is_boss, "L6 draws are scaled non-boss heroes")
+	_check(TestHelpers.all_at_level(l6, 6) and not l6[0].is_boss, "L6 draws are scaled non-boss heroes")
 	_check(
-		_ids(WaveSpawnerScript.spawn_for_level(6, 12345))
-		== _ids(WaveSpawnerScript.spawn_for_level(6, 12345)),
+		TestHelpers.ids(WaveSpawnerScript.spawn_for_level(6, 12345))
+		== TestHelpers.ids(WaveSpawnerScript.spawn_for_level(6, 12345)),
 		"the same run seed repeats the L6 draw"
 	)
 
@@ -145,7 +145,7 @@ func _test_waves() -> void:
 		l10[0].max_hp == 99 and l10[0].attack == 11,
 		"the L10 boss takes the 10% early tier after its 2x/2x multipliers"
 	)
-	_check(_all_known_archetypes(l10) and _all_at_level(l10, 10), "L10 escorts are scaled draws")
+	_check(_all_known_archetypes(l10) and TestHelpers.all_at_level(l10, 10), "L10 escorts are scaled draws")
 	_check(not l10[1].is_boss and not l10[4].is_boss, "L10 has exactly one boss")
 	_check(not l10[0].elite, "bosses are never elite variants")
 
@@ -282,22 +282,8 @@ func _check(condition: bool, message: String) -> void:
 	push_error("FAIL: %s" % message)
 
 
-func _ids(wave: Array[HeroState]) -> Array[String]:
-	var ids: Array[String] = []
-	for hero in wave:
-		ids.append(hero.def_id)
-	return ids
-
-
 func _all_known_archetypes(wave: Array[HeroState]) -> bool:
 	for hero in wave:
 		if not ["h1", "h2", "h3", "h4", "h5"].has(hero.def_id):
-			return false
-	return true
-
-
-func _all_at_level(wave: Array[HeroState], level: int) -> bool:
-	for hero in wave:
-		if hero.level != level:
 			return false
 	return true

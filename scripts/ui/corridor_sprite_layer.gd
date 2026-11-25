@@ -1,4 +1,3 @@
-class_name CorridorSpriteLayer
 extends Node2D
 
 ## Spawns one reusable [CorridorSprite] per corridor in `GameState.graph`,

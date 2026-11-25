@@ -62,7 +62,7 @@ func _run() -> void:
 	_check(state.run.spend(state.run.gold - 10), "the hoard is set to 10g")
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the level-1 raid starts")
-	_step_raid_to_end(state)
+	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard ends the run")
 	_check(state.end_reason == "hoard_empty", "the run reports the empty hoard")
 	_check(state.phase == state.Phase.RUN_END and state.end_reason == "hoard_empty", "the run-end state lives in phase and end_reason")
@@ -95,7 +95,7 @@ func _run() -> void:
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the level-2 raid starts")
 	_check(state.raid != null and state.raid.heroes.size() == 3, "level 2 fields three peasants")
-	_step_raid_to_end(state)
+	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RESULTS, "a level-2 majority escape is not lethal")
 	_check(state.run.gold == 78, "three level-2 peasants steal 42g")
 	_check(int(state.last_raid_summary.get("escaped", 0)) == 3, "the whole wave escapes")
@@ -112,7 +112,7 @@ func _run() -> void:
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the level-3 raid starts")
 	_check(state.raid != null and state.raid.heroes.size() == 2, "level 3 fields dwarf + peasant")
-	_step_raid_to_end(state)
+	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RESULTS, "a level-3 majority escape is not lethal now")
 	_check(state.end_reason == "", "the disabled breach never sets a run-end reason")
 	_check(state.run.gold == 78, "the two level-3 heroes steal 42g")
@@ -130,13 +130,6 @@ func _run() -> void:
 	_check(state.run.gold == 120 and state.run.level == 1, "the restart resets gold and level")
 
 	_finish()
-
-
-func _step_raid_to_end(state: Node) -> void:
-	var guard: int = 0
-	while state.phase == state.Phase.RAID and guard < 6000:
-		state.raid.step()
-		guard += 1
 
 
 func _finish() -> void:

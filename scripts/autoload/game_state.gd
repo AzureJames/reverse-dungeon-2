@@ -441,17 +441,12 @@ func _boss_defeated() -> bool:
 	return false
 
 
-## First-pass Souls formula (§11): levels cleared + rooms opened beyond the
-## starting L + heroes killed + monsters fielded. A win counts the L20 clear.
-## Numbers are flagged for balance tuning; Souls still buy options, never power.
+## Awards the flagged Souls formula owned by [RunScoring] (§11).
 func _award_souls(reason: String) -> int:
 	if run == null:
 		return 0
-	var levels_cleared: int = (
-		run.level if reason == "win" else maxi(run.level - 1, 0)
-	)
-	var award: int = (
-		levels_cleared + _rooms_opened() + run.heroes_killed + run.monsters_spawned
+	var award: int = RunScoring.souls_award(
+		run.level, reason, graph, run.heroes_killed, run.monsters_spawned
 	)
 	run.souls += award
 	return award
@@ -473,15 +468,3 @@ func _generate_run_seed() -> int:
 		candidate = 1 if candidate >= 0x7FFFFFFF else candidate + 1
 	_last_generated_seed = candidate
 	return candidate
-
-
-## Rooms bought beyond the free starting top-row/right-column L.
-func _rooms_opened() -> int:
-	if graph == null:
-		return 0
-	var unlocked: int = 0
-	for room_id in graph.room_ids():
-		var room: RoomState = graph.get_room(room_id)
-		if room != null and room.unlocked:
-			unlocked += 1
-	return maxi(0, unlocked - DungeonGraph.STARTING_ROOM_IDS.size())

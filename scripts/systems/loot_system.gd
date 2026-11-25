@@ -3,8 +3,8 @@ extends RefCounted
 
 ## Hoard economy (§6 PLAN.md). A looting hero takes `7g x hero level`; a downed
 ## hero pays the kill bounty back into the same pile. The bounty stays
-## `10g x hero level` through L7, then grows by `5g x level` from L8 (first-pass
-## retune after a human playtest, flagged §17). The Hoard is the gold pool, so
+## `10g x hero level` through L7, then `10g x 7 + 5g x (L - 7)` from L8
+## (first-pass retune after a human playtest, flagged §17). The Hoard is the gold pool, so
 ## both are normal run spends/earns and emit `gold_changed`.
 
 var theft_per_hero_level: int

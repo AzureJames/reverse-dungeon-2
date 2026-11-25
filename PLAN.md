@@ -447,9 +447,10 @@ takes away.
 - Incubation progresses **per completed raid**, so buying eggs is a bet on
   surviving long enough to collect. An egg bought on level 1 hatches around
   level 2–3; an egg bought on level 10 hatches by 11–12.
-- Eggs come from a **single depth-weighted pool**; `min_level` gates each row,
-  and deeper waves unlock better monsters. Rare eggs are just the deep end of
-  that one pool — there is no separate biome or rare-egg table to track.
+- Eggs come from a **single depth-gated per-monster pool**; `min_level` gates
+  each Buy Egg row, and deeper waves unlock better monsters. Rare eggs are just
+  the deep end of that one pool — there is no separate biome, rare-egg table, or
+  weighted draw to track.
   - **Buy Egg per monster:** every monster with an egg row gets a **Buy Egg**
 	sub-button beside its Buy Monster card. When `run.level >= min_level`, that
 	egg can be bought repeatedly while the price and a free monster slot allow
@@ -1118,7 +1119,7 @@ a fresh run. M4 adds the
 four traps + two masterworks, the
 item shop (hero bait, attack/interval/max-HP gear), local trap avoidance, and
 the baited-monster route override. M5 adds **eggs**: `data/eggs.json` is one
-depth-weighted pool whose rows are bought from each monster's **Buy Egg**
+depth-gated per-monster pool whose rows are bought from each monster's **Buy Egg**
 button once `min_level` allows it, eggs share the room's four monster slots as
 fragile destructible defenders, incubation counts only surviving completed raids
 at RESULTS→BUILD, and hatched monsters deploy free from a reserve. Destroyed or
@@ -1127,7 +1128,7 @@ an already-built corridor, its Key Room is auto-chosen on the entrance side (the
 eligible room nearest the Entrance — farthest from the lock — with the key as a
 free marker that uses no monster or trap slot), wizards roll a seeded 25% pick,
 everyone else backtracks to the key and re-walks the gauntlet, and the door
-re-locks at the next raid. Bosses never pick. **M7 is in progress:** L6–20
+re-locks at the next raid. Bosses never pick. **M7 shipped:** L6–20
 parties now draw from the §10 rarity table seeded by `run_seed + level` (L1–5
 stay scripted), and L16–19 elites add +10 detect to a seeded 25% of non-boss
 heroes (numbers flagged for confirmation). The **L20 win + Souls core** is in:
@@ -1285,8 +1286,8 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   `max(5, roundi(0.5 × base monster HP))` HP; heroes target it like a monster. A
   destroyed egg is erased from the room immediately with no refund, hatch,
   bounty, hero `kills`, or `monsters_fielded` credit. No separate nest room.
-  Eggs come from one depth-weighted pool gated by `min_level`, bought from each
-  monster's **Buy Egg** button rather than a deterministic offer; purchases are
+  Eggs come from one depth-gated per-monster pool gated by `min_level`, bought
+  from each monster's **Buy Egg** button rather than a deterministic offer; purchases are
   repeatable, and Souls never gate them. Hatched monsters wait in a **reserve**
   and deploy **free** by click. Incubation only advances for surviving eggs at
   RESULTS→BUILD, so a destroyed or unhatched egg never hatches on a lost run.
@@ -1600,7 +1601,7 @@ monsters:
   sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; corridor button greys out when the sale would cut the only Hoard or Key Room route or the locked door; clears in RAID/RESULTS"
 
 eggs:
-  pool: data/eggs.json   # single depth-weighted list; min_level + weight per row
+  pool: data/eggs.json   # depth-gated per-monster list; min_level + incubation_raids per row
   price: "50% of hatch monster roster cost, rounded, 1g floor"
   purchase: "Buy Egg row per monster; min_level gates availability; repeatable; never Souls-gated; no deterministic offer"
   hp: "max(5, roundi(0.5 * base monster HP)); heroes target eggs like monsters; HP bar shown in RAID/RESULTS"

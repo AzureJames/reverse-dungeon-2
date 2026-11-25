@@ -43,7 +43,7 @@ static func ring_radius(progress: float, min_radius: float, max_radius: float) -
 
 
 ## Canonical ease-out-back overshoot, used by banners and boss nameplates.
-static func back_overshoot(k: float, overshoot: float = 1.70158) -> float:
+static func back_overshoot(k: float, overshoot: float = BACK_OVERSHOOT) -> float:
 	var t: float = clampf(k, 0.0, 1.0)
 	var c1: float = overshoot
 	var c3: float = c1 + 1.0

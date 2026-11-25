@@ -36,7 +36,7 @@ const ITEM_EFFECTS: PackedStringArray = [
 	ItemDef.EFFECT_INTERVAL_MULT, ItemDef.EFFECT_MAX_HP_MULT,
 ]
 const EGG_FIELDS: PackedStringArray = [
-	"monster", "min_level", "weight", "incubation_raids",
+	"monster", "min_level", "incubation_raids",
 ]
 const SOUL_FIELDS: PackedStringArray = [
 	"id", "kind", "ref_id", "name", "cost", "subtitle",
@@ -501,10 +501,10 @@ func _validate_item_entry(entry: Dictionary, where: String) -> bool:
 	return valid
 
 
-## Builds typed [EggDef]s from the single depth-weighted pool (§7). Prices are
+## Builds typed [EggDef]s from the depth-gated per-monster pool (§7). Prices are
 ## `economy.egg_price_percent` of the hatch monster's roster cost, rounded to
-## the nearest gold with a 1g floor. Cheap rows enter the pool early and hatch
-## after one raid; deep rows gate on `min_level` and take two.
+## the nearest gold with a 1g floor. Cheap rows open early and hatch after one
+## raid; deep rows gate on `min_level` and take two.
 func _validate_eggs(table: Dictionary) -> void:
 	var entries: Variant = table.get("pool", null)
 	if entries is not Array:
@@ -558,12 +558,6 @@ func _validate_egg_entry(entry: Dictionary, where: String) -> bool:
 		valid = false
 	elif int(entry["min_level"]) < 1 or int(entry["min_level"]) > DungeonRun.MAX_LEVEL:
 		_errors.append("DataDB: %s.min_level must be 1-%d" % [where, DungeonRun.MAX_LEVEL])
-		valid = false
-	if not _is_number(entry.get("weight", null)):
-		_errors.append("DataDB: %s.weight must be a number" % where)
-		valid = false
-	elif int(entry["weight"]) <= 0:
-		_errors.append("DataDB: %s.weight must be positive" % where)
 		valid = false
 	if not _is_number(entry.get("incubation_raids", null)):
 		_errors.append("DataDB: %s.incubation_raids must be a number" % where)

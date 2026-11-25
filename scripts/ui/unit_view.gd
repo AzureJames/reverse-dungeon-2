@@ -28,7 +28,6 @@ const TRAP_SPENT: Color = Color(0.42, 0.42, 0.46, 0.9)
 const TRAP_REVEALED: Color = Color(0.35, 0.92, 0.95, 1.0)
 const ITEM_GOLD: Color = Color(1.0, 0.84, 0.32, 1.0)
 const EGG_SHELL: Color = Color(0.94, 0.89, 0.74, 1.0)
-const EGG_SPECK: Color = Color(0.55, 0.45, 0.3, 0.9)
 const EGG_PIP: Color = Color(0.2, 0.16, 0.12, 0.95)
 const EGG_READY: Color = Color(1.0, 0.84, 0.32, 1.0)
 const EGG_RADIUS_X: float = 5.0
@@ -496,11 +495,6 @@ func corridor_at_position(position: Vector2) -> Vector2i:
 	if not graph.has_corridor(edge.x, edge.y):
 		return DungeonGraph.INVALID_EDGE
 	return edge
-
-
-func corridor_position(edge: Vector2i) -> Vector2:
-	var info: Dictionary = _find_corridor_info(edge)
-	return Vector2.ZERO if info.is_empty() else info["position"]
 
 
 func corridor_sell_refund(edge: Vector2i) -> int:

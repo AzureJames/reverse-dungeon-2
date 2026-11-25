@@ -34,11 +34,11 @@ func _run() -> void:
 	_check(saw_up and saw_down, "the bob rises and falls over one period")
 	_check(
 		peak <= overlay.KEY_BOB_AMPLITUDE + 0.001
-		and _approx(peak, overlay.KEY_BOB_AMPLITUDE, 0.05),
+		and TestHelpers.approx(peak, overlay.KEY_BOB_AMPLITUDE, 0.05),
 		"the bob reaches but does not exceed its amplitude"
 	)
 	_check(
-		_approx(
+		TestHelpers.approx(
 			overlay.key_marker_bob(0.3),
 			overlay.key_marker_bob(0.3 + overlay.KEY_BOB_PERIOD_SECONDS),
 			0.0001
@@ -50,11 +50,11 @@ func _run() -> void:
 	var lo: float = overlay.key_marker_glow_alpha(overlay.KEY_BOB_PERIOD_SECONDS * 0.75)
 	var hi: float = overlay.key_marker_glow_alpha(overlay.KEY_BOB_PERIOD_SECONDS * 0.25)
 	_check(
-		_approx(lo, overlay.KEY_GLOW_MIN_ALPHA, 0.001),
+		TestHelpers.approx(lo, overlay.KEY_GLOW_MIN_ALPHA, 0.001),
 		"the halo dims to its minimum alpha"
 	)
 	_check(
-		_approx(hi, overlay.KEY_GLOW_MAX_ALPHA, 0.001),
+		TestHelpers.approx(hi, overlay.KEY_GLOW_MAX_ALPHA, 0.001),
 		"the halo brightens to its maximum alpha"
 	)
 	_check(lo < hi, "the halo visibly pulses")
@@ -92,7 +92,7 @@ func _run() -> void:
 	await process_frame
 	_check(overlay._time > time_before, "the overlay clock advances in BUILD")
 	_check(
-		not _approx(overlay.key_marker_bob(overlay._time), bob_before, 0.001),
+		not TestHelpers.approx(overlay.key_marker_bob(overlay._time), bob_before, 0.001),
 		"the drawn bob changes as the clock advances"
 	)
 	_check(state.run.gold == gold_before, "the bob spends no gold")
@@ -100,7 +100,3 @@ func _run() -> void:
 	_check(state.graph.lock_edge == lock_before, "the bob leaves the lock alone")
 	_check(state.phase == state.Phase.BUILD, "the bob leaves the phase alone")
 	_finish("Key Room marker bob checks passed (sine bob, pulsing halo, in-room position, live driver).")
-
-
-func _approx(a: float, b: float, tolerance: float) -> bool:
-	return absf(a - b) <= tolerance

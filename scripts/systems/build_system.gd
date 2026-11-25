@@ -24,11 +24,6 @@ signal purchase_refunded(kind: String, room_id: int, amount: int)
 signal monster_placed(room_id: int, def_id: String)
 signal monster_sold(monster_id: int, room_id: int, refund: int)
 signal trap_sold(room_id: int, refund: int)
-signal trap_placed(room_id: int, trap_id: String)
-signal trap_rearmed(room_id: int, trap_id: String)
-signal item_equipped(monster_id: int, item_id: String)
-signal egg_placed(room_id: int, egg_id: String)
-signal egg_hatched(monster_id: int, def_id: String)
 signal reserve_placed(monster_id: int, room_id: int)
 
 var graph: DungeonGraph
@@ -120,7 +115,7 @@ func corridor_sell_refund() -> int:
 	var cost: int = _cost(KIND_CORRIDOR)
 	if cost <= 0:
 		return 0
-	return maxi(1, int(float(cost) * 0.5))
+	return EconomyRules.sell_refund(cost)
 
 
 ## Sells a built corridor during BUILD and refunds half its price. The sale is
@@ -273,7 +268,6 @@ func place_egg(room_id: int, egg_id: String) -> bool:
 	_next_egg_id += 1
 	room.eggs.append(egg)
 	purchase_made.emit(KIND_EGG, room_id, def.price)
-	egg_placed.emit(room_id, def.id)
 	return true
 
 
@@ -336,7 +330,6 @@ func advance_eggs() -> Array[Dictionary]:
 				"monster_id": monster_def.id,
 				"monster_instance_id": monster.instance_id,
 			})
-			egg_hatched.emit(monster.instance_id, monster_def.id)
 	return hatched
 
 
@@ -391,7 +384,6 @@ func place_trap(room_id: int, trap_id: String) -> bool:
 	var room: RoomState = graph.get_room(room_id)
 	room.trap = TrapState.new(def, room_id)
 	purchase_made.emit(KIND_TRAP, room_id, cost)
-	trap_placed.emit(room_id, trap_id)
 	return true
 
 
@@ -430,7 +422,6 @@ func buy_item(monster_id: int, item_id: String) -> bool:
 		last_error = "%s cannot take another item." % monster.display_name
 		return false
 	purchase_made.emit(KIND_ITEM, room.id, def.price)
-	item_equipped.emit(monster.instance_id, def.id)
 	return true
 
 
@@ -466,7 +457,6 @@ func rearm_trap(room_id: int) -> bool:
 		return false
 	trap.rearm()
 	purchase_made.emit(KIND_REARM, room_id, cost)
-	trap_rearmed.emit(room_id, trap.def_id)
 	return true
 
 

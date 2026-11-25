@@ -35,27 +35,27 @@ func _test_party_sizes() -> void:
 		var wave: Array[HeroState] = WaveSpawnerScript.spawn_for_level(level, 4242)
 		_check(wave.size() == int(PARTY_SIZES[level]), "L%d has the §10 party size" % level)
 		_check(_all_known(wave), "L%d draws only §10 archetypes" % level)
-		_check(_all_at_level(wave, level), "L%d heroes carry the level" % level)
+		_check(TestHelpers.all_at_level(wave, level), "L%d heroes carry the level" % level)
 
 
 func _test_seeded_draws() -> void:
 	for level in range(6, 21):
-		var first: Array[String] = _ids(WaveSpawnerScript.spawn_for_level(level, 77))
-		var repeat: Array[String] = _ids(WaveSpawnerScript.spawn_for_level(level, 77))
+		var first: Array[String] = TestHelpers.ids(WaveSpawnerScript.spawn_for_level(level, 77))
+		var repeat: Array[String] = TestHelpers.ids(WaveSpawnerScript.spawn_for_level(level, 77))
 		_check(first == repeat, "L%d repeats for the same run seed" % level)
 
-	var base: Array[String] = _ids(WaveSpawnerScript.spawn_for_level(6, 0))
+	var base: Array[String] = TestHelpers.ids(WaveSpawnerScript.spawn_for_level(6, 0))
 	var different: bool = false
 	for seed_candidate in range(1, 100):
-		if _ids(WaveSpawnerScript.spawn_for_level(6, seed_candidate)) != base:
+		if TestHelpers.ids(WaveSpawnerScript.spawn_for_level(6, seed_candidate)) != base:
 			different = true
 			break
 	_check(different, "a different run seed rerolls the L6 draw")
 
-	var elite_base: Array[String] = _ids(WaveSpawnerScript.spawn_for_level(17, 0))
+	var elite_base: Array[String] = TestHelpers.ids(WaveSpawnerScript.spawn_for_level(17, 0))
 	var elite_different: bool = false
 	for seed_candidate in range(1, 100):
-		if _ids(WaveSpawnerScript.spawn_for_level(17, seed_candidate)) != elite_base:
+		if TestHelpers.ids(WaveSpawnerScript.spawn_for_level(17, seed_candidate)) != elite_base:
 			elite_different = true
 			break
 	_check(elite_different, "a different run seed rerolls the L17 draw")
@@ -134,23 +134,9 @@ func _test_elite_variants() -> void:
 		)
 
 
-func _ids(wave: Array[HeroState]) -> Array[String]:
-	var ids: Array[String] = []
-	for hero in wave:
-		ids.append(hero.def_id)
-	return ids
-
-
 func _all_known(wave: Array[HeroState]) -> bool:
 	for hero in wave:
 		if not KNOWN_IDS.has(hero.def_id):
-			return false
-	return true
-
-
-func _all_at_level(wave: Array[HeroState], level: int) -> bool:
-	for hero in wave:
-		if hero.level != level:
 			return false
 	return true
 
