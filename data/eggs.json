@@ -58,7 +58,7 @@
 	},
 	{
 	  "monster": "dragon_whelp",
-	  "min_level": 12,
+	  "min_level": 1,
 	  "incubation_raids": 2
 	}
   ]

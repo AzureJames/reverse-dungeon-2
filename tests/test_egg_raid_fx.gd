@@ -27,6 +27,10 @@ func _run() -> void:
 	if bus == null or scene_vfx == null or raid_view == null or unit_view == null:
 		_finish()
 		return
+	_check(not raid_view.hero_routes_visible, "hero routes are hidden by default")
+	raid_view.hero_routes_visible = true
+	_check(raid_view.hero_routes_visible, "hero routes can be enabled explicitly")
+	raid_view.hero_routes_visible = false
 
 	_check_pure_egg_fx()
 	_check_pure_raid_fx()
@@ -281,10 +285,11 @@ func _check_pure_raid_cues() -> void:
 		"the regen pulse stays inside its bounded radius"
 	)
 
-	# Living routes breathe on the view clock, with a per-hero phase offset.
+	# Live routes are intentionally subtle (and off by default); their glow only
+	# breathes on the view clock with a per-hero phase offset when enabled.
 	var route_dim: float = RaidFx.route_pulse_alpha(0.0, 1)
 	var route_bright: float = RaidFx.route_pulse_alpha(RaidFx.ROUTE_PULSE_PERIOD * 0.5, 1)
-	_check(route_dim >= 0.12 and route_bright <= 0.67, "route glow stays bounded")
+	_check(route_dim >= 0.0 and route_bright <= 0.05, "route glow stays bounded")
 	_check(route_bright > route_dim, "a living route brightens as it pulses")
 	_check(
 		not is_equal_approx(route_dim, RaidFx.route_pulse_alpha(0.0, 2)),

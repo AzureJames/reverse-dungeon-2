@@ -142,6 +142,10 @@ rest are queued.
 - [x] **Lock glint** — padlock shines periodically; locked corridor faintly pulses red.
 - [x] **Key Room marker** — floating key glyph with a gentle gold bob and a soft
   pulsing halo.
+- [x] **Hoard/Key guard routes** — a gold Entrance→Hoard line and a paler
+  Entrance→Key Room line can be toggled with
+  `BuildOverlay.validation_routes_visible` (off by default). Both mirror the
+  corridor-sale guards from pure BFS helpers; no sale or board rule reads them.
 - [x] **Sell button forge gleam** — a thin bright slash sweeps the live forged
   SELL button on a loop. `unit_view.gd` advances the gleam clock only while a
   sell target is hovered, so nothing animates while idle or during a raid.

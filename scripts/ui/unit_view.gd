@@ -92,10 +92,15 @@ var _sell_time: float = 0.0
 var _egg_time: float = 0.0
 ## Bat trail/flutter clock. Only advances while a roaming bat is visible.
 var _bat_time: float = 0.0
+## View-only animated-sprite clock. Only advances while a registered sprite is
+## on the board; the sim never reads it.
+var _monster_art_time: float = 0.0
 
 
 func _ready() -> void:
 	set_process(true)
+	# Registered monster sheets are atlas art drawn down onto the token row.
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var bus = get_node_or_null("/root/EventBus")
 	if bus != null:
 		bus.unit_damaged.connect(_on_unit_damaged)
@@ -112,6 +117,10 @@ func _process(delta: float) -> void:
 	# Bat chevrons/flutter only animate during a raid that has a visible roamer.
 	if GameState.phase == GameState.Phase.RAID and _has_visible_bat():
 		_bat_time += maxf(delta, 0.0)
+		active = true
+	# Registered sprites flap only while one is actually on the board.
+	if _has_animated_monster():
+		_monster_art_time += maxf(delta, 0.0)
 		active = true
 	# The forge gleam only animates while a sell button is actually live (BUILD
 	# only, via _active_sell_target), so no clock runs during raids or idle build.
@@ -146,6 +155,25 @@ func _has_visible_bat() -> bool:
 			if (
 				monster != null and monster.is_alive() and monster.roams_between_rooms
 				and (monster.is_roaming() or monster.roam_pause_ticks > 0)
+			):
+				return true
+	return false
+
+
+## True while a monster with a registered animated sheet is on the board. The
+## registry is presentation-only, so this only decides whether the view clock
+## advances; placement, targeting, and room content never consult it.
+func _has_animated_monster() -> bool:
+	if GameState.graph == null:
+		return false
+	for room_id in GameState.graph.room_ids():
+		var room: RoomState = GameState.graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if (
+				monster != null and MonsterArt.has_art(monster.def_id)
+				and MonsterArt.texture_for(monster.def_id) != null
 			):
 				return true
 	return false
@@ -837,14 +865,20 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 	var scale: float = HitFx.scale(hit)
 	var flash: float = HitFx.flash_alpha(hit)
 	var squash: float = placement_squash(float(_placement_stamps.get(monster.instance_id, 0.0)))
-	if (
+	var sprite_texture: Texture2D = MonsterArt.texture_for(monster.def_id)
+	var is_selected: bool = (
 		GameState.phase == GameState.Phase.BUILD
 		and monster.instance_id == selected_monster_id
-	):
+	)
+	# Geometric tokens keep the old ring-under-token layering; a sprite is wider
+	# than the ring, so its halo draws after the frame to stay visible.
+	if is_selected and sprite_texture == null:
 		_draw_selection_ring(position, scale)
 	if monster.roams_between_rooms and monster.is_alive():
 		_draw_bat_cues(position, monster)
-	_draw_token(position, monster, scale, flash, squash)
+	_draw_token(position, monster, scale, flash, squash, sprite_texture)
+	if is_selected and sprite_texture != null:
+		_draw_selection_ring(position, scale)
 	if not monster.item_id.is_empty():
 		_draw_item_mark(position, scale)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
@@ -925,8 +959,11 @@ func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 
 func _draw_token(
 	position: Vector2, monster: MonsterState, scale: float = 1.0, flash: float = 0.0,
-	squash_y: float = 1.0
+	squash_y: float = 1.0, sprite_texture: Texture2D = null
 ) -> void:
+	if sprite_texture != null:
+		_draw_sprite_token(position, monster, sprite_texture, scale, flash, squash_y)
+		return
 	var color: Color = DOWNED_COLOR if not monster.is_alive() else _monster_color(monster.def_id)
 	color = color.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	var r: float = TOKEN_RADIUS * scale
@@ -938,6 +975,34 @@ func _draw_token(
 			_ellipse_points(position, r + 1.5, (r + 1.5) * squash_y, 16), OUTLINE
 		)
 		draw_colored_polygon(_ellipse_points(position, r, r * squash_y, 16), color)
+
+
+## Draws one registered atlas frame on the existing defender anchor. The frame,
+## size, and offset all come from MonsterArt; hit flash, downed tint, and the
+## placement squash reuse the same envelopes as the geometric token.
+func _draw_sprite_token(
+	position: Vector2,
+	monster: MonsterState,
+	texture: Texture2D,
+	scale: float,
+	flash: float,
+	squash_y: float
+) -> void:
+	var frame: int = MonsterArt.frame_index(
+		monster.def_id, _monster_art_time, monster.instance_id
+	)
+	var region: Rect2 = MonsterArt.region_for(monster.def_id, frame)
+	if region.size.x <= 0.0 or region.size.y <= 0.0:
+		return
+	var size: Vector2 = MonsterArt.draw_size_for(monster.def_id) * scale
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
+	size.y *= squash_y
+	var center: Vector2 = position + MonsterArt.draw_offset_for(monster.def_id)
+	var rect := Rect2(center - size * 0.5, size)
+	var tint: Color = DOWNED_COLOR if not monster.is_alive() else Color.WHITE
+	tint = tint.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
+	draw_texture_rect_region(texture, rect, region, tint)
 
 
 func _draw_hp_bar(position: Vector2, hp: int, max_hp: int, radius: float = TOKEN_RADIUS) -> void:

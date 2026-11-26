@@ -23,8 +23,8 @@ const HERO_RADIUS: float = 5.0
 const HERO_COLOR: Color = Color(0.88, 0.95, 1.0, 1.0)
 const HERO_OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.9)
 const DOWNED_COLOR: Color = Color(0.5, 0.5, 0.55, 0.9)
-const PATH_COLOR: Color = Color(0.55, 0.85, 1.0, 0.55)
-const ROUTE_GLOW_COLOR: Color = Color(0.65, 0.92, 1.0, 1.0)
+const PATH_COLOR: Color = Color(0.549, 0.851, 1.0, 0.427)
+const ROUTE_GLOW_COLOR: Color = Color(0.651, 0.922, 1.0, 0.443)
 const ROUTE_GLOW_WIDTH: float = 3.5
 const BAIT_GLOW_COLOR: Color = Color(1.0, 0.84, 0.30, 1.0)
 const LOOT_COLOR: Color = Color(1.0, 0.82, 0.25, 1.0)
@@ -137,6 +137,10 @@ const BOSS_AURA_RADIUS: float = 16.0
 const BOSS_NAME_COLOR: Color = Color(1.0, 0.86, 0.5, 1.0)
 const BOSS_NAME_SIZE: int = 11
 
+## Hero routes are useful for debugging but noisy in play. Kept as a view-only
+## toggle so the pathing sim and VFX anchors never depend on the overlay.
+@export var hero_routes_visible: bool = false
+
 var _hero_hits: Dictionary = {}
 var _raid_time: float = 0.0
 var _boss_entries: Dictionary = {}
@@ -146,6 +150,8 @@ var _unit_view: UnitView = null
 
 func _ready() -> void:
 	set_process(true)
+	# Registered hero sheets are atlas art drawn down onto the hero row.
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var bus = get_node_or_null("/root/EventBus")
 	if bus != null:
 		bus.hero_damaged.connect(_on_hero_damaged)
@@ -224,7 +230,8 @@ func _draw() -> void:
 		if hero.state == HeroState.State.DOWNED:
 			_draw_downed_hero(visual_position, HitFx.scale(hit))
 			continue
-		_draw_route(hero, visual_position)
+		if hero_routes_visible:
+			_draw_route(hero, visual_position)
 		_draw_hero(hero, visual_position, hit)
 	_draw_target_reticle(raid)
 	_draw_boss_entries(raid)
@@ -390,9 +397,13 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 	var scale: float = HitFx.scale(hit)
 	var flash: float = HitFx.flash_alpha(hit)
 	var r: float = HERO_RADIUS * scale
-	var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
-	draw_circle(position, r + 1.5, HERO_OUTLINE)
-	draw_circle(position, r, color)
+	var sprite_texture: Texture2D = MonsterArt.hero_texture_for(hero.def_id)
+	if sprite_texture != null:
+		_draw_hero_sprite(position, hero, sprite_texture, scale, flash)
+	else:
+		var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
+		draw_circle(position, r + 1.5, HERO_OUTLINE)
+		draw_circle(position, r, color)
 	# Elites (L16–19) wear a thin gold rim with one slow ember. Both are drawn
 	# from RaidFx time math over read-only hero state; combat never reads it.
 	if hero.elite:
@@ -417,6 +428,30 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 			Color(1.0, 1.0, 1.0, 0.9)
 		)
 	_draw_hp_bar(position, hero, r)
+
+
+## Draws one registered atlas frame on the existing hero anchor. Frame order,
+## capped size, and offset all come from MonsterArt's hero registry; the name,
+## elite rim, HP bar, boss nameplate, and VFX anchors keep their old geometry.
+func _draw_hero_sprite(
+	position: Vector2,
+	hero: HeroState,
+	texture: Texture2D,
+	scale: float,
+	flash: float
+) -> void:
+	var frame: int = MonsterArt.hero_frame_index(
+		hero.def_id, _raid_time, hero.id
+	)
+	var region: Rect2 = MonsterArt.hero_region_for(hero.def_id, frame)
+	if region.size.x <= 0.0 or region.size.y <= 0.0:
+		return
+	var size: Vector2 = MonsterArt.hero_draw_size_for(hero.def_id) * scale
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
+	var center: Vector2 = position + MonsterArt.hero_draw_offset_for(hero.def_id)
+	var tint: Color = HERO_COLOR.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
+	draw_texture_rect_region(texture, Rect2(center - size * 0.5, size), region, tint)
 
 
 func _draw_hp_bar(position: Vector2, hero: HeroState, radius: float = HERO_RADIUS) -> void:

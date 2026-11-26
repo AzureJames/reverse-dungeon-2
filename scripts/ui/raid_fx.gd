@@ -256,7 +256,7 @@ static func route_pulse_alpha(time: float, hero_id: int) -> float:
 	var phase: float = FxMath.loop_progress(
 		time + float(hero_id) * 0.17, ROUTE_PULSE_PERIOD
 	)
-	return 0.12 + 0.55 * FxMath.pulse_alpha(phase)
+	return 0.05 * FxMath.pulse_alpha(phase)
 
 
 ## A route segment entering a baited room shimmers gold. Only the view reads the

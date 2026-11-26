@@ -29,6 +29,12 @@ public-domain sets), drawn at 32px with nearest filtering for the Monsters,
 Traps, Items, and lock cards. **CC0 / public domain**; credit is optional.
 https://opengameart.org/content/496-pixel-art-icons-for-medievalfantasy-rpg
 
+**Dragon Whelp token** — `isometric-parts-02/flying_dragon-1.1/PNG/144x128/flying_dragon-red.png`,
+the south-facing three-frame wing flap from “Flying Dragon Rework” 1.1 by
+ZaPaper & Jordan Irwin (AntumDeluge), **CC BY 3.0**. Registered in
+`scripts/ui/monster_art.gd` and drawn as an animated token by `UnitView`.
+https://opengameart.org/node/83655
+
 **Font** — `MedievalSharp-Regular.ttf` by Robert E. Leuschke, **free for
 personal and commercial use**. Used by the HUD, unit and raid views, and VFX,
 imported at 2× glyph oversampling for small readable text.
@@ -36,10 +42,10 @@ https://www.1001fonts.com/medievalsharp/
 
 ## Bundled but not wired
 
-- `isometric-parts-02/flying_dragon-1.1/` — “Flying Dragon Rework” 1.1 by
-  ZaPaper & Jordan Irwin (AntumDeluge), **CC BY 3.0**; see the local
-  `README.txt` and `LICENSE.txt`.
-  https://opengameart.org/node/83655
+- `isometric-parts-02/flying_dragon-1.1/` — the remaining recolours and
+  twin-headed variants from “Flying Dragon Rework” 1.1 (the red single-headed
+  sheet is wired above). **CC BY 3.0**; see the local `README.txt` and
+  `LICENSE.txt`. https://opengameart.org/node/83655
 - `isometric-parts-02/isometric tilescc0/` — isometric tile/icon pack. The
   directory name says CC0, but no local license or provenance file was found.
   **Flagged:** confirm before wiring or shipping.

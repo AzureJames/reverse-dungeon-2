@@ -55,6 +55,17 @@ const EGG_TOOLTIP_INSET: float = 4.0
 const EGG_TOOLTIP_FILL: Color = Color(0.03, 0.02, 0.01, 0.92)
 const EGG_TOOLTIP_EDGE: Color = Color(1.0, 0.82, 0.30, 0.95)
 const EGG_TOOLTIP_TEXT: Color = Color(1.0, 0.90, 0.62, 1.0)
+## BUILD-only route guard overlay: the gold Entrance -> Hoard path protected by
+## the corridor-sale check and a paler Entrance -> Key Room path around the
+## locked door. Both are view-only; no sale, placement, or sim rule reads them.
+const VALIDATION_HOARD_COLOR: Color = Color(1.0, 0.78, 0.24, 0.72)
+const VALIDATION_KEY_COLOR: Color = Color(1.0, 0.94, 0.62, 0.55)
+const VALIDATION_ROUTE_WIDTH: float = 4.0
+const VALIDATION_ROUTE_NODE_RADIUS: float = 3.0
+
+## View-only Hoard/Key route guard overlay. Hidden by default; enabling it only
+## draws the validated paths and never changes gold, corridors, or board rules.
+@export var validation_routes_visible: bool = false
 
 var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
@@ -109,6 +120,8 @@ func _draw() -> void:
 			_draw_room_egg_tooltip(room_id)
 		if room_id == _shake_room_id:
 			_draw_invalid_shake(rect, _time - _shake_start)
+	if validation_routes_visible and show_room_fills:
+		_draw_validation_routes(graph)
 
 
 func _draw_corridors(graph: DungeonGraph) -> void:
@@ -116,6 +129,73 @@ func _draw_corridors(graph: DungeonGraph) -> void:
 		var from: Vector2 = graph.room_center_px(edge.x)
 		var to: Vector2 = graph.room_center_px(edge.y)
 		draw_line(from, to, CORRIDOR_COLOR, 8.0, true)
+
+
+## Draws the two paths the sale guard protects. The Hoard route ignores only
+## sold corridors; the Key Room route also treats the locked door as closed,
+## matching RoomValidator.corridor_sale_error() without touching its rules.
+func _draw_validation_routes(graph: DungeonGraph) -> void:
+	var hoard_route: Array[int] = validation_route(graph, DungeonGraph.HOARD_ID)
+	if hoard_route.size() > 1:
+		_draw_validation_path(graph, hoard_route, VALIDATION_HOARD_COLOR)
+	if graph.has_lock() and graph.key_room_id >= 0:
+		var key_route: Array[int] = validation_route(
+			graph, graph.key_room_id, graph.lock_edge
+		)
+		if key_route.size() > 1:
+			_draw_validation_path(graph, key_route, VALIDATION_KEY_COLOR)
+
+
+func _draw_validation_path(
+	graph: DungeonGraph, route: Array[int], color: Color
+) -> void:
+	for index in range(1, route.size()):
+		var from: Vector2 = graph.room_center_px(route[index - 1])
+		var to: Vector2 = graph.room_center_px(route[index])
+		draw_line(from, to, color, VALIDATION_ROUTE_WIDTH, true)
+		draw_circle(from, VALIDATION_ROUTE_NODE_RADIUS, color)
+	draw_circle(graph.room_center_px(route[route.size() - 1]), VALIDATION_ROUTE_NODE_RADIUS, color)
+
+
+## Shortest existing-corridor path from the Entrance to [param to_id], skipping
+## [param blocked_edge] when supplied. Ties resolve to the lowest room id so a
+## headless check can assert the exact validated route.
+static func validation_route(
+	graph: DungeonGraph,
+	to_id: int,
+	blocked_edge: Vector2i = DungeonGraph.INVALID_EDGE
+) -> Array[int]:
+	if graph == null or graph.get_room(to_id) == null:
+		return []
+	var from_id: int = DungeonGraph.ENTRANCE_ID
+	if from_id == to_id:
+		return [from_id]
+	var came_from: Dictionary = {}
+	var visited: Dictionary = {from_id: true}
+	var queue: Array[int] = [from_id]
+	var index: int = 0
+	while index < queue.size():
+		var current: int = queue[index]
+		index += 1
+		for next_id in graph.corridor_neighbors(current):
+			if visited.has(next_id):
+				continue
+			if blocked_edge != DungeonGraph.INVALID_EDGE:
+				var pair := Vector2i(mini(current, next_id), maxi(current, next_id))
+				if pair == blocked_edge:
+					continue
+			visited[next_id] = true
+			came_from[next_id] = current
+			if next_id == to_id:
+				var route: Array[int] = [to_id]
+				var step: int = to_id
+				while step != from_id:
+					step = int(came_from[step])
+					route.append(step)
+				route.reverse()
+				return route
+			queue.append(next_id)
+	return []
 
 
 ## Warm rim for an open room, cool locked rim for a sealed/fixed one. Pure so a
