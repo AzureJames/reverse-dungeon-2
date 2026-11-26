@@ -1,13 +1,17 @@
 extends Camera2D
 
 ## Presentation-only camera. BUILD/RESULTS frame the whole 12-room board; a raid
-## zooms in to roughly half the board and follows the active party's centre.
+## zooms in to roughly half the board and follows the active party's centre. When
+## the party splits far enough that heroes would leave that frame, the raid eases
+## out to a just-fits full-board zoom instead of losing half the dungeon.
 ## Nothing here touches the simulation, so replays and fixed-step tests are
 ## unaffected.
 
 const BUILD_ZOOM: float = 1.2
 ## Roughly half the 12-room board: about 3 columns by 2.5 rows at 1152x648.
 const RAID_ZOOM: float = 2.0
+## Any two living heroes this far apart trigger the full-board zoom-out.
+const PARTY_SPREAD_ZOOM_PX: float = 400.0
 const FOLLOW_RATE: float = 8.0
 const BOARD_MARGIN_PX: float = 16.0
 ## Tiny screen-space kick on kill blows; a larger one for boss spawns and a
@@ -35,7 +39,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var raiding: bool = GameState.phase == GameState.Phase.RAID
-	var target_zoom: float = RAID_ZOOM if raiding else BUILD_ZOOM
+	var target_zoom: float = _target_zoom(raiding)
 	var target_position: Vector2 = _party_center() if raiding else _board_rect.get_center()
 	var blend: float = 1.0 - exp(-FOLLOW_RATE * delta)
 	zoom = zoom.lerp(Vector2(target_zoom, target_zoom), blend)
@@ -51,11 +55,34 @@ func _on_phase_changed(_from_phase: int, _to_phase: int) -> void:
 
 func _snap_to_phase() -> void:
 	var raiding: bool = GameState.phase == GameState.Phase.RAID
-	var target_zoom: float = RAID_ZOOM if raiding else BUILD_ZOOM
+	var target_zoom: float = _target_zoom(raiding)
 	var target_position: Vector2 = _party_center() if raiding else _board_rect.get_center()
 	zoom = Vector2(target_zoom, target_zoom)
 	position = _clamp_to_board(target_position, target_zoom)
 	_clear_shake()
+
+
+func _target_zoom(raiding: bool) -> float:
+	if not raiding:
+		return BUILD_ZOOM
+	if _party_spread_px() >= PARTY_SPREAD_ZOOM_PX:
+		return full_board_zoom()
+	return RAID_ZOOM
+
+
+## Just enough zoom to fit the board (plus its usual wall margin) in the current
+## viewport. Capped at the normal RAID zoom so a large window never zooms in.
+func full_board_zoom() -> float:
+	return fit_zoom(get_viewport_rect().size, _board_rect)
+
+
+static func fit_zoom(viewport_size: Vector2, board: Rect2) -> float:
+	var frame: Rect2 = board.grow(BOARD_MARGIN_PX)
+	var fitted: float = minf(
+		viewport_size.x / maxf(frame.size.x, 1.0),
+		viewport_size.y / maxf(frame.size.y, 1.0)
+	)
+	return clampf(fitted, 0.1, RAID_ZOOM)
 
 
 ## Kicks `offset` only. The followed `position` and zoom keep their own smooth
@@ -123,19 +150,38 @@ func _raid_shake(amplitude: float) -> void:
 ## Centre of every living, non-exiting hero. If the party is gone, hold the
 ## current frame so the camera does not jump away on the last tick.
 func _party_center() -> Vector2:
-	var raid: RaidSim = GameState.raid
-	if raid == null:
+	var positions: Array[Vector2] = _active_hero_positions()
+	if positions.is_empty():
 		return position
 	var total := Vector2.ZERO
-	var count: int = 0
+	for point in positions:
+		total += point
+	return total / float(positions.size())
+
+
+func _active_hero_positions() -> Array[Vector2]:
+	var positions: Array[Vector2] = []
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return positions
 	for hero in raid.heroes:
-		if hero == null or not hero.is_active():
-			continue
-		total += hero.position_px
-		count += 1
-	if count == 0:
-		return position
-	return total / float(count)
+		if hero != null and hero.is_active():
+			positions.append(hero.position_px)
+	return positions
+
+
+func _party_spread_px() -> float:
+	return spread_px(_active_hero_positions())
+
+
+## Largest gap between any two heroes. Pure so the 400px zoom trigger can be
+## checked without a live raid; one hero (or none) has zero spread.
+static func spread_px(positions: Array[Vector2]) -> float:
+	var widest: float = 0.0
+	for index in range(positions.size() - 1):
+		for other in range(index + 1, positions.size()):
+			widest = maxf(widest, positions[index].distance_to(positions[other]))
+	return widest
 
 
 ## Keeps the frame inside the board (plus a small wall margin). When the board

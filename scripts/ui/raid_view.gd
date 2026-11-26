@@ -45,6 +45,11 @@ const METER_EDGE: Color = Color(1.0, 1.0, 1.0, 0.9)
 const METER_MARKER: Color = Color(1.0, 1.0, 1.0, 1.0)
 const METER_WIDTH: float = 96.0
 const METER_HEIGHT: float = 10.0
+## The bar prompt borrows the circle prompt's font treatment: opaque glyphs with
+## the same hard 2px shadow, never the small unshadowed fallback-font caption.
+const METER_LABEL_FONT_SIZE: int = 14
+const METER_LABEL_COLOR: Color = READY_WHITE
+const METER_LABEL_PREVIEW_COLOR: Color = READY_COLOR
 ## Circle phase ring and the parked preview hold that telegraphs the real bar.
 ## The ring is a colour-coded track (one hue per multiplier band). Every part of
 ## it is opaque now — the old translucent fill and labels washed out over the
@@ -789,22 +794,23 @@ func _draw_circle(ultimate: RhythmUltimate, now: int) -> void:
 	# Only the halfway point switches the prompt to TAP / SPACE.
 	var hint: bool = ultimate.is_circle_hint_visible(now)
 	var label: String = "TAP / SPACE" if hint else "WAIT"
-	_draw_circle_label(
+	_draw_ult_label(
 		center + Vector2(0.0, -CIRCLE_RADIUS - 16.0), label,
 		14 if hint else 13, READY_WHITE if hint else Color(1.0, 0.98, 0.92, 1.0)
 	)
 	# The current multiplier sits under the ring so every colour has a legible
 	# name, including the dark maroon overshoot.
 	var band_label: String = RhythmUltimate.circle_label(band)
-	_draw_circle_label(
+	_draw_ult_label(
 		center + Vector2(0.0, CIRCLE_RADIUS + 17.0), band_label, 12,
 		Color(glow.r, glow.g, glow.b, 1.0).lerp(READY_WHITE, 0.35)
 	)
 
 
-## One shared label treatment for the circle prompt and band name: a hard 2px
-## font shadow drawn around the glyphs, then opaque text on top. No dark plate.
-func _draw_circle_label(
+## One shared label treatment for the circle prompt, band name, and bar prompt:
+## a hard 2px font shadow drawn around the glyphs, then opaque text on top. No
+## dark plate, so the lettering stays legible without a boxy backing.
+func _draw_ult_label(
 	center: Vector2, text: String, font_size: int, color: Color
 ) -> void:
 	var extent: Vector2 = BUTTON_FONT.get_string_size(
@@ -935,17 +941,9 @@ func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> voi
 			2.0
 		)
 	var label: String = "GET READY" if previewing else "TAP/SPACE"
-	var label_size: Vector2 = ThemeDB.fallback_font.get_string_size(
-		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10
-	)
-	draw_string(
-		ThemeDB.fallback_font,
-		Vector2(center.x - label_size.x * 0.5, top - 6.0),
-		label,
-		HORIZONTAL_ALIGNMENT_LEFT,
-		-1,
-		10,
-		READY_COLOR if previewing else METER_EDGE
+	_draw_ult_label(
+		Vector2(center.x, top - 8.0), label, METER_LABEL_FONT_SIZE,
+		METER_LABEL_PREVIEW_COLOR if previewing else METER_LABEL_COLOR
 	)
 
 

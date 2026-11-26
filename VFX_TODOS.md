@@ -47,7 +47,9 @@ rest are queued.
   **CIRCLE / TAP / SPACE** prompt and the band name are opaque text with hard
   **2px black font shadows** (no backing rectangles) so they stay readable over
   the tile art during the hold — the prompt switches to **TAP / SPACE** only at
-  **halfway**. The ring, bar, and both result stamps use the shared
+  **halfway**. The bar's **GET READY / TAP/SPACE** prompt now uses that same
+  button font, opaque fill and hard 2px glyph shadow instead of the old small
+  fallback-font caption. The ring, bar, and both result stamps use the shared
   `VfxLayer.center_local()` anchor, so they sit at the **viewport centre** and
   follow the RAID camera. The circle tap now spawns its own outlined **band label**
   (e.g. **`PERFECT! x2.5`** or **`TOO LATE`**) just above that centre for ~1 s,
@@ -67,6 +69,10 @@ rest are queued.
   a larger one on boss spawn and a perfect ULT. `camera_rig.gd` listens to the
   existing EventBus facts, decays the offset, and clears on phase snap; followed
   position/zoom and the sim never change.
+- [x] **Split-party zoom-out** — when any two living heroes are ~400px apart, the
+  RAID camera eases from its 2.0× follow frame to a just-fits full-board zoom and
+  centres the dungeon, then returns to 2.0× when they regroup. The spread and fit
+  math is pure; no build or sim rule reads the camera.
 
 ## HUD / sidebar juice
 
@@ -120,6 +126,10 @@ rest are queued.
 - [x] **Room hover rim light** — an open room gets a warm gold rim and a gently
   breathing soft fill; a sealed/fixed room gets a cool locked-blue rim. `build_overlay.gd`
   colours from the room's unlocked flag and `_time`; no room rule reads it.
+- [x] **Raid room-label cleanup** — the "Room N" name and its `open` / `available`
+  / content / `· key` status line are dropped during RAID, then restored on the
+  same board at RESULTS. The key glyph and lock gate stay; the pure
+  `BuildOverlay.room_label_texts()` helper drives both lines.
 - [x] **Placement stamp** — a bought or reserve-deployed monster lands with a
   flat -> tall -> settle vertical squash and a short expanding dust ring. `unit_view.gd`
   drives the token squash, `vfx_layer.gd` the ring; both fire only after a
@@ -182,7 +192,7 @@ rest are queued.
 - [x] **Boss entrance** — nameplate slam and pulsing red aura ring in
   `RaidView._draw_boss_entries()`, tracked from `wave_spawned` and driven by pure
   `RaidFx` envelopes. The short camera shake already ships (checked Camera
-  shake); the zoom idea remains unshipped.
+  shake); the boss-entrance zoom idea remains unshipped.
 - [x] **Elite outline** — L16–19 elites wear a thin gold rim with one slow ember
   in `RaidView._draw_hero()`, tracked from read-only `hero.elite` on
   `wave_spawned`. `RaidFx.ELITE_RIM_COLOR` / ember math drive the loop.
@@ -196,6 +206,10 @@ rest are queued.
 - [x] **Monster regen** — each passive regen tick shows a tiny green `+N` and a
   soft pulse. `RaidSim`'s VFX-only `monster_regenerated` fact is re-emitted by
   `GameState` and drawn by `VfxLayer.spawn_regen()`.
+- [x] **Cleric heal popup** — a cleric's flat heal shows the same green `+N` over
+  each ally that actually gained HP. `RaidSim.hero_healed` is relayed through
+  `GameState` to the controller, which calls `VfxLayer.spawn_regen()`; an
+  overhealed ally emits no fact, and the sim never reads the popup.
 - [x] **Full-HP restore** — green sweep across every token at RESULTS→BUILD.
   `GameState._restore_monsters()` returns the occupied rooms and emits the VFX-only
   `monsters_restored` fact after HP is already full; the controller hands each room's

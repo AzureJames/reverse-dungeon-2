@@ -22,6 +22,8 @@ signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
 signal unit_damaged(unit_id: int, room_id: int, damage: int, source: String)
 signal hero_damaged(hero_id: int, room_id: int, damage: int, source: String)
+## A cleric's flat heal replaces its attack when a non-cleric ally shares the room.
+signal hero_healed(hero_id: int, room_id: int, amount: int)
 ## Presentation-only facts: emitted for landed hero attacks and each monster's
 ## passive regen tick; neither is read by the sim or affects its rules.
 signal hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool)
@@ -60,6 +62,7 @@ var kills: int = 0
 var monsters_downed_total: int = 0
 var eggs_destroyed_total: int = 0
 var monster_regen_total: int = 0
+var hero_heal_total: int = 0
 var spawned_total: int = 0
 var lock_blocks_total: int = 0
 var lock_picks_total: int = 0
@@ -131,6 +134,7 @@ func start() -> bool:
 	monsters_downed_total = 0
 	eggs_destroyed_total = 0
 	monster_regen_total = 0
+	hero_heal_total = 0
 	lock_blocks_total = 0
 	lock_picks_total = 0
 	keys_fetched_total = 0
@@ -252,6 +256,7 @@ func summary() -> Dictionary:
 		"monsters_downed": monsters_downed_total,
 		"eggs_destroyed": eggs_destroyed_total,
 		"monster_regen": monster_regen_total,
+		"hero_heal": hero_heal_total,
 		"ultimates": 0 if ultimate == null else ultimate.hits,
 		"perfects": 0 if ultimate == null else ultimate.perfects,
 		"ultimate_misses": 0 if ultimate == null else ultimate.misses,
@@ -541,14 +546,26 @@ func _fight(hero: HeroState) -> void:
 	if room == null:
 		_post_fight_state(hero)
 		return
-	var target: Variant = _target_for_hero(room, hero)
-	if target == null:
-		_post_fight_state(hero)
-		return
+	# A cleric with a non-cleric ally in this room spends its attack tick healing
+	# instead. The room still charges the ultimate, but no defender takes damage.
+	var heal_targets: Array[HeroState] = []
+	if hero.is_cleric():
+		heal_targets = cleric_heal_targets(hero)
+	var target: Variant = null
+	if heal_targets.is_empty():
+		target = _target_for_hero(room, hero)
+		if target == null:
+			_post_fight_state(hero)
+			return
 	hero.attack_cooldown_ticks -= 1
 	if hero.attack_cooldown_ticks > 0:
 		return
 	hero.attack_cooldown_ticks = _interval_ticks(hero.attack_interval_s)
+	if not heal_targets.is_empty():
+		_apply_cleric_heal(room, hero, heal_targets)
+		if target == null or not room.has_living_defenders():
+			_post_fight_state(hero)
+		return
 	hero_attacked.emit(hero.id, room.id, hero.def_id, hero.is_boss)
 	var damage: int = hero.attack if modules == null else modules.damage_calc(
 		hero.attack, hero, target, "hero_attack"
@@ -580,6 +597,36 @@ func _fight(hero: HeroState) -> void:
 		unit_downed.emit(monster.instance_id, monster.room_id)
 	if not room.has_living_defenders():
 		_post_fight_state(hero)
+
+
+## Every living non-cleric in the cleric's room. Excludes the cleric itself, so
+## two clerics never heal each other, and excludes exited/downed heroes.
+func cleric_heal_targets(cleric: HeroState) -> Array[HeroState]:
+	var targets: Array[HeroState] = []
+	if cleric == null or not cleric.is_cleric() or not cleric.is_active():
+		return targets
+	for ally in heroes:
+		if (
+			ally == null or ally == cleric or ally.is_cleric()
+			or not ally.is_active() or not ally.is_alive()
+			or ally.room_id != cleric.room_id
+		):
+			continue
+		targets.append(ally)
+	return targets
+
+
+## Flat ATK heal per ally, capped by [method HeroState.apply_heal]. The actual
+## restored HP is what the summary and the VFX-only fact report.
+func _apply_cleric_heal(
+	room: RoomState, cleric: HeroState, targets: Array[HeroState]
+) -> void:
+	for ally in targets:
+		var amount: int = ally.apply_heal(cleric.attack)
+		if amount <= 0:
+			continue
+		hero_heal_total += amount
+		hero_healed.emit(ally.id, room.id, amount)
 
 
 ## Resolves the hero's explicit target kind first. Monster and egg instance ids

@@ -26,6 +26,7 @@ signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
 signal unit_damaged(unit_id: int, room_id: int, damage: int, source: String)
 signal hero_damaged(hero_id: int, room_id: int, damage: int, source: String)
+signal hero_healed(hero_id: int, room_id: int, amount: int)
 ## VFX-only facts: the hero's archetype drives the RaidFx arc style, each
 ## monster's passive regen tick gets a green +N, and restored rooms get a sweep.
 ## None of them changes sim state.

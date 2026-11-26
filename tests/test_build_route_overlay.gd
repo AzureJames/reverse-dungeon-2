@@ -1,9 +1,9 @@
 extends TestBase
 
-## Headless check for the BUILD route guard overlay: the gold Entrance -> Hoard
-## path and the pale Entrance -> Key Room path are view-only, hidden by default,
-## and mirror the corridor-sale guards without changing gold, phase, or board
-## rules. The overlay is a BuildOverlay export; the route helper is pure.
+## Headless check for BuildOverlay view-only affordances: the gold Entrance ->
+## Hoard path and pale Entrance -> Key Room path are hidden by default and mirror
+## the corridor-sale guards, while room name/status labels drop during RAIDs.
+## Neither changes gold, phase, or board rules; both helpers are pure reads.
 ## Run: godot --headless --path . --script res://tests/test_build_route_overlay.gd
 
 func _run() -> void:
@@ -26,6 +26,40 @@ func _run() -> void:
 		"toggling validation routes changes no gold or phase"
 	)
 	overlay.validation_routes_visible = false
+
+	# Room-name/status copy ("Room 2", "open") is a BUILD affordance. A RAID
+	# drops both lines; RESULTS restores the same board copy. The helper is pure.
+	# Phase ints come from the live autoload: naming GameState.Phase in a headless
+	# --script test would compile the autoload script outside the project context.
+	var phase_build: int = state.phase
+	var phase_raid: int = phase_build + 1
+	var phase_results: int = phase_build + 2
+	var room_two: RoomState = state.graph.get_room(1)
+	var build_labels: PackedStringArray = overlay.room_label_texts(
+		room_two, phase_build
+	)
+	var raid_labels: PackedStringArray = overlay.room_label_texts(
+		room_two, phase_raid
+	)
+	var results_labels: PackedStringArray = overlay.room_label_texts(
+		room_two, phase_results
+	)
+	_check(
+		build_labels.size() == 2
+			and build_labels[0] == "Room 2" and build_labels[1] == "open",
+		"BUILD shows the room name and open-state line"
+	)
+	_check(raid_labels.is_empty(), "RAID hides both the room name and status line")
+	_check(
+		results_labels.size() == 2
+			and results_labels[0] == "Room 2" and results_labels[1] == "open",
+		"RESULTS restores the room labels on the same board"
+	)
+	_check(
+		state.phase == phase_build
+			and state.graph.get_room(1) == room_two,
+		"label queries never change phase or board state"
+	)
 
 	# The Hoard path is the corridor-sale guard's protected route on the board.
 	var hoard_route: Array[int] = overlay.validation_route(
@@ -61,4 +95,4 @@ func _run() -> void:
 		"route queries never mutate the board"
 	)
 
-	_finish("BUILD route overlay checks passed (view-only Hoard/Key guards).")
+	_finish("BUILD overlay checks passed (view-only Hoard/Key guards, phase-gated labels).")

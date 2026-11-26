@@ -144,6 +144,16 @@ func _run() -> void:
 		"there is no rectangle plate behind the circle labels"
 	)
 	_check(
+		int(circle_constants.get("METER_LABEL_FONT_SIZE", -1)) == 14
+			and is_equal_approx(
+				float(circle_constants.get("METER_LABEL_COLOR", Color()).a), 1.0
+			)
+			and is_equal_approx(
+				float(circle_constants.get("METER_LABEL_PREVIEW_COLOR", Color()).a), 1.0
+			),
+		"the bar prompt shares the circle's opaque shadowed font style"
+	)
+	_check(
 		raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_PEAK)
 			> raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_STRONG)
 			and raid_view_script.call("circle_fill_width", RhythmUltimate.CIRCLE_STRONG)

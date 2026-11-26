@@ -38,6 +38,7 @@ func connect_raid(raid: RaidSim) -> void:
 	raid.trap_revealed.connect(_on_trap_revealed)
 	raid.unit_damaged.connect(_on_unit_damaged)
 	raid.hero_damaged.connect(_on_hero_damaged)
+	raid.hero_healed.connect(_on_hero_healed)
 	raid.hero_attacked.connect(_on_hero_attacked)
 	raid.monster_regenerated.connect(_on_monster_regenerated)
 	raid.bounty_paid.connect(_on_bounty_paid)
@@ -137,6 +138,10 @@ func _on_unit_damaged(unit_id: int, room_id: int, damage: int, source: String) -
 
 func _on_hero_damaged(hero_id: int, room_id: int, damage: int, source: String) -> void:
 	EventBus.hero_damaged.emit(hero_id, room_id, damage, source)
+
+
+func _on_hero_healed(hero_id: int, room_id: int, amount: int) -> void:
+	EventBus.hero_healed.emit(hero_id, room_id, amount)
 
 
 func _on_bounty_paid(amount: int, room_id: int, hero_id: int) -> void:

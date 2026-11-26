@@ -129,6 +129,7 @@ func _ready() -> void:
 	EventBus.trap_revealed.connect(_on_trap_revealed)
 	EventBus.unit_damaged.connect(_on_unit_damaged)
 	EventBus.hero_damaged.connect(_on_hero_damaged)
+	EventBus.hero_healed.connect(_on_hero_healed)
 	EventBus.hero_attacked.connect(_on_hero_attacked)
 	EventBus.monster_regenerated.connect(_on_monster_regenerated)
 	EventBus.monsters_restored.connect(_on_monsters_restored)
@@ -1558,6 +1559,14 @@ func _on_hero_damaged(hero_id: int, room_id: int, damage: int, source: String) -
 	if vfx_layer == null:
 		return
 	vfx_layer.spawn_damage(_hero_world_position(hero_id, room_id), damage, source)
+
+
+## A cleric's flat heal is already applied by the sim; this only shows a green
+## +N over the ally that actually gained HP (not over an overhealed ally).
+func _on_hero_healed(hero_id: int, room_id: int, amount: int) -> void:
+	if vfx_layer == null:
+		return
+	vfx_layer.spawn_regen(_hero_world_position(hero_id, room_id), amount)
 
 
 func _on_bounty_paid(amount: int, room_id: int, hero_id: int) -> void:

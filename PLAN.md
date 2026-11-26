@@ -626,7 +626,7 @@ trap-room trap.
 | h1 | Peasant   | fodder       | 20 | 2   | 1.2         | 1%     | Weak; walks into everything | `avoid` — empty/trapped halls, no monsters |
 | h2 | Fighter   | bruiser      | 45 | 5   | 1.0         | 3%     | Melee, balanced — the core damage | `seek` — monsters first, then loot |
 | h3 | Wizard    | glass cannon | 18 | 10  | 0.7         | 10%    | Ranged glass cannon; AoE; the only lock-picker | `random` — seeded random route |
-| h4 | Cleric    | healer       | 30 | 5   | 0.7         | 4%     | Heals allies for **25% max HP (AoE), once per room** | `follow` — a party member, else random |
+| h4 | Cleric    | healer       | 30 | 5   | 0.7         | 4%     | With a non-cleric hero in the same room, heals **every such ally for its ATK** instead of attacking; alone/with only clerics it attacks | `follow` — a party member, else random |
 | h5 | Dwarf     | tank         | 65 | 4   | 0.8         | 75%    | Tank; the dedicated trap detector | `avoid` — same as Peasant |
 
 `Atk Spd (s)` = seconds between attacks (Wizard/Cleric fastest, Peasant slowest).
@@ -699,7 +699,7 @@ level in §6.2.
 | 3      | 2     | **Dwarf + Peasant**          | 21g       | dwarf **guaranteed** (the one-time trap hint); lost only if **both** breach |
 | 4      | 3     | + Fighter                    | 28g       | fighters start appearing |
 | **5**  | 3 + **Boss** | Peasant Boss (3× HP, **2× ATK**) + 2 fighters | 35g | boss must **out-threaten the L3 dwarf**, not undercut it (§6.2) |
-| 6–9    | 3–5   | + Cleric, Wizard             | 42–63g    | cleric 25% AoE heal; wizard joins L6 (AoE + lock-pick) |
+| 6–9    | 3–5   | + Cleric, Wizard             | 42–63g    | cleric flat ATK heal instead of attacking when sharing a room with non-clerics; wizard joins L6 (AoE + lock-pick) |
 | **10** | 5 + **Boss** | Fighter Boss + 4 escorts   | 70g       | boss phase 2: 2× HP, 2× ATK, AoE melee |
 | 11–14  | 5–6   | full roster                  | 77–98g    | dwarves now **random** (10%) |
 | **15** | 6 + **Boss** | Dwarf Boss + 5 escorts     | 105g      | boss: 4× HP |
@@ -1233,8 +1233,8 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
 - **No mid-raid leveling:** heroes do not level up during a raid; their level is
   fixed at spawn and drives bounty + scaling.
 - **Hero roster:** peasant (weak), fighter (melee balanced), wizard (ranged
-  glass cannon, only lock-picker), cleric (25% AoE heal, once per room), dwarf
-  (trap-detector tank).
+  glass cannon, only lock-picker), cleric (flat ATK heal to every non-cleric in
+  the same room instead of attacking), dwarf (trap-detector tank).
 - **Run end:** 20 levels; **bosses at levels 5 / 10 / 15 / 20**; downing the
   level-20 final boss completes the run (an escaped final boss leaves level 20
   retryable). **No Rebirth / prestige loop** — a finished run awards
@@ -1463,6 +1463,11 @@ a 30 s sim.
   whether L20 becomes a wall.
 - Bounty taper: confirm that the L8 cut from `10g × level` to `5g × level`
   (L20 = 135g instead of 200g) is enough without starving late buys.
+- Cleric heal scope (first pass): the build now heals **every** living non-cleric
+  in the cleric's room for its current ATK on the cleric's attack tick, capped at
+  max HP, instead of damaging a defender; clerics never heal clerics, and a lone
+  cleric attacks normally. Confirm whether one target at a time or a smaller
+  fraction is better for late-wave balance.
 - Is one key/lock enough mid-run exposure by level 4, now that the only
   shortcuts are the key or a wizard's 25% pick (and locks regenerate each raid)?
 - Rhythm ultimate: is once per room **per raid** the right reset (current), or
@@ -1647,6 +1652,7 @@ heroes:
   seek_priority: 1.0   # monster room entry is free for fighters; Hoard is still the goal
   random_detour_rooms: 4   # wizard random walk cap beyond the shortest route
   follow_rule: "cleric copies the first party member's raid-start route; random when alone; later legs fall back to avoid"
+  cleric_heal: "on its attack tick, a cleric sharing a room with living non-cleric heroes heals each of them for its current ATK (capped at max HP) instead of attacking; no cleric-to-cleric healing; a lone cleric attacks normally (scope flagged)"
   names: "per-class pool, cosmetic only; names may be reused by same-class heroes"
   wizard_lockpick_pct: 25
 

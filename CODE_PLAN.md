@@ -132,11 +132,11 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── CorridorSprites (Node2D, z_index=3)  ← corridor_sprite_layer.gd (every graph gap, free starting L included; only bought links flash gold)
 ├── TileMapLayer (TileMapLayer)    ← floors (existing art; never hand-edited)
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
-├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
+├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (room name/status labels hidden during RAID; Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
 ├── UnitView (Node2D, z_index=3)      ← monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite — Dragon Whelp uses the red flying-dragon flap; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming bats leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
 ├── RaidView (Node2D, z_index=4)      ← monster_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the same capped registry, hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
 ├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, hero spawn portals, loot teleport afterimages, monster regen +N pulses, full-HP restore sweeps, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
-├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID; tiny event-driven offset shake
+├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID, easing to a just-fits full-board zoom when two heroes are ~400px apart; tiny event-driven offset shake
 ├── UI (CanvasLayer)
 │	└── HUD (Control)              ← hud.gd owns every widget below
 │		├── Hoard + Souls plate  ← caption + "120g", right-justified Souls readout
@@ -154,9 +154,10 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 
 All milestone HUD widgets live under the single `HUD` node above; there is no
 separate `Rooms`, `RaidHUD`, or `ResultsPanel` scene. The tilemap stays
-untouched, `BuildOverlay` draws build state (room tints only during BUILD, so
-raids read against the raw tilemap) and bobs the free Key Room glyph in a soft
-pulsing gold halo from its `_time` clock (pure `key_marker_bob()` /
+untouched, `BuildOverlay` draws build state (room tints and the "Room N" / status
+lines only outside RAID, so raids read against the raw tilemap) and bobs the free
+Key Room glyph in a soft pulsing gold halo from its `_time` clock (pure
+`key_marker_bob()` /
 `key_marker_glow_alpha()` / `key_marker_position()` helpers, no rule reads them),
 `CorridorSprites` reconciles from
 `GameState.graph` to spawn one reusable square-tile `CorridorSprite` per corridor
@@ -365,8 +366,8 @@ owns only the fade and the status copy.
 `lock_placed`, `hoard_changed`, `wave_spawned`, `hero_downed`, `unit_downed`,
 `egg_destroyed`,
 `trap_triggered`, `lock_blocked`, `lock_picked`, `key_retrieved`, `raid_ended`,
-`run_ended`, `phase_changed`, `unit_damaged`, `hero_damaged`, `bounty_paid`,
-`theft_taken`, plus the read-only ULT/trap facts `ultimate_ready`,
+`run_ended`, `phase_changed`, `unit_damaged`, `hero_damaged`, `hero_healed`,
+`bounty_paid`, `theft_taken`, plus the read-only ULT/trap facts `ultimate_ready`,
 `ultimate_circle_resolved`, `ultimate_resolved`, `trap_activated`, and
 `trap_revealed`.
 
@@ -378,12 +379,13 @@ purchases; M6 adds `lock_placed`, `lock_blocked`, `lock_picked`, and
 `key_retrieved`. The rest join with their systems.
 
 VFX-only facts ride the bus too: `RaidSim` emits `unit_damaged`, `hero_damaged`,
-`hero_attacked`, `monster_regenerated`, `bounty_paid`, `theft_taken`, and
-`trap_activated` (re-emitted by `GameState`); `GameState` also emits
+`hero_healed`, `hero_attacked`, `monster_regenerated`, `bounty_paid`,
+`theft_taken`, and `trap_activated` (re-emitted by `GameState`); `GameState` also emits
 `monsters_restored` after the real HP restore. The `VfxLayer` spawns floating
-numbers, archetype-styled attack arcs, regen `+N` pulses, full-HP restore sweeps,
-loot afterimages, coin flights, and trap bursts. `hero_attacked` fires once per
-landed hero attack and
+numbers, archetype-styled attack arcs, green cleric-heal / regen `+N` pulses,
+full-HP restore sweeps, loot afterimages, coin flights, and trap bursts.
+`hero_healed` reports only HP actually restored, so an overhealed ally shows no
+popup. `hero_attacked` fires once per landed hero attack and
 is never read by the sim; the boss-flag/style pair selects the `RaidFx` registry
 row. `wave_spawned` is emitted by `GameState` (not the sim) after the phase snaps
 to RAID, and feeds both the RaidView's boss/elite snapshot and entrance portals.
@@ -491,7 +493,9 @@ M0 shapes (later fields join with their systems):
   combat stats, `room_id`, `route: Array[int]`, `route_index`, `position_px`,
   `state`, `target_unit_id`, `target_kind` (MONSTER or EGG),
   `attack_cooldown_ticks`, `kills`, `theft_gold`, `fetching_key`, and
-  `lock_attempts`. `elite` marks the L16-19 +detect variants.
+  `lock_attempts`. `elite` marks the L16-19 +detect variants. `is_cleric()`
+  drives the §10 heal swap, and `apply_heal(amount)` returns the HP actually
+  restored (capped at `max_hp`, zero for downed heroes).
   `fetching_key` keeps combat returns on
   the `FETCH_KEY` leg; `lock_attempts` counts wizard rolls.
   `HeroState.archetype(id, level)` builds any of the five §10 rows and applies
@@ -534,12 +538,16 @@ M0 shapes (later fields join with their systems):
   never hatch. Eggs do not change A* priority or charge the ultimate (flagged).
 - `RaidSim` (M2): `graph`, `run`, `loot`, `heroes`, `ultimate`, `tick`,
   `theft_total`, `escaped_total`, `kills`, `monsters_downed_total`,
-  `eggs_destroyed_total`, `monster_regen_total`, `lock_blocks_total`,
-  `lock_picks_total`, `keys_fetched_total`, `input_log`, `last_ultimate`, and
-  `summary()`; emits `raid_finished(summary)` once when every hero is `EXIT` or
-  `DOWNED`. The lock counters and block/pick/key signals join in M6; the pick
-  RNG is seeded from `run_seed`. `summary()` reports `eggs_destroyed`, and
-  `GameState` forwards `egg_destroyed` to `EventBus`.
+  `eggs_destroyed_total`, `monster_regen_total`, `hero_heal_total`,
+  `lock_blocks_total`, `lock_picks_total`, `keys_fetched_total`, `input_log`,
+  `last_ultimate`, and `summary()`; emits `raid_finished(summary)` once when every
+  hero is `EXIT` or `DOWNED`. On a cleric's attack tick, `cleric_heal_targets()`
+  finds living non-clerics sharing its room and `_apply_cleric_heal()` gives
+  each its ATK in HP instead of hitting a defender; no attack arc or kill fires,
+  and `hero_healed` reports only HP actually restored. The lock counters and
+  block/pick/key signals join in M6; the pick RNG is seeded from `run_seed`.
+  `summary()` reports `eggs_destroyed` and `hero_heal`, and `GameState` forwards
+  `egg_destroyed` to `EventBus`.
 
 Monster refunds use the roster price, not upgraded stats: `sell_refund()` is
 `max(1, floor(cost * 0.5))` (20g → 10g, 60g → 30g). Equipped items are lost and
@@ -908,6 +916,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | M1 (shipped) | `tests/test_m1.gd` (A* + tie-break, theft cap, raid determinism, teleport-out) + `tests/test_m1_scene.gd` (Space start, HUD, results hold/fade, no Continue, direct return to level-2 BUILD, reset) |
 | M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override and innate Mimic lure, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, circle × bar ultimate with seeded 20–30 tick circle, 0.5 s still-lead-in (ignored taps, empty ring), band edges, halfway cue, too-late timeout, 0.6 s parked preview, lapse + determinism, bar-only single ult without a circle roll) + `tests/test_m2_scene.gd` (data load + regen values, full 12-monster roster with Buy Monster/Buy Egg rows, four tabs/no EGGS tab, Dragon Whelp Buy Egg only, placement HUD, combat, two-tap peak × perfect ultimate, results→BUILD slime split/full-HP restore, roaming bat placement) |
 | Hero strategies (shipped) | `tests/test_hero_strategy.gd` (archetype strategy rows incl. dwarf=peasant and boss inheritance, `seek` free monster entry flips an equal-length route onto the guard, seeded wizard walk bounded to shortest+4 with corridor/blocked-edge validity, cleric copies the leader or rolls random when alone, RaidSim assigns per-hero routes) |
+| Cleric heal (shipped) | `tests/test_cleric_heal.gd` (a cleric sharing a room with living non-clerics heals each for its ATK on the attack tick, capped at max HP; no defender damage/attack arc/kill, cooldown still spent, no cleric-to-cleric or cross-room healing, a lone cleric attacks normally, downed/full heroes cannot heal, summary + `hero_healed` report only HP actually restored) + `tests/test_signal_contract.gd` (`hero_healed` name/arity) |
 | Store flow (shipped) | `tests/test_store_scene.gd` (1 s results hold, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, Monsters/Traps/Items/Souls tabs, per-monster Buy Monster/Buy Egg rows with stat/description footers, 32px nearest-filtered CC0 icons left of monster footers and right-justified on trap/item/lock cards, placement spending, START NEXT WAVE starts the raid directly) |
 | Store scroll reset (shipped) | `tests/test_store_scroll_top_scene.gd` (monster roster starts at the top, reopens at the top after RAID -> BUILD, an already-open BUILD keeps the player's scroll position) |
 | Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only forged SELL button on monster/trap/corridor hover, token/glyph/gap click pins it, button click refunds 50% base price with 1g floor, disabled cut-edge corridor, item loss, eggs non-sellable, no affordance in RAID) |
@@ -950,7 +959,8 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | M9 modules (shipped) | `tests/test_m9.gd` (module data validates without rewriting base tables, default-off/config/per-run flags, `damage_calc` chip floor + pierce bypass, optional fields attach at `RaidSim.start()`) |
 | Refactor contracts (shipped) | `tests/test_refactor_goldens.gd` (deterministic replay golden for summary, input log, and final hero state) + `tests/test_signal_contract.gd` (EventBus signal names/arities plus the live relay path) + `tests/test_hud_contract.gd` (HUD façade, signals, nodes, and selection mirrors) + `tests/test_build_contract.gd` (controller/HUD selection mirrors and ghost kinds) + `tests/test_vfx_cleanup.gd` (VfxLayer façade and lifetime cleanup) |
 | Monster/hero art (shipped) | `tests/test_monster_art.gd` (declarative monster/hero registries, red flying-dragon sheet/frame regions, per-axis 64px-or-double-baseline cap, nearest-filtered UnitView/RaidView, view-only animation clock, no build/sim/gold changes) + `tests/test_egg_raid_fx.gd` (hero-route toggle defaults off and can be enabled explicitly) + `tests/test_m2_scene.gd` / `tests/test_vfx_scene.gd` / `tests/test_ultimate_fx.gd` / `tests/test_placement_stamp_scene.gd` / `tests/test_sell_scene.gd` / `tests/test_item_equip_scene.gd` (token placement, hero anchors, squash, and hit-test contracts) |
-| Build route overlay (shipped) | `tests/test_build_route_overlay.gd` (default-off view-only Hoard/Key corridor-guard routes, gold Hoard path, pure Entrance→Hoard/Key routes with blocked lock edge, no gold/phase/board mutation) |
+| Build route overlay (shipped) | `tests/test_build_route_overlay.gd` (default-off view-only Hoard/Key corridor-guard routes, gold Hoard path, pure Entrance→Hoard/Key routes with blocked lock edge, room name/status labels hidden only in RAID, no gold/phase/board mutation) |
+| ULT bar label + split-party camera (shipped) | `tests/test_vfx_scene.gd` (bar GET READY/TAP/SPACE uses the circle's opaque 14px shadowed label style) + `tests/test_camera_spread_zoom_scene.gd` (400px hero spread triggers just-fits full-board zoom, regroup restores 2.0x, no sim steps) |
 
 Tests run headless; no test may depend on real time, audio, or render order.
 New scene tests `extends TestBase` (`tests/support/test_base.gd`) and get the

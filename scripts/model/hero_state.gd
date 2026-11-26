@@ -201,6 +201,22 @@ func is_active() -> bool:
 	return state != State.EXIT and state != State.DOWNED
 
 
+## Clerics swap a regular attack for a flat heal when a non-cleric ally shares
+## their room (§10). Bosses inherit this through their archetype id.
+func is_cleric() -> bool:
+	return def_id == CLERIC
+
+
+## Applies healing and returns the HP actually restored, capped at max HP.
+## Downed heroes never heal; this mirrors [method take_damage]'s guard.
+func apply_heal(amount: int) -> int:
+	if not is_alive() or amount <= 0:
+		return 0
+	var before: int = hp
+	hp = mini(max_hp, hp + amount)
+	return hp - before
+
+
 ## Applies damage and returns true when this hit downs the hero.
 func take_damage(amount: int) -> bool:
 	if not is_alive() or amount <= 0:

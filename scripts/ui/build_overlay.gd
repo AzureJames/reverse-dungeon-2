@@ -456,10 +456,22 @@ func corridor_price_text() -> String:
 	return "%dg" % DataDB.get_cost("corridor")
 
 
+## Room-name/status copy is a BUILD affordance. During a RAID, both lines are
+## dropped ("Room 2", "open", content labels, "· key") so combat reads against
+## the tile art; the key glyph and lock gate still draw. RESULTS restores them.
+func room_label_texts(room: RoomState, phase: int) -> PackedStringArray:
+	if phase == GameState.Phase.RAID:
+		return PackedStringArray()
+	return PackedStringArray([room.display_name(), _state_text(room)])
+
+
 func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
+	var labels: PackedStringArray = room_label_texts(room, GameState.phase)
+	if labels.is_empty():
+		return
 	var font: Font = ThemeDB.fallback_font
-	var name_text: String = room.display_name()
-	var state_text: String = _state_text(room)
+	var name_text: String = labels[0]
+	var state_text: String = labels[1]
 	var name_size: Vector2 = font.get_string_size(
 		name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, ROOM_LABEL_SIZE
 	)
