@@ -57,7 +57,21 @@
 	  "cost": 10,
 	  "regen": 0.0,
 	  "single_ult": true,
-	  "desc": "Fast attack but weak. Weak ult."
+	  "desc": "Weak, mostly good for holding items. Weak ult."
+	},
+	{
+	  "id": "goblin_chief",
+	  "name": "Goblin Chief",
+	  "role": "harasser",
+	  "hp": 100,
+	  "attack": 20,
+	  "speed": "fast",
+	  "attack_interval": 0.7,
+	  "trait": "Powerful, fast fighter",
+	  "cost": 200,
+	  "regen": 1.5,
+	  "single_ult": false,
+	  "desc": "Extremely improved melee goblin."
 	},
 	{
 	  "id": "spider",
@@ -134,14 +148,14 @@
 	  "id": "dragon_whelp",
 	  "name": "Dragon Whelp",
 	  "role": "artillery",
-	  "hp": 250,
-	  "attack": 22,
+	  "hp": 400,
+	  "attack": 30,
 	  "speed": "med",
-	  "attack_interval": 1.2,
+	  "attack_interval": 1.5,
 	  "trait": "Room-scale burn; egg-only",
-	  "cost": 400,
+	  "cost": 800,
 	  "egg_only": true,
-	  "regen": 3.0,
+	  "regen": 4.0,
 	  "single_ult": false,
 	  "desc": "Powerful rare boss."
 	},
@@ -170,6 +184,20 @@
 	  "trait": "Ranged; hits from the back row",
 	  "cost": 150,
 	  "regen": 1.0,
+	  "single_ult": false,
+	  "desc": "Ranged spellcaster."
+	},
+	{
+	  "id": "magician",
+	  "name": "Magician",
+	  "role": "wizard",
+	  "hp": 45,
+	  "attack": 6,
+	  "speed": "med",
+	  "attack_interval": 1.0,
+	  "trait": "Ranged; hits from the back row",
+	  "cost": 75,
+	  "regen": 0.5,
 	  "single_ult": false,
 	  "desc": "Ranged spellcaster."
 	}

@@ -80,6 +80,7 @@ const MONSTER_ICON_FILES: Dictionary = {
 	"dragon_whelp": "S_Fire05.png",
 	"shaman": "W_Staff03.png",
 	"imp": "S_Shadow12.png",
+	"goblin_chief": "W_Fist003.png"
 }
 
 const INK: Color = Color(0.10, 0.07, 0.03, 1.0)
