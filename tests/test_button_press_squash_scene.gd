@@ -29,7 +29,7 @@ func _run() -> void:
 
 	_check(hud._selected_kind == hud.SELECT_NONE, "press visuals select no stock")
 	_check(state.phase == state.Phase.BUILD, "press visuals leave the phase alone")
-	_check(state.run.gold == 120, "press visuals spend no gold")
+	_check(state.run.gold == 95, "press visuals spend no gold")
 	_finish("Button press squash checks passed (three actions, release, disabled no-op).")
 
 

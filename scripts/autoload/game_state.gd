@@ -64,7 +64,6 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 		DataDB.get_monster_defs(),
 		DataDB.get_trap_defs(),
 		DataDB.get_item_defs(),
-		DataDB.get_rearm_costs(),
 		DataDB.get_egg_defs(),
 		soul_vault
 	)
@@ -116,6 +115,20 @@ func buy_soul_unlock(unlock_id: String) -> bool:
 	if def == null:
 		last_error = "Unknown Souls unlock."
 		return false
+	# Spend only after the session vault confirms it sells this exact option.
+	# Its defs are a snapshot, so a later data reload must fail closed instead of
+	# silently debiting Souls for an unlock the vault will not record.
+	var vault_def: SoulUnlockDef = soul_vault.defs().get(unlock_id, null) as SoulUnlockDef
+	if vault_def == null:
+		last_error = "%s is not offered by this session's vault." % def.display_name
+		return false
+	if (
+		vault_def.kind != def.kind
+		or vault_def.ref_id != def.ref_id
+		or vault_def.cost != def.cost
+	):
+		last_error = "The Souls vault is out of date; start a new session."
+		return false
 	if soul_vault.is_unlocked(unlock_id):
 		last_error = "%s is already unlocked." % def.display_name
 		return false
@@ -124,8 +137,10 @@ func buy_soul_unlock(unlock_id: String) -> bool:
 			def.cost, def.display_name, run.souls
 		]
 		return false
+	if not soul_vault.unlock(unlock_id):
+		last_error = "%s could not be unlocked." % def.display_name
+		return false
 	run.souls -= def.cost
-	soul_vault.unlock(unlock_id)
 	return true
 
 
@@ -254,8 +269,8 @@ func _set_phase(next_phase: int) -> void:
 	EventBus.phase_changed.emit(previous_phase, next_phase)
 
 
-## Run totals for the Souls award: paid placements and free reserve deploys
-## both count as a monster fielded. Eggs are counted when they hatch + deploy.
+## Run totals reported by the balance harness: paid placements and free reserve
+## deploys both count as a monster fielded. Eggs are counted when they hatch + deploy.
 func _on_monster_placed(_room_id: int, _def_id: String) -> void:
 	if run != null:
 		run.monsters_spawned += 1
@@ -319,13 +334,11 @@ func _boss_defeated() -> bool:
 	return false
 
 
-## Awards the flagged Souls formula owned by [RunScoring] (§11).
+## Awards the flat Souls payout owned by [RunScoring] (§11).
 func _award_souls(reason: String) -> int:
 	if run == null:
 		return 0
-	var award: int = RunScoring.souls_award(
-		run.level, reason, graph, run.heroes_killed, run.monsters_spawned
-	)
+	var award: int = RunScoring.souls_award(run.level, reason)
 	run.souls += award
 	return award
 

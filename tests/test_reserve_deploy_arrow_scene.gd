@@ -46,7 +46,7 @@ func _run() -> void:
 	var before: int = vfx.get_child_count()
 	dungeon._place_selected_reserve(room)
 	_check(room.monsters.size() == 1, "the reserve monster deploys")
-	_check(state.run.gold == 120, "the reserve deploy is free")
+	_check(state.run.gold == 95, "the reserve deploy is free")
 	_check(vfx.get_child_count() > before, "the deploy spawns the arrow effect")
 	_check(state.phase == state.Phase.BUILD, "the arrow leaves the phase alone")
 	_finish("Reserve deploy arrow checks passed (lifted arc, card->room spawn, free deploy, no rule reads).")

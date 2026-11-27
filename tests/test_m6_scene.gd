@@ -80,7 +80,7 @@ func _run() -> void:
 	_check(not state.graph.has_lock(), "a room click cannot place the lock")
 	_check("built corridor gap" in status_label.text, "the HUD asks for a built corridor gap")
 	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock card stays armed after a room click")
-	_check(state.run.gold == 120, "the refused room click costs nothing")
+	_check(state.run.gold == 95, "the refused room click costs nothing")
 	controller.hovered_room = -1
 	controller.hovered_edge = Vector2i(0, 3)
 	var gold_before: int = state.run.gold
@@ -95,7 +95,7 @@ func _run() -> void:
 	_check(state.graph.has_lock(), "a built corridor takes the one lock")
 	_check(state.graph.lock_edge == Vector2i(8, 11), "the chosen lock edge is recorded")
 	_check(state.graph.key_room_id == 1, "the key waits farthest from the lock, beside the entrance")
-	_check(state.run.gold == 60, "the lock + key pair costs 60g")
+	_check(state.run.gold == 35, "the lock + key pair costs 60g")
 	_check("Key waits in Room 2" in status_label.text, "the HUD names the Key Room")
 	_check(
 		controller.selected_kind == hud.SELECT_NONE,
@@ -109,6 +109,9 @@ func _run() -> void:
 		"the used card explains regeneration"
 	)
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "the bought pair is board-legal")
+	# Top up to the original content-check budget; the 95g start no longer funds
+	# the trap + two guards below after the 60g lock purchase.
+	state.run.gold = 60
 	controller._select_lock()
 	_check("already has its one lock" in status_label.text, "a second lock is refused in the HUD")
 
@@ -119,29 +122,29 @@ func _run() -> void:
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
 	_check(key_room.trap != null, "the Key Room takes a trap; the key uses no trap slot")
-	_check(state.run.gold == 40, "the trap costs 20g")
+	_check(state.run.gold == 35, "the trap costs 25g")
 	_check(state.build.sell_trap(1), "the test trap sells back out of the Key Room")
-	_check(state.run.gold == 50, "the trap refunds 10g")
+	_check(state.run.gold == 47, "the trap refunds 12g")
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 1, "the Key Room takes a guard")
-	_check(state.run.gold == 30, "the guard costs 20g")
+	_check(state.run.gold == 27, "the guard costs 20g")
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 2, "the Key Room takes a second guard; the key uses no monster slot")
-	_check(state.run.gold == 10, "the second guard costs 20g")
+	_check(state.run.gold == 7, "the second guard costs 20g")
 	_check(state.build.sell_monster(key_room.monsters[1].instance_id), "the extra guard sells back")
-	_check(state.run.gold == 20, "the guard refunds 10g")
+	_check(state.run.gold == 17, "the guard refunds 10g")
 	controller._select_trap("spike_pit")
 	controller._handle_click()
 	_check(key_room.trap == null, "a monster-filled Key Room still refuses a trap")
 	_check("already holds monsters" in status_label.text, "the normal room XOR rule is explained")
-	_check(state.run.gold == 20, "the refused trap costs nothing")
+	_check(state.run.gold == 17, "the refused trap costs nothing")
 
 	# The new slime statline can hold the Key Room against two peasants; clear the
 	# guard so the raid is guaranteed to reach the door and fetch the key.
 	_check(state.build.sell_monster(key_room.monsters[0].instance_id), "the last guard sells before the raid")
-	_check(state.run.gold == 30, "the last guard refunds 10g")
+	_check(state.run.gold == 27, "the last guard refunds 10g")
 
 	# A peasant raid must hit the door, backtrack for the key, and re-walk to the
 	# Hoard. Signals drive the status strip while the sim steps.
@@ -184,7 +187,7 @@ func _run() -> void:
 
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "R starts a fresh run")
-	_check(state.run.gold == 120, "the fresh hoard is full")
+	_check(state.run.gold == 95, "the fresh hoard is full")
 	_check(not state.graph.has_lock(), "the fresh run has no lock")
 	_check(not lock_button.disabled, "the fresh lock card is clickable again")
 	_check(lock_button.get_node("Name").text == "LOCK + KEY", "the fresh card gets its name back")

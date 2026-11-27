@@ -109,7 +109,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.RUN_END, "a downed final boss wins the run")
 	_check(state.end_reason == "win", "the run reports the win")
 	_check(state.phase == state.Phase.RUN_END and state.end_reason == "win", "the win lives in phase and end_reason")
-	_check(state.last_souls_award > 0, "the win pays Souls")
+	_check(state.last_souls_award == 21, "the win pays 21 Souls")
 	_check(
 		state.run.souls == souls_before + state.last_souls_award,
 		"the win adds its award to the Souls total"
@@ -137,7 +137,7 @@ func _run() -> void:
 	controller._start_new_run()
 	_check(state.run.run_seed != seed_before_restart, "R rolls a fresh run seed")
 	_check(state.phase == state.Phase.BUILD, "R starts a fresh run after victory")
-	_check(state.run.level == 1 and state.run.gold == 120, "the new run resets level and hoard")
+	_check(state.run.level == 1 and state.run.gold == 95, "the new run resets level and hoard")
 	_check(state.run.souls == total_souls, "Souls carry into the new run")
 	_check(state.last_souls_award == 0, "the new run clears the last award")
 	_check(
@@ -145,7 +145,8 @@ func _run() -> void:
 		"the HUD keeps the carried Souls total"
 	)
 
-	# D: a loss pays Souls too, then carries them into the next run.
+	# D: a loss pays level - 1 Souls, then carries them into the next run.
+	state.run.level = 4
 	_check(state.build.place_monster(1, "slime"), "the loss test fields one slime")
 	_check(state.run.monsters_spawned == 1, "the run counts the fielded monster")
 	state.run.gold = 0
@@ -158,7 +159,7 @@ func _run() -> void:
 	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard still ends the run")
 	_check(state.end_reason == "hoard_empty", "the loss reports the empty hoard")
-	_check(state.last_souls_award >= 1, "the loss pays Souls for progress")
+	_check(state.last_souls_award == 3, "a level-4 loss pays 3 Souls")
 	var loss_award: int = state.last_souls_award
 	_check(
 		state.run.souls == total_souls + loss_award,

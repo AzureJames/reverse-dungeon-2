@@ -51,6 +51,7 @@ func _run() -> void:
 	# A successful placement stamps the token and spawns a dust ring.
 	dungeon.select_stock("monster", "skeleton")
 	var room: RoomState = state.graph.get_room(1)
+	var gold_before: int = state.run.gold
 	var children_before: int = vfx.get_child_count()
 	dungeon._place_selected_monster(room)
 	_check(room.monsters.size() == 1, "the skeleton is placed")
@@ -60,7 +61,7 @@ func _run() -> void:
 	var monster_id: int = room.monsters[0].instance_id
 	_check(view._placement_stamps.has(monster_id), "the new token is stamped")
 	_check(vfx.get_child_count() > children_before, "a dust ring is spawned")
-	_check(state.run.gold == 60, "the monster still costs 60g")
+	_check(state.run.gold == gold_before - 60, "the monster still costs 60g")
 	_check(state.phase == state.Phase.BUILD, "the stamp leaves the phase alone")
 
 	# The stamp decays away, leaving no permanent animation state.

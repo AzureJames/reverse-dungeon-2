@@ -101,12 +101,24 @@ func _test_run_scoring() -> void:
 	_check(RunScoringScript.cleared_levels(1, "loss") == 0, "a first-level loss clears nothing")
 	_check(RunScoringScript.rooms_opened(null) == 0, "a missing graph opens no rooms")
 	var graph = DungeonGraphScript.new()
-	_check(RunScoringScript.rooms_opened(graph) == 0, "the starting L adds no Souls rooms")
+	_check(RunScoringScript.rooms_opened(graph) == 0, "the starting L adds no rooms beyond the free set")
 	graph.get_room(3).unlocked = true
 	_check(RunScoringScript.rooms_opened(graph) == 1, "one bought room counts once")
 	_check(
-		RunScoringScript.souls_award(3, "loss", graph, 2, 1) == 6,
-		"the shared award adds cleared levels, rooms, kills, and fielded monsters"
+		RunScoringScript.souls_award(3, "loss") == 2,
+		"a loss pays its level minus one"
+	)
+	_check(
+		RunScoringScript.souls_award(1, "loss") == 0,
+		"a first-level loss pays nothing"
+	)
+	_check(
+		RunScoringScript.souls_award(20, "win") == 21,
+		"a win pays a flat 21 Souls"
+	)
+	_check(
+		RunScoringScript.souls_award(3, "win") == 21,
+		"the win award does not scale with level"
 	)
 
 

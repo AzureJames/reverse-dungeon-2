@@ -77,5 +77,5 @@ func _run() -> void:
 	# The border is presentation-only: no economy, phase, or selection fallout.
 	_check(hud._selected_kind == hud.SELECT_NONE, "the border check leaves stock unselected")
 	_check(state.phase == state.Phase.BUILD, "the border leaves the phase alone")
-	_check(state.run.gold == 120, "the border spends no gold")
+	_check(state.run.gold == 95, "the border spends no gold")
 	_finish("Hatched reserve gold border checks passed (earned rim, neutral roster, selection-safe).")

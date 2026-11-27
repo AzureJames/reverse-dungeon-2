@@ -3,11 +3,11 @@ extends RefCounted
 
 ## Pure run-end scoring helpers (§11 PLAN.md).
 ##
-## `GameState` and the balance harness both report the flagged Souls formula and
-## the count of rooms opened beyond the free starting L, so the arithmetic lives
-## here and neither layer re-implements it.
+## `GameState` uses the flat Souls award; `RunScoring` also exposes the rooms
+## opened count the balance harness reports.
 
 const WIN_REASON: String = "win"
+const WIN_SOULS: int = 21
 
 
 ## Cleared levels for a run ending with [param reason]. A win counts the L20
@@ -28,18 +28,11 @@ static func rooms_opened(graph: DungeonGraph) -> int:
 	return maxi(0, unlocked - DungeonGraph.STARTING_ROOM_IDS.size())
 
 
-## First-pass Souls award: cleared levels + opened rooms + kills + fielded
-## monsters. Numbers are flagged for balance tuning; Souls buy options, not power.
-static func souls_award(
-	level: int,
-	reason: String,
-	graph: DungeonGraph,
-	heroes_killed: int,
-	monsters_fielded: int
-) -> int:
-	return (
-		cleared_levels(level, reason)
-		+ rooms_opened(graph)
-		+ maxi(0, heroes_killed)
-		+ maxi(0, monsters_fielded)
-	)
+## Flat Souls award: a win pays [constant WIN_SOULS]; any loss pays `level - 1`,
+## floored at zero so a level-1 loss pays nothing. Rooms opened, heroes killed,
+## and monsters fielded are still reported by the harness but no longer affect
+## the payout.
+static func souls_award(level: int, reason: String) -> int:
+	if reason == WIN_REASON:
+		return WIN_SOULS
+	return maxi(level - 1, 0)

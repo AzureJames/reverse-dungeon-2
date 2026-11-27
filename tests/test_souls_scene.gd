@@ -147,7 +147,7 @@ func _run() -> void:
 	)
 	_check(bought_card.disabled, "a bought option cannot be bought twice")
 	_check(not boulder_card.disabled, "the unlocked trap joins direct stock")
-	_check(boulder_card.get_node("Price").text == "40g", "the unlocked trap shows its gold price")
+	_check(boulder_card.get_node("Price").text == "50g", "the unlocked trap shows its gold price")
 	_check(wraith_card.disabled, "other Souls-locked stock stays closed")
 
 	# The newly unlocked stock still follows the normal build-phase click-to-place flow.
@@ -160,7 +160,7 @@ func _run() -> void:
 	controller._handle_click()
 	var room = state.graph.get_room(1)
 	_check(room.trap != null and room.trap.def_id == "boulder", "the unlocked trap can be placed")
-	_check(state.run.gold == gold_before - 40, "the trap placement still charges gold")
+	_check(state.run.gold == gold_before - 50, "the trap placement still charges gold")
 	_check("Boulder placed" in status_label.text, "the store confirms the placement")
 
 	state.end_reason = "win"

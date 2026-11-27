@@ -9,11 +9,11 @@ A **Godot 4.7** game: a dungeon manager / tower defense / roguelite where *you
 are the dungeon*. There is **no player character** — interaction is build-mode
 placement plus watching raids (with one active input, the rhythm ultimate).
 
-**Status: M9 shipped (M8 shipped earlier) — the opt-in combat module framework and `armor_pierce` landed; the other §16.2 modules remain off/unshipped, and Souls row/cost tuning + juice remain flagged.**
+**Status: M9 shipped (M8 shipped earlier) — the opt-in combat module framework and `armor_pierce` landed; the other §16.2 modules remain off/unshipped, and Souls row/cost tuning remains flagged (count-up and award-card juice shipped).**
 The board + build layer is in GDScript: the fixed 12-room board (starting
 top-row/right-column L open), corridor-gated unlocks, HUD, and headless checks.
 M1 adds deterministic A* room routing, Hoard theft, instant teleport-out, and
-raid playback. M2 adds the 12-monster roster, room content caps (≤4 monster
+raid playback. M2 adds the 14-monster roster, room content caps (≤4 monster
 slots XOR 1 trap), stationary combat with passive per-second monster regen,
 roaming bats as the one moving exception, the
 rhythm ultimate, slime splits between raids, build-mode monster placement,
@@ -44,9 +44,9 @@ and the door re-locks at the next raid. Bosses never pick. M7 starts with
 **seeded L6–20 parties** drawn from the §10 rarity table by `run_seed + level`,
 fixed bosses at 10/15/20, and **L16–19 elite variants** (seeded 25% of non-boss
 heroes, +10 detect, "Elite" name). The **L20 win + Souls core** is in: a downed
-final boss wins, an escaped boss leaves L20 retryable, wins and losses award
-Souls by a flagged formula, the total carries across session runs, and the HUD
-shows it. Each default run rolls a **fresh seed** (explicit seeds still replay
+final boss wins, an escaped boss leaves L20 retryable, wins award **21 Souls**
+and losses award **level − 1**, the total carries across session runs, and the
+HUD shows it. Each default run rolls a **fresh seed** (explicit seeds still replay
 deterministically). Boss room-breaking is **shelved** — bosses keep their
 archetype abilities and still never unlock doors. The Souls spend tab is in: a
 session-wide vault gates four direct store rows (rows/costs flagged) and the
@@ -190,7 +190,7 @@ living artifact and follow these rules:
   everyone else backtracks to the key and re-walks the gauntlet. A picked or
   keyed door opens **party-wide for that raid**; locks **regenerate after every
   raid**. Bosses never unlock doors.
-- **No trap disarming** — detection only lets a hero step around a trap.
+- **No trap disarming** — detection only lets a hero step around a trap. Shared reveals clear at raid end; cooldown/vent state resets at the next raid start.
 - **One real scene, one BUILD board:** `dungeon.tscn` owns build, raid, results,
   and the four-tab sidebar that returns with the board after the results fade.
   There is no STORE phase or BACK step; raid sim / meta UI are overlays and
@@ -216,16 +216,17 @@ living artifact and follow these rules:
 - **Heroes do not level up mid-raid.**
 - **Monsters and traps do not level** — no XP/veteran pips; sell either in BUILD
   for **50% of its base price** (rounded down, 1g floor: monster 20g → 10g,
-  60g → 30g; trap 20g → 10g, 40g → 20g) and buy a bigger body or change the
-  room's role. Equipped items are lost, eggs are not sellable, and trap re-arm
-  fees / spent uses are not refunded. Every placed monster **restores to 100% HP
-  next build phase**, downed or wounded (no perma-death).
+  60g → 30g; trap 25g → 12g, 50g → 25g, 45g → 22g) and buy a bigger body or
+  change the room's role. Equipped items are lost, eggs are not sellable, and
+  every trap is permanent/cooldown-gated with no uses or re-arm fees. Every
+  placed monster **restores to 100% HP next build phase**, downed or wounded
+  (no perma-death).
 - **No Rebirth/prestige loop.** A run ends at level 20 (win) or a wipe; **Souls**
   unlock options, never flat power.
 - **Breach majority = of the wave as spawned**, not survivors — killing heroes
   never tightens it, and exactly 50% is not a majority. The breach loss is
   **currently disabled in the build** (code kept commented). **L1–3 are the
-  onboarding window** (base hero stats, no scalar; start 120g; §6.2).
+  onboarding window** (base hero stats, no scalar; start 95g; §6.2).
 
 ## Build, combat & systems quick reference
 
@@ -249,11 +250,11 @@ living artifact and follow these rules:
   would cut the only Hoard/Key Room route or is the locked door. The right-hand
   sidebar has exactly **Monsters / Traps /
   Items / Souls** tabs on the BUILD board and hides during RAID/RESULTS. The
-  Monsters tab scrolls the full 12-monster roster cheapest-first as per-monster
+  Monsters tab scrolls the full 14-monster roster cheapest-first as per-monster
   rows with **Buy Monster** and **Buy Egg** buttons inline to the right of the
-  title and no visible hotkey badges: Dragon Whelp is Buy Egg only (unlocks at
-  level 12), and `min_level` disables other Buy Egg rows. Every row ends with a
-  stat footer (`ATK` / `HP` / `SPD` / `ROF` / `REGEN`) and the roster description
+  title and no visible hotkey badges: Dragon Whelp is Buy Egg only (open from
+  level 1), and `min_level` disables other Buy Egg rows (e.g. Golem at level 10).
+  Every row ends with a stat footer (`ATK` / `HP` / `SPD` / `ROF` / `REGEN`) and the roster description
   copy, with a **32px CC0 icon on the left**; trap/item/lock cards carry matching
   **32px CC0 icons right-justified** beside their price and subtitle. All sidebar
   icons are nearest-filtered and presentation-only. The monster roster scroll
@@ -282,8 +283,8 @@ living artifact and follow these rules:
   Hoard/Key Room path (or the locked door) draws a grey disabled button and never
   sells. Eggs draw no sell button, traps use their room id as the sale identity,
   corridor sales remove only the link and leave rooms open — an isolated room
-  keeps its old contents but refuses new placements, items, and re-arms until a
-  corridor reconnects it — and the affordance clears outside BUILD.
+  keeps its old contents but refuses new placements and items until a corridor
+  reconnects it — and the affordance clears outside BUILD.
   Items equip with **two clicks in either order**: click a placed monster (gold
   selection ring; its SELL button stays pinned) then an item card, or click the
   item card then that monster — both **buy + equip** on that exact token. A room
@@ -340,8 +341,8 @@ living artifact and follow these rules:
   theft/bounty use the hero's level. **L20 win:** downing the
   final boss enters `RUN_END` with reason `win`, the phase chip reads
   `VICTORY`, and no results fade runs; an escaped final boss leaves level 20
-  retryable. **Souls** are awarded on win or loss, carried across in-session
-  runs, and shown in the HUD chip (formula flagged).
+  retryable. **Souls** are awarded on win or loss (**21** on win, **level − 1**
+  on loss), carried across in-session runs, and shown in the HUD chip.
 - **Results → BUILD:** when the raid ends, the results screen holds for **1 s**,
   a full-screen black overlay fades in over **2 s**, then the same board and
   four-tab sidebar fade back in over **0.4 s** with START NEXT WAVE armed (no
@@ -472,12 +473,14 @@ living artifact and follow these rules:
 - **Souls spend (M7/options only):** `data/souls.json` defines four first-pass
   unlocks — **Boulder 8 Souls**, **Gas Vent 10 Souls**, **Wraith 16 Souls**,
   **Mimic 18 Souls**
-  (rows/costs flagged). `GameState.soul_vault` survives `new_run()`;
-  `buy_soul_unlock()` spends Souls in BUILD without touching gold or
-  stats. `BuildSystem` gates only direct monster/trap purchases; Buy Egg and egg
-  hatches are never gated. The SOULS tab shows the `SEED · <n>` COPY card and the
-  last-run outcome/award, and gated stock cards read their Souls unlock price in
-  purple until bought.
+  (rows/costs flagged). There is **no disk save**: Souls and vault state are
+  process-local and reset on app restart, but `GameState.soul_vault` survives
+  `new_run()`; `buy_soul_unlock()` spends Souls in BUILD only after the vault
+  accepts the exact option, without touching gold or stats, and a missing/stale
+  vault fails closed. `BuildSystem` gates only direct monster/trap purchases;
+  Buy Egg and egg hatches are never gated. The SOULS tab shows the
+  `SEED · <n>` COPY card and the last-run outcome/award, and gated stock cards
+  read their Souls unlock price in purple until bought.
 - **Ultimate:** the first hero entry into a room with a living monster opens a
   **4 s ready window**; a beveled **ULT! button flashes gold/white** over the
   room. Space/click holds the **fully opaque** colour-coded ring still for a
@@ -523,20 +526,21 @@ living artifact and follow these rules:
 ## Economy / balance quick reference
 
 All prices live in §6.1 (`data/economy.json` in the plan). Key numbers:
-start **120g**, corridor **15g** (fixed; one specific gap between adjacent rooms
+start **95g**, corridor **15g** (fixed; one specific gap between adjacent rooms
 — the only board purchase, since room slots already exist; the starting
 top-row/right-column L is free), lock+key **60g**, monsters
-**10–400g** (wide ladder = late-game sink), items **20–45g per copy** (no
+**10–800g** (wide ladder = late-game sink), items **20–45g per copy** (no
 purchase cap, 1 per monster), **monster sell = 50% of roster price**,
 **trap sell = 50% of base price**, and **corridor sell = 50% of its 15g price
 (7g)** (rounded down, 1g floor: Slime 20g → 10g, Skeleton 60g → 30g; Spike pit
-20g → 10g, Boulder 40g → 20g; corridor 15g → 7g; items lost, eggs refused, trap
-re-arm fees lost; corridor sales refused if they cut the only Hoard/Key Room
+25g → 12g, Boulder 50g → 25g, Gas vent 45g → 22g; corridor 15g → 7g; items
+lost, eggs refused; corridor sales refused if they cut the only Hoard/Key Room
 path or hit the locked door),
 **eggs = 50% of the monster** they hatch into (rounded, 1g floor: Slime egg 10g,
-Dragon Whelp egg 200g), incubating **1–2 completed raids** in a monster slot.
-Traps **20/20/40/35g**
-(spike/choke/boulder/gas). Kill bounty = `10g × hero level` through L7, then
+Dragon Whelp egg 400g), incubating **1–2 completed raids** in a monster slot.
+Traps **25/25/50/45g** (spike/choke/boulder/gas) and **160/125g** masterworks
+(Silent Maw/Skullsplitter); every trap is permanent and cooldown-gated with no
+uses or re-arm fees. Kill bounty = `10g × hero level` through L7, then
 `10g × 7 + 5g × (L − 7)` from L8 (**135g at L20**, flagged). Theft =
 `7g × hero level` per looting hero. Run = **20 levels**, bosses at
 **5/10/15/20**.
@@ -548,9 +552,8 @@ out); levels 1–2 were always exempt. Checks run when the raid ends, after
 same-raid bounty income. A loss enters `RUN_END` (no store fade). On **L20**, a
 **downed final boss** wins (`end_reason == "win"`, `VICTORY` chip, no store
 fade); an escaped final boss keeps level 20 retryable through the store. Both
-outcomes award **Souls** by the first-pass
-`levels_cleared + rooms_opened past the starting L + heroes_killed +
-monsters_fielded` formula (flagged), and `new_run()` carries the total forward.
+outcomes award **Souls** flat: **21** on a win, **level − 1** on a loss (floored
+at 0), and `new_run()` carries the total forward.
 **R** starts a fresh run with a new seed; passing an explicit non-negative seed
 still replays deterministically.
 

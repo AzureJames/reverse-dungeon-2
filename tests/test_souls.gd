@@ -4,6 +4,8 @@ extends SceneTree
 ## only the listed store rows, and GameState spends Souls without touching gold
 ## or any unit statline. Run: godot --headless --path . --script res://tests/test_souls.gd
 
+const DataDBScript = preload("res://scripts/autoload/data_db.gd")
+
 var _failures: int = 0
 
 
@@ -25,6 +27,7 @@ func _run() -> void:
 			push_error(str(message))
 
 	_test_data(data)
+	_test_duplicate_ref_validation()
 	_test_vault(data)
 	_test_purchase(data, state)
 	_finish()
@@ -57,6 +60,30 @@ func _test_data(data: Node) -> void:
 			ref_def = data.get_trap_def(def.ref_id)
 		_check(ref_def != null, "%s has a real store row" % unlock_id)
 	_check(data.get_soul_unlock("missing_unlock") == null, "an unknown unlock id is null")
+
+
+func _test_duplicate_ref_validation() -> void:
+	# Duplicate ids are already rejected; two ids for the same store row must be
+	# rejected too, or the last-wins HUD gate can disagree with the first-wins vault.
+	var probe := DataDBScript.new()
+	probe._errors.clear()
+	var table: Dictionary = {
+		"unlocks": [
+			{
+				"id": "unlock_probe_a", "kind": "trap", "ref_id": "boulder",
+				"name": "Boulder A", "cost": 8, "subtitle": "first row"
+			},
+			{
+				"id": "unlock_probe_b", "kind": "trap", "ref_id": "boulder",
+				"name": "Boulder B", "cost": 8, "subtitle": "duplicate row"
+			},
+		]
+	}
+	probe._validate_souls(table)
+	_check(probe.has_errors(), "a duplicate unlock ref fails validation")
+	_check(str(probe.get_errors()).contains("repeats unlock for"), "the error names the duplicate ref")
+	_check(probe.get_soul_unlock("unlock_probe_a") != null, "the first row is kept")
+	_check(probe.get_soul_unlock("unlock_probe_b") == null, "the duplicate row is skipped")
 
 
 func _test_vault(data: Node) -> void:
@@ -94,7 +121,7 @@ func _test_purchase(data: Node, state: Node) -> void:
 	_check(data.get_trap_def("boulder").damage == boulder_damage, "unlocks never change trap damage")
 
 	_check(state.build.place_trap(1, "boulder"), "an unlocked trap can be placed with gold")
-	_check(state.run.gold == gold_before - 40, "the unlocked trap still costs its gold price")
+	_check(state.run.gold == gold_before - 50, "the unlocked trap still costs its gold price")
 	_check(not state.build.place_monster(2, "wraith"), "a Souls-locked monster is refused")
 	_check("locked" in state.build.last_error, "the locked placement explains why")
 
@@ -103,8 +130,25 @@ func _test_purchase(data: Node, state: Node) -> void:
 	_check(state.run.souls == 1, "an unaffordable unlock does not spend Souls")
 	_check(not state.soul_vault.is_unlocked("unlock_wraith"), "the failed unlock stays closed")
 
+	# A vault that does not know the option must fail closed, not silently debit.
+	var live_vault = state.soul_vault
+	state.run.souls = 30
+	state.soul_vault = SoulVault.new({})
+	var before_stale: int = state.run.souls
+	_check(not state.buy_soul_unlock("unlock_gas_vent"), "a stale vault refuses the purchase")
+	_check(state.run.souls == before_stale, "a stale vault does not spend Souls")
+	state.soul_vault = live_vault
+	state.run.souls = 1
+
 	state.run.gold = 200
 	_check(state.soul_vault.unlock("unlock_wraith"), "the Wraith option opens in the vault")
+	# A missing vault in BuildSystem must match the HUD's locked presentation.
+	var live_build_vault = state.build.soul_vault
+	state.build.soul_vault = null
+	_check(state.build.can_place_monster(2, "wraith").contains("locked"), "a missing vault keeps gated stock locked")
+	_check(not state.build.place_monster(2, "wraith"), "a missing vault refuses gated placement")
+	_check(state.run.gold == 200, "a missing-vault refusal spends no gold")
+	state.build.soul_vault = live_build_vault
 	_check(state.build.place_monster(2, "wraith"), "an unlocked monster can be bought")
 	_check(
 		state.run.gold == 0,

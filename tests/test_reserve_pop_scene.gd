@@ -92,5 +92,5 @@ func _run() -> void:
 
 	_check(hud._selected_kind == hud.SELECT_NONE, "the pop selects no stock")
 	_check(state.phase == state.Phase.BUILD, "the pop leaves the phase alone")
-	_check(state.run.gold == 120, "the pop spends no gold")
+	_check(state.run.gold == 95, "the pop spends no gold")
 	_finish("Reserve card pop checks passed (delayed pop, no refresh/deploy re-pop, bounce restore).")

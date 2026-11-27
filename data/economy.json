@@ -4,16 +4,12 @@
   "costs": {
 	"corridor": 15,
 	"lock_and_key": 60,
-	"trap_spike_pit": 20,
-	"trap_choke_vent": 20,
-	"trap_boulder": 40,
-	"trap_gas_vent": 35,
-	"trap_silent_maw": 130,
-	"trap_skullsplitter": 100
-  },
-  "trap_rearm": {
-	"silent_maw": 10,
-	"skullsplitter": 15
+	"trap_spike_pit": 25,
+	"trap_choke_vent": 25,
+	"trap_boulder": 50,
+	"trap_gas_vent": 45,
+	"trap_silent_maw": 160,
+	"trap_skullsplitter": 125
   },
   "bounty_per_hero_level": 10,
   "bounty_reduced_from_level": 8,

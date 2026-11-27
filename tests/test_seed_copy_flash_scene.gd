@@ -72,4 +72,13 @@ func _run() -> void:
 	await create_timer(hud.SEED_COPY_FLASH_SECONDS + 0.1).timeout
 	await process_frame
 	_check(button.text == "COPY" and label.text == seed_text, "the button-triggered flash settles")
-	_finish("Seed copy flash checks passed (flash/restore, refresh guard, re-flash, button wiring).")
+
+	# A fresh run mid-flash restores the copied seed, not the newer run seed that
+	# the stale LAST RUN card would not describe.
+	var copied_seed_text: String = "SEED · %d" % state.run.run_seed
+	hud.flash_seed_copy()
+	state.new_run(state.run.run_seed + 777)
+	await create_timer(hud.SEED_COPY_FLASH_SECONDS + 0.1).timeout
+	await process_frame
+	_check(label.text == copied_seed_text, "a new run mid-flash keeps the copied seed on the card")
+	_finish("Seed copy flash checks passed (flash/restore, refresh guard, re-flash, button wiring, new run).")

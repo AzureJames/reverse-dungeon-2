@@ -38,6 +38,22 @@ func _run() -> void:
 	_check(label.text == "SOULS · 18", "the roll lands exactly on the new total")
 	_check(hud._souls_roll_tween == null, "the roll tween is cleared on finish")
 
+	# A refresh that repeats the already-banked target must not cut the roll
+	# short while the run-end beat is still on screen.
+	state._set_phase(state.Phase.RUN_END)
+	hud.set_souls(18)
+	hud.roll_souls(10, 18)
+	await create_timer(hud.SOULS_ROLL_SECONDS * 0.25).timeout
+	await process_frame
+	hud.set_souls(18)
+	_check(hud._souls_roll_tween != null and hud._souls_roll_tween.is_valid(), "a matching refresh keeps the roll alive")
+	var mid_after_refresh: int = _souls_shown(label.text)
+	_check(mid_after_refresh > 10 and mid_after_refresh < 18, "a matching refresh does not snap the plate")
+	await create_timer(hud.SOULS_ROLL_SECONDS + 0.1).timeout
+	await process_frame
+	_check(label.text == "SOULS · 18", "the preserved roll still lands on the total")
+	state._set_phase(state.Phase.BUILD)
+
 	# An explicit update cancels an in-flight roll and cannot be overwritten by it.
 	hud.roll_souls(18, 40)
 	hud.set_souls(25)

@@ -72,7 +72,7 @@ func _run() -> void:
 
 	_check(not data.has_errors(), "DataDB loads without errors")
 	var defs: Dictionary = data.get_monster_defs()
-	_check(defs.size() == 12, "the roster has 12 monsters")
+	_check(defs.size() == 14, "the roster has 14 monsters")
 	var roles: Dictionary = {}
 	for def_id in defs:
 		var def: MonsterDef = defs[def_id]
@@ -105,11 +105,14 @@ func _run() -> void:
 		)
 
 	_check(state.phase == state.Phase.BUILD, "the scene starts in build")
-	_check(state.run.gold == 120, "the run starts with 120g")
+	_check(state.run.gold == 95, "the run starts with 95g")
+	# The scene checks below exercise a multi-placement budget; top up after the
+	# start-gold assertion so the content assertions keep their original shape.
+	state.run.gold = 120
 	_check(hud.tab_buttons.size() == 4, "the sidebar has four store tabs")
 	_check(not hud.tab_buttons.has("eggs"), "there is no EGGS tab")
-	_check(hud.monster_buttons.size() == 12, "the sidebar lists the full roster")
-	_check(hud.monster_rows.size() == 12, "the sidebar has one row per monster")
+	_check(hud.monster_buttons.size() == 14, "the sidebar lists the full roster")
+	_check(hud.monster_rows.size() == 14, "the sidebar has one row per monster")
 	for def_id in defs:
 		_check(hud.monster_buttons.has(def_id), "the build UI has a %s Buy Monster button" % def_id)
 		_check(hud.monster_rows.has(def_id), "the build UI has a %s row" % def_id)

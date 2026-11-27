@@ -24,7 +24,6 @@ const HP_HEIGHT: float = 3.0
 const HP_OFFSET_Y: float = 8.0
 const TRAP_RADIUS: float = 7.0
 const TRAP_ARMED: Color = Color(0.92, 0.34, 0.22, 1.0)
-const TRAP_SPENT: Color = Color(0.42, 0.42, 0.46, 0.9)
 const TRAP_REVEALED: Color = Color(0.35, 0.92, 0.95, 1.0)
 const ITEM_GOLD: Color = Color(1.0, 0.84, 0.32, 1.0)
 const EGG_SHELL: Color = Color(0.94, 0.89, 0.74, 1.0)
@@ -936,13 +935,12 @@ func _draw_item_mark(position: Vector2, scale: float = 1.0) -> void:
 	draw_circle(position + Vector2(r - 1.0, -r + 1.0), 1.6 * scale, ITEM_GOLD)
 
 
-## A trap room shows one glyph: red while armed, grey when its masterwork uses
-## are spent, cyan once the party has revealed it. Unrevealed traps stay dim
-## during the raid so they read as silent.
+## A trap room shows one glyph: red while armed, cyan once the party has
+## revealed it. Unrevealed traps stay dim during the raid so they read as silent.
 func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 	var trap: TrapState = room.trap
 	var center: Vector2 = _trap_position(graph, room)
-	var color: Color = TRAP_SPENT if trap.is_exhausted() else TRAP_ARMED
+	var color: Color = TRAP_ARMED
 	if trap.revealed:
 		color = TRAP_REVEALED
 	elif GameState.phase == GameState.Phase.RAID:

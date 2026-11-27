@@ -480,7 +480,6 @@ func _build(graph: DungeonGraph, run: DungeonRun) -> BuildSystem:
 		_data.get_monster_defs(),
 		_data.get_trap_defs(),
 		_data.get_item_defs(),
-		_data.get_rearm_costs(),
 		_data.get_egg_defs()
 	)
 

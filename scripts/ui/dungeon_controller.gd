@@ -64,7 +64,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"low_hoard": [
 		"THE HOARD IS YOUR HEALTH",
-		"Heroes steal gold and then leave. At 0g the run ends, even at level 1."
+		"Heroes steal gold and then leave. If they get you under 0 gold, it's over."
 	],
 }
 
@@ -366,7 +366,7 @@ func _handle_click_at(mouse: Vector2) -> void:
 		HUD.SELECT_LOCK:
 			_set_status("Click a built corridor gap to place the lock + key.")
 		HUD.SELECT_TRAP:
-			_place_or_rearm_trap(room)
+			_place_trap(room)
 		HUD.SELECT_ITEM:
 			_equip_selected_item(room)
 		HUD.SELECT_EGG:
@@ -528,20 +528,11 @@ func _place_selected_reserve(room: RoomState) -> void:
 			)
 
 
-## Placing a spent masterwork card on its own room re-arms it instead of
-## stacking a second trap (one trap per room).
-func _place_or_rearm_trap(room: RoomState) -> void:
+## One trap per room; a picked trap card never stacks a second copy.
+func _place_trap(room: RoomState) -> void:
 	var def: TrapDef = DataDB.get_trap_def(selected_trap_id)
 	var trap_name: String = selected_trap_id if def == null else def.display_name
 	if room.trap != null and room.trap.def_id == selected_trap_id:
-		if room.trap.is_limited() and room.trap.uses_left < room.trap.def.uses_per_raid:
-			if not GameState.build.rearm_trap(room.id):
-				_set_status(GameState.build.last_error)
-				return
-			_set_status("%s re-armed in %s." % [trap_name, room.display_name()])
-			overlay.queue_redraw()
-			unit_view.queue_redraw()
-			return
 		_set_status("%s is already armed in %s." % [trap_name, room.display_name()])
 		return
 	if not GameState.build.place_trap(room.id, selected_trap_id):
@@ -1374,7 +1365,9 @@ func _on_raid_ended(summary: Dictionary) -> void:
 		var won: bool = GameState.end_reason == "win"
 		if award > 0:
 			hud.roll_souls(GameState.run.souls - award, GameState.run.souls)
-			hud.show_souls_award(award, won)
+		# Even a zero payout gets a confirmation card: an L1 loss still reports
+		# its outcome without making the Souls row look stale or skipped.
+		hud.show_souls_award(award, won)
 		if won:
 			hud.pulse_victory()
 			if vfx_layer != null and GameState.graph != null:

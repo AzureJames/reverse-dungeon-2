@@ -25,7 +25,7 @@ func _run() -> void:
 	# 1. Every roster monster maps to a real style with a shared shape primitive.
 	var roster: Dictionary = data.get_monster_defs()
 	var shapes: Array[String] = ["crescent", "wave", "fangs", "bolt", "spiral", "ring"]
-	_check(roster.size() == 12, "the roster has 12 monsters")
+	_check(roster.size() == 14, "the roster has 14 monsters")
 	_check(
 		UltimateFx.MONSTER_STYLES.size() == roster.size(),
 		"every monster has its own style map row"

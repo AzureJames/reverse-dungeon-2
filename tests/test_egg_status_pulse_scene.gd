@@ -72,5 +72,5 @@ func _run() -> void:
 
 	_check(hud._selected_kind == hud.SELECT_NONE, "the pulse selects no stock")
 	_check(state.phase == state.Phase.BUILD, "the pulse leaves the phase alone")
-	_check(state.run.gold == 120, "the pulse spends no gold")
+	_check(state.run.gold == 95, "the pulse spends no gold")
 	_finish("Incubation pip tick checks passed (swell/restore, no plain-count pulse, hatch wiring).")

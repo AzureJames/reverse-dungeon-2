@@ -140,9 +140,9 @@ func _test_waves() -> void:
 
 	var l10: Array[HeroState] = WaveSpawnerScript.spawn_for_level(10)
 	_check(l10.size() == 5, "L10 is a five-hero boss wave")
-	_check(l10[0].display_name == "Fighter Boss", "L10 promotes the fighter")
+	_check(l10[0].display_name == "Wizard Boss", "L10 promotes the wizard")
 	_check(
-		l10[0].max_hp == 99 and l10[0].attack == 11,
+		l10[0].max_hp == 40 and l10[0].attack == 22,
 		"the L10 boss takes the 10% early tier after its 2x/2x multipliers"
 	)
 	_check(_all_known_archetypes(l10) and TestHelpers.all_at_level(l10, 10), "L10 escorts are scaled draws")
@@ -159,10 +159,10 @@ func _test_waves() -> void:
 
 	var l20: Array[HeroState] = WaveSpawnerScript.spawn_for_level(20)
 	_check(l20.size() == 7, "L20 is the final seven-hero wave")
-	_check(l20[0].display_name == "Wizard Final Boss", "L20 ends on the wizard final boss")
+	_check(l20[0].display_name == "Fighter Final Boss", "L20 ends on the fighter final boss")
 	_check(
-		l20[0].max_hp == 95 and l20[0].attack == 53,
-		"the final boss takes the 75% tier after its 3x/3x multipliers"
+		l20[0].max_hp == 354 and l20[0].attack == 39,
+		"the final boss takes the 75% tier after its 4.5x/4.5x multipliers"
 	)
 	_check(
 		is_equal_approx(HeroStateScript.scale_for(20), 4.13),

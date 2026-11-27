@@ -53,11 +53,16 @@ func _run() -> void:
 	]
 	var egg_buttons: Dictionary = hud.monster_egg_buttons
 	var details: Dictionary = hud.monster_egg_details
+	var egg_defs: Dictionary = data.get_egg_defs()
 	_check(
-		egg_buttons.size() == 12 and details.size() == 12,
-		"all 12 roster rows have a Buy Egg button and hover detail"
+		egg_buttons.size() == 14 and details.size() == 14,
+		"all 14 roster rows have a Buy Egg button and hover detail"
 	)
 	for def_id in egg_buttons:
+		# Two late roster additions have no pool row yet, so they get a disabled
+		# button with "NO EGG ROW" copy instead of the fragile-egg warning.
+		if not egg_defs.has("%s_egg" % str(def_id)):
+			continue
 		var button: Button = egg_buttons[def_id]
 		var detail: Label = details[def_id]
 		_check(detail != null and not detail.visible, "%s detail starts collapsed" % def_id)

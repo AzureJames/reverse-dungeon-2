@@ -3,16 +3,13 @@ extends RefCounted
 
 ## One placed trap and its per-raid runtime (§9 PLAN.md).
 ##
-## The def is immutable data; [member uses_left] persists between raids for
-## masterworks so the store can sell a re-arm. Detection, cooldown, and the
-## active vent window reset when a raid starts.
+## The def is immutable data. Every trap is permanent and cooldown-gated;
+## detection clears when a raid ends, and cooldown/vent state resets at the
+## next raid start.
 
 var def: TrapDef = null
 var def_id: String = ""
 var room_id: int = -1
-
-## Masterwork uses left this run; zero is inert. Cheap traps stay unlimited.
-var uses_left: int = 0
 
 ## Shared party knowledge: one successful detect reveals it for everyone.
 var revealed: bool = false
@@ -36,41 +33,27 @@ func _init(p_def: TrapDef, p_room_id: int) -> void:
 		push_error("TrapState: missing TrapDef.")
 		return
 	def_id = def.id
-	uses_left = def.uses_per_raid
 
 
 func display_name() -> String:
 	return def_id.capitalize() if def == null else def.display_name
 
 
-func is_limited() -> bool:
-	return def != null and def.is_limited()
-
-
-func is_exhausted() -> bool:
-	return is_limited() and uses_left <= 0
-
-
 ## BUILD sell value: 50% of the trap's purchase price, rounded down, 1g floor.
-## Re-arm fees and spent masterwork uses are not refunded.
 func sell_refund() -> int:
 	if def == null or def.cost <= 0:
 		return 0
 	return EconomyRules.sell_refund(def.cost)
 
 
-func consume_use() -> void:
-	if is_limited() and uses_left > 0:
-		uses_left -= 1
-
-
-func rearm() -> void:
-	if def != null:
-		uses_left = def.uses_per_raid
-
-
-## Resets raid-only state; masterwork uses persist until the store re-arms.
+## Resets raid-only state; every trap is always armed between raids.
 func begin_raid() -> void:
 	revealed = false
 	cooldown_ticks = 0
 	active_ticks = 0
+
+
+## Clears shared party knowledge at raid end, so RESULTS/BUILD draw the trap
+## armed again and no reveal carries into the next raid.
+func end_raid() -> void:
+	revealed = false

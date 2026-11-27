@@ -5,8 +5,8 @@ extends RefCounted
 ##
 ## Two families share one shape: [code]single[/code] traps hit one hero for
 ## burst damage, [code]room[/code] traps poison every hero in the room for a
-## short damage-over-time window. Cheap traps are permanent but cooldown-gated;
-## masterworks carry [member uses_per_raid] and are re-armed between raids.
+## short damage-over-time window. Every trap is permanent and cooldown-gated;
+## masterworks are pricier room-defining rows, not consumables.
 
 const TARGET_SINGLE: String = "single"
 const TARGET_ROOM: String = "room"
@@ -29,15 +29,13 @@ var damage_percent: float = 0.0
 var dot_per_second: int = 0
 var duration_s: float = 0.0
 var cooldown_s: float = 1.0
-## Zero means a permanent trap (cheap tier). Masterworks consume uses.
-var uses_per_raid: int = 0
 var undetectable: bool = false
 var double_damage: bool = false
 var fog: bool = false
 var tier: String = TIER_CHEAP
 var trait_text: String = ""
 ## Purchase price from economy.json, filled by [DataDB]. Zero until attached.
-## Refunds use this base price rather than any re-arm fees.
+## Refunds use this base price.
 var cost: int = 0
 
 
@@ -52,7 +50,6 @@ static func from_dict(data: Dictionary) -> TrapDef:
 	trap.dot_per_second = int(data.get("dot_per_second", 0))
 	trap.duration_s = float(data.get("duration", 0.0))
 	trap.cooldown_s = float(data.get("cooldown", 1.0))
-	trap.uses_per_raid = int(data.get("uses_per_raid", 0))
 	trap.undetectable = bool(data.get("undetectable", false))
 	trap.double_damage = bool(data.get("double", false))
 	trap.fog = bool(data.get("fog", false))
@@ -67,10 +64,6 @@ func is_room_target() -> bool:
 
 func is_dot() -> bool:
 	return is_room_target() and dot_per_second > 0 and duration_s > 0.0
-
-
-func is_limited() -> bool:
-	return uses_per_raid > 0
 
 
 func duration_ticks() -> int:

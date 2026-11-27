@@ -29,7 +29,7 @@ func _run() -> void:
 	if state == null:
 		_finish()
 		return
-	_check(state.run.gold == 120, "run starts with 120g")
+	_check(state.run.gold == 95, "run starts with 95g")
 	_check(state.graph.rooms.size() == 12, "board has 12 rooms")
 	_check(state.graph.corridor_count() == 5, "starting L has five corridors")
 	for room_id in STARTING_ROOMS:
@@ -64,9 +64,9 @@ func _run() -> void:
 		scene.queue_free()
 		_finish()
 		return
-	_check(gold_label.text == "120g", "HUD shows the hoard")
+	_check(gold_label.text == "95g", "HUD shows the hoard")
 	_check(phase_label.text == "BUILD · 1", "the phase chip shows build and the level")
-	_check(hud.monster_buttons.size() == 12, "the sidebar lists the full roster")
+	_check(hud.monster_buttons.size() == 14, "the sidebar lists the full roster")
 	_check(help_label.text.strip_edges().is_empty(), "the help bar stays quiet in build")
 
 	controller.hovered_room = -1
@@ -74,19 +74,19 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.graph.get_room(3).unlocked, "click unlocks room 3 from its gap")
 	_check(state.graph.has_corridor(0, 3), "the clicked gap buys corridor 0-3")
-	_check(state.run.gold == 105, "click charges 15g")
+	_check(state.run.gold == 80, "click charges 15g")
 	_check("15g" in status_label.text, "status reports the corridor price")
 	_check("Room 4" in status_label.text, "status names the opened room")
-	_check(gold_label.text == "105g", "HUD follows the hoard")
+	_check(gold_label.text == "80g", "HUD follows the hoard")
 
 	_check(not state.build.buy_corridor(0, 3), "an existing corridor cannot be bought again")
-	_check(state.run.gold == 105, "a repeat corridor purchase charges nothing")
+	_check(state.run.gold == 80, "a repeat corridor purchase charges nothing")
 
 	controller.hovered_room = 6
 	controller.hovered_edge = Vector2i(-1, -1)
 	controller._handle_click()
 	_check(not state.graph.get_room(6).unlocked, "a sealed-room click does not buy")
-	_check(state.run.gold == 105, "the sealed-room refusal costs nothing")
+	_check(state.run.gold == 80, "the sealed-room refusal costs nothing")
 	_check("gap" in status_label.text, "the HUD points at the gap")
 
 	controller.hovered_room = -1
@@ -94,10 +94,10 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.graph.get_room(4).unlocked, "click unlocks room 4 from room 5")
 	_check(state.graph.has_corridor(4, 5), "the clicked 4-5 gap is recorded")
-	_check(state.run.gold == 90, "second corridor charges 15g")
+	_check(state.run.gold == 65, "second corridor charges 15g")
 
 	hud.new_run_button.pressed.emit()
-	_check(state.run.gold == 120, "new run restores starting gold")
+	_check(state.run.gold == 95, "new run restores starting gold")
 	_check(not state.graph.get_room(3).unlocked, "new run resets the board")
 	_check(state.graph.corridor_count() == 5, "new run restores the starting L")
 

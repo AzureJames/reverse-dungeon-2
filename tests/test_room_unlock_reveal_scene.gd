@@ -39,7 +39,7 @@ func _run() -> void:
 	var before: int = vfx.get_child_count()
 	_check(state.build.buy_corridor(0, 3), "buy the 0-3 corridor that opens room 3")
 	_check(state.graph.get_room(3).unlocked, "room 3 is unlocked by the purchase")
-	_check(state.run.gold == 105, "the corridor still costs 15g")
+	_check(state.run.gold == 80, "the corridor still costs 15g")
 	_check(vfx.get_child_count() > before, "the unlock spawns a reveal effect")
 	_check(state.phase == state.Phase.BUILD, "the reveal leaves the phase alone")
 

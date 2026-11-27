@@ -200,7 +200,7 @@ func _run() -> void:
 		state.raid.step()
 		guard += 1
 	_check(state.phase == state.Phase.RESULTS, "the level-1 raid ends in results")
-	_check(state.run.gold == 106, "two peasants loot 14g by the end of the raid")
+	_check(state.run.gold == 81, "two peasants loot 14g by the end of the raid")
 	_check(theft_events.size() == 2, "both looting peasants emit a theft coin event")
 	for event in theft_events:
 		_check(int(event[0]) == 7, "the theft readout is 7g per level-1 hero")
@@ -245,7 +245,7 @@ func _run() -> void:
 		and "LEVEL 2" in hud.store_level_label.text,
 		"the sidebar names the next raid level"
 	)
-	_check(hud.gold_label.text == "106g", "the sidebar shows the live Hoard")
+	_check(hud.gold_label.text == "81g", "the sidebar shows the live Hoard")
 	_check(
 		controller.selected_kind == hud.SELECT_NONE
 		and hud.get("_selected_kind") == hud.SELECT_NONE,
@@ -284,11 +284,11 @@ func _run() -> void:
 	var buy_buttons: Dictionary = hud.monster_buttons
 	var egg_buttons: Dictionary = hud.monster_egg_buttons
 	_check(
-		monster_rows.size() == 12 and buy_buttons.size() == 12 and egg_buttons.size() == 12,
-		"the roster has 12 rows with a Buy Monster and Buy Egg button each"
+		monster_rows.size() == 14 and buy_buttons.size() == 14 and egg_buttons.size() == 14,
+		"the roster has 14 rows with a Buy Monster and Buy Egg button each"
 	)
 	_check(
-		monster_list != null and monster_list.get_child_count() == 16,
+		monster_list != null and monster_list.get_child_count() == 18,
 		"the Monsters tab carries the rows, egg status, hatched section and divider"
 	)
 	var reserve_header: Label = monster_list.get_node_or_null("ReserveHeader")
@@ -341,7 +341,7 @@ func _run() -> void:
 	# Every row ends with a footer: a 32px icon, then ATK/HP/SPD, ROF/REGEN, and
 	# the roster description copy.
 	var descriptions: Dictionary = hud.monster_descriptions
-	_check(descriptions.size() == 12, "every roster row has a description footer")
+	_check(descriptions.size() == 14, "every roster row has a description footer")
 	var slime_description: Label = descriptions.get("slime", null)
 	_check(
 		slime_description != null and slime_description.is_visible_in_tree(),
@@ -403,7 +403,7 @@ func _run() -> void:
 			missing_monster_icons.append(str(def_id))
 	_check(
 		missing_monster_icons.is_empty(),
-		"all 12 monsters have icons (missing: %s)" % ", ".join(missing_monster_icons)
+		"all 14 monsters have icons (missing: %s)" % ", ".join(missing_monster_icons)
 	)
 	for def_id in descriptions:
 		var footer: Label = descriptions[def_id]
@@ -476,25 +476,25 @@ func _run() -> void:
 	_check(whelp_buy.disabled, "Dragon Whelp has no direct Buy Monster")
 	_check(whelp_buy.get_node("Price").text == "EGG ONLY", "the whelp card reads EGG ONLY")
 	_check(whelp_egg != null and whelp_egg.text.begins_with("BUY EGG ·"), "the whelp has a Buy Egg button")
-	_check(whelp_egg.disabled, "the whelp egg is gated at level 2")
+	_check(not whelp_egg.disabled, "the whelp egg is open at level 2")
 
 	# Depth gates and Souls gates are independent: Souls locks direct stock only.
 	state.run.level = 1
 	controller._refresh()
 	_check(not egg_buttons["slime"].disabled, "cheap eggs are buyable at level 1")
 	_check(egg_buttons["zombie"].disabled, "a level-4 egg is gated at level 1")
-	_check(egg_buttons["dragon_whelp"].disabled, "the whelp egg is gated at level 1")
+	_check(not egg_buttons["dragon_whelp"].disabled, "the whelp egg is buyable at level 1")
 	state.run.level = 6
 	controller._refresh()
 	_check(buy_buttons["wraith"].disabled, "Souls still gate the wraith's direct buy")
 	_check(not egg_buttons["wraith"].disabled, "Souls do not gate the wraith egg")
 	state.run.level = 12
 	controller._refresh()
-	_check(not whelp_egg.disabled, "the whelp egg opens at level 12")
+	_check(not egg_buttons["golem"].disabled, "the level-10 golem egg stays open at level 12")
 	state.run.level = 2
 	controller._refresh()
-	_check(whelp_egg.disabled, "the whelp egg closes again at level 2")
-	_check(hud.gold_label.text == "106g", "the gate checks spend no gold")
+	_check(not whelp_egg.disabled, "the whelp egg stays open at level 2")
+	_check(hud.gold_label.text == "81g", "the gate checks spend no gold")
 
 	_check(monster_list.is_visible_in_tree(), "monsters are the default tab")
 	_check(trap_list != null and not trap_list.is_visible_in_tree(), "traps start hidden")
@@ -511,7 +511,13 @@ func _run() -> void:
 		_check(hud.lock_button != null and hud.lock_button.get_parent() == trap_list, "the lock card is here")
 		if spike_card != null:
 			var spike_price: Label = spike_card.get_node_or_null("Price")
-			_check(spike_price != null and spike_price.text == "20g", "the spike pit card shows 20g")
+			_check(spike_price != null and spike_price.text == "25g", "the spike pit card shows 25g")
+			var spike_subtitle: Label = spike_card.get_node_or_null("SubtitleClip/Subtitle")
+			_check(
+				spike_subtitle != null and "permanent" in spike_subtitle.text
+				and "re-arm" not in spike_subtitle.text,
+				"trap cards read permanent with no re-arm price or uses"
+			)
 		for stock_id in hud.trap_buttons:
 			_check_stock_icon(hud.trap_buttons[stock_id], hud, str(stock_id))
 		_check_stock_icon(hud.lock_button, hud, "lock")
@@ -537,7 +543,7 @@ func _run() -> void:
 	slime_buy.pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(1).monsters.size() == 1, "a build click places a slime")
-	_check(state.run.gold == 86, "the placement charges 20g")
+	_check(state.run.gold == 61, "the placement charges 20g")
 	_check("Slime placed" in status_label.text, "the HUD confirms the placement")
 
 	hud.action_button.pressed.emit()

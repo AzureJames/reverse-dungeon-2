@@ -6,9 +6,10 @@ extends RefCounted
 ##
 ## Detection is per hero on room entry: a successful roll reveals the trap to
 ## the whole party, and a revealed trap is stepped around locally (it never
-## reroutes the graph). Silent Maw ignores detection entirely. Cheap traps are
-## permanent but cooldown-gated; masterworks spend uses per raid and are
-## re-armed in the store. All randomness comes from the run seed.
+## reroutes the graph). Silent Maw ignores detection entirely. Shared reveals
+## clear at raid end; cooldown and vent windows reset at the next raid start.
+## Every trap is permanent and cooldown-gated; masterworks are just pricier
+## rows. All randomness comes from the run seed.
 
 signal trap_activated(room_id: int, trap_id: String)
 signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
@@ -38,7 +39,7 @@ func _init(p_modules: CombatModules = null) -> void:
 	modules = p_modules
 
 
-## Resets raid-only trap state. Masterwork uses persist between raids.
+## Resets raid-only trap state; every trap starts each raid armed.
 func begin_raid(p_graph: DungeonGraph, run_seed: int) -> void:
 	graph = p_graph
 	_rng.seed = run_seed + 0x7A11
@@ -57,6 +58,18 @@ func begin_raid(p_graph: DungeonGraph, run_seed: int) -> void:
 			room.trap.begin_raid()
 
 
+## Clears shared reveal state when the raid finishes (before RESULTS/RUN_END),
+## so views draw every trap armed again. Cooldowns and vent windows still clear
+## at the next [method begin_raid].
+func end_raid() -> void:
+	if graph == null:
+		return
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room != null and room.trap != null:
+			room.trap.end_raid()
+
+
 ## Rolls detection when a hero crosses a trap room's threshold, then either
 ## reveals the trap (local dodge) or activates it. Room vents also poison any
 ## hero that enters while the cloud is still active.
@@ -67,8 +80,6 @@ func on_hero_entered(hero: HeroState) -> void:
 	if room == null or room.trap == null:
 		return
 	var trap: TrapState = room.trap
-	if trap.is_exhausted():
-		return
 	if trap.revealed:
 		return
 	if trap.active_ticks > 0 and trap.def.is_dot():
@@ -128,7 +139,6 @@ func active_room_ids() -> Array[int]:
 func _activate(trap: TrapState, room: RoomState, hero: HeroState) -> void:
 	trap.trigger_count += 1
 	traps_triggered_total += 1
-	trap.consume_use()
 	trap.cooldown_ticks = trap.def.cooldown_ticks()
 	last_event = {
 		"type": "activated",

@@ -80,6 +80,7 @@ const MONSTER_ICON_FILES: Dictionary = {
 	"dragon_whelp": "S_Fire05.png",
 	"shaman": "W_Staff03.png",
 	"imp": "S_Shadow12.png",
+	"magician": "W_Book01.png",
 	"goblin_chief": "W_Fist003.png"
 }
 
@@ -306,6 +307,11 @@ var _hatched_header_has_base: bool = false
 var _egg_status_pulse_tween: Tween = null
 var _souls_roll_tween: Tween = null
 var _souls_roll_target: int = 0
+## The seed shown on the card, and the one captured when COPY starts flashing.
+## A fresh run mid-flash must not swap in a seed whose last-run card still shows
+## the previous run's outcome.
+var _seed_card_seed: int = 0
+var _seed_copy_seed: int = 0
 var _seed_copy_tween: Tween = null
 var _seed_copy_active: bool = false
 ## Results/transition tween handles and the ticker targets they animate toward.
@@ -459,7 +465,20 @@ func _stop_hoard_tween() -> void:
 
 
 func set_souls(souls: int) -> void:
-	_soul_balance = maxi(souls, 0)
+	var next_balance: int = maxi(souls, 0)
+	# A refresh during the run-end roll already knows the banked total; snapping
+	# it here would only cut the count-up short. Once the phase leaves RUN_END the
+	# roll is stale (a fresh run still carries the same total), so cancel it.
+	if (
+		GameState.phase == GameState.Phase.RUN_END
+		and _souls_roll_tween != null
+		and _souls_roll_tween.is_valid()
+		and next_balance == _soul_balance
+		and next_balance == _souls_roll_target
+	):
+		_refresh_soul_cards()
+		return
+	_soul_balance = next_balance
 	# An explicit update (a purchase, a fresh run) cancels any in-flight roll so
 	# a stale animation can never overwrite the real total.
 	if _souls_roll_tween != null and _souls_roll_tween.is_valid():
@@ -504,12 +523,11 @@ func set_soul_vault(
 ) -> void:
 	_soul_vault = vault
 	_soul_balance = maxi(souls, 0)
-	if soul_status_label != null:
-		soul_status_label.text = "SOULS · %d (spent permanently for this session)" % _soul_balance
+	_seed_card_seed = maxi(run_seed, 0)
 	if seed_card_label != null and not _seed_copy_active:
 		# While COPIED is showing, the flash owns the label; a routine refresh
 		# must not snap it back to the seed text mid-animation.
-		seed_card_label.text = "SEED · %d" % maxi(run_seed, 0)
+		seed_card_label.text = "SEED · %d" % _seed_card_seed
 	if last_run_label != null:
 		var outcome: String = "—"
 		if last_reason == "win":
@@ -532,6 +550,7 @@ func flash_seed_copy() -> void:
 		_seed_copy_tween.kill()
 	_seed_copy_tween = null
 	_seed_copy_active = true
+	_seed_copy_seed = _seed_card_seed
 	seed_copy_button.text = "COPIED"
 	seed_card_label.text = "COPIED"
 	seed_copy_button.modulate = SEED_COPY_FLASH_COLOR
@@ -548,10 +567,11 @@ func _finish_seed_copy_flash() -> void:
 	if seed_copy_button != null:
 		seed_copy_button.text = "COPY"
 		seed_copy_button.modulate = Color.WHITE
-	# The seed label is restored by the next refresh/set_soul_vault call; restore
-	# it here too so the card never lingers on COPIED outside a refresh.
+	# Restore the seed captured when COPY was pressed. A fresh run during the
+	# flash keeps its last-run card consistent instead of swapping in a seed the
+	# old outcome text does not describe; the next refresh updates both.
 	if seed_card_label != null:
-		seed_card_label.text = "SEED · %d" % maxi(GameState.run.run_seed, 0) if GameState.run != null else "SEED · 0"
+		seed_card_label.text = "SEED · %d" % _seed_copy_seed
 
 
 func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
@@ -1725,15 +1745,11 @@ func _build_trap_rows() -> void:
 			return a < b
 		return a_cost < b_cost
 	)
-	var rearm: Dictionary = DataDB.get_rearm_costs()
 	for trap_id in ids:
 		var def: TrapDef = defs[trap_id]
 		var price: int = DataDB.get_trap_price(trap_id)
 		var role_text: String = "room" if def.is_room_target() else "single"
-		var uses_text: String = "permanent" if not def.is_limited() else "%d/raid" % def.uses_per_raid
-		var subtitle: String = "%s · %s" % [role_text, uses_text]
-		if rearm.has(trap_id):
-			subtitle += " · re-arm %dg" % int(rearm[trap_id])
+		var subtitle: String = "%s · permanent" % role_text
 		var card: Button = _make_stock_card(
 			trap_id, def.display_name, "%dg" % price, subtitle + "\n" + def.trait_text, def.trait_text
 		)
@@ -2427,7 +2443,7 @@ func _clear_egg_status_pulse() -> void:
 		egg_status_label.scale = Vector2.ONE
 
 
-## Shared stock card: name top-left, price top-right, effect/uses below. Trap,
+## Shared stock card: name top-left, price top-right, effect/subtitle below. Trap,
 ## lock, and item cards reserve the far-right 32px for their CC0 icon; the Souls
 ## and reserve cards stay full-width because they have no icon mapping.
 func _make_stock_card(

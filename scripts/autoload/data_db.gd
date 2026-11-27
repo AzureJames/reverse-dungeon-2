@@ -20,7 +20,7 @@ const MONSTER_SPEEDS: PackedStringArray = ["slow", "med", "fast"]
 const REQUIRED_MONSTER_ROLES: PackedStringArray = ["tank", "glass_cannon", "healer"]
 const TRAP_FIELDS: PackedStringArray = [
 	"id", "name", "target", "trigger", "damage", "damage_percent",
-	"dot_per_second", "duration", "cooldown", "uses_per_raid", "undetectable",
+	"dot_per_second", "duration", "cooldown", "undetectable",
 	"double", "fog", "tier", "trait",
 ]
 const TRAP_TARGETS: PackedStringArray = [TrapDef.TARGET_SINGLE, TrapDef.TARGET_ROOM]
@@ -254,13 +254,6 @@ func _validate_economy(table: Dictionary) -> void:
 		return
 	for cost_id in REQUIRED_COSTS:
 		_require_number(costs, cost_id, "economy.costs")
-	var rearm: Variant = table.get("trap_rearm", null)
-	if rearm is Dictionary:
-		for trap_id in (rearm as Dictionary):
-			if not _is_number((rearm as Dictionary)[trap_id]):
-				_errors.append("DataDB: economy.trap_rearm.%s must be a number" % str(trap_id))
-	elif rearm != null:
-		_errors.append("DataDB: economy.trap_rearm must be an object")
 
 
 ## Builds typed [MonsterDef]s and enforces the mandatory role coverage (§5).
@@ -321,8 +314,8 @@ func _validate_monster_entry(entry: Dictionary, where: String) -> bool:
 	return valid
 
 
-## Builds typed [TrapDef]s. Cheap traps are permanent; masterworks must declare
-## uses per raid so the store can sell a re-arm.
+## Builds typed [TrapDef]s. Every trap is permanent and cooldown-gated;
+## masterworks are just pricier rows.
 func _validate_traps(table: Dictionary) -> void:
 	var entries: Variant = table.get("traps", null)
 	if entries is not Array:
@@ -347,12 +340,6 @@ func _validate_traps(table: Dictionary) -> void:
 			continue
 		seen_ids[trap_id] = true
 		_trap_defs[trap_id] = TrapDef.from_dict(entry)
-	for trap_id in _trap_defs:
-		var def: TrapDef = _trap_defs[trap_id]
-		if def.tier == TrapDef.TIER_MASTERWORK and not def.is_limited():
-			_errors.append("DataDB: masterwork trap '%s' needs uses_per_raid" % trap_id)
-		if def.tier == TrapDef.TIER_CHEAP and def.is_limited():
-			_errors.append("DataDB: cheap trap '%s' must not declare uses_per_raid" % trap_id)
 
 
 func _validate_trap_entry(entry: Dictionary, where: String) -> bool:
@@ -389,13 +376,6 @@ func _validate_trap_entry(entry: Dictionary, where: String) -> bool:
 			valid = false
 		if not _is_number(entry.get("duration", null)) or float(entry["duration"]) <= 0.0:
 			_errors.append("DataDB: %s.duration must be positive" % where)
-			valid = false
-	if entry.has("uses_per_raid"):
-		if not _is_number(entry.get("uses_per_raid", null)):
-			_errors.append("DataDB: %s.uses_per_raid must be a number" % where)
-			valid = false
-		elif int(entry["uses_per_raid"]) < 0:
-			_errors.append("DataDB: %s.uses_per_raid cannot be negative" % where)
 			valid = false
 	if not _require_optional_bools(entry, ["undetectable", "double", "fog"], where):
 		valid = false
@@ -521,6 +501,7 @@ func _validate_souls(table: Dictionary) -> void:
 		_errors.append("DataDB: souls.unlocks must be an array")
 		return
 	var seen_ids: Dictionary = {}
+	var seen_refs: Dictionary = {}
 	for index in (entries as Array).size():
 		var raw: Variant = entries[index]
 		var where: String = "souls.unlocks[%d]" % index
@@ -545,6 +526,11 @@ func _validate_souls(table: Dictionary) -> void:
 			if not _trap_defs.has(ref_id):
 				_errors.append("DataDB: %s.ref_id '%s' is not a trap" % [where, ref_id])
 				continue
+		var ref_key: String = "%s:%s" % [def.kind, ref_id]
+		if seen_refs.has(ref_key):
+			_errors.append("DataDB: %s repeats unlock for '%s'" % [where, ref_key])
+			continue
+		seen_refs[ref_key] = true
 		_soul_unlock_defs[unlock_id] = def
 
 
@@ -775,15 +761,6 @@ func get_trap_price(trap_id: String) -> int:
 		push_error("DataDB: economy.costs has no '%s'." % cost_id)
 		return -1
 	return int(costs[cost_id])
-
-
-## Re-arm prices keyed by masterwork trap id. Returns a copy.
-func get_rearm_costs() -> Dictionary:
-	var economy: Dictionary = _table("economy")
-	var rearm: Variant = economy.get("trap_rearm", {})
-	if rearm is not Dictionary:
-		return {}
-	return (rearm as Dictionary).duplicate(true)
 
 
 ## Item definitions keyed by id. Returns a copy of the dictionary; the defs

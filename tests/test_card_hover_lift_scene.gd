@@ -100,7 +100,7 @@ func _run() -> void:
 
 	_check(hud._selected_kind == hud.SELECT_NONE, "hovering cards selects no stock")
 	_check(state.phase == state.Phase.BUILD, "hovering cards leaves the phase alone")
-	_check(state.run.gold == 120, "hovering cards spends no gold")
+	_check(state.run.gold == 95, "hovering cards spends no gold")
 	_finish()
 
 

@@ -34,9 +34,8 @@ func _run() -> void:
 		"the restart button never steals keyboard focus from R"
 	)
 
-	# B: a loss with a zero Souls award still shows the button. This is why it is
-	# a HUD sibling instead of a child of the award card (which only flips when
-	# an award is paid).
+	# B: a loss with a zero Souls award still shows the button and a +0 award
+	# card. This is why the button is a HUD sibling instead of a child of the card.
 	_check(state.run.spend(state.run.gold - 10), "the hoard is set to 10g")
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the level-1 raid starts")
@@ -44,6 +43,8 @@ func _run() -> void:
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard ends the run")
 	_check(state.end_reason == "hoard_empty", "the run reports the empty hoard")
 	_check(int(state.last_souls_award) == 0, "this loss pays no Souls")
+	_check(hud.award_panel.visible, "a zero-payout loss still confirms the award")
+	_check(hud.award_label.text == "RUN OVER · +0 SOULS", "the zero award card reads +0 SOULS")
 	_check(restart.visible, "the restart button appears on a loss with no award")
 	var sidebar: Control = hud.get_node_or_null("Sidebar")
 	_check(sidebar != null and not sidebar.is_visible_in_tree(), "the sidebar stays hidden on RUN_END")
@@ -54,7 +55,7 @@ func _run() -> void:
 	var old_seed: int = state.run.run_seed
 	restart.pressed.emit()
 	_check(state.phase == state.Phase.BUILD, "the restart returns to BUILD")
-	_check(state.run.gold == 120, "the restart restores starting gold")
+	_check(state.run.gold == 95, "the restart restores starting gold")
 	_check(state.graph.corridor_count() == 5, "the restart restores the starting L")
 	_check(state.run.run_seed != old_seed, "the restart rolls a fresh seed")
 	_check(not restart.visible, "the restart button hides again on the build board")

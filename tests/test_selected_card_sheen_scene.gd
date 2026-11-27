@@ -89,7 +89,7 @@ func _run() -> void:
 
 	_check(hud._selected_kind == hud.SELECT_EGG, "the sheen follows selection without changing it")
 	_check(state.phase == state.Phase.BUILD, "the sheen leaves the phase alone")
-	_check(state.run.gold == 120, "the sheen spends no gold")
+	_check(state.run.gold == 95, "the sheen spends no gold")
 	_finish()
 
 

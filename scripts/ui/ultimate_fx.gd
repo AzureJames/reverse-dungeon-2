@@ -40,6 +40,8 @@ const MONSTER_STYLES: Dictionary = {
 	"dragon_whelp": "flame",
 	"shaman": "arcane",
 	"imp": "ember",
+	"goblin_chief": "cleave",
+	"magician": "arcane",
 }
 
 ## Drawing recipe per style. `shape` selects one of the shared primitives in

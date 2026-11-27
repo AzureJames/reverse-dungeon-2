@@ -12,7 +12,6 @@ const KIND_LOCK: String = "lock"
 const KIND_MONSTER: String = "monster"
 const KIND_TRAP: String = "trap"
 const KIND_ITEM: String = "item"
-const KIND_REARM: String = "rearm"
 const KIND_EGG: String = "egg"
 
 signal room_unlocked(room_id: int)
@@ -33,8 +32,8 @@ var monster_defs: Dictionary
 var trap_defs: Dictionary
 var item_defs: Dictionary
 var egg_defs: Dictionary
-var rearm_costs: Dictionary
-## Optional session-wide Souls unlocks. Systems built without a vault skip gating.
+## Optional session-wide Souls unlocks. A missing vault still fails closed for
+## gated rows, matching the HUD, so no stock can bypass its Souls unlock.
 var soul_vault: SoulVault = null
 var last_error: String = ""
 
@@ -52,7 +51,6 @@ func _init(
 	p_monster_defs: Dictionary = {},
 	p_trap_defs: Dictionary = {},
 	p_item_defs: Dictionary = {},
-	p_rearm_costs: Dictionary = {},
 	p_egg_defs: Dictionary = {},
 	p_soul_vault: SoulVault = null
 ) -> void:
@@ -63,8 +61,32 @@ func _init(
 	trap_defs = p_trap_defs.duplicate()
 	item_defs = p_item_defs.duplicate()
 	egg_defs = p_egg_defs.duplicate()
-	rearm_costs = p_rearm_costs.duplicate(true)
 	soul_vault = p_soul_vault
+
+
+## True when a store row has a Souls option. Used only when no vault was injected:
+## the row stays locked instead of silently bypassing gating.
+func _has_soul_gate(kind: String, ref_id: String) -> bool:
+	# Look the autoload up at runtime: BuildSystem is preloaded by headless tests
+	# before autoload singletons are available as compile-time identifiers.
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return false
+	var db: Node = tree.root.get_node_or_null("DataDB")
+	if db == null:
+		return false
+	var defs: Dictionary = db.call("get_soul_unlocks")
+	for unlock_id in defs:
+		var unlock: SoulUnlockDef = defs[unlock_id] as SoulUnlockDef
+		if unlock != null and unlock.kind == kind and unlock.ref_id == ref_id:
+			return true
+	return false
+
+
+func _is_content_locked(kind: String, ref_id: String) -> bool:
+	if soul_vault == null:
+		return _has_soul_gate(kind, ref_id)
+	return not soul_vault.is_content_unlocked(kind, ref_id)
 
 
 ## Read-only legality checks for every BUILD mutator below. An empty string
@@ -125,7 +147,7 @@ func can_place_monster(room_id: int, def_id: String, report_data_errors: bool = 
 		return "That monster is not in the roster."
 	if def.egg_only:
 		return "%s is egg-only and cannot be bought directly." % def.display_name
-	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_MONSTER, def_id):
+	if _is_content_locked(KIND_MONSTER, def_id):
 		return "%s is locked — unlock it with Souls." % def.display_name
 	if run == null:
 		return "The hoard is not ready."
@@ -185,7 +207,7 @@ func can_place_trap(room_id: int, trap_id: String, report_data_errors: bool = fa
 		if report_data_errors:
 			push_error("BuildSystem: traps.json has no '%s'." % trap_id)
 		return "That trap is not in the stock."
-	if soul_vault != null and not soul_vault.is_content_unlocked(KIND_TRAP, trap_id):
+	if _is_content_locked(KIND_TRAP, trap_id):
 		return "%s is locked — unlock it with Souls." % def.display_name
 	var cost: int = _cost("trap_%s" % trap_id, report_data_errors)
 	if cost < 0:
@@ -220,30 +242,6 @@ func can_buy_item(monster_id: int, item_id: String, report_data_errors: bool = f
 	if not run.can_afford(def.price):
 		return "Need %dg for the %s; the hoard has %dg." % [
 			def.price, def.display_name, run.gold
-		]
-	return ""
-
-
-func can_rearm_trap(room_id: int, report_data_errors: bool = false) -> String:
-	var room: RoomState = graph.get_room(room_id) if graph != null else null
-	if room == null or room.trap == null:
-		return "There is no trap to re-arm there."
-	var link_error: String = RoomValidator.connection_error(graph, room_id)
-	if not link_error.is_empty():
-		return link_error
-	var trap: TrapState = room.trap
-	if not trap.is_limited():
-		return "%s is permanent and never needs re-arming." % trap.display_name()
-	if trap.uses_left >= trap.def.uses_per_raid:
-		return "%s is already fully armed." % trap.display_name()
-	var cost: int = _rearm_cost(trap.def_id, report_data_errors)
-	if cost < 0:
-		return "The %s re-arm price is missing." % trap.display_name()
-	if run == null:
-		return "The hoard is not ready."
-	if not run.can_afford(cost):
-		return "Need %dg to re-arm the %s; the hoard has %dg." % [
-			cost, trap.display_name(), run.gold
 		]
 	return ""
 
@@ -367,7 +365,7 @@ func place_monster(room_id: int, def_id: String) -> bool:
 
 ## Sells one placed monster during BUILD and refunds half its roster price.
 ## Free upgrades (items) are lost with the monster; eggs cannot be sold. The
-## historical `monsters_spawned` Souls counter is not rewound by a refund.
+## run's `monsters_spawned` harness total is not rewound by a refund.
 func sell_monster(monster_id: int) -> bool:
 	last_error = can_sell_monster(monster_id)
 	if not last_error.is_empty():
@@ -476,7 +474,8 @@ func find_reserve(monster_id: int) -> MonsterState:
 
 
 ## Places one trap in a connected, unlocked, non-fixed room with no other content. The
-## room holds one trap for the rest of the run; detection is per raid (§9).
+## room holds one trap for the rest of the run; detection is per raid and clears at
+## raid end (§9).
 func place_trap(room_id: int, trap_id: String) -> bool:
 	last_error = can_place_trap(room_id, trap_id, true)
 	if not last_error.is_empty():
@@ -513,25 +512,9 @@ func buy_item(monster_id: int, item_id: String) -> bool:
 	return true
 
 
-## Re-arms a spent masterwork between raids. Cheap traps never need this.
-func rearm_trap(room_id: int) -> bool:
-	last_error = can_rearm_trap(room_id, true)
-	if not last_error.is_empty():
-		return false
-	var room: RoomState = graph.get_room(room_id)
-	var trap: TrapState = room.trap
-	var cost: int = _rearm_cost(trap.def_id)
-	if not run.spend(cost):
-		last_error = "The hoard cannot cover the %dg re-arm." % cost
-		return false
-	trap.rearm()
-	purchase_made.emit(KIND_REARM, room_id, cost)
-	return true
-
-
 ## Sells the room's trap during BUILD and refunds half its purchase price. One
-## trap per room, so the room id is the sale identity. Re-arm fees and spent
-## masterwork uses are not refunded; the refund uses the base trap price.
+## trap per room, so the room id is the sale identity. The refund uses the base
+## trap price; every trap is permanent, so there are no fees or uses to restore.
 func sell_trap(room_id: int) -> bool:
 	last_error = can_sell_trap(room_id)
 	if not last_error.is_empty():
@@ -617,14 +600,6 @@ func _reserve_index(monster_id: int) -> int:
 		if monster != null and monster.instance_id == monster_id:
 			return index
 	return -1
-
-
-func _rearm_cost(trap_id: String, report_data_errors: bool = true) -> int:
-	if not rearm_costs.has(trap_id):
-		if report_data_errors:
-			push_error("BuildSystem: economy.trap_rearm has no '%s' cost." % trap_id)
-		return -1
-	return int(rearm_costs[trap_id])
 
 
 ## Finds a placed monster by instance id. Returns {monster, room} or {}.

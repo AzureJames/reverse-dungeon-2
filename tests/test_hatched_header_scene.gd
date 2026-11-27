@@ -106,5 +106,5 @@ func _run() -> void:
 
 	_check(hud._selected_kind == hud.SELECT_NONE, "the entrance selects no stock")
 	_check(state.phase == state.Phase.BUILD, "the entrance leaves the phase alone")
-	_check(state.run.gold == 120, "the entrance spends no gold")
+	_check(state.run.gold == 95, "the entrance spends no gold")
 	_finish("Hatched header entrance checks passed (delayed drop, settle, no re-arm, clean hide, re-arm).")

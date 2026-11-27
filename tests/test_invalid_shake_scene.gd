@@ -53,7 +53,9 @@ func _run() -> void:
 	overlay._process(total + 0.05)
 	_check(overlay._shake_room_id == -1, "the shake clears after its window")
 
-	# Trap-XOR also refuses a monster and shakes that room.
+	# Trap-XOR also refuses a monster and shakes that room. Top up after the four
+	# slimes drained the 95g start so the 25g trap is affordable here.
+	state.run.gold = 50
 	var trap_room: RoomState = state.graph.get_room(2)
 	_check(state.build.place_trap(2, "spike_pit"), "place a trap in room 2")
 	_check(trap_room.monsters.is_empty(), "the trap room holds no monsters")

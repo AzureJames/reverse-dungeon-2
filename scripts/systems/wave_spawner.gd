@@ -35,11 +35,11 @@ const PARTY_SIZES: Dictionary = {
 
 ## Bosses on 10/15/20; L5 is scripted above. Bosses replace the level scalar.
 const BOSSES: Dictionary = {
-	10: {"id": HeroState.FIGHTER, "hp_multiplier": 2.0, "attack_multiplier": 2.0},
+	10: {"id": HeroState.WIZARD, "hp_multiplier": 2.0, "attack_multiplier": 2.0},
 	15: {"id": HeroState.DWARF, "hp_multiplier": 4.0, "attack_multiplier": 1.0},
 	20: {
-		"id": HeroState.WIZARD, "hp_multiplier": 3.0,
-		"attack_multiplier": 3.0, "title": "Wizard Final Boss",
+		"id": HeroState.FIGHTER, "hp_multiplier": 4.5,
+		"attack_multiplier": 4.5, "title": "Fighter Final Boss",
 	},
 }
 

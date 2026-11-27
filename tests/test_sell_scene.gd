@@ -58,9 +58,9 @@ func _run() -> void:
 	var spike_probe: TrapState = TrapState.new(data.get_trap_def("spike_pit"), 0)
 	var boulder_probe: TrapState = TrapState.new(data.get_trap_def("boulder"), 0)
 	var gas_probe: TrapState = TrapState.new(data.get_trap_def("gas_vent"), 0)
-	_check(spike_probe.sell_refund() == 10, "a 20g spike pit refunds 10g")
-	_check(boulder_probe.sell_refund() == 20, "a 40g boulder refunds 20g")
-	_check(gas_probe.sell_refund() == 17, "a 35g gas vent refunds 17g")
+	_check(spike_probe.sell_refund() == 12, "a 25g spike pit refunds 12g")
+	_check(boulder_probe.sell_refund() == 25, "a 50g boulder refunds 25g")
+	_check(gas_probe.sell_refund() == 22, "a 45g gas vent refunds 22g")
 
 	var sold: Array = []
 	var refunded: Array = []
@@ -84,7 +84,7 @@ func _run() -> void:
 	_check(state.build.corridor_sell_refund() == 7, "a 15g corridor refunds 7g")
 	var short_edge := Vector2i(4, 5)
 	_check(state.build.buy_corridor(4, 5), "buy the 4-5 shortcut for the corridor test")
-	_check(state.run.gold == 105, "the shortcut costs 15g")
+	_check(state.run.gold == 80, "the shortcut costs 15g")
 	var short_gap: Vector2 = state.graph.edge_rect_px(4, 5).get_center()
 	_check(unit_view.corridor_at_position(short_gap) == short_edge, "the built gap is hit-testable")
 	controller._update_hover_at(short_gap)
@@ -99,7 +99,7 @@ func _run() -> void:
 	)
 	_check(short_button.get_center().y < short_gap.y, "the corridor button floats above the gap")
 	_check(
-		state.graph.has_corridor(4, 5) and state.run.gold == 105,
+		state.graph.has_corridor(4, 5) and state.run.gold == 80,
 		"hovering only shows the corridor button"
 	)
 	controller._handle_click_at(short_gap)
@@ -116,7 +116,7 @@ func _run() -> void:
 	)
 	controller._handle_click_at(short_button.get_center())
 	_check(not state.graph.has_corridor(4, 5), "clicking the button removes the corridor")
-	_check(state.run.gold == 112, "the hoard gains the 7g corridor refund")
+	_check(state.run.gold == 87, "the hoard gains the 7g corridor refund")
 	_check("+7g" in hud.status_label.text, "the status confirms the corridor refund")
 	_check(not unit_view.has_sell_button(), "the corridor button clears once the gap is bare")
 	_check(
@@ -129,7 +129,7 @@ func _run() -> void:
 	)
 	_check(refunded[-1] == ["corridor", 4, 7], "purchase_refunded reports the corridor sale")
 	_check(not state.build.sell_corridor(4, 5), "a sold corridor cannot be sold twice")
-	_check(state.run.gold == 112, "the failed corridor resale pays nothing")
+	_check(state.run.gold == 87, "the failed corridor resale pays nothing")
 
 	# A starting cut edge still draws a button, but it is disabled and inert.
 	var cut_edge := Vector2i(0, 1)
@@ -174,7 +174,7 @@ func _run() -> void:
 	controller._update_hover_at(room_center)
 	controller._handle_click_at(room_center)
 	_check(room.monsters.size() == 1, "a skeleton is placed in room 1")
-	_check(state.run.gold == 60, "the skeleton costs 60g")
+	_check(state.run.gold == 35, "the skeleton costs 60g")
 	if room.monsters.is_empty():
 		_finish()
 		return
@@ -192,7 +192,7 @@ func _run() -> void:
 	_check(button.size.x > 0.0 and button.size.y > 0.0, "the sell button has a hitbox")
 	_check(button.get_center().y < token.y, "the button floats above the token")
 	_check(
-		room.monsters.size() == 1 and state.run.gold == 60,
+		room.monsters.size() == 1 and state.run.gold == 35,
 		"hovering only shows the button; it does not sell"
 	)
 
@@ -200,7 +200,7 @@ func _run() -> void:
 	_check(unit_view.pinned_monster_id == monster_id, "clicking the token pins the button")
 	_check("SELL 30g" in hud.status_label.text, "the status quotes the pinned sell price")
 	_check(
-		room.monsters.size() == 1 and state.run.gold == 60,
+		room.monsters.size() == 1 and state.run.gold == 35,
 		"clicking the token pins; it does not sell yet"
 	)
 
@@ -210,8 +210,8 @@ func _run() -> void:
 	_check(unit_view.sell_button_at_position(button_center) == monster_id, "the button is clicked")
 	controller._handle_click_at(button_center)
 	_check(room.monsters.is_empty(), "clicking the button removes the monster")
-	_check(state.run.gold == 90, "the hoard gains the 30g refund")
-	_check(hud.gold_label.text == "90g", "the HUD shows the refund")
+	_check(state.run.gold == 65, "the hoard gains the 30g refund")
+	_check(hud.gold_label.text == "65g", "the HUD shows the refund")
 	_check("+30g" in hud.status_label.text, "the status confirms the refund")
 	_check(not unit_view.has_sell_button(), "the button clears once the token is gone")
 	_check(unit_view.pinned_monster_id == -1, "the pin clears after a sale")
@@ -221,9 +221,11 @@ func _run() -> void:
 		"purchase_refunded fires once"
 	)
 	_check(not state.build.sell_monster(monster_id), "a sold monster cannot be sold twice")
-	_check(state.run.gold == 90, "the failed resale pays nothing")
+	_check(state.run.gold == 65, "the failed resale pays nothing")
 
 	# Items are lost with the body: the refund stays at the base roster price.
+	# Top up so both the 60g skeleton and its 30g whetstone fit the 95g start.
+	state.run.gold = 90
 	controller.select_stock("monster", "skeleton")
 	var equipped_room: RoomState = state.graph.get_room(2)
 	var equipped_center: Vector2 = state.graph.room_center_px(2)
@@ -247,8 +249,8 @@ func _run() -> void:
 	_check(state.run.gold == gold_after_place - 30 + 30, "the item is lost; only 30g comes back")
 	_check(sold.size() == 2 and sold[1][2] == 30, "the equipped sale still refunds 30g")
 
-	# The §5 roster is expensive; top up so the egg and trap checks stay funded.
-	state.run.gold = 60
+	# The §5 roster is expensive; top up so the egg and both trap checks stay funded.
+	state.run.gold = 85
 
 	# Eggs use monster slots but are not monsters and have no sell affordance.
 	controller.select_stock("monster", "slime")
@@ -288,7 +290,7 @@ func _run() -> void:
 	controller._update_hover_at(trap_room_center)
 	controller._handle_click_at(trap_room_center)
 	_check(trap_room.trap != null, "a spike pit is placed in room 8")
-	_check(state.run.gold == gold_before_trap - 20, "the spike pit costs 20g")
+	_check(state.run.gold == gold_before_trap - 25, "the spike pit costs 25g")
 	if trap_room.trap == null:
 		_finish()
 		return
@@ -300,7 +302,7 @@ func _run() -> void:
 	controller._update_hover_at(trap_spot)
 	_check(unit_view.has_sell_button(), "hovering the trap arms the sell button")
 	_check(unit_view.active_sell_trap_room() == 8, "the hovered trap owns it")
-	_check(unit_view.trap_sell_refund(8) == 10, "the trap button quotes a 10g refund")
+	_check(unit_view.trap_sell_refund(8) == 12, "the trap button quotes a 12g refund")
 	var trap_button: Rect2 = unit_view.trap_sell_button_rect(8)
 	_check(
 		trap_button.size.x > 0.0 and trap_button.size.y > 0.0,
@@ -308,13 +310,13 @@ func _run() -> void:
 	)
 	_check(trap_button.get_center().y < trap_spot.y, "the trap button floats above the glyph")
 	_check(
-		trap_room.trap != null and state.run.gold == gold_before_trap - 20,
+		trap_room.trap != null and state.run.gold == gold_before_trap - 25,
 		"hovering the trap only shows the button"
 	)
 
 	controller._handle_click_at(trap_spot)
 	_check(unit_view.pinned_trap_room == 8, "clicking the trap glyph pins the button")
-	_check("SELL 10g" in hud.status_label.text, "the status quotes the pinned trap price")
+	_check("SELL 12g" in hud.status_label.text, "the status quotes the pinned trap price")
 	controller._update_hover_at(trap_button.get_center())
 	_check(unit_view.active_sell_trap_room() == 8, "the pinned trap button survives the pointer move")
 	_check(
@@ -324,17 +326,17 @@ func _run() -> void:
 	var gold_before_trap_sale: int = state.run.gold
 	controller._handle_click_at(trap_button.get_center())
 	_check(trap_room.trap == null, "clicking the button removes the trap")
-	_check(state.run.gold == gold_before_trap_sale + 10, "the hoard gains the 10g trap refund")
-	_check("+10g" in hud.status_label.text, "the status confirms the trap refund")
+	_check(state.run.gold == gold_before_trap_sale + 12, "the hoard gains the 12g trap refund")
+	_check("+12g" in hud.status_label.text, "the status confirms the trap refund")
 	_check(not unit_view.has_sell_button(), "the trap button clears once the glyph is gone")
 	_check(unit_view.pinned_trap_room == -1, "the trap pin clears after a sale")
-	_check(traps_sold.size() == 1 and traps_sold[0] == [8, 10], "trap_sold fires once")
+	_check(traps_sold.size() == 1 and traps_sold[0] == [8, 12], "trap_sold fires once")
 	_check(
-		refunded[-1] == ["trap", 8, 10],
+		refunded[-1] == ["trap", 8, 12],
 		"purchase_refunded reports the trap sale"
 	)
 	_check(not state.build.sell_trap(8), "a room without a trap cannot be sold")
-	_check(state.run.gold == gold_before_trap_sale + 10, "the failed trap resale pays nothing")
+	_check(state.run.gold == gold_before_trap_sale + 12, "the failed trap resale pays nothing")
 
 	# Leave a trap in place to prove RAID hides and blocks the affordance.
 	controller.select_stock("trap", "choke_vent")

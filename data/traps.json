@@ -51,7 +51,6 @@
 	  "trigger": "step",
 	  "damage_percent": 0.5,
 	  "cooldown": 1.0,
-	  "uses_per_raid": 2,
 	  "undetectable": true,
 	  "tier": "masterwork",
 	  "trait": "Undetectable burst, 50% of max HP"
@@ -63,7 +62,6 @@
 	  "trigger": "threshold",
 	  "damage": 50,
 	  "cooldown": 2.0,
-	  "uses_per_raid": 3,
 	  "double": true,
 	  "tier": "masterwork",
 	  "trait": "Double-damage hit on one hero"

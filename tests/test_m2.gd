@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_roster_and_windows()
 	_test_placement_and_caps()
 	_test_trap_burst_flags()
+	_test_traps_reset_when_raid_ends()
 	_test_priority_pathfinding()
 	_test_monster_regen()
 	_test_combat_kills_hero()
@@ -225,16 +226,54 @@ func _test_trap_burst_flags() -> void:
 	_check(plain_traps.trap_damage_total == 20, "a plain burst deals its flat damage")
 
 	var double_def: TrapDef = _trap_def("skullsplitter")
+	_check(
+		not TestHelpers.has_property(double_def, "uses_per_raid"),
+		"masterwork defs have no uses-per-raid counter"
+	)
 	double_def.damage = 20
 	double_def.double_damage = true
-	graph.get_room(2).trap = TrapStateScript.new(double_def, 2)
+	var double_state: TrapState = TrapStateScript.new(double_def, 2)
+	_check(
+		not TestHelpers.has_property(double_state, "uses_left"),
+		"placed traps have no spent-use counter"
+	)
+	graph.get_room(2).trap = double_state
 	var double_hero := HeroStateScript.archetype(HeroStateScript.FIGHTER, 1)
 	double_hero.detect = 0.0
 	double_hero.room_id = 2
+	double_hero.max_hp = 1000
+	double_hero.hp = 1000
 	var double_traps = TrapSystemScript.new()
 	double_traps.begin_raid(graph, 1)
 	double_traps.on_hero_entered(double_hero)
 	_check(double_traps.trap_damage_total == 40, "Skullsplitter doubles the burst")
+	double_traps.begin_raid(graph, 2)
+	double_traps.on_hero_entered(double_hero)
+	_check(double_state.trigger_count == 2, "a permanent masterwork fires again next raid")
+	_check(double_traps.trap_damage_total == 40, "the next raid resets raid-only trap totals")
+
+
+func _test_traps_reset_when_raid_ends() -> void:
+	var graph = DungeonGraphScript.new()
+	graph.get_room(1).trap = TrapStateScript.new(_trap_def("spike_pit"), 1)
+	var run = DungeonRunScript.new(0, 200)
+	var hero := HeroStateScript.archetype(HeroStateScript.DWARF, 1)
+	hero.detect = 1.0
+	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), [hero])
+	_check(sim.start(), "the trap-reset raid starts")
+	hero.room_id = 1
+	sim.traps.on_hero_entered(hero)
+	var trap: TrapState = graph.get_room(1).trap
+	_check(trap.revealed, "a successful detect reveals the trap during the raid")
+	_check(int(sim.summary()["traps_revealed"]) == 1, "the reveal is counted for the raid")
+	hero.state = HeroState.State.EXIT
+	sim.step()
+	_check(sim.is_finished(), "the exit hero ends the raid")
+	_check(not trap.revealed, "the raid end clears shared trap detection")
+	_check(
+		int(sim.summary()["traps_revealed"]) == 1,
+		"the reveal count survives the reset"
+	)
 
 
 func _test_priority_pathfinding() -> void:

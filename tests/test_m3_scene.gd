@@ -86,7 +86,7 @@ func _run() -> void:
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "R returns to build")
 	_check(state.run.level == 1, "the new run starts at level 1")
-	_check(state.run.gold == 120, "the new run restores the hoard")
+	_check(state.run.gold == 95, "the new run restores the hoard")
 	_check(state.end_reason == "", "the run-end reason clears")
 
 	# C: levels 1-2 are safe from the (disabled) breach rule. Three level-2
@@ -97,7 +97,7 @@ func _run() -> void:
 	_check(state.raid != null and state.raid.heroes.size() == 3, "level 2 fields three peasants")
 	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RESULTS, "a level-2 majority escape is not lethal")
-	_check(state.run.gold == 78, "three level-2 peasants steal 42g")
+	_check(state.run.gold == 53, "three level-2 peasants steal 42g")
 	_check(int(state.last_raid_summary.get("escaped", 0)) == 3, "the whole wave escapes")
 	_check(ended_reasons == ["hoard_empty"], "the safe breach does not end the run")
 	controller._advance_results_exit(3.0)
@@ -115,7 +115,7 @@ func _run() -> void:
 	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RESULTS, "a level-3 majority escape is not lethal now")
 	_check(state.end_reason == "", "the disabled breach never sets a run-end reason")
-	_check(state.run.gold == 78, "the two level-3 heroes steal 42g")
+	_check(state.run.gold == 53, "the two level-3 heroes steal 42g")
 	_check(
 		int(state.last_raid_summary.get("escaped", 0)) == 2,
 		"both level-3 heroes escape"
@@ -127,7 +127,7 @@ func _run() -> void:
 
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "a fresh run can follow a majority escape")
-	_check(state.run.gold == 120 and state.run.level == 1, "the restart resets gold and level")
+	_check(state.run.gold == 95 and state.run.level == 1, "the restart resets gold and level")
 
 	_finish()
 

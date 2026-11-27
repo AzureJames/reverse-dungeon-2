@@ -113,7 +113,7 @@ func _run() -> void:
 	controller.hovered_room = 3
 	controller._handle_click()
 	_check(not state.graph.get_room(3).unlocked, "clicks cannot buy during a raid")
-	_check(state.run.gold == 120, "a blocked click costs nothing")
+	_check(state.run.gold == 95, "a blocked click costs nothing")
 	_check("ULT" in status_label.text, "the HUD explains why the raid click failed")
 
 	var guard: int = 0
@@ -126,8 +126,8 @@ func _run() -> void:
 		camera != null and is_equal_approx(camera.zoom.x, 1.2),
 		"results camera zooms back out"
 	)
-	_check(state.run.gold == 106, "both peasants steal 7g each")
-	_check(gold_label.text == "106g", "the HUD follows the stolen gold")
+	_check(state.run.gold == 81, "both peasants steal 7g each")
+	_check(gold_label.text == "81g", "the HUD follows the stolen gold")
 	_check(int(state.last_raid_summary.get("theft", -1)) == 14, "the summary records the theft")
 	_check("looted 14g" in status_label.text, "the status reports the theft")
 	_check("Space" not in help_label.text, "the help bar has no continue prompt")
@@ -173,7 +173,7 @@ func _run() -> void:
 		controller._process(0.1)
 		frames += 1
 	_check(state.phase == state.Phase.RESULTS, "the controller steps the raid at 30 Hz")
-	_check(state.run.gold == 64, "the second raid steals 14g per level-2 peasant")
+	_check(state.run.gold == 39, "the second raid steals 14g per level-2 peasant")
 	controller._advance_results_exit(3.0)
 	_check(state.phase == state.Phase.BUILD, "the second results screen returns directly to build")
 	_check(state.run.level == 3, "the run reaches level 3")
@@ -186,7 +186,7 @@ func _run() -> void:
 	_check(not state.last_error.is_empty(), "the refusal carries a reason")
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "a new run returns to build")
-	_check(state.run.gold == 120, "a new run restores the hoard")
+	_check(state.run.gold == 95, "a new run restores the hoard")
 	_check(state.run.level == 1, "a new run restarts at level 1")
 	_check(hud.phase_label.text == "BUILD · 1", "a new run restores the phase chip level")
 	_check(state.graph.corridor_count() == 5, "a new run restores the starting L")
@@ -196,7 +196,7 @@ func _run() -> void:
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "a new run cancels an active raid")
 	_check(state.raid == null, "cancelling clears the raid")
-	_check(state.run.gold == 120, "cancelling restores the hoard")
+	_check(state.run.gold == 95, "cancelling restores the hoard")
 
 	scene.queue_free()
 	_finish()

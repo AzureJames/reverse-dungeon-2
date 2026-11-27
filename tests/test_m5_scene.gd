@@ -99,7 +99,8 @@ func _run() -> void:
 	_check(not slime_egg_button.disabled, "cheap eggs are buyable at level 1")
 	_check(egg_buttons["zombie"].disabled, "a level-4 egg is gated at level 1")
 	_check(hud.monster_buttons["dragon_whelp"].disabled, "Dragon Whelp has no direct Buy Monster")
-	_check(egg_buttons["dragon_whelp"].disabled, "the whelp egg is gated at level 1")
+	_check(not egg_buttons["dragon_whelp"].disabled, "the whelp egg opens at level 1")
+	_check(egg_buttons["golem"].disabled, "the level-10 golem egg is gated at level 1")
 	_check(egg_status_label.text == "0 incubating · 0 reserve", "the tab starts empty")
 	_check(
 		not reserve_header.is_visible_in_tree()
@@ -114,12 +115,12 @@ func _run() -> void:
 	controller._refresh()
 	_check(hud.monster_buttons["wraith"].disabled, "Souls still gate the wraith's direct buy")
 	_check(not egg_buttons["wraith"].disabled, "Souls do not gate the wraith egg")
-	state.run.level = 12
+	state.run.level = 10
 	controller._refresh()
-	_check(not egg_buttons["dragon_whelp"].disabled, "the whelp egg opens at level 12")
+	_check(not egg_buttons["golem"].disabled, "the golem egg opens at level 10")
 	state.run.level = 1
 	controller._refresh()
-	_check(egg_buttons["dragon_whelp"].disabled, "the whelp egg closes again at level 1")
+	_check(egg_buttons["golem"].disabled, "the golem egg closes again at level 1")
 	_check(egg_buttons["wraith"].disabled, "the wraith egg closes again at level 1")
 	_check(state.run.gold == gold_before_gates, "the gate checks spend no gold")
 
@@ -291,6 +292,9 @@ func _run() -> void:
 	_check(state.phase == state.Phase.BUILD and state.run.level == 3, "the next wave is armed")
 	_check(state.build.reserve.size() == reserve_before, "the destroyed egg stays destroyed")
 
+	# The wipe-test buys one more egg after two raids; top up so the egg is the
+	# thing under test rather than the smaller 95g starting Hoard.
+	state.run.gold = 40
 	# A lost run never reaches the fade: its egg stays put until R wipes the run.
 	controller.hovered_room = 2
 	hud.monster_egg_buttons["slime"].pressed.emit()
@@ -315,7 +319,7 @@ func _run() -> void:
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "R starts a fresh run")
 	_check(state.run.level == 1, "the fresh run restarts at level 1")
-	_check(state.run.gold == 120, "the fresh run refills the hoard")
+	_check(state.run.gold == 95, "the fresh run refills the hoard")
 	_check(state.graph.get_room(2).eggs.is_empty(), "the fresh run drops unhatched eggs")
 	_check(state.build.reserve.is_empty(), "the fresh run drops the reserve")
 	_check(state.build.incubating_count() == 0, "the fresh run has nothing incubating")

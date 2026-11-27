@@ -72,10 +72,11 @@ func _test_egg_data(data) -> void:
 		_check(egg_state.is_alive(), "a fresh egg is alive")
 	_check(data.get_egg_def("slime_egg").price == 10, "a 20g slime egg costs 10g")
 	_check(data.get_egg_def("skeleton_egg").price == 30, "a 60g skeleton egg costs 30g")
-	_check(data.get_egg_def("dragon_whelp_egg").price == 200, "a 400g whelp egg costs 200g")
+	_check(data.get_egg_def("dragon_whelp_egg").price == 400, "an 800g whelp egg costs 400g")
 	_check(data.get_egg_def("slime_egg").raids_text() == "1 raid", "a one-raid egg reads singular")
 	_check(data.get_egg_def("zombie_egg").raids_text() == "2 raids", "a deep egg reads plural")
-	_check(data.get_egg_def("dragon_whelp_egg").min_level == 12, "the whelp egg waits for level 12")
+	_check(data.get_egg_def("dragon_whelp_egg").min_level == 1, "the whelp egg opens at level 1")
+	_check(data.get_egg_def("golem_egg").min_level == 10, "the golem egg waits for level 10")
 	_check(data.get_egg_def("zombie_egg").min_level == 4, "the zombie egg waits for level 4")
 	_check(data.get_egg_def("missing_egg") == null, "an unknown egg id returns null")
 
@@ -92,13 +93,13 @@ func _test_egg_data(data) -> void:
 	_check(not hurt.take_damage(5), "a destroyed egg cannot be damaged again")
 
 	# The offer/depth-roll machinery is gone; min_level gates direct Buy Egg only.
-	var parts: Array = _new_build(0, 1, 120)
+	var parts: Array = _new_build(0, 1, 200)
 	var build = parts[2]
 	_check(not TestHelpers.has_property(build, "egg_offer"), "BuildSystem has no egg_offer")
 	_check(not TestHelpers.has_property(build, "egg_offer_level"), "BuildSystem has no offer level")
 	_check(not build.has_method("refresh_egg_offer"), "the deterministic offer roll is gone")
 	_check(build.place_egg(1, "slime_egg"), "a level-1 egg is directly buyable")
-	_check(not build.place_egg(1, "dragon_whelp_egg"), "a level-12 egg is gated at level 1")
+	_check(not build.place_egg(1, "golem_egg"), "a level-10 egg is gated at level 1")
 	_check("not available at level 1" in build.last_error, "the depth gate explains itself")
 
 
@@ -164,8 +165,7 @@ func _test_egg_placement_and_slots() -> void:
 	var trap_run = DungeonRunScript.new(0, 120)
 	var trap_build = BuildSystemScript.new(
 		trap_graph, trap_run, _data.get_costs(), _data.get_monster_defs(),
-		_data.get_trap_defs(), _data.get_item_defs(), _data.get_rearm_costs(),
-		_data.get_egg_defs()
+		_data.get_trap_defs(), _data.get_item_defs(), _data.get_egg_defs()
 	)
 	_check(trap_build.place_trap(1, "spike_pit"), "the trap test arms a spike pit")
 	_check(not trap_build.place_egg(1, "slime_egg"), "a trap room rejects an egg")
@@ -180,8 +180,7 @@ func _test_egg_placement_and_slots() -> void:
 	var split_run = DungeonRunScript.new(0, 120)
 	var split_build = BuildSystemScript.new(
 		split_graph, split_run, _data.get_costs(), _data.get_monster_defs(),
-		_data.get_trap_defs(), _data.get_item_defs(), _data.get_rearm_costs(),
-		_data.get_egg_defs()
+		_data.get_trap_defs(), _data.get_item_defs(), _data.get_egg_defs()
 	)
 	_check(split_build.place_monster(1, "slime"), "the split test places a slime")
 	for index in 3:
@@ -276,8 +275,7 @@ func _test_egg_damage_and_no_credit() -> void:
 	var run = DungeonRunScript.new(11, 120)
 	var build = BuildSystemScript.new(
 		graph, run, _data.get_costs(), _data.get_monster_defs(),
-		_data.get_trap_defs(), _data.get_item_defs(), _data.get_rearm_costs(),
-		_data.get_egg_defs()
+		_data.get_trap_defs(), _data.get_item_defs(), _data.get_egg_defs()
 	)
 	_check(build.place_egg(1, "slime_egg"), "the combat test buys an egg")
 	var room: RoomState = graph.get_room(1)
@@ -338,7 +336,10 @@ func _test_game_state_cleanup_and_loss() -> void:
 	)
 	state.new_run(3)
 	_check(state.phase == state.Phase.BUILD, "the M5 run starts in build")
-	_check(state.run.gold == 120, "the M5 run starts with 120g")
+	_check(state.run.gold == 95, "the M5 run starts with 95g")
+	# Top up to the old test budget so the cleanup scenario can still field
+	# three guards and an egg without changing its content assertions.
+	state.run.gold = 120
 	_check(state.build.place_egg(1, "slime_egg"), "the run buys a level-1 egg")
 	_check(state.build.place_monster(5, "slime"), "a lone slime waits in room 5")
 	_check(state.build.place_monster(2, "bat"), "a bat waits in room 2")
@@ -409,7 +410,7 @@ func _test_game_state_cleanup_and_loss() -> void:
 	state.new_run(4)
 	_check(state.phase == state.Phase.BUILD, "a fresh run returns to build")
 	_check(state.run.level == 1, "a fresh run restarts at level 1")
-	_check(state.run.gold == 120, "a fresh run refills the hoard")
+	_check(state.run.gold == 95, "a fresh run refills the hoard")
 	_check(state.build.incubating_count() == 0, "a fresh run drops unhatched eggs")
 	_check(state.build.reserve.is_empty(), "a fresh run drops the reserve")
 	_check(not TestHelpers.has_property(state.build, "egg_offer"), "a fresh run has no offer card state")
@@ -426,7 +427,6 @@ func _new_build(run_seed: int, level: int, gold: int) -> Array:
 		_data.get_monster_defs(),
 		_data.get_trap_defs(),
 		_data.get_item_defs(),
-		_data.get_rearm_costs(),
 		_data.get_egg_defs()
 	)
 	return [graph, run, build]

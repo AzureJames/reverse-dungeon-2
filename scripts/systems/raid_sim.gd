@@ -916,4 +916,8 @@ func _check_finished() -> void:
 		if hero.state != HeroState.State.EXIT and hero.state != HeroState.State.DOWNED:
 			return
 	_finished = true
+	# Shared trap knowledge ends with the raid; the summary still reports how
+	# many reveals happened during it.
+	if traps != null:
+		traps.end_raid()
 	raid_finished.emit(summary())

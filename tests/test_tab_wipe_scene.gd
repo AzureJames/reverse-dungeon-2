@@ -87,7 +87,7 @@ func _run() -> void:
 	_check(_all_scrolls_opaque(hud), "the active tab stays fully visible")
 
 	_check(state.phase == state.Phase.BUILD, "the HUD wipe leaves the phase alone")
-	_check(state.run.gold == 120, "the HUD wipe spends no gold")
+	_check(state.run.gold == 95, "the HUD wipe spends no gold")
 	_finish()
 
 
