@@ -14,7 +14,8 @@ const SETTERS: Array[String] = [
 	"clear_stock_selection", "set_selected_monster", "set_selected_trap",
 	"set_selected_item", "set_selected_egg", "set_selected_reserve",
 	"set_selected_lock", "select_tab",
-	"set_souls_tab_visible", "is_souls_tab_visible",
+	"set_soul_layer_open", "open_soul_layer", "close_soul_layer",
+	"toggle_soul_layer", "is_soul_layer_open",
 	"set_hoard", "set_souls", "set_phase", "set_status", "set_help",
 	"show_results", "set_results_confirmed", "show_tutorial", "dismiss_tutorial",
 	"is_tutorial_visible", "pulse_hoard", "pulse_egg_status",
@@ -25,7 +26,8 @@ const NODE_FIELDS: Array[String] = [
 	"gold_label", "souls_label", "status_label", "help_label", "phase_label",
 	"monster_rows", "monster_buttons", "monster_egg_buttons", "monster_egg_details",
 	"trap_buttons", "item_buttons", "lock_button", "reserve_buttons",
-	"tab_buttons", "action_button", "egg_status_label", "debug_button",
+	"tab_buttons", "unlock_layer_button", "soul_list", "seed_card_label",
+	"seed_copy_button", "action_button", "egg_status_label", "debug_button",
 	"debug_endless_button", "results_prompt_label",
 ]
 
@@ -44,27 +46,34 @@ func _run() -> void:
 	for field_name in NODE_FIELDS:
 		_check(hud.get(field_name) != null, "HUD keeps node field %s" % field_name)
 
-	var souls_tab: Button = hud.tab_buttons[hud.TAB_SOULS]
-	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
-	_check(souls_tab != null and not souls_tab.visible, "the hidden Souls tab button is not drawn")
-	hud.call("select_tab", hud.TAB_SOULS)
+	_check(hud.tab_buttons.size() == 3, "the sidebar registers exactly three stock tabs")
 	_check(
-		str(hud.get("_tab")) == hud.TAB_MONSTERS and not hud._soul_scroll.visible,
-		"the hidden Souls id cannot be selected"
+		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
+		"the retired Souls tab constant is gone"
 	)
-	hud.call("set_souls_tab_visible", true)
-	_check(hud.is_souls_tab_visible() and souls_tab.visible, "the view flag reveals the Souls tab")
-	hud.call("select_tab", hud.TAB_SOULS)
+	var unlock_button: Button = hud.unlock_layer_button
+	_check(unlock_button != null and unlock_button.text == "UNLOCKS", "the drawer has its own button")
+	_check(not hud.is_soul_layer_open(), "the UNLOCKS layer starts closed")
 	_check(
-		str(hud.get("_tab")) == hud.TAB_SOULS and hud._soul_scroll.visible,
-		"the revealed Souls tab opens"
+		hud.soul_list != null and not hud.soul_list.is_visible_in_tree(),
+		"the vault list starts hidden"
 	)
-	hud.call("set_souls_tab_visible", false)
+	hud.call("open_soul_layer")
 	_check(
-		not souls_tab.visible and not hud._soul_scroll.visible
-			and str(hud.get("_tab")) == hud.TAB_MONSTERS,
-		"hiding the active Souls tab falls back to Monsters"
+		hud.is_soul_layer_open() and hud.soul_list.is_visible_in_tree()
+			and not hud._card_scroll.visible,
+		"opening the drawer shows unlocks instead of stock"
 	)
+	hud.call("select_tab", hud.TAB_TRAPS)
+	_check(
+		not hud.is_soul_layer_open() and hud._trap_scroll.visible
+			and not hud.soul_list.is_visible_in_tree(),
+		"a stock tab closes the drawer"
+	)
+	hud.call("toggle_soul_layer")
+	_check(hud.is_soul_layer_open(), "toggle opens a closed drawer")
+	hud.call("close_soul_layer")
+	_check(not hud.is_soul_layer_open(), "close leaves the drawer closed")
 
 	_check_selection(hud, "set_selected_monster", ["slime"], "monster", "_selected_monster_id", "slime")
 	_check_selection(hud, "set_selected_trap", ["spike_pit"], "trap", "_selected_trap_id", "spike_pit")

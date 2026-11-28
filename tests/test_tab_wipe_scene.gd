@@ -44,14 +44,11 @@ func _run() -> void:
 		"the wipe never eats tab clicks"
 	)
 	_check(wipe.z_index > 0, "the wipe draws above the stock cards")
-	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
-	hud.select_tab(hud.TAB_SOULS)
+	_check(not hud.is_soul_layer_open(), "the UNLOCKS layer starts closed")
 	_check(
-		hud._card_scroll.visible and not hud._soul_scroll.visible,
-		"the hidden Souls tab cannot be selected"
+		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
+		"there is no Souls tab to wipe"
 	)
-	hud.set_souls_tab_visible(true)
-	_check(hud.tab_buttons[hud.TAB_SOULS].visible, "the view flag reveals the Souls tab")
 
 	var start_left: float = wipe.offset_left
 	_check(
@@ -82,15 +79,15 @@ func _run() -> void:
 	hud.select_tab(hud.TAB_ITEMS)
 	_check(hud._trap_scroll.modulate.a == 1.0, "the interrupted tab is restored")
 	_check(hud._items_scroll.modulate.a < 1.0, "the newly requested tab starts faded")
-	hud.select_tab(hud.TAB_SOULS)
+	hud.select_tab(hud.TAB_TRAPS)
 	_check(hud._items_scroll.modulate.a == 1.0, "the second rapid switch restores Items")
-	_check(hud._soul_scroll.modulate.a < 1.0, "Souls fades in after the rapid switch")
+	_check(hud._trap_scroll.modulate.a < 1.0, "Traps fades in after the rapid switch")
 	await create_timer(0.25).timeout
 	await process_frame
 	_check(not wipe.visible and _all_scrolls_opaque(hud), "only the last wipe remains active")
 
 	# Selecting the same tab again is a no-op for the visual sweep.
-	hud.select_tab(hud.TAB_SOULS)
+	hud.select_tab(hud.TAB_TRAPS)
 	_check(not wipe.visible, "re-selecting the active tab does not wipe")
 	_check(_all_scrolls_opaque(hud), "the active tab stays fully visible")
 

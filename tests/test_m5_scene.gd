@@ -56,6 +56,7 @@ func _run() -> void:
 	var trap_list: VBoxContainer = hud.trap_list
 	var items_list: VBoxContainer = hud.items_list
 	var soul_list: VBoxContainer = hud.soul_list
+	var unlock_button: Button = hud.unlock_layer_button
 	_check(status_label != null, "the HUD status strip exists")
 	_check(egg_status_label != null, "the Monsters tab has an incubation line")
 	_check(reserve_list != null, "the Monsters tab has a reserve list")
@@ -70,11 +71,15 @@ func _run() -> void:
 		return
 
 	var tab_buttons: Dictionary = hud.tab_buttons
-	_check(tab_buttons.size() == 4, "the sidebar has exactly four tabs")
+	_check(tab_buttons.size() == 3, "the sidebar has exactly three stock tabs")
 	_check(tab_buttons.has(hud.TAB_MONSTERS), "the Monsters tab is registered")
 	_check(tab_buttons.has(hud.TAB_TRAPS), "the Traps tab is registered")
 	_check(tab_buttons.has(hud.TAB_ITEMS), "the Items tab is registered")
-	_check(tab_buttons.has(hud.TAB_SOULS), "the Souls tab is registered")
+	_check(not tab_buttons.has("souls"), "there is no Souls tab")
+	_check(
+		unlock_button != null and unlock_button.text == "UNLOCKS",
+		"the UNLOCKS layer is a separate button"
+	)
 	_check(not tab_buttons.has("eggs"), "there is no EGGS tab")
 	_check(
 		not hud.get_script().get_script_constant_map().has("TAB_EGGS"),
@@ -83,17 +88,14 @@ func _run() -> void:
 	var monsters_tab: Button = tab_buttons.get(hud.TAB_MONSTERS)
 	var traps_tab: Button = tab_buttons.get(hud.TAB_TRAPS)
 	var items_tab: Button = tab_buttons.get(hud.TAB_ITEMS)
-	var souls_tab: Button = tab_buttons.get(hud.TAB_SOULS)
 	_check(monsters_tab != null and monsters_tab.text == "MONSTERS", "the monsters tab is labelled")
 	_check(traps_tab != null and traps_tab.text == "TRAPS", "the traps tab is labelled")
 	_check(items_tab != null and items_tab.text == "ITEMS", "the items tab is labelled")
-	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
-	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
-	_check(souls_tab != null and not souls_tab.is_visible_in_tree(), "the Souls tab button is hidden")
+	_check(not hud.is_soul_layer_open(), "the UNLOCKS layer starts closed")
+	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the layer starts hidden")
 	_check(monster_list.is_visible_in_tree(), "monsters are the default tab")
 	_check(not trap_list.is_visible_in_tree(), "traps start hidden")
 	_check(not items_list.is_visible_in_tree(), "items start hidden")
-	_check(not soul_list.is_visible_in_tree(), "souls start hidden")
 
 	var egg_buttons: Dictionary = hud.monster_egg_buttons
 	var slime_egg_button: Button = egg_buttons["slime"]
@@ -115,7 +117,11 @@ func _run() -> void:
 	var gold_before_gates: int = state.run.gold
 	state.run.level = 6
 	controller._refresh()
-	_check(hud.monster_buttons["wraith"].disabled, "Souls still gate the wraith's direct buy")
+	_check(not hud.monster_buttons["wraith"].disabled, "the gated wraith row stays clickable")
+	_check(
+		hud.monster_buttons["wraith"].get_node("Price").text == "20 SOULS",
+		"the wraith row still prices its Souls unlock"
+	)
 	_check(not egg_buttons["wraith"].disabled, "Souls do not gate the wraith egg")
 	state.run.level = 10
 	controller._refresh()
@@ -134,13 +140,14 @@ func _run() -> void:
 		items_tab.pressed.emit()
 		_check(items_list.is_visible_in_tree(), "the items tab opens")
 		_check(not trap_list.is_visible_in_tree(), "the traps list hides")
-	hud.set_souls_tab_visible(true)
-	if souls_tab != null:
-		souls_tab.pressed.emit()
-		_check(soul_list.is_visible_in_tree(), "the souls tab opens")
-		_check(hud.seed_card_label != null, "the souls tab carries the seed card")
+	if unlock_button != null:
+		unlock_button.pressed.emit()
+		_check(hud.is_soul_layer_open(), "the UNLOCKS button opens the layer")
+		_check(soul_list.is_visible_in_tree(), "the layer opens")
+		_check(hud.seed_card_label != null, "the layer carries the seed card")
 	if monsters_tab != null:
 		monsters_tab.pressed.emit()
+		_check(not hud.is_soul_layer_open(), "a stock tab closes the layer")
 		_check(monster_list.is_visible_in_tree(), "the monsters tab returns")
 
 	# Buy the slime egg four times; eggs and guards share the same four slots.
@@ -353,7 +360,7 @@ func _down_heroes(raid) -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M5 scene checks passed (four tabs, Buy Egg rows, slot sharing, hatch in BUILD, smashed eggs, loss keeps eggs).")
+		print("M5 scene checks passed (three stock tabs, Buy Egg rows, slot sharing, hatch in BUILD, smashed eggs, loss keeps eggs).")
 		quit(0)
 	else:
 		push_error("M5 scene checks failed: %d" % _failures)

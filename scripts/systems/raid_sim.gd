@@ -710,6 +710,11 @@ func _step_roamer_flight(monster: MonsterState, room: RoomState) -> void:
 	if target == null:
 		monster.roam_target_room = -1
 		return
+	# A hero can enter the corridor after takeoff. A bat that would pass that
+	# hero mid-corridor returns to its current room and fights there instead.
+	if _roam_corridor_has_hero(monster.room_id, target.id):
+		_hold_roamer_in_room(monster, room)
+		return
 	var target_px: Vector2 = graph.room_center_px(target.id)
 	var step_px: float = monster.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
 	monster.position_px = monster.position_px.move_toward(target_px, step_px)
@@ -740,6 +745,11 @@ func _plan_roamers() -> void:
 			if _hero_target_for_room(room.id) != null:
 				monster.roam_pause_ticks = ROAM_PAUSE_TICKS
 				continue
+			# A hero already walking an incident corridor is about to meet the
+			# bat at its doorway. Hold the hop so the fight happens in the room.
+			if _hero_uses_incident_corridor(room.id):
+				monster.roam_pause_ticks = ROAM_PAUSE_TICKS
+				continue
 			if monster.roam_pause_ticks > 0:
 				monster.roam_pause_ticks -= 1
 				continue
@@ -751,18 +761,61 @@ func _plan_roamers() -> void:
 
 
 ## Picks a random corridor-linked unlocked room, preferring not to reverse the
-## last hop unless the lair is a dead end.
+## last hop unless the lair is a dead end. Corridors already carrying a hero are
+## skipped so the bat never chooses a hop that would pass by that hero.
 func _choose_roam_target(monster: MonsterState) -> int:
 	var options: Array[int] = []
 	for neighbor_id in graph.corridor_neighbors(monster.room_id):
 		var room: RoomState = graph.get_room(neighbor_id)
-		if room != null and room.unlocked:
-			options.append(neighbor_id)
+		if room == null or not room.unlocked:
+			continue
+		if _roam_corridor_has_hero(monster.room_id, neighbor_id):
+			continue
+		options.append(neighbor_id)
 	if options.size() > 1:
 		options.erase(monster.roam_last_room)
 	if options.is_empty():
 		return -1
 	return options[_roam_rng.randi_range(0, options.size() - 1)]
+
+
+## A bat in flight keeps its source room as [member MonsterState.room_id], so an
+## aborted hop settles it back there with a fresh pause. Presentation reads the
+## settled token row instead of the flight position.
+func _hold_roamer_in_room(monster: MonsterState, room: RoomState) -> void:
+	monster.position_px = graph.room_center_px(room.id)
+	monster.roam_target_room = -1
+	monster.roam_pause_ticks = ROAM_PAUSE_TICKS
+
+
+## True while any active hero is walking the corridor between the two rooms.
+## A hero settled at a room centre is not in the corridor; its room fight is
+## handled by [method _hero_target_for_room] instead.
+func _roam_corridor_has_hero(room_a: int, room_b: int) -> bool:
+	for hero in heroes:
+		if _hero_uses_corridor(hero, room_a, room_b):
+			return true
+	return false
+
+
+func _hero_uses_incident_corridor(room_id: int) -> bool:
+	for neighbor_id in graph.corridor_neighbors(room_id):
+		if _roam_corridor_has_hero(room_id, neighbor_id):
+			return true
+	return false
+
+
+func _hero_uses_corridor(hero: HeroState, room_a: int, room_b: int) -> bool:
+	if not hero.is_active() or hero.route_index + 1 >= hero.route.size():
+		return false
+	var from_id: int = hero.room_id
+	var to_id: int = hero.route[hero.route_index + 1]
+	var matches_a_to_b: bool = from_id == room_a and to_id == room_b
+	var matches_b_to_a: bool = from_id == room_b and to_id == room_a
+	if not matches_a_to_b and not matches_b_to_a:
+		return false
+	var from_room: RoomState = graph.get_room(from_id)
+	return from_room != null and not _is_at_room_center(hero, from_room)
 
 
 func _step_monster(monster: MonsterState, room: RoomState) -> void:

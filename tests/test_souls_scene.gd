@@ -1,10 +1,9 @@
 extends SceneTree
 
-## Headless Souls-tab check: the merged sidebar registers four tabs but hides the
-## SOULS tab until the view flag reveals it; the SOULS tab carries the seed/outcome
-## card and option list, Souls-locked direct stock opens
-## when its option is bought (Buy Egg rows never gate on Souls), and the purchase
-## spends no gold.
+## Headless check for the Souls-gated layer. There is no Souls tab: gated stock
+## stays in its normal Monsters/Traps tab, and its first click spends Souls on a
+## permanent session unlock while its second click arms the ordinary gold buy.
+## The separate UNLOCKS drawer holds the seed/outcome card and unlock readout.
 ## Run: godot --headless --path . --script res://tests/test_souls_scene.gd
 
 var _failures: int = 0
@@ -49,30 +48,33 @@ func _run() -> void:
 		return
 	var status_label: Label = hud.status_label
 	var tab_buttons: Dictionary = hud.tab_buttons
-	# Buy Monster is now nested in a per-monster row Panel; the row is the public
-	# handle for visibility checks (the scroll itself is private to the HUD).
 	var monster_row: Control = hud.monster_rows["slime"]
 	var trap_list: VBoxContainer = hud.trap_list
 	var soul_list: VBoxContainer = hud.soul_list
-	var souls_tab: Button = tab_buttons.get("souls")
-	_check(tab_buttons.size() == 4, "the sidebar has four registered tabs")
-	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
-	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
-	_check(souls_tab != null and not souls_tab.is_visible_in_tree(), "the Souls tab button is hidden")
-	_check(monster_row != null, "the monsters tab carries per-monster rows")
-	_check(soul_list != null, "the souls list exists")
-	_check(monster_row.is_visible_in_tree(), "monsters are the default tab")
-	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the souls list starts hidden")
-	_check(hud.soul_buttons.size() == 4, "the souls tab lists four unlocks")
-	_check(hud.action_button.text == "START NEXT WAVE", "the build action starts the next wave")
+	var unlock_button: Button = hud.unlock_layer_button
+	_check(tab_buttons.size() == 3, "the sidebar has exactly three stock tabs")
+	_check(not tab_buttons.has("souls"), "there is no Souls tab")
 	_check(
-		hud.store_level_label != null
-			and hud.store_level_label.text == "NEXT RAID · LEVEL 1"
-			and hud.store_level_label.is_visible_in_tree(),
-		"the build sidebar names the next raid"
+		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
+		"the old Souls tab constant is gone"
 	)
+	_check(
+		unlock_button != null and unlock_button.text == "UNLOCKS",
+		"the sidebar has a distinct UNLOCKS layer button"
+	)
+	_check(monster_row != null and monster_row.is_visible_in_tree(), "monsters are the default tab")
+	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the UNLOCKS layer starts closed")
+	_check(not hud.is_soul_layer_open(), "the layer reports closed")
+	_check(hud.soul_buttons.size() == 4, "the layer lists four unlocks")
+	var unlock_header: Label = soul_list.get_node_or_null("SoulUnlockHeader")
+	_check(unlock_header != null and unlock_header.text == "UNLOCKS", "the layer keeps its UNLOCKS header")
 
-	_check(hud.seed_card_label != null, "the souls tab carries the seed card")
+	# The seed/outcome card lives in the UNLOCKS layer instead of a tab.
+	unlock_button.pressed.emit()
+	_check(hud.is_soul_layer_open(), "the UNLOCKS button opens the layer")
+	_check(soul_list.is_visible_in_tree(), "the layer shows the vault")
+	_check(not monster_row.is_visible_in_tree(), "the stock list hides while the layer is open")
+	_check(hud.seed_card_label != null, "the layer carries the seed card")
 	_check(hud.seed_card_label.text == "SEED · 4242", "the seed card shows the explicit seed")
 	_check(
 		hud.last_run_label.text == "LAST RUN · — · +0 Souls",
@@ -80,8 +82,14 @@ func _run() -> void:
 	)
 	_check(
 		hud.soul_status_label.text == "SOULS · 30 · options only",
-		"the souls line shows the live balance"
+		"the layer shows the live balance"
 	)
+	var wraith_unlock: Button = hud.soul_buttons["unlock_wraith"]
+	_check(
+		wraith_unlock.get_node("Price").text == "20 SOULS",
+		"an unlock card writes its cost as N SOULS"
+	)
+	_check("permanently unlock" in wraith_unlock.tooltip_text, "the card explains the permanent unlock")
 	_check(hud.seed_copy_button != null, "the seed card has a copy button")
 	if hud.seed_copy_button != null:
 		hud.seed_copy_button.pressed.emit()
@@ -91,26 +99,20 @@ func _run() -> void:
 		)
 		_check(expected in status_label.text, "the copy button reports the shareable seed honestly")
 
-	hud.set_souls_tab_visible(true)
-	_check(souls_tab != null and souls_tab.is_visible_in_tree(), "the view flag reveals the Souls tab")
-	if souls_tab != null:
-		souls_tab.pressed.emit()
-		_check(soul_list.is_visible_in_tree(), "the souls tab opens the vault")
-		var wraith_unlock: Button = hud.soul_buttons["unlock_wraith"]
-		_check(
-			wraith_unlock.get_node("Price").text == "20 SOULS",
-			"the vault card writes its cost as N SOULS"
-		)
-		_check(not monster_row.is_visible_in_tree(), "the monsters list hides")
+	# Picking a stock tab closes the drawer instead of competing with it.
+	hud.select_tab(hud.TAB_TRAPS)
+	_check(not hud.is_soul_layer_open(), "choosing a stock tab closes the layer")
+	_check(trap_list.is_visible_in_tree(), "the traps tab returns")
+	_check(not soul_list.is_visible_in_tree(), "the layer hides again")
 
 	var wraith_card: Button = hud.monster_buttons["wraith"]
 	var boulder_card: Button = hud.trap_buttons["boulder"]
 	var slime_card: Button = hud.monster_buttons["slime"]
 	var soul_purple: Color = Color(0.72, 0.60, 1.0, 1.0)
-	_check(wraith_card.disabled, "a Souls-locked monster card is disabled")
+	_check(not wraith_card.disabled, "a Souls-locked monster row is clickable")
 	_check(
 		wraith_card.get_node("Price").text == "20 SOULS",
-		"the locked monster card shows its Souls unlock price"
+		"the locked monster row shows its Souls unlock price"
 	)
 	_check(
 		wraith_card.get_node("Price").get_theme_color("font_color").is_equal_approx(soul_purple),
@@ -122,15 +124,16 @@ func _run() -> void:
 			and wraith_visible_price.get_theme_color("font_color").is_equal_approx(soul_purple),
 		"the visible monster price shows the purple Souls cost"
 	)
-	_check(boulder_card.disabled, "a Souls-locked trap card is disabled")
+	_check(not boulder_card.disabled, "a Souls-locked trap row is clickable")
 	_check(
 		boulder_card.get_node("Price").text == "8 SOULS",
-		"the locked trap card shows its Souls unlock price"
+		"the locked trap row shows its Souls unlock price"
 	)
 	_check(
 		boulder_card.get_node("Price").get_theme_color("font_color").is_equal_approx(soul_purple),
 		"the locked trap price is written in purple"
 	)
+	_check("click to unlock permanently" in boulder_card.tooltip_text, "the gated row teaches the first click")
 	_check(not slime_card.disabled, "ungated stock stays buyable")
 	var slime_egg_card: Button = hud.monster_egg_buttons["slime"]
 	_check(
@@ -139,43 +142,53 @@ func _run() -> void:
 	)
 	_check(not slime_egg_card.disabled, "the level-1 Buy Egg row stays buyable")
 
+	# First click: the gated row spends Souls, never gold, and never arms stock.
 	var gold_before: int = state.run.gold
-	hud.soul_buttons["unlock_boulder"].pressed.emit()
-	_check(state.soul_vault.is_unlocked("unlock_boulder"), "the card buys the vault option")
-	_check(state.run.souls == 22, "the card spends 8 Souls")
-	_check(state.run.gold == gold_before, "the card spends no gold")
-	_check("Boulder unlocked" in status_label.text, "the status names the new option")
-	var bought_card: Button = hud.soul_buttons["unlock_boulder"]
-	_check(
-		bought_card.get_node("Price").text == "OWNED",
-		"the bought option card becomes OWNED"
-	)
-	_check(bought_card.disabled, "a bought option cannot be bought twice")
-	_check(not boulder_card.disabled, "the unlocked trap joins direct stock")
-	_check(boulder_card.get_node("Price").text == "89g", "the unlocked trap shows its gold price")
-	_check(wraith_card.disabled, "other Souls-locked stock stays closed")
-
-	# The newly unlocked stock still follows the normal build-phase click-to-place flow.
-	trap_list = hud.trap_list
-	trap_list.get_parent().show()
-	traps_tab_pressed(hud)
 	boulder_card.pressed.emit()
+	_check(state.soul_vault.is_unlocked("unlock_boulder"), "the row buys the permanent vault option")
+	_check(state.run.souls == 22, "the row spends 8 Souls")
+	_check(state.run.gold == gold_before, "the unlock spends no gold")
+	_check(controller.selected_kind == hud.SELECT_NONE, "the unlock click does not arm stock")
+	_check(
+		"Boulder permanently unlocked" in status_label.text
+			and "buy with gold" in status_label.text,
+		"the status points to the second click"
+	)
+	var bought_card: Button = hud.soul_buttons["unlock_boulder"]
+	_check(bought_card.get_node("Price").text == "OWNED", "the layer card becomes OWNED")
+	_check(bought_card.disabled, "an owned option cannot be bought twice")
+	_check(not boulder_card.disabled, "the unlocked trap joins direct stock")
+	_check(
+		boulder_card.get_node("Price").text == "89g"
+			and not boulder_card.get_node("Price").get_theme_color("font_color").is_equal_approx(soul_purple),
+		"the unlocked trap shows its gold price"
+	)
+	_check(wraith_card.disabled == false, "other gated stock stays clickable for its own unlock")
+	_check(wraith_card.get_node("Price").text == "20 SOULS", "other stock stays Souls-priced")
+
+	# Second click: the now-owned row arms the normal purchase; the room click
+	# spends gold through BuildSystem as usual.
+	boulder_card.pressed.emit()
+	_check(controller.selected_kind == hud.SELECT_TRAP, "the second click arms direct stock")
+	_check("Boulder — 89g" in status_label.text, "the second click quotes the gold price")
 	controller.hovered_room = 1
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
 	var room = state.graph.get_room(1)
 	_check(room.trap != null and room.trap.def_id == "boulder", "the unlocked trap can be placed")
-	_check(state.run.gold == gold_before - 89, "the trap placement still charges gold")
+	_check(state.run.gold == gold_before - 89, "the placement still charges gold")
 	_check("Boulder placed" in status_label.text, "the store confirms the placement")
 
 	state.end_reason = "win"
 	state.last_souls_award = 7
 	controller._refresh()
+	unlock_button.pressed.emit()
 	_check(
 		hud.last_run_label.text == "LAST RUN · WIN · +7 Souls",
 		"the seed card reports the last run's outcome and award"
 	)
 
+	# An unaffordable unlock fails closed with the Souls shortfall explained.
 	state.run.souls = 0
 	controller._refresh()
 	controller._buy_soul_unlock("unlock_wraith")
@@ -185,15 +198,9 @@ func _run() -> void:
 	_finish()
 
 
-func traps_tab_pressed(hud: Node) -> void:
-	var tab: Button = hud.tab_buttons.get("traps")
-	if tab != null:
-		tab.pressed.emit()
-
-
 func _finish() -> void:
 	if _failures == 0:
-		print("Souls scene checks passed (hidden-by-default view flag, seed card, vault purchase, gated stock, open Buy Egg).")
+		print("Souls layer checks passed (three tabs, UNLOCKS drawer, unlock then gold buy).")
 		quit(0)
 	else:
 		push_error("Souls scene checks failed: %d" % _failures)

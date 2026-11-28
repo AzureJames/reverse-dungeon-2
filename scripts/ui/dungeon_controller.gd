@@ -410,8 +410,12 @@ func _buy_soul_unlock(unlock_id: String) -> void:
 	if not GameState.buy_soul_unlock(unlock_id):
 		_set_status(GameState.last_error)
 		return
-	var tab_name: String = "MONSTERS" if def != null and def.kind == SoulUnlockDef.KIND_MONSTER else "TRAPS"
-	_set_status("%s unlocked — buy it in the %s tab." % [display_name, tab_name])
+	var kind_label: String = "monster" if def != null and def.kind == SoulUnlockDef.KIND_MONSTER else "trap"
+	_set_status(
+		"%s permanently unlocked — click its %s row again to buy with gold." % [
+			display_name, kind_label
+		]
+	)
 	_refresh()
 
 

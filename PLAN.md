@@ -58,8 +58,10 @@ Die, keep meta-progression, go deeper.
   then the same BUILD board and sidebar return with the next wave armed — there
   is no store phase, Continue button, or Back step.
 - **Between raids:** BUILD is the shop: spend gold on corridors, Buy Monster /
-  Buy Egg rows, traps, and items from the sidebar; Souls options live in the
-  fourth registered tab, hidden by default behind a view-layer flag.
+  Buy Egg rows, traps, and items from the sidebar; Souls-gated stock stays in its
+  normal Monsters/Traps row and takes Souls on the first click for a permanent
+  session unlock. Vault cards and the seed/outcome readout live in an **UNLOCKS**
+  drawer, never a fourth tab.
 - **Run structure:** a run = **20 levels**, with **bosses at 5 / 10 / 15 / 20**.
   Level 20 is the final boss and wins the run (§11.1). Fail (Hoard emptied; the
   level-3+ majority breach is currently disabled in the build) → run over;
@@ -226,10 +228,16 @@ Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
   **Bats are the exception:** they lair in a room but **fly a random path along
   corridor links through unlocked rooms** during a raid, pausing to fight in
   whichever room they occupy. A bat in flight is **not targetable**; once it
-  lands it fights like any room guard. Nothing is ever *placed* in a corridor
-  (§4.3) — bats merely pass through. At RESULTS→BUILD every bat **returns to
-  its lair** before slime splits and the full-HP monster restore, so the board
-  stays legal for BUILD. The path uses a deterministic RNG seeded from
+  lands it fights like any room guard. **Bats never pass by heroes in a
+  corridor:** a settled bat holds its hop while a hero walks any corridor into
+  its room, and a bat already in flight aborts back to its room if a hero
+  enters that same corridor; it then fights there when the hero arrives.
+  (Flagged interpretation: any hero mid-corridor counts as a collision risk,
+  including one moving the same direction — the bat does not chase down a hero
+  it has already passed.) Nothing is ever *placed* in a corridor (§4.3) — bats
+  only fly through it between rooms. At RESULTS→BUILD every bat **returns to its lair**
+  before slime splits and the full-HP monster restore, so the board stays
+  legal for BUILD. The path uses a deterministic RNG seeded from
   `DungeonRun.run_seed`.
 - **Slime growth (day rule):** a *day* = one completed level/raid. If a slime is
   the **only monster in its room** when the level ends, it splits into two
@@ -262,10 +270,10 @@ Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
   and the between-raid shop. The right-hand **store sidebar** stays on the board
   in BUILD (including right after RESULTS) and is where you spend gold on
   corridors (bought on board gaps), monsters, eggs, traps, items, and Souls unlocks.
-  The sidebar registers exactly four tabs — **Monsters / Traps / Items / Souls**
-  — but the **Souls** tab is a view-layer reveal behind `souls_tab_visible` and
-  is hidden by default; the combined Hoard/Souls plate and run-end award are
-  unaffected. The Monsters tab gives each roster row **Buy Monster** and
+  The sidebar registers exactly three stock tabs — **Monsters / Traps / Items** —
+  plus an **UNLOCKS** drawer that starts closed; there is no Souls tab. Gated
+  stock stays clickable in its normal tab, and the combined Hoard/Souls plate and
+  run-end award are unaffected. The Monsters tab gives each roster row **Buy Monster** and
   **Buy Egg** buttons inline to the right of the monster title, with no visible 1/2/3 badges
   (Dragon Whelp is Buy Egg only). There is **no separate store scene or phase**.
   Heroes never shop in your dungeon.
@@ -638,8 +646,10 @@ trap-room trap.
   targets the **lowest-HP living monster** in its room (ties → lowest placement
   id); monsters hit the **lowest-HP hero** in their room. Monsters are
   stationary guards **except bats, which roam** (§5); a bat in flight cannot be
-  targeted, and a landed bat engages heroes in its new room. Every monster
-  returns to full HP in the next build phase, downed or wounded (§5).
+  targeted, and a landed bat engages heroes in its new room. A bat that would
+  meet a hero in a corridor holds or aborts the hop and fights in its room
+  instead (§5). Every monster returns to full HP in the next build phase,
+  downed or wounded (§5).
 - **Kill bounty:** defeating a hero pays the §6 taper — `10g × hero level`
   through L7, then +`5g × level` from L8 (flagged §17) — so a kill always pays
   and theft is always worth preventing. Endless heroes carry a rising level for
@@ -916,19 +926,24 @@ demand precision:
   added to the store pool, an extra egg slot, new starting layouts/themes.
   Souls never sell flat stats — a fresh run is never weaker because you haven't
   ground yet. This is the whole meta layer.
-- **First-pass spend tab (in):** the merged sidebar has a **SOULS** tab with one
-  session-wide vault. It reuses four existing store rows rather than authoring
-  new art: **Boulder (8 Souls)**, **Gas Vent (10)**, **Wraith (20)**, and
-  **Mimic (18)**. An unlock adds that row to **direct stock only**; stats, gold
-  prices, and the egg pool are unchanged, and a bought option stays owned across
-  **R/new runs** in the session. Gated rows stay visible with their **Souls
-  unlock price in purple** (`8 SOULS` / `10 SOULS` / `20 SOULS` / `18 SOULS`) in place of a gold price
-  until bought, so the unlock cost reads directly on the store card. **The four
-  rows and their costs are flagged for confirmation** — they
-  were chosen to ship the options-only loop, not derived from a balance pass.
-- Run seed visible + shareable (the graph layout is the replay hook). The SOULS
-  tab's **seed card** shows `SEED · <n>` with a **COPY** button, plus the last
-  run's outcome and Souls award.
+- **First-pass vault (in, no Souls tab):** a session-wide vault reuses four
+  existing store rows rather than authoring new art: **Boulder (8 Souls)**,
+  **Gas Vent (10)**, **Wraith (20)**, and **Mimic (18)**. An unlock adds that row
+  to **direct stock only**; stats, gold prices, and the egg pool are unchanged,
+  and a bought option stays owned across **R/new runs** in the session. Gated
+  rows stay visible and clickable in their normal Monsters/Traps tab with their
+  **Souls unlock price in purple** (`8 SOULS` / `10 SOULS` / `20 SOULS` /
+  `18 SOULS`) in place of a gold price until unlocked. The **first click** spends
+  Souls permanently; the **second click** arms the ordinary gold purchase, and
+  the following room/monster click completes it through `BuildSystem` *(flagged
+  interpretation of "clicking again buys them with gold")*. The separate
+  **UNLOCKS** drawer holds the vault cards and keeps the unlock loop visible
+  without adding a fourth stock tab. **The four rows and their costs are flagged
+  for confirmation** — they were chosen to ship the options-only loop, not
+  derived from a balance pass.
+- Run seed visible + shareable (the graph layout is the replay hook). The
+  **UNLOCKS** drawer carries an **UNLOCKS** header and a **seed card** showing
+  `SEED · <n>` with a **COPY** button, plus the last run's outcome and Souls award.
 
 ### 11.1 Run end (no prestige)
 
@@ -950,11 +965,12 @@ demand precision:
   no re-locking of content. Endless is a voluntary continuation of the same run,
   not a prestige reset; a finished run is a score plus Souls, not a harder copy
   of the game bought with power.
-- Souls are spent in the store sidebar's **SOULS** tab (§6, §13). The seed card
-  shows the run seed, a COPY button, and whether the last run was won or lost —
-  the share hook is the layout, not a prestige count. *(The award/carry/HUD
-  readout, the spend tab/vault, and the seed card are in; the unlock rows/costs
-  are flagged for confirmation.)*
+- Souls are spent from gated stock rows or the sidebar's **UNLOCKS** drawer
+  (§6, §13), never flat stats. The drawer's seed card shows the run seed, a COPY
+  button, and whether the last run was won or lost — the share hook is the
+  layout, not a prestige count. *(The award/carry/HUD readout, the vault layer,
+  and the seed card are in; the unlock rows/costs and the second-click gold-buy
+  interpretation are flagged for confirmation.)*
 
 **Why cut Rebirth:** it duplicated the 20-level run with a bigger number while
 adding a second progression axis to balance. The roguelite loop already ends in
@@ -1063,10 +1079,9 @@ identity in the game is the dungeon.
   required even with no baked art; the sim never reads the sprite.
 - **Contained HUD:** `scripts/ui/hud.gd` owns the overlay — a combined
   Hoard + Souls plate (Souls right-justified), phase
-  chip, the **store sidebar** (four registered tabs —
-  **Monsters / Traps / Items / Souls** — with **Souls** hidden by default behind
-  the view flag `souls_tab_visible`), action buttons, and one short
-  status strip. The sidebar is the one store UI and shows in **BUILD**; RAID and
+  chip, the **store sidebar** (three stock tabs —
+  **Monsters / Traps / Items** — plus an **UNLOCKS** drawer that starts closed),
+  action buttons, and one short status strip. The sidebar is the one store UI and shows in **BUILD**; RAID and
   RESULTS hide it. Its Monsters tab scrolls the full 14-monster roster
   cheapest-first as per-monster rows with **Buy Monster** and **Buy Egg**
   buttons inline to the right of the title, then the incubation count and free
@@ -1078,12 +1093,13 @@ identity in the game is the dungeon.
   from `496_RPG_icons_cc0/` at nearest-filtered 32px and are presentation-only.
   Click a placed monster to select it (gold ring + pinned SELL), then click an
   item card to buy + equip; item card then monster works the same way (§8).
-  When revealed, Souls holds the session vault cards and the seed card. No numeric hotkey chip
+  The **UNLOCKS** drawer holds the session vault cards and the seed card. No numeric hotkey chip
   is drawn in the store; the starter **1/2/3** shortcuts stay active but
   unlabelled. The egg-only Dragon Whelp Buy Monster button stays disabled while its Buy Egg
   button is open from level 1, and Souls-gated direct-stock rows show their Souls
-  unlock price in purple (`8 SOULS` / `10 SOULS` / `20 SOULS` / `18 SOULS`) until bought (Buy Egg is
-  never Souls-gated). Hovering Buy Egg expands the
+  unlock price in purple (`8 SOULS` / `10 SOULS` / `20 SOULS` / `18 SOULS`) until the first click
+  unlocks them permanently; the second click arms the normal gold purchase
+  (Buy Egg is never Souls-gated). Hovering Buy Egg expands the
   fragile/no-refund/no-hatch warning beneath it; a hovered egg room draws the
   same warning on the board. The action button reads **START NEXT WAVE**. Two
   tiny always-visible dev buttons sit under the phase chip: **DBG L20** jumps the
@@ -1164,9 +1180,9 @@ the level). M7 adds the seeded L6–20 rarity
 draws and L16–19 elite variants. RESULTS
 is read-only: it stays visible until a click/Space, fades for **2 s**, then the
 same BUILD board and sidebar return with the next wave armed — no Continue button, store phase,
-or scene switch. The sidebar registers the **Monsters / Traps / Items / Souls**
-tabs (Souls hidden by default behind the view flag), the live Hoard, the next
-level, and a **START NEXT WAVE** button;
+or scene switch. The sidebar registers the **Monsters / Traps / Items** tabs
+plus an **UNLOCKS** drawer, the live Hoard, the next level, and a
+**START NEXT WAVE** button;
 placements spend gold immediately. The HUD is contained in
 `scripts/ui/hud.gd` as compact panels, tabbed stock lists, and one short status
 strip; the sidebar shows in BUILD only. Acceptance is headless
@@ -1174,8 +1190,8 @@ strip; the sidebar shows in BUILD only. Acceptance is headless
 five-wave parties and boss statlines, slime + skeleton down a peasant, a lone
 slime splits at RESULTS→BUILD, a bat roams a seeded path and returns to its
 lair, a perfect skeleton ultimate lands for 41, and results wait/fade directly
-into a level-2 build with the same four-registered-tab sidebar (store Souls hidden
-by default). M3 adds the Hoard
+into a level-2 build with the same three-stock-tab sidebar plus UNLOCKS drawer
+(closed by default). M3 adds the Hoard
 economy: a downed hero pays the tapered bounty (`10g × level` through L7, then
 +`5g × level` from L8, flagged) into the same pile as theft (`7g × hero level`),
 and an empty Hoard ends the run at any level. The
@@ -1258,6 +1274,11 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   member's raid-start route, random when alone). All strategies end at the
   Hoard, bosses inherit their archetype's, and later key/resume legs reuse the
   strategy except a follower's fallback to `avoid`.
+- **Bat corridor collisions:** a bat never passes a hero in a corridor. It
+  holds its roam hop while a hero walks any corridor into its settled room, and
+  an in-flight bat aborts back to that room if a hero enters the same corridor;
+  the fight resolves in the room. Any mid-corridor hero counts as a collision
+  risk (flagged), so the bat does not chase a hero travelling its direction.
 - **Rhythm ultimate:** once per room per raid, the room's **highest-ATK
   monster** flashes a **gold/white ULT! button**; spacebar/click **activates**
   a **0.5 s still-lead-in** then a seeded **20–30 tick circle** (x1–x2.5;
@@ -1390,17 +1411,17 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   pierce on **Wizard, Golem, and Skullsplitter**. Base tables are never rewritten
   and the other §16.2 modules stay off/unshipped.
 - **One real scene, one build board:** the Dungeon scene is the only scene; the
-  right-hand sidebar registers exactly **Monsters / Traps / Items / Souls** tabs
-  and stays on the BUILD board across the RESULTS fade; the **Souls** tab is a
-  view-layer reveal hidden by default behind `souls_tab_visible` (the top-left
-  Souls plate and run-end award stay visible). Each monster row puts
-  **Buy Monster** and **Buy Egg** inline to the right of the title with no
-  visible 1/2/3 badges (the starter shortcuts remain active but unlabelled;
-  Dragon Whelp is Buy Egg only); a **HATCHED MONSTERS!** section with a
-  **MONSTERS** divider appears only when hatched monsters exist, and Souls
-  remains a revealable tab only — never a header card. There is no
-  separate store scene, store phase, or BACK step (the separate `store.tscn` is
-  removed). Raid sim / meta UI are overlays.
+  right-hand sidebar registers exactly **Monsters / Traps / Items** stock tabs
+  and stays on the BUILD board across the RESULTS fade; the separate **UNLOCKS**
+  drawer starts closed (the top-left Souls plate and run-end award stay visible).
+  Each monster row puts **Buy Monster** and **Buy Egg** inline to the right of the
+  title with no visible 1/2/3 badges (the starter shortcuts remain active but
+  unlabelled; Dragon Whelp is Buy Egg only); a **HATCHED MONSTERS!** section with
+  a **MONSTERS** divider appears only when hatched monsters exist. Souls-gated
+  stock stays in its normal tab: first click spends Souls permanently, second
+  click arms the ordinary gold buy. Souls is a drawer only — never a fourth tab
+  or a header card. There is no separate store scene, store phase, or BACK step
+  (the separate `store.tscn` is removed). Raid sim / meta UI are overlays.
 - **No startup stock selection:** the sidebar and controller open with **no
   stock card selected** — not even Slime. Clicking a room before an explicit
   Buy button, hotkey, or stock pick gives a hint instead of buying a silent
@@ -1660,9 +1681,9 @@ souls:
   carry: session
   display: "right-justified inside the combined top-left Hoard + Souls plate"
   spends_on: "unlocks/options only (monster types, trap varieties, egg slot, layouts)"
-  spend_tab: "in; four registered tabs (Souls hidden by default behind the view flag) with a session-wide SoulVault and gated direct stock"
-  gated_display: "locked direct-stock cards show their Souls unlock price in purple (e.g. 20 SOULS) instead of a gold price until bought"
-  seed_card: "SEED + COPY button + last-run outcome/award"
+  spend_ui: "in; three stock tabs (Monsters/Traps/Items) plus a closed UNLOCKS drawer with a session-wide SoulVault and gated direct stock"
+  gated_display: "locked direct-stock cards stay clickable and show their Souls unlock price in purple (e.g. 20 SOULS) instead of a gold price; first click permanently unlocks for the session, second click arms the normal gold buy (flagged interpretation)"
+  seed_card: "UNLOCKS drawer with an UNLOCKS header, SEED + COPY button, and last-run outcome/award"
   unlocks: {unlock_boulder: 8, unlock_gas_vent: 10, unlock_wraith: 20, unlock_mimic: 18}  # rows/costs flagged
   sells_power: false
 
@@ -1724,7 +1745,7 @@ combat:
   order: "heroes before monsters"
   targeting: "lowest HP (monsters or eggs), then lowest instance id; target_kind disambiguates"
   monsters_stationary: "all except bats"
-  bat_roaming: "random corridor-linked unlocked room per pause; untargetable in flight; lair return at RESULTS->BUILD before split/restore; RNG seed = run_seed"
+  bat_roaming: "random corridor-linked unlocked room per pause; untargetable in flight; holds a hop while a hero walks an incident corridor and aborts an in-flight hop if a hero enters that corridor, then fights in its room; lair return at RESULTS->BUILD before split/restore; RNG seed = run_seed"
   downed_restore: next_build_phase
 
 traps:
@@ -1797,7 +1818,7 @@ board:
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, four registered tabs (Monsters/Traps/Items/Souls; Souls hidden by default behind view flag `souls_tab_visible`; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 14-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, a 32px nearest-filtered CC0 icon left of each stat/description footer, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls gates direct stock only with the locked price shown in purple as N SOULS; SoulVault cards also price their unlocks as N SOULS + seed card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, two tiny always-visible dev buttons under the phase chip (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs (Monsters/Traps/Items) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 14-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, a 32px nearest-filtered CC0 icon left of each stat/description footer, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, two tiny always-visible dev buttons under the phase chip (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
@@ -1842,6 +1863,7 @@ decisions:
   - "egg risk UI: Buy Egg hover expands FRAGILE DEFENDER / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"
   - "HATCHED MONSTERS! section is hidden until at least one monster has hatched; when shown it carries the incubation count + reserve list and a MONSTERS divider leads the roster; layout/copy only"
   - "hero path priorities: monster -1, nothing -0.1, trap -0.1, baited monster +0.2; living bait overrides monster; ties lowest room id"
+  - "bat corridor collisions: a settled bat holds its hop while a hero walks an incident corridor, and an in-flight bat aborts back to its room if a hero enters that corridor; the fight resolves in the room, and any mid-corridor hero counts as a risk (flagged) so the bat does not chase"
   - "mimic lure (strength flagged): the Mimic draws heroes to its room innately — no item slot — using the same +0.2 A* weight as hero bait, and stops luring when downed"
   - "no Rebirth; opt-in endless continues the same run from VICTORY at L21 with six seeded non-boss heroes and compounding x1.10 HP/ATK per level; all rewards stay at L20 values and no extra Souls are paid; Souls unlock options only, the session-wide vault gates direct stock rows (rows/costs flagged), and never sells flat power or Buy Egg; seed card shares the run seed"
   - "L20 win when the final boss is downed; an escaped final boss keeps L20 retryable; the VICTORY screen offers NEW RUN and ENDLESS MODE; Souls award on win or loss, carry across session runs, and show in the HUD (flat 21 on win, level - 1 on loss capped at L20 in endless; L1 loss pays 0)"
@@ -1855,8 +1877,8 @@ decisions:
   - "boss room-breaking shelved: bosses keep archetype abilities + stat multipliers only; no room destruction, lock-picking, or door unlocking"
   - "results exit: stay visible until click/Space with CLICK TO CONTINUE prompt -> 2s fade -> same BUILD board/sidebar returns and fades in with the next wave armed; no store phase, continue, or back button on RESULTS; ENDLESS MODE appears only on the RUN_END VICTORY screen and returns to BUILD at L21"
   - "between-raid cleanup on RESULTS->BUILD: roamer return, slime split, surviving-egg hatch, full-HP monster restore, level advance; endless continuation reuses the same cleanup before jumping to L21"
-  - "merged store: one real scene (dungeon); the shop is the same four-registered-tab Monsters/Traps/Items/Souls sidebar used in BUILD (Souls hidden by default behind the view flag), with Buy Monster/Buy Egg rows and corridors bought on board gaps; store.tscn removed"
-  - "souls tab view flag: TAB_SOULS stays registered but its button and scroll are hidden by default behind HUD.souls_tab_visible; the setter reveals/hides it and hides an active tab back to Monsters without touching Souls, gold, vault, phase, or the top-left Souls plate"
+  - "merged store: one real scene (dungeon); the shop is the same three-stock-tab Monsters/Traps/Items sidebar used in BUILD plus a closed UNLOCKS drawer, with Buy Monster/Buy Egg rows and corridors bought on board gaps; store.tscn removed"
+  - "souls UI has no fourth tab: gated stock rows stay in their normal Monsters/Traps tab, show purple N SOULS, and take Souls on the first click for a permanent session unlock; the flagged interpretation is that the second click arms the normal gold purchase and the following room/monster click spends gold through BuildSystem; the UNLOCKS drawer holds vault cards, an UNLOCKS header, and the seed/outcome card without touching run state"
   - "store row layout: monster title on the left with Buy Monster and Buy Egg inline to its right; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
   - "no initial stock selection: sidebar and controller start with no selected stock card; room clicks stay inert until an explicit Buy button, hotkey, or stock pick, and resets clear both sides"
   - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard); 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; the HUD owns copy/fade and reports visibility, and a visible card freezes the raid sim"

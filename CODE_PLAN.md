@@ -23,9 +23,9 @@ level-3+ strict-majority breach loss over the spawned wave (currently disabled
 in the build by directive, kept commented); checks run at raid end. RESULTS waits for a click/Space, fades for 2 s, and returns to the same
 BUILD board with the sidebar **in place on the same board**; there is no store
 phase, Continue button, Back button, or scene switch. The right-hand sidebar
-registers exactly Monsters/Traps/Items/Souls tabs (the Souls tab is hidden by
-default behind the HUD view flag `souls_tab_visible`), per-monster Buy Monster
-and Buy Egg rows, the live Hoard, the next level, and a START NEXT WAVE button. M4 adds
+registers exactly Monsters/Traps/Items stock tabs plus a closed UNLOCKS drawer
+(no Souls tab), per-monster Buy Monster and Buy Egg rows, the live Hoard, the
+next level, and a START NEXT WAVE button. M4 adds
 the six-trap stock (Skullsplitter's `double` is a 2x single-hero burst; Silent
 Maw is undetectable and capped at one per dungeon), the seven-item shop (four
 base + three master stat copies), local trap avoidance, and bait-weighted
@@ -47,8 +47,10 @@ boss leaves L20 retryable, wins pay **21 Souls** and losses pay **level − 1**,
 and the total carries across session runs with a HUD readout. Default runs roll
 a fresh seed (explicit seeds still replay deterministically). Boss room-breaking
 is shelved: bosses keep their archetype abilities and still never unlock doors.
-The Souls spend tab is in: a session-wide vault gates four direct store rows and
-shows the shareable seed; the row choices and costs are flagged. M8 adds the
+The Souls vault layer is in: a session-wide vault gates four direct store rows,
+gated rows take Souls on their first click and then arm the normal gold buy, and
+a closed UNLOCKS drawer shows the shareable seed; the row choices, costs, and
+second-click gold-buy interpretation are flagged. M8 adds the
 headless balance harness (`scripts/tools/balance_harness.gd`): N seeds × fixed
 build policies produce per-level win/breach/theft/gold rows and a JSON report.
 M9 adds `scripts/systems/combat_modules.gd`: per-run flags, `data/combat/<id>.json`,
@@ -64,10 +66,10 @@ These come straight from `PLAN.md` and are enforced in code, not in review:
 
 - **Godot 4.7**, GDScript, GL Compatibility renderer.
 - **Exactly one real scene:** `dungeon.tscn` owns build, raid, results, and the
-  four-registered-tab sidebar that stays on the BUILD board across the results
-  fade. The store Souls tab is hidden by default behind the HUD view flag
-  `souls_tab_visible`; the top-left Souls plate and run-end award stay visible.
-  Everything else is a component or overlay. No second scene or store phase.
+  three-stock-tab sidebar that stays on the BUILD board across the results fade.
+  The separate UNLOCKS drawer starts closed (no Souls tab); the top-left Souls
+  plate and run-end award stay visible. Everything else is a component or
+  overlay. No second scene or store phase.
 - **No player character.** Input is build-mode placement plus the rhythm
   ultimate during a raid.
 - **Deterministic 30 Hz sim.** Same seed + same input log ⇒ identical raid.
@@ -96,7 +98,7 @@ raid HUD, and meter roles, and `tests/test_*.gd` are auto-discovered.
 ```
 res://
 ├── project.godot
-├── dungeon.tscn              # main scene; build + raid + four-registered-tab sidebar (Souls hidden by default)
+├── dungeon.tscn              # main scene; build + raid + three-stock-tab sidebar with a closed UNLOCKS drawer (no Souls tab)
 ├── PLAN.md / CODE_PLAN.md / AGENTS.md / PROMPT.md
 ├── README.md / VFX_TODOS.md / CREDITS.md / credit.txt
 ├── data/
@@ -147,7 +149,8 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 │		├── Hoard + Souls plate  ← caption + "95g", right-justified Souls readout
 │		├── Phase chip           ← BUILD / RAID / RESULTS / RUN_END
 │		├── Debug jumps          ← tiny DBG L20 + DBG ENDLESS buttons under the phase chip (HUD emits only; GameState sets L20 or endless L21 with 6000g, preserves run identity, returns to BUILD)
-│		├── Sidebar              ← Monsters/Traps/Items/Souls registered tabs (Souls hidden by default behind `souls_tab_visible`), per-monster Buy Monster/Buy Egg rows with a 32px CC0 icon left of each stat/description footer, right-justified 32px CC0 icons on trap/item/lock cards, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, gold-bordered hatched reserve cards, 0.5 s delayed reserve-card pop + hatched-header drop, egg-status pulse on hatch, run-end Souls count-up, seed-copy flash (COPIED card), START NEXT WAVE (BUILD only)
+│		├── Sidebar              ← Monsters/Traps/Items stock tabs plus a closed UNLOCKS drawer button (no Souls tab), per-monster Buy Monster/Buy Egg rows with a 32px CC0 icon left of each stat/description footer, right-justified 32px CC0 icons on trap/item/lock cards, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, gold-bordered hatched reserve cards, 0.5 s delayed reserve-card pop + hatched-header drop, egg-status pulse on hatch, run-end Souls count-up, seed-copy flash (COPIED card), START NEXT WAVE (BUILD only)
+│		├── UNLOCKS drawer       ← closed by default; UNLOCKS header, seed/outcome COPY card, and four N SOULS vault cards (view-only toggling, never a fourth stock tab)
 │		├── TutorialBanner       ← centre-screen one-shot onboarding card (click-through, fades)
 │		├── Results ticker       ← centre-screen four-stat count-in (ResultsFx values, click-through)
 │		├── LEVEL banner         ← centre-screen overshoot slam for the next wave
@@ -227,9 +230,9 @@ LEVEL banner, Souls award card, and VICTORY chip pulse; `vfx_layer.gd` owns the
 fade embers, gold burst, and world-space row shutters; the controller only wires
 `raid_ended` to those methods and never lets an animation touch sim, gold, phase,
 or build state. `hud.gd` keeps UI layout and copy in one contained script: compact
-rectangles, a four-registered-tab sidebar (Monsters/Traps/Items/Souls; Souls hidden by default behind the view flag `souls_tab_visible`; full roster sorted
+rectangles, a three-stock-tab sidebar (Monsters/Traps/Items; no Souls tab) plus a closed UNLOCKS drawer with the vault and seed card; full roster sorted
 cheapest first with Buy Monster / Buy Egg buttons inline right of each title, no
-visible 1/2/3 badges, Dragon Whelp Buy Egg only, Souls-gated direct stock), and clickable actions
+visible 1/2/3 badges, Dragon Whelp Buy Egg only, Souls-gated direct stock stays in its normal tab), and clickable actions
 instead of a long control-sentence bar. The sidebar is the one store UI and shows
 in BUILD only; RAID and RESULTS hide it. There is no CONTINUE or BACK button.
 `hud.show_tutorial(key, title, body)` owns a centre-screen click-through card
@@ -275,12 +278,13 @@ phase hand-off and `hud.gd` owns the widgets:
 ```
 Sidebar (Panel)
 └── Body (VBox)
-	├── StoreTabs        ← MONSTERS / TRAPS / ITEMS / SOULS registered buttons (SOULS hidden by default via `souls_tab_visible`)
+	├── StoreTabs        ← MONSTERS / TRAPS / ITEMS stock buttons (no SOULS tab)
+	├── UnlockLayerButton ← toggles the UNLOCKS drawer; not a stock tab
 	├── StoreLevelLabel  ← "NEXT RAID · LEVEL N" (BUILD)
 	├── CardScroll        ← Monsters tab: incubation line first; HATCHED MONSTERS! header + reserve + MONSTERS divider only when hatched, then 14 defs cheapest-first; each row has BuyMonsterButton (Name/Price/Action) + BuyEggButton + a stat/description footer with a 32px CC0 icon on the left
 	├── TrapScroll        ← Traps tab: lock card + six permanent cooldown-gated trap cards (four cheap + two masterworks), each with a right-justified 32px CC0 icon
 	├── ItemsScroll       ← Items tab: seven item cards (four base + three master stat copies) with right-justified 32px CC0 icons
-	├── SoulScroll        ← Souls tab (view-hidden by default): seed/outcome card + session vault cards
+	├── SoulScroll        ← UNLOCKS drawer (closed by default): UNLOCKS header, seed/outcome card + session vault cards
 	├── HelpLabel
 	├── ActionButton      ← START NEXT WAVE (BUILD)
 	└── TabWipe           ← thin gold band + incoming-tab fade (presentation-only, click-through)
@@ -673,8 +677,11 @@ re-routes to the Key Room with the locked edge blocked. Ultimate
 activation/tap calls are applied immediately between ticks (not queued) and are
 logged with their tick for replay. The one moving monster is the bat: it picks a
 random corridor-linked unlocked room after a pause, flies there at `speed_tiles`,
-is untargetable in flight, and fights once settled. Its RNG is seeded from
-`DungeonRun.run_seed`, so a replay takes the same path.
+is untargetable in flight, and fights once settled. Before takeoff it skips a
+corridor carrying a hero; while in flight it aborts back to its source room if a
+hero enters that corridor, so the fight resolves in a room instead of passing
+mid-corridor. Its RNG is seeded from `DungeonRun.run_seed`, so a replay takes
+the same path.
 
 ### 7.2 Hero FSM
 
@@ -709,7 +716,8 @@ through the door. Bats may cross corridor cells; nothing is ever placed there.
 M1 ships the room-level A* (`pathfinder.gd`) with deterministic lowest-id
 tie-breaks; M4 adds the in-room trap avoidance. M2 moves bats by a seeded random
 hop between corridor-linked unlocked rooms (avoiding an immediate backtrack when
-another option exists); a bat is untargetable in flight and returns to its lair
+another option exists); a bat is untargetable in flight, holds/aborts a hop when
+a hero shares that corridor so it fights in its room, and returns to its lair
 at RESULTS→BUILD.
 
 **Per-archetype strategies (§10):** `HeroState.ARCHETYPES` carries a `path` row
@@ -760,12 +768,15 @@ only after the vault accepts the exact option, and a missing/stale vault fails
 closed without spending Souls.
 `BuildSystem` gates only direct monster/trap placement when the row is locked —
 Buy Egg is never gated, and egg hatches can still deploy their monster — and
-`hud.gd` renders the fourth SOULS tab with the vault cards, a `SEED · <n>` COPY
-card, and gated stock cards that show their Souls unlock price in purple. That
-tab is registered but hidden by default: `hud.souls_tab_visible` /
-`set_souls_tab_visible()` are view-layer-only reveal controls, and a hidden tab
-cannot be selected. The top-left Souls plate, run-end award, vault purchases and
-Souls-gated stock are unchanged.
+`hud.gd` keeps gated stock in its normal Monsters/Traps tab with the Souls unlock
+price in purple. A gated row's first click emits `soul_unlock_pressed(gate_id)`;
+after `GameState.buy_soul_unlock()` succeeds the same row emits the ordinary
+stock signal, so the second click arms the gold buy and the following room/monster
+click spends gold through `BuildSystem` (flagged interpretation). The separate
+UNLOCKS drawer, toggled by `hud.unlock_layer_button`, holds the vault cards, an
+UNLOCKS header, and a `SEED · <n>` COPY card with the last-run outcome. It is
+view-only and never competes with the three stock tabs. The top-left Souls plate,
+run-end award, vault purchases and Souls-gated stock are unchanged.
 
 ### 7.5 Rhythm ultimate
 
@@ -962,11 +973,12 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | Milestone | the “done when” column in `PLAN.md` §14, one acceptance per M |
 | M0 (shipped) | `tests/test_m0.gd` (board, starting L, corridor unlocks, gating, gold) + `tests/test_m0_scene.gd` (HUD, clicks, new run) |
 | M1 (shipped) | `tests/test_m1.gd` (A* + tie-break, theft cap, raid determinism, teleport-out) + `tests/test_m1_scene.gd` (Space start, HUD, click/Space results hold then fade, no Continue, direct return to level-2 BUILD, reset) |
-| M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override and innate Mimic lure, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, circle × bar ultimate with seeded 20–30 tick circle, 0.5 s still-lead-in (ignored taps, empty ring), band edges, halfway cue, too-late timeout, 0.6 s parked preview, lapse + determinism, bar-only single ult without a circle roll) + `tests/test_m2_scene.gd` (data load + regen values, full 14-monster roster with Buy Monster/Buy Egg rows, four registered tabs (Souls hidden by default)/no EGGS tab, Dragon Whelp Buy Egg only, placement HUD, combat, two-tap peak × perfect ultimate, results→BUILD slime split/full-HP restore, roaming bat placement) |
+| M2 (shipped) | `tests/test_m2.gd` (roster/windows + regen, placement + XOR/cap, priority routing + bait override and innate Mimic lure, slime+skeleton kill, bat clear, bat roaming + seed determinism + lair return, slime split rules, circle × bar ultimate with seeded 20–30 tick circle, 0.5 s still-lead-in (ignored taps, empty ring), band edges, halfway cue, too-late timeout, 0.6 s parked preview, lapse + determinism, bar-only single ult without a circle roll) + `tests/test_m2_scene.gd` (data load + regen values, full 14-monster roster with Buy Monster/Buy Egg rows, three stock tabs plus UNLOCKS drawer/no EGGS tab, Dragon Whelp Buy Egg only, placement HUD, combat, two-tap peak × perfect ultimate, results→BUILD slime split/full-HP restore, roaming bat placement) |
+| Bat roam collision (shipped) | `tests/test_bat_roam_collision.gd` (a settled bat holds its hop while a hero walks an incident corridor, stays in its room, and fights when the hero arrives; a bat already in flight aborts back to its source room when the hero enters that corridor, clears its flight target, and waits a full pause; no corridor pass-by) |
 | Hero strategies (shipped) | `tests/test_hero_strategy.gd` (archetype strategy rows incl. dwarf=peasant and boss inheritance, `seek` free monster entry flips an equal-length route onto the guard, seeded wizard walk bounded to shortest+4 with corridor/blocked-edge validity, cleric copies the leader or rolls random when alone, RaidSim assigns per-hero routes) |
 | Cleric heal (shipped) | `tests/test_cleric_heal.gd` (a cleric sharing a room with living non-clerics heals each for its ATK on the attack tick, capped at max HP; no defender damage/attack arc/kill, cooldown still spent, no cleric-to-cleric or cross-room healing, a lone cleric attacks normally, downed/full heroes cannot heal, summary + `hero_healed` report only HP actually restored) + `tests/test_signal_contract.gd` (`hero_healed` name/arity) |
-| Store flow (shipped) | `tests/test_store_scene.gd` (results wait for click, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, four registered tabs with Souls hidden by default, per-monster Buy Monster/Buy Egg rows with stat/description footers, 32px nearest-filtered CC0 icons left of monster footers and right-justified on trap/item/lock cards, placement spending, START NEXT WAVE starts the raid directly) |
-| Souls tab view flag (shipped) | `tests/test_hud_contract.gd` (`souls_tab_visible` default false, hidden tab cannot be selected, setter reveals it and falls back to Monsters when hidden), `tests/test_tab_wipe_scene.gd` and `tests/test_souls_scene.gd` (reveal before Souls wipe/open), `tests/test_store_scene.gd` and `tests/test_m5_scene.gd` (three visible tabs by default) |
+| Store flow (shipped) | `tests/test_store_scene.gd` (results wait for click, 2 s fade, same BUILD board/sidebar with no scene switch or store phase, reveal, live Hoard/level, three stock tabs plus a closed UNLOCKS drawer, per-monster Buy Monster/Buy Egg rows with stat/description footers, 32px nearest-filtered CC0 icons left of monster footers and right-justified on trap/item/lock cards, placement spending, START NEXT WAVE starts the raid directly) |
+| Souls layer (shipped) | `tests/test_hud_contract.gd` (UNLOCKS drawer API, closed by default, stock tabs close it), `tests/test_tab_wipe_scene.gd` (wipe covers only the three stock tabs), `tests/test_souls_scene.gd` (drawer seed/outcome card, gated rows stay clickable, first click spends Souls, second click arms the gold buy), `tests/test_store_scene.gd` and `tests/test_m5_scene.gd` (three visible tabs by default) |
 | Store scroll reset (shipped) | `tests/test_store_scroll_top_scene.gd` (monster roster starts at the top, reopens at the top after RAID -> BUILD, an already-open BUILD keeps the player's scroll position) |
 | Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only forged SELL button on monster/trap/corridor hover, token/glyph/gap click pins it, button click refunds 50% base price with 1g floor, disabled cut-edge corridor, item loss, eggs non-sellable, no affordance in RAID) |
 | PLACE HERE popup (shipped) | `tests/test_place_here_scene.gd` (Buy Monster and Buy Egg hovers show a forged PLACE HERE button on their ghost slots, illegal rooms use the grey disabled style, popup click still routes the normal room purchase, trap/clear picks stay hidden, BUILD-only, no gold/phase/board mutation) |
@@ -1010,7 +1022,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
 | M5 (shipped) | `tests/test_m5.gd` (egg pool + prices + `min_level` gate, HP formula, targetable destruction/no credit, slot sharing/XOR/cap, incubation timing, reserve deploy, no hatch on loss) + `tests/test_m5_scene.gd` (Buy Egg rows + repeat purchases, min-level gate, Souls never gates eggs, smashed eggs removed, hatch in BUILD, reserve card deploy, loss keeps eggs, R reset) |
 | M6 (shipped) | `tests/test_m6.gd` (lock state helpers, 60g pair on a built corridor, entrance-side Key Room farthest from the lock, normal Key Room content rules, corridor sale guards incl. lock edge and Key Room route, blocked-edge A*, board errors, peasant backtrack, mid-corridor ally reroute guard, seeded wizard pick/miss, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in the Traps tab, corridor gating, status feed, Key Room content rules, RESULTS→BUILD re-lock, R reset) |
 | M7 (shipped) | `tests/test_m7.gd` (seeded L6-20 party sizes + archetype draws, same-seed repeat and different-seed reroll, fixed L10/L15/L20 bosses, L16-19 elite detect/name/range) + `tests/test_m7_scene.gd` (fresh default seeds vs. explicit replay, L20 boss escape is not a win and stays retryable, a downed final boss wins, VICTORY chip + no store fade, Souls award/carry on win and loss, HUD Souls total) |
-| Souls spend (shipped) | `tests/test_souls.gd` (Souls data + vault gating + purchases spend Souls only) + `tests/test_souls_scene.gd` (hidden-by-default Souls reveal, seed/outcome card, vault purchase, gated stock opening without gold spend, `N SOULS` price copy on vault and gated cards, Buy Egg never Souls-gated) |
+| Souls spend (shipped) | `tests/test_souls.gd` (Souls data + vault gating + purchases spend Souls only) + `tests/test_souls_scene.gd` (UNLOCKS drawer seed/outcome card, vault purchase, gated stock first click spends Souls and second click arms the normal gold buy, `N SOULS` price copy on vault and gated cards, Buy Egg never Souls-gated) |
 | M8 harness (shipped) | `tests/test_balance_harness.gd` (CLI parsing, `all` expansion, report paths, per-level aggregates that keep breach as a reported rate, shared `RunScoring` helpers) + `scripts/tools/balance_harness.gd -- --seeds=3 --strategy=all` smoke run |
 | M9 modules (shipped) | `tests/test_m9.gd` (module data validates without rewriting base tables, default-off/config/per-run flags, `damage_calc` chip floor + pierce bypass, optional fields attach at `RaidSim.start()`) |
 | Refactor contracts (shipped) | `tests/test_refactor_goldens.gd` (deterministic replay golden for summary, input log, and final hero state) + `tests/test_signal_contract.gd` (EventBus signal names/arities plus the live relay path) + `tests/test_hud_contract.gd` (HUD façade, signals, nodes, and selection mirrors) + `tests/test_build_contract.gd` (controller/HUD selection mirrors and ghost kinds) + `tests/test_vfx_cleanup.gd` (VfxLayer façade and lifetime cleanup) |
@@ -1056,7 +1068,7 @@ enough — no command list to update. One-offs still call Godot directly:
 | 4 | ✅ Traps, items, bait routing | `trap_system`, `trap_def`/`trap_state`, `item_def`, `data/items.json` |
 | 5 | ✅ Eggs, incubation, reserve (`tests/test_m5*.gd`) | `eggs` data, `egg_def`, `egg_state`, `build_system`, `hud`, `unit_view` |
 | 6 | ✅ Key/lock backtrack + wizard pick (`tests/test_m6*.gd`) | `dungeon_graph`, `room_validator`, `build_system`, `pathfinder`, `hero_state`, `raid_sim`, `hud`, `build_overlay` |
-| 7 | ✅ Run loop, bosses, Souls — seeded L6-20 waves + elites, L20 win, Souls award/carry/display, fresh seeds, spend tab/seed card, and gated direct stock shipped (`tests/test_m7*.gd`, `tests/test_souls*.gd`); boss room-breaking shelved | `game_state`, `wave_spawner`, `hero_state`, `dungeon_run`, `run_scoring`, `hud`, `soul_vault`, `souls` data |
+| 7 | ✅ Run loop, bosses, Souls — seeded L6-20 waves + elites, L20 win, Souls award/carry/display, fresh seeds, UNLOCKS drawer/seed card, and two-step gated direct stock shipped (`tests/test_m7*.gd`, `tests/test_souls*.gd`); boss room-breaking shelved | `game_state`, `wave_spawner`, `hero_state`, `dungeon_run`, `run_scoring`, `hud`, `soul_vault`, `souls` data |
 | 8 | ✅ Balance harness shipped; Souls row/cost tuning and juice remain flagged | `balance_harness`, `test_balance_harness`, `run_scoring` |
 | 9 | ✅ Opt-in combat modules: framework + `armor_pierce` shipped off by default (`tests/test_m9.gd`); other §16.2 modules remain unshipped, values confirmed | `combat_modules`, `data/combat/armor_pierce.json`, `data_db`, `game_state`, `raid_sim`, `trap_system` |
 | 9+ | ✅ Opt-in endless mode from VICTORY: L21+ six-hero seeded waves, compounding ×1.10 HP/ATK, L20-capped rewards (`tests/test_endless_mode*.gd`); not Rebirth/prestige | `dungeon_run`, `hero_state`, `wave_spawner`, `game_state`, `raid_sim`, `hud`, `dungeon_controller` |

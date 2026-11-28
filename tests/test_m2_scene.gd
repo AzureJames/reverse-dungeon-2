@@ -109,7 +109,11 @@ func _run() -> void:
 	# The scene checks below exercise a multi-placement budget; top up after the
 	# start-gold assertion so the content assertions keep their original shape.
 	state.run.gold = 300
-	_check(hud.tab_buttons.size() == 4, "the sidebar has four store tabs")
+	_check(hud.tab_buttons.size() == 3, "the sidebar has three stock tabs")
+	_check(
+		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
+		"there is no Souls tab"
+	)
 	_check(not hud.tab_buttons.has("eggs"), "there is no EGGS tab")
 	_check(hud.monster_buttons.size() == 14, "the sidebar lists the full roster")
 	_check(hud.monster_rows.size() == 14, "the sidebar has one row per monster")

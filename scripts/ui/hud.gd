@@ -14,10 +14,11 @@ extends Control
 ## Egg sub-buttons inline to the right of the title (Dragon Whelp is Buy Egg
 ## only); no numeric hotkey chips are drawn. Hovering Buy Egg expands a short
 ## fragile/no-refund/no-hatch warning beneath the row; the count and free reserve
-## follow the roster. Traps, Items, and Souls are the other registered tabs; the
-## Souls tab is a view-layer reveal behind `souls_tab_visible` and starts hidden.
-## When revealed it holds session-wide unlocks plus the shareable seed card; the
-## top-left Souls plate and run-end award stay visible either way.
+## Traps and Items are the other two tabs. Souls-gated stock stays in its normal
+## Monsters/Traps tab: its first click spends Souls on a permanent session unlock
+## and its next click arms the ordinary gold purchase. A separate UNLOCKS layer
+## (not a tab) holds the session-wide unlock cards plus the shareable seed card;
+## the top-left Souls plate and run-end award stay visible either way.
 
 signal monster_pressed(def_id: String)
 signal trap_pressed(trap_id: String)
@@ -45,7 +46,6 @@ const MIN_TEXT_SIZE: int = UI_TEXT.MIN_SIZE
 const TAB_MONSTERS: String = "monsters"
 const TAB_TRAPS: String = "traps"
 const TAB_ITEMS: String = "items"
-const TAB_SOULS: String = "souls"
 const SELECT_NONE: String = ""
 const SELECT_MONSTER: String = "monster"
 const SELECT_TRAP: String = "trap"
@@ -122,7 +122,7 @@ const PHASE_IDLE: Color = Color(0.55, 0.55, 0.55, 1.0)
 const SOULS: Color = Color(0.72, 0.60, 1.0, 1.0)
 const DISABLED_FILL: Color = Color(0.14, 0.13, 0.12, 0.9)
 const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
-## One enabled/disabled tint shared by every stock card across all four tabs.
+## One enabled/disabled tint shared by every stock card across the stock tabs.
 const CARD_ENABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 1.0)
 const CARD_DISABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 0.45)
 
@@ -296,17 +296,19 @@ var reserve_list: VBoxContainer
 var monsters_header: Label
 var reserve_buttons: Dictionary = {}
 
-## The four merged store tabs, keyed by TAB_* id. [member _tab] is visible.
+## The three merged store tabs, keyed by TAB_* id. [member _tab] is visible.
 var tab_buttons: Dictionary = {}
 var trap_list: VBoxContainer
 var items_list: VBoxContainer
-## Souls vault: one card per unlock plus a seed/outcome readout.
+## Souls vault layer: one card per unlock plus a seed/outcome readout. This is a
+## drawer toggled by [member unlock_layer_button], never a fourth store tab.
 var soul_buttons: Dictionary = {}
 var soul_list: VBoxContainer
 var soul_status_label: Label
 var seed_card_label: Label
 var last_run_label: Label
 var seed_copy_button: Button
+var unlock_layer_button: Button
 
 var _selected_kind: String = SELECT_NONE
 var _selected_monster_id: String = ""
@@ -321,11 +323,9 @@ var _trap_scroll: ScrollContainer
 var _items_scroll: ScrollContainer
 var _soul_scroll: ScrollContainer
 var _tab: String = TAB_MONSTERS
-## View-layer reveal for the store's Souls tab. Hidden by default so the build
-## sidebar opens on three visible tabs; the top-left Souls plate, run-end award,
-## vault purchases and Souls-gated stock are unaffected. No build/sim rule reads it.
-@export var souls_tab_visible: bool = false:
-	set = set_souls_tab_visible
+## The UNLOCKS drawer starts closed. It is presentation-only: the top-left Souls
+## plate, run-end award, vault purchases and Souls-gated stock work without it.
+var _soul_layer_open: bool = false
 var _soul_vault: SoulVault = null
 var _soul_balance: int = 0
 var _level: int = 1
@@ -561,7 +561,7 @@ func _finish_souls_roll() -> void:
 	_souls_roll_tween = null
 
 
-## Feeds the Souls tab its session unlocks and the run's shareable seed card.
+## Feeds the UNLOCKS layer its session unlocks and the run's shareable seed card.
 func set_soul_vault(
 	vault: SoulVault, souls: int, run_seed: int, last_reason: String, last_award: int
 ) -> void:
@@ -669,7 +669,7 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	for tab_id in tab_buttons:
 		var tab: Button = tab_buttons[tab_id]
 		tab.disabled = not sidebar_visible
-	_apply_souls_tab_visibility()
+	_apply_soul_layer_state()
 	for id in monster_buttons:
 		var card: Button = monster_buttons[id]
 		card.disabled = _egg_only_ids.has(id) or not sidebar_visible
@@ -1139,7 +1139,7 @@ func set_lock_placed(placed: bool) -> void:
 		)
 
 
-## Highlights exactly one stock card across all four tabs.
+## Highlights exactly one stock card across the stock tabs.
 func _refresh_selection_styles() -> void:
 	for id in monster_buttons:
 		_apply_card_style(
@@ -1172,7 +1172,7 @@ func _refresh_selection_styles() -> void:
 	_set_selected_sheen(_selected_card())
 
 
-## The one Button whose gold selection style is active, across all four tabs.
+## The one Button whose gold selection style is active, across the stock tabs.
 func _selected_card() -> Button:
 	match _selected_kind:
 		SELECT_MONSTER:
@@ -1322,22 +1322,33 @@ func _clear_button_squashes() -> void:
 
 
 ## Switches the merged store sidebar to one of TAB_MONSTERS / TAB_TRAPS /
-## TAB_ITEMS / TAB_SOULS. TAB_SOULS is a no-op until the view flag reveals it;
-## the controller resets it to Monsters on phase changes.
+## TAB_ITEMS. Opening a stock tab closes the UNLOCKS drawer; the controller
+## resets the tab to Monsters on phase changes.
 func select_tab(tab_id: String) -> void:
 	_select_tab(tab_id)
 
 
-## Reveals or hides the store Souls tab from the view layer. Hiding it while it
-## is active falls back to Monsters; nothing here touches Souls, gold, vault, or
-## phase state.
-func set_souls_tab_visible(value: bool) -> void:
-	souls_tab_visible = value
-	_apply_souls_tab_visibility()
+## Opens, closes, or toggles the UNLOCKS drawer. It is a view-layer overlay, not
+## a tab: no Souls, gold, vault, or phase state changes here.
+func set_soul_layer_open(open: bool) -> void:
+	_soul_layer_open = open
+	_apply_soul_layer_state()
 
 
-func is_souls_tab_visible() -> bool:
-	return souls_tab_visible
+func open_soul_layer() -> void:
+	set_soul_layer_open(true)
+
+
+func close_soul_layer() -> void:
+	set_soul_layer_open(false)
+
+
+func toggle_soul_layer() -> void:
+	set_soul_layer_open(not _soul_layer_open)
+
+
+func is_soul_layer_open() -> bool:
+	return _soul_layer_open
 
 
 # --- Build helpers ----------------------------------------------------------
@@ -1651,7 +1662,18 @@ func _build_sidebar() -> void:
 	_add_tab(tabs, TAB_MONSTERS, "MONSTERS")
 	_add_tab(tabs, TAB_TRAPS, "TRAPS")
 	_add_tab(tabs, TAB_ITEMS, "ITEMS")
-	_add_tab(tabs, TAB_SOULS, "SOULS")
+
+	# The Souls layer is a drawer, not a fourth tab. It keeps the shareable seed
+	# and session unlock cards reachable without competing with the stock tabs.
+	unlock_layer_button = _make_button("UNLOCKS", false)
+	unlock_layer_button.name = "UnlockLayerButton"
+	unlock_layer_button.custom_minimum_size = Vector2(0.0, 24.0)
+	unlock_layer_button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
+	unlock_layer_button.tooltip_text = (
+		"Permanent Souls unlocks, run seed, and last-run award"
+	)
+	unlock_layer_button.pressed.connect(toggle_soul_layer)
+	column.add_child(unlock_layer_button)
 
 	store_level_label = _section_label("NEXT RAID · LEVEL 1")
 	store_level_label.name = "StoreLevelLabel"
@@ -1674,7 +1696,7 @@ func _build_sidebar() -> void:
 	soul_list = _make_list(_soul_scroll, "SoulList", 6)
 	_build_soul_rows()
 
-	_apply_souls_tab_visibility()
+	_apply_soul_layer_state()
 	_select_tab(TAB_MONSTERS)
 	scroll_monster_tab_to_top()
 
@@ -1768,8 +1790,9 @@ func _add_tab(parent: HBoxContainer, tab_id: String, text: String) -> void:
 func _select_tab(tab_id: String) -> void:
 	if not tab_buttons.has(tab_id):
 		return
-	if tab_id == TAB_SOULS and not souls_tab_visible:
-		return
+	# Choosing stock always leaves the Souls drawer; the two surfaces never stack.
+	if _soul_layer_open:
+		_soul_layer_open = false
 	var changed: bool = tab_id != _tab
 	_tab = tab_id
 	if _card_scroll != null:
@@ -1779,7 +1802,8 @@ func _select_tab(tab_id: String) -> void:
 	if _items_scroll != null:
 		_items_scroll.visible = tab_id == TAB_ITEMS
 	if _soul_scroll != null:
-		_soul_scroll.visible = tab_id == TAB_SOULS
+		_soul_scroll.visible = false
+	_apply_soul_layer_state()
 	_style_tabs()
 	if changed:
 		_play_tab_wipe()
@@ -1793,8 +1817,6 @@ func _active_tab_scroll() -> Control:
 			return _trap_scroll
 		TAB_ITEMS:
 			return _items_scroll
-		TAB_SOULS:
-			return _soul_scroll
 		_:
 			return null
 
@@ -1861,19 +1883,26 @@ func _style_tabs() -> void:
 		)
 
 
-## Keeps the view-only Souls reveal in sync. The id/node stays registered so the
-## HUD contract is stable; only the tab button and its scroll are hidden by
-## default. Hiding an active Souls tab falls back to Monsters.
-func _apply_souls_tab_visibility() -> void:
-	var souls_tab: Button = tab_buttons.get(TAB_SOULS) as Button
-	if souls_tab != null:
-		souls_tab.visible = souls_tab_visible
-		souls_tab.disabled = not _sidebar_visible or not souls_tab_visible
-	if not souls_tab_visible:
-		if _soul_scroll != null:
-			_soul_scroll.visible = false
-		if _tab == TAB_SOULS:
-			_select_tab(TAB_MONSTERS)
+## Keeps the UNLOCKS drawer in sync with the sidebar and the active stock tab.
+## While it is open the three stock scrolls hide; closing it restores whichever
+## stock tab was last selected. This is view-only and never touches run state.
+func _apply_soul_layer_state() -> void:
+	if _soul_layer_open and not _sidebar_visible:
+		_soul_layer_open = false
+	var open: bool = _soul_layer_open and _sidebar_visible
+	if unlock_layer_button != null:
+		unlock_layer_button.disabled = not _sidebar_visible
+		unlock_layer_button.add_theme_color_override(
+			"font_color", SOULS if open else MUTED
+		)
+	if _soul_scroll != null:
+		_soul_scroll.visible = open
+	if _card_scroll != null:
+		_card_scroll.visible = not open and _tab == TAB_MONSTERS
+	if _trap_scroll != null:
+		_trap_scroll.visible = not open and _tab == TAB_TRAPS
+	if _items_scroll != null:
+		_items_scroll.visible = not open and _tab == TAB_ITEMS
 
 
 ## Trap stock: the four cheap traps plus the two always-for-sale masterworks,
@@ -1910,7 +1939,7 @@ func _build_trap_rows() -> void:
 		var card: Button = _make_stock_card(
 			trap_id, def.display_name, "%dg" % price, subtitle + "\n" + def.trait_text, def.trait_text
 		)
-		card.pressed.connect(func() -> void: trap_pressed.emit(trap_id))
+		card.pressed.connect(_on_trap_stock_pressed.bind(trap_id))
 		trap_list.add_child(card)
 		trap_buttons[trap_id] = card
 
@@ -1942,9 +1971,10 @@ func _build_item_rows() -> void:
 		item_buttons[item_id] = card
 
 
-## The SOULS tab is options only: it never sells stats. Each card spends Souls
-## on an existing store row and stays owned for the session; the seed card keeps
-## the replay hook visible/shareable.
+## The UNLOCKS layer is options only: it never sells stats. Each card spends
+## Souls on an existing store row and stays owned for the session; the seed card
+## keeps the replay hook visible/shareable. Gated stock rows also open this loop
+## directly, so the layer is a readout, not a required detour.
 func _build_soul_rows() -> void:
 	soul_status_label = _section_label("SOULS · 0 · options only")
 	soul_status_label.name = "SoulStatusLabel"
@@ -1997,7 +2027,7 @@ func _build_soul_rows() -> void:
 			def.display_name,
 			"%d SOULS" % def.cost,
 			def.subtitle_text,
-			"Spend %d Souls to add the %s to the %s tab for this session." % [
+			"Spend %d Souls to permanently unlock %s for this session; then its %s row buys with gold." % [
 				def.cost, def.display_name, kind_label
 			]
 		)
@@ -2009,6 +2039,33 @@ func _build_soul_rows() -> void:
 
 func _on_soul_unlock_pressed(unlock_id: String) -> void:
 	soul_unlock_pressed.emit(unlock_id)
+
+
+## A gated stock row is the first click of the two-step layer. It emits the
+## unlock request, never a placement; the controller spends Souls through
+## GameState. Once owned, the same row emits the ordinary stock signal so its
+## next click arms the normal gold purchase.
+func _on_monster_stock_pressed(def_id: String) -> void:
+	var gate_id: String = _locked_gate_id(SoulUnlockDef.KIND_MONSTER, def_id)
+	if not gate_id.is_empty():
+		soul_unlock_pressed.emit(gate_id)
+		return
+	monster_pressed.emit(def_id)
+
+
+func _on_trap_stock_pressed(trap_id: String) -> void:
+	var gate_id: String = _locked_gate_id(SoulUnlockDef.KIND_TRAP, trap_id)
+	if not gate_id.is_empty():
+		soul_unlock_pressed.emit(gate_id)
+		return
+	trap_pressed.emit(trap_id)
+
+
+func _locked_gate_id(kind: String, ref_id: String) -> String:
+	var gate_id: String = str(_soul_gates.get("%s:%s" % [kind, ref_id], ""))
+	if gate_id.is_empty() or _soul_vault == null or _soul_vault.is_unlocked(gate_id):
+		return ""
+	return gate_id
 
 
 ## Keeps the Souls cards, the shareable seed, and the gated store cards in sync.
@@ -2047,7 +2104,11 @@ func _refresh_soul_cards() -> void:
 		card.tooltip_text = (
 			"%s — %s\n%s" % [
 				def.display_name,
-				"owned for this session" if owned else "%d Souls · %s" % [def.cost, kind_label],
+				"owned for this session" if owned else (
+					"%d Souls · permanently unlock %s for this session, then buy with gold" % [
+						def.cost, kind_label
+					]
+				),
 				def.subtitle_text
 			]
 		)
@@ -2086,14 +2147,15 @@ func _refresh_soul_cards() -> void:
 		)
 
 
-## A Souls-locked card stays in the stock list but is dim and cannot be armed.
-## Its price reads as the Souls unlock cost in purple (e.g. "20 SOULS") instead
-## of a gold price, so the unlock price is visible without opening the Souls tab.
+## A Souls-locked card stays clickable in the stock list: its first click opens
+## the permanent unlock layer instead of arming stock. Its price reads as the
+## Souls unlock cost in purple (e.g. "20 SOULS") until that click succeeds, then
+## the normal gold price returns for the second click.
 func _apply_gate_to_card(
 	card: Button, locked: bool, unlocked_price: String, effect_text: String,
 	soul_cost: int, visible_price: Label = null
 ) -> void:
-	card.disabled = locked or not _sidebar_visible
+	card.disabled = not _sidebar_visible
 	_apply_card_enabled(card)
 	var price_text: String = ("%d SOULS" % soul_cost) if locked else unlocked_price
 	var price_color: Color = SOULS if locked else GOLD
@@ -2106,7 +2168,7 @@ func _apply_gate_to_card(
 		visible_price.text = price_text
 		visible_price.add_theme_color_override("font_color", price_color)
 	if locked:
-		card.tooltip_text = "%s — locked; unlock for %d Souls in the SOULS tab." % [
+		card.tooltip_text = "%s — click to unlock permanently for %d Souls; then buy with gold." % [
 			effect_text, soul_cost
 		]
 	else:
@@ -2290,7 +2352,7 @@ func _make_monster_row(def_id: String) -> Panel:
 	buy.size_flags_horizontal = Control.SIZE_FILL
 	buy.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	buy.disabled = egg_only
-	buy.pressed.connect(func() -> void: monster_pressed.emit(def_id))
+	buy.pressed.connect(_on_monster_stock_pressed.bind(def_id))
 	_connect_button_squash(buy)
 	buy.tooltip_text = (
 		"Buy a %s for %dg" % [display_name, cost]

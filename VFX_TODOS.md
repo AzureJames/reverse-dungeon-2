@@ -96,10 +96,10 @@ rest are queued.
   (and freezes all but the ULT clock during the ring/bar). No build or economy
   rule reads it.
 - [x] **Tab switch wipe** — a thin gold band sweeps across the sidebar while the
-  incoming visible list fades up (Monsters/Traps/Items by default; Souls only
-  when the hidden-by-default `souls_tab_visible` view flag reveals it). `hud.gd`
-  swaps the stock at once and owns the 0.18 s sweep; rapid switches restore every
-  list to full alpha first. No gold, phase, or stock rule reads it.
+  incoming visible list fades up (Monsters/Traps/Items only; the separate UNLOCKS
+  drawer is not a tab). `hud.gd` swaps the stock at once and owns the 0.18 s
+  sweep; rapid switches restore every list to full alpha first. No gold, phase,
+  or stock rule reads it.
 - [x] **Card hover lift** — stock cards and monster rows tween up 2px and gain a
   warm gold edge glow. `hud.gd` shares one 0.12 s lift helper, restores the
   container's y on exit, and ignores disabled cards; hover selects no stock and
