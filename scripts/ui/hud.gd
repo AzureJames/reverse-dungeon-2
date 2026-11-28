@@ -14,8 +14,10 @@ extends Control
 ## Egg sub-buttons inline to the right of the title (Dragon Whelp is Buy Egg
 ## only); no numeric hotkey chips are drawn. Hovering Buy Egg expands a short
 ## fragile/no-refund/no-hatch warning beneath the row; the count and free reserve
-## follow the roster. Traps, Items, and Souls are
-## the other tabs; Souls holds session-wide unlocks plus the shareable seed card.
+## follow the roster. Traps, Items, and Souls are the other registered tabs; the
+## Souls tab is a view-layer reveal behind `souls_tab_visible` and starts hidden.
+## When revealed it holds session-wide unlocks plus the shareable seed card; the
+## top-left Souls plate and run-end award stay visible either way.
 
 signal monster_pressed(def_id: String)
 signal trap_pressed(trap_id: String)
@@ -27,11 +29,19 @@ signal soul_unlock_pressed(unlock_id: String)
 signal seed_copy_pressed()
 signal action_pressed()
 signal new_run_pressed()
+signal endless_pressed()
+signal debug_jump_pressed()
+signal debug_endless_pressed()
 
 const UI_FONT = preload("res://MedievalSharp-Regular.ttf")
 ## The imported MedievalSharp face already renders at 2x oversampling; the HUD's
-## serif body face matches it so 10-14px copy stays crisp without rescaling UI.
+## serif body face matches it so 12px+ copy stays crisp without rescaling UI.
 const BODY_FONT_OVERSAMPLING: float = 2.0
+## Every visible UI label and button uses the monster-row body text size as its
+## floor. The helper is dependency-free so early-loaded views share one number;
+## hidden metadata labels are exempt and no build or sim rule reads it.
+const UI_TEXT := preload("res://scripts/ui/ui_text.gd")
+const MIN_TEXT_SIZE: int = UI_TEXT.MIN_SIZE
 const TAB_MONSTERS: String = "monsters"
 const TAB_TRAPS: String = "traps"
 const TAB_ITEMS: String = "items"
@@ -50,9 +60,16 @@ const SELECT_LOCK: String = "lock"
 const ICON_ROOT: String = "res://496_RPG_icons_cc0/"
 const ICON_SIZE: float = 32.0
 const STOCK_ICON_INSET: float = 6.0
-const STOCK_ICON_NAME_WIDTH: float = 116.0
-const STOCK_ICON_PRICE_WIDTH: float = 48.0
+const STOCK_ICON_NAME_WIDTH: float = 100.0
+const STOCK_ICON_PRICE_WIDTH: float = 60.0
 const STOCK_ICON_TEXT_WIDTH: float = 164.0
+## Gap left between icon-card copy and the 32px chip. The price is anchored to
+## this column so a scrollbar taking width from the card cannot push "10 SOULS"
+## under the icon.
+const STOCK_ICON_TEXT_GAP: float = 4.0
+## Label.TRIM_ELLIPSIS keeps long stock names inside the icon-free column; the
+## full name stays in the card tooltip and in the Label's text.
+const TEXT_TRIM_ELLIPSIS: int = 3
 const MONSTER_ICON_GAP: float = 5.0
 const STOCK_ICON_FILES: Dictionary = {
 	"lock": "I_Key02.png",
@@ -64,8 +81,11 @@ const STOCK_ICON_FILES: Dictionary = {
 	"skullsplitter": "W_Axe001.png",
 	"hero_bait": "I_C_Cheese.png",
 	"whetstone": "W_Sword001.png",
+	"master_whetstone": "W_Sword002.png",
 	"quickening_charm": "I_Feather01.png",
+	"master_quickening_charm": "I_Feather02.png",
 	"vitality_totem": "P_Medicine01.png",
+	"master_vitality_totem": "P_Medicine02.png",
 }
 const MONSTER_ICON_FILES: Dictionary = {
 	"slime": "P_Green03.png",
@@ -145,11 +165,19 @@ const RESULTS_ROW_HEIGHT: float = 26.0
 const LEVEL_BANNER_SIZE: int = 34
 const AWARD_CARD_WIDTH: float = 348.0
 const AWARD_CARD_HEIGHT: float = 108.0
-## The one run-end call to action sits just below the Souls award card. The
-## sidebar hides at RUN_END, so the button lives at HUD level, not in a tab.
+## Run-end call to action sits just below the Souls award card. NEW RUN is
+## always offered; ENDLESS MODE only appears on VICTORY. The sidebar hides at
+## RUN_END, so both buttons live at HUD level, not in a tab.
 const RESTART_BUTTON_WIDTH: float = 220.0
 const RESTART_BUTTON_HEIGHT: float = 48.0
 const RESTART_BUTTON_GAP_Y: float = 70.0
+const RUN_END_BUTTON_GAP_X: float = 12.0
+## Tiny dev control tucked under the phase chip. It is deliberately compact;
+## its label still uses the shared 12px visible-text floor. The MedievalSharp
+## line box gives a 31px minimum height at that floor, so the nominal bound is 32.
+const DEBUG_BUTTON_WIDTH: float = 78.0
+const DEBUG_ENDLESS_BUTTON_WIDTH: float = 116.0
+const DEBUG_BUTTON_HEIGHT: float = 32.0
 
 ## Tab switch wipe: a thin gold band sweeps across the sidebar while the new tab
 ## fades up. The tab swap itself is already done; this is presentation-only.
@@ -222,11 +250,15 @@ var phase_label: Label
 var store_level_label: Label
 var action_button: Button
 var new_run_button: Button
+var endless_button: Button
+var debug_button: Button
+var debug_endless_button: Button
 
 ## RESULTS beat widgets: a four-stat ticker panel, the LEVEL slam banner, and a
 ## run-end Souls award card. Built once, hidden until the controller feeds them.
 var results_panel: Panel
 var results_value_labels: Array[Label] = []
+var results_prompt_label: Label
 var level_banner: Label
 var award_panel: Panel
 var award_label: Label
@@ -289,6 +321,11 @@ var _trap_scroll: ScrollContainer
 var _items_scroll: ScrollContainer
 var _soul_scroll: ScrollContainer
 var _tab: String = TAB_MONSTERS
+## View-layer reveal for the store's Souls tab. Hidden by default so the build
+## sidebar opens on three visible tabs; the top-left Souls plate, run-end award,
+## vault purchases and Souls-gated stock are unaffected. No build/sim rule reads it.
+@export var souls_tab_visible: bool = false:
+	set = set_souls_tab_visible
 var _soul_vault: SoulVault = null
 var _soul_balance: int = 0
 var _level: int = 1
@@ -348,6 +385,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hoard()
 	_build_phase_chip()
+	_build_debug_buttons()
 	_build_status_strip()
 	_build_sidebar()
 	_build_tutorial()
@@ -368,6 +406,12 @@ func _ensure_body_font() -> void:
 func _get_body_font() -> Font:
 	_ensure_body_font()
 	return _body_font
+
+
+## Public facade for the shared floor. Views call UI_TEXT directly so they can
+## compile before the HUD and its autoload-dependent methods are available.
+static func text_size(size: int) -> int:
+	return UI_TEXT.clamp_size(size)
 
 
 # --- Public API -------------------------------------------------------------
@@ -607,11 +651,13 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	# The store popup reopens on BUILD; start the roster at the top each time.
 	if sidebar_visible and not was_visible:
 		scroll_monster_tab_to_top()
-	# The restart button is the only out-of-run action; show it on the game-over
-	# screen (including VICTORY) and keep it off the build board and every
-	# in-raid beat. set_phase() runs on every transition and on fresh runs.
+	# Run-end actions stay off the build board and every in-raid beat. NEW RUN
+	# appears on both outcomes; ENDLESS MODE only continues a VICTORY. set_phase()
+	# runs on every transition and on fresh runs.
 	if new_run_button != null:
 		new_run_button.visible = phase == GameState.Phase.RUN_END
+	if endless_button != null:
+		endless_button.visible = phase == GameState.Phase.RUN_END and won
 	if not sidebar_visible:
 		_hide_egg_details()
 		_clear_card_lifts()
@@ -623,6 +669,7 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	for tab_id in tab_buttons:
 		var tab: Button = tab_buttons[tab_id]
 		tab.disabled = not sidebar_visible
+	_apply_souls_tab_visibility()
 	for id in monster_buttons:
 		var card: Button = monster_buttons[id]
 		card.disabled = _egg_only_ids.has(id) or not sidebar_visible
@@ -827,6 +874,8 @@ func show_results(summary: Dictionary) -> void:
 		_results_ticker_tween.kill()
 	results_panel.visible = true
 	results_panel.modulate.a = 1.0
+	if results_prompt_label != null:
+		results_prompt_label.visible = true
 	var duration: float = ResultsFx.ticker_total_seconds()
 	_results_ticker_tween = create_tween()
 	_results_ticker_tween.tween_method(_advance_results_tickers, 0.0, duration, duration)
@@ -851,15 +900,24 @@ func _finish_results_tickers() -> void:
 	_results_ticker_tween = null
 
 
+## Click/Space acknowledgement hides the wait prompt but leaves every final
+## readout on screen while the controller's black fade takes over.
+func set_results_confirmed() -> void:
+	if results_prompt_label != null:
+		results_prompt_label.visible = false
+
+
 func hide_results() -> void:
 	if _results_ticker_tween != null and _results_ticker_tween.is_valid():
 		_results_ticker_tween.kill()
 	_results_ticker_tween = null
 	if results_panel != null:
 		results_panel.visible = false
+	if results_prompt_label != null:
+		results_prompt_label.visible = false
 
 
-## LEVEL banner slam for the next wave, shown during the RESULTS hold before the
+## LEVEL banner slam for the next wave, shown during the RESULTS wait before the
 ## fade back to BUILD. The level is supplied by the controller; no rule reads it.
 func show_level_banner(level: int) -> void:
 	if level_banner == null:
@@ -1264,9 +1322,22 @@ func _clear_button_squashes() -> void:
 
 
 ## Switches the merged store sidebar to one of TAB_MONSTERS / TAB_TRAPS /
-## TAB_ITEMS / TAB_SOULS. The controller resets it to Monsters on phase changes.
+## TAB_ITEMS / TAB_SOULS. TAB_SOULS is a no-op until the view flag reveals it;
+## the controller resets it to Monsters on phase changes.
 func select_tab(tab_id: String) -> void:
 	_select_tab(tab_id)
+
+
+## Reveals or hides the store Souls tab from the view layer. Hiding it while it
+## is active falls back to Monsters; nothing here touches Souls, gold, vault, or
+## phase state.
+func set_souls_tab_visible(value: bool) -> void:
+	souls_tab_visible = value
+	_apply_souls_tab_visibility()
+
+
+func is_souls_tab_visible() -> bool:
+	return souls_tab_visible
 
 
 # --- Build helpers ----------------------------------------------------------
@@ -1280,9 +1351,9 @@ func _build_hoard() -> void:
 	hoard_panel = panel
 	hoard_style = _style(PANEL_FILL, PANEL_EDGE, 2)
 	panel.add_theme_stylebox_override("panel", hoard_style)
-	_make_label(panel, "HOARD", Vector2(12.0, 5.0), Vector2(80.0, 16.0), 11, MUTED)
+	_make_label(panel, "HOARD", Vector2(12.0, 5.0), Vector2(80.0, 16.0), MIN_TEXT_SIZE, MUTED)
 	souls_label = _make_label(
-		panel, "SOULS · 0", Vector2(94.0, 5.0), Vector2(78.0, 16.0), 11, SOULS
+		panel, "SOULS · 0", Vector2(94.0, 5.0), Vector2(78.0, 16.0), MIN_TEXT_SIZE, SOULS
 	)
 	souls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	souls_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1301,6 +1372,50 @@ func _build_phase_chip() -> void:
 	)
 	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+## Always-available dev shortcuts under the phase chip. They never live in the
+## store tabs and emit signals for the controller; the HUD itself does not touch
+## the run. One jumps to the L20 final wave, the other straight into endless L21
+## so endless rules can be tested without beating the boss first.
+func _build_debug_buttons() -> void:
+	debug_button = _make_debug_button(
+		"DBG L20", "Debug: jump to level 20 with 6000g",
+		14.0, DEBUG_BUTTON_WIDTH, "DebugJumpButton"
+	)
+	debug_button.pressed.connect(func() -> void: debug_jump_pressed.emit())
+	debug_endless_button = _make_debug_button(
+		"DBG ENDLESS", "Debug: jump straight to endless level 21 with 6000g",
+		14.0 + DEBUG_BUTTON_WIDTH + 4.0, DEBUG_ENDLESS_BUTTON_WIDTH,
+		"DebugEndlessButton"
+	)
+	debug_endless_button.pressed.connect(func() -> void: debug_endless_pressed.emit())
+
+
+## Shared compact styling for the dev buttons. The store button style has roomy
+## padding; this keeps the same visual language at the 12px visible-text floor.
+func _make_debug_button(
+	text: String, tooltip: String, x: float, width: float, node_name: String
+) -> Button:
+	var button := _make_button(text, false)
+	button.name = node_name
+	button.position = Vector2(x, 112.0)
+	button.custom_minimum_size = Vector2(width, DEBUG_BUTTON_HEIGHT)
+	button.size = Vector2(width, DEBUG_BUTTON_HEIGHT)
+	button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
+	for state_name in ["normal", "hover", "pressed", "disabled"]:
+		var box: StyleBoxFlat = button.get_theme_stylebox(state_name) as StyleBoxFlat
+		if box == null:
+			continue
+		box.set_border_width_all(1)
+		box.content_margin_left = 3.0
+		box.content_margin_right = 3.0
+		box.content_margin_top = 1.0
+		box.content_margin_bottom = 1.0
+	button.tooltip_text = tooltip
+	_connect_button_squash(button)
+	add_child(button)
+	return button
 
 
 func _build_status_strip() -> void:
@@ -1404,6 +1519,12 @@ func _build_results() -> void:
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		results_value_labels.append(value)
+	results_prompt_label = _make_label(
+		panel, "CLICK TO CONTINUE", Vector2(12.0, 138.0),
+		Vector2(RESULTS_PANEL_WIDTH - 24.0, 22.0), 13, GOLD, _get_body_font()
+	)
+	results_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	results_prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	panel.visible = false
 
 	level_banner = _make_label(
@@ -1450,23 +1571,39 @@ func _build_results() -> void:
 	award_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var award_subtitle := _make_label(
 		award_panel, "Buy special items in the store!", Vector2(12.0, 56.0),
-		Vector2(AWARD_CARD_WIDTH - 24.0, 24.0), 11, MUTED, _get_body_font()
+		Vector2(AWARD_CARD_WIDTH - 24.0, 24.0), MIN_TEXT_SIZE, MUTED, _get_body_font()
 	)
 	award_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	award_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	award_panel.visible = false
 
-	# Run-end restart. R still works, but a visible button makes the only
-	# out-of-run action discoverable on the VICTORY / RUN OVER screen. The
-	# pressed signal is already wired to the controller's new-run handler.
+	# Run-end actions. R still restarts, but a visible button makes each
+	# out-of-run choice discoverable on the VICTORY / RUN OVER screen. ENDLESS
+	# MODE is wired to the controller's continuation handler and victory-only.
+	endless_button = _make_button("ENDLESS MODE", true)
+	endless_button.name = "EndlessButton"
+	endless_button.anchor_left = 0.5
+	endless_button.anchor_right = 0.5
+	endless_button.anchor_top = 0.5
+	endless_button.anchor_bottom = 0.5
+	endless_button.offset_left = -(RESTART_BUTTON_WIDTH + RUN_END_BUTTON_GAP_X * 0.5)
+	endless_button.offset_right = -RUN_END_BUTTON_GAP_X * 0.5
+	endless_button.offset_top = RESTART_BUTTON_GAP_Y
+	endless_button.offset_bottom = RESTART_BUTTON_GAP_Y + RESTART_BUTTON_HEIGHT
+	endless_button.custom_minimum_size = Vector2(RESTART_BUTTON_WIDTH, RESTART_BUTTON_HEIGHT)
+	endless_button.pressed.connect(func() -> void: endless_pressed.emit())
+	_connect_button_squash(endless_button)
+	endless_button.visible = false
+	add_child(endless_button)
+
 	new_run_button = _make_button("NEW RUN", true)
 	new_run_button.name = "NewRunButton"
 	new_run_button.anchor_left = 0.5
 	new_run_button.anchor_right = 0.5
 	new_run_button.anchor_top = 0.5
 	new_run_button.anchor_bottom = 0.5
-	new_run_button.offset_left = -RESTART_BUTTON_WIDTH * 0.5
-	new_run_button.offset_right = RESTART_BUTTON_WIDTH * 0.5
+	new_run_button.offset_left = RUN_END_BUTTON_GAP_X * 0.5
+	new_run_button.offset_right = RESTART_BUTTON_WIDTH + RUN_END_BUTTON_GAP_X * 0.5
 	new_run_button.offset_top = RESTART_BUTTON_GAP_Y
 	new_run_button.offset_bottom = RESTART_BUTTON_GAP_Y + RESTART_BUTTON_HEIGHT
 	new_run_button.custom_minimum_size = Vector2(RESTART_BUTTON_WIDTH, RESTART_BUTTON_HEIGHT)
@@ -1537,6 +1674,7 @@ func _build_sidebar() -> void:
 	soul_list = _make_list(_soul_scroll, "SoulList", 6)
 	_build_soul_rows()
 
+	_apply_souls_tab_visibility()
 	_select_tab(TAB_MONSTERS)
 	scroll_monster_tab_to_top()
 
@@ -1620,7 +1758,7 @@ func _add_tab(parent: HBoxContainer, tab_id: String, text: String) -> void:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size = Vector2(0.0, 30.0)
 	button.add_theme_font_override("font", UI_FONT)
-	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.pressed.connect(_select_tab.bind(tab_id))
 	parent.add_child(button)
@@ -1629,6 +1767,8 @@ func _add_tab(parent: HBoxContainer, tab_id: String, text: String) -> void:
 
 func _select_tab(tab_id: String) -> void:
 	if not tab_buttons.has(tab_id):
+		return
+	if tab_id == TAB_SOULS and not souls_tab_visible:
 		return
 	var changed: bool = tab_id != _tab
 	_tab = tab_id
@@ -1721,6 +1861,21 @@ func _style_tabs() -> void:
 		)
 
 
+## Keeps the view-only Souls reveal in sync. The id/node stays registered so the
+## HUD contract is stable; only the tab button and its scroll are hidden by
+## default. Hiding an active Souls tab falls back to Monsters.
+func _apply_souls_tab_visibility() -> void:
+	var souls_tab: Button = tab_buttons.get(TAB_SOULS) as Button
+	if souls_tab != null:
+		souls_tab.visible = souls_tab_visible
+		souls_tab.disabled = not _sidebar_visible or not souls_tab_visible
+	if not souls_tab_visible:
+		if _soul_scroll != null:
+			_soul_scroll.visible = false
+		if _tab == TAB_SOULS:
+			_select_tab(TAB_MONSTERS)
+
+
 ## Trap stock: the four cheap traps plus the two always-for-sale masterworks,
 ## cheapest first. The lock + key pair sits above them; it is the one board
 ## defense that is not a trap.
@@ -1750,6 +1905,8 @@ func _build_trap_rows() -> void:
 		var price: int = DataDB.get_trap_price(trap_id)
 		var role_text: String = "room" if def.is_room_target() else "single"
 		var subtitle: String = "%s · permanent" % role_text
+		if def.undetectable:
+			subtitle += " · one per dungeon"
 		var card: Button = _make_stock_card(
 			trap_id, def.display_name, "%dg" % price, subtitle + "\n" + def.trait_text, def.trait_text
 		)
@@ -1804,19 +1961,20 @@ func _build_soul_rows() -> void:
 	seed_card_label.tooltip_text = "Share this seed to replay L6+ draws and seeded events."
 	run_card.add_child(seed_card_label)
 	last_run_label = _small_label_at(
-		"LAST RUN · — · +0 Souls", "LastRunLabel", 10.0, 31.0, 210.0, 20.0, 11, MUTED, _get_body_font()
+		"LAST RUN · — · +0 Souls", "LastRunLabel", 10.0, 31.0, 210.0, 20.0,
+		MIN_TEXT_SIZE, MUTED, _get_body_font()
 	)
 	run_card.add_child(last_run_label)
 
 	seed_copy_button = _make_button("COPY", false)
 	seed_copy_button.name = "SeedCopyButton"
 	seed_copy_button.custom_minimum_size = Vector2(48.0, 22.0)
-	seed_copy_button.add_theme_font_size_override("font_size", 10)
+	seed_copy_button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	seed_copy_button.pressed.connect(func() -> void: seed_copy_pressed.emit())
 	run_card.add_child(seed_copy_button)
 	seed_copy_button.position = Vector2(166.0, 18.0)
 
-	var unlock_header := _section_label("UNLOCKS · store options, never flat power")
+	var unlock_header := _section_label("UNLOCKS")
 	unlock_header.name = "SoulUnlockHeader"
 	soul_list.add_child(unlock_header)
 
@@ -1929,7 +2087,7 @@ func _refresh_soul_cards() -> void:
 
 
 ## A Souls-locked card stays in the stock list but is dim and cannot be armed.
-## Its price reads as the Souls unlock cost in purple (e.g. "16 SOULS") instead
+## Its price reads as the Souls unlock cost in purple (e.g. "20 SOULS") instead
 ## of a gold price, so the unlock price is visible without opening the Souls tab.
 func _apply_gate_to_card(
 	card: Button, locked: bool, unlocked_price: String, effect_text: String,
@@ -1987,7 +2145,7 @@ func _build_monster_rows(card_list: VBoxContainer) -> void:
 
 	reserve_list = _make_list(card_list, "ReserveList", 4)
 	reserve_list.visible = false
-	var empty_label := _small_label("No monsters waiting.", 11, MUTED, _get_body_font())
+	var empty_label := _small_label("No monsters waiting.", MIN_TEXT_SIZE, MUTED, _get_body_font())
 	empty_label.name = "EmptyReserve"
 	reserve_list.add_child(empty_label)
 
@@ -2116,7 +2274,7 @@ func _make_monster_row(def_id: String) -> Panel:
 	title_name.offset_bottom = 24.0
 	var title_price := _small_label_at(
 		"EGG ONLY" if egg_only else "%dg" % cost,
-		"Price", 2.0, 25.0, 78.0, 14.0, 11, MUTED
+		"Price", 2.0, 25.0, 78.0, 14.0, MIN_TEXT_SIZE, MUTED
 	)
 	title.add_child(title_price)
 	title_price.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -2130,7 +2288,7 @@ func _make_monster_row(def_id: String) -> Panel:
 	buy.name = "BuyMonsterButton"
 	buy.custom_minimum_size = Vector2(52.0, CARD_HEIGHT)
 	buy.size_flags_horizontal = Control.SIZE_FILL
-	buy.add_theme_font_size_override("font_size", 10)
+	buy.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	buy.disabled = egg_only
 	buy.pressed.connect(func() -> void: monster_pressed.emit(def_id))
 	_connect_button_squash(buy)
@@ -2140,15 +2298,19 @@ func _make_monster_row(def_id: String) -> Panel:
 	)
 	# Hidden metadata labels keep the established monster_buttons child API;
 	# the visible title and action live in the row, not inside the Button.
-	var meta_name := _small_label(display_name, 1, TEXT)
+	var meta_name := _small_label(display_name, 1, TEXT, null, true)
 	meta_name.name = "Name"
 	meta_name.visible = false
 	buy.add_child(meta_name)
-	var meta_price := _small_label("EGG ONLY" if egg_only else "%dg" % cost, 1, MUTED)
+	var meta_price := _small_label(
+		"EGG ONLY" if egg_only else "%dg" % cost, 1, MUTED, null, true
+	)
 	meta_price.name = "Price"
 	meta_price.visible = false
 	buy.add_child(meta_price)
-	var meta_action := _small_label("BUY EGG ONLY" if egg_only else "BUY MONSTER", 1, GOLD)
+	var meta_action := _small_label(
+		"BUY EGG ONLY" if egg_only else "BUY MONSTER", 1, GOLD, null, true
+	)
 	meta_action.name = "Action"
 	meta_action.visible = false
 	buy.add_child(meta_action)
@@ -2163,7 +2325,7 @@ func _make_monster_row(def_id: String) -> Panel:
 	egg_button.name = "BuyEggButton"
 	egg_button.custom_minimum_size = Vector2(68.0, CARD_HEIGHT)
 	egg_button.size_flags_horizontal = Control.SIZE_FILL
-	egg_button.add_theme_font_size_override("font_size", 11)
+	egg_button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	egg_button.add_theme_color_override("font_color", GOLD)
 	egg_button.disabled = egg_def == null
 	var egg_id: String = "..." if egg_def == null else egg_def.id
@@ -2172,7 +2334,9 @@ func _make_monster_row(def_id: String) -> Panel:
 	egg_button.tooltip_text = _egg_tooltip(egg_def, display_name)
 	actions.add_child(egg_button)
 
-	var egg_detail := _small_label(_egg_detail_text(egg_def), 10, MUTED, _get_body_font())
+	var egg_detail := _small_label(
+		_egg_detail_text(egg_def), MIN_TEXT_SIZE, MUTED, _get_body_font()
+	)
 	egg_detail.name = "EggDetail"
 	egg_detail.custom_minimum_size = Vector2(0.0, EGG_DETAIL_HEIGHT)
 	egg_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2269,7 +2433,7 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 		child.queue_free()
 	reserve_buttons.clear()
 	if monsters.is_empty():
-		var empty_label := _small_label("No monsters waiting.", 11, MUTED, _get_body_font())
+		var empty_label := _small_label("No monsters waiting.", MIN_TEXT_SIZE, MUTED, _get_body_font())
 		empty_label.name = "EmptyReserve"
 		reserve_list.add_child(empty_label)
 		return
@@ -2467,13 +2631,36 @@ func _make_stock_card(
 	# cards keep the original wide title/price layout.
 	var name_width: float = STOCK_ICON_NAME_WIDTH if has_icon else 122.0
 	var name_size: int = 13 if has_icon else 16
-	card.add_child(_small_label_at(display_name, "Name", 10.0, 4.0, name_width, 20.0, name_size, TEXT))
+	var name_label: Label = _small_label_at(
+		display_name, "Name", 10.0, 4.0, name_width, 20.0, name_size, TEXT
+	)
+	if has_icon:
+		name_label.text_overrun_behavior = TEXT_TRIM_ELLIPSIS
+		# Fixed offsets hold the clipped column; a plain size is re-expanded by
+		# the label's text when the stock button is laid out in its list.
+		name_label.anchor_left = 0.0
+		name_label.anchor_right = 0.0
+		name_label.offset_left = 10.0
+		name_label.offset_right = 10.0 + name_width
+		name_label.offset_top = 4.0
+		name_label.offset_bottom = 24.0
+	card.add_child(name_label)
 	var price_x: float = 128.0 if has_icon else 138.0
 	var price_width: float = STOCK_ICON_PRICE_WIDTH if has_icon else 78.0
-	var price_size: int = 11 if has_icon else 14
+	var price_size: int = MIN_TEXT_SIZE if has_icon else 14
 	var price_label: Label = _small_label_at(
 		price_text, "Price", price_x, 5.0, price_width, 18.0, price_size, GOLD
 	)
+	if has_icon:
+		# Anchor the right edge to the icon-free column. A bare fixed-x label
+		# expands with the font's minimum width and can underlap the chip when
+		# a visible scrollbar narrows the card.
+		price_label.anchor_left = 1.0
+		price_label.anchor_right = 1.0
+		price_label.offset_left = -(
+			STOCK_ICON_INSET + ICON_SIZE + STOCK_ICON_TEXT_GAP + price_width
+		)
+		price_label.offset_right = -(STOCK_ICON_INSET + ICON_SIZE + STOCK_ICON_TEXT_GAP)
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	card.add_child(price_label)
 	var sub_width: float = STOCK_ICON_TEXT_WIDTH if has_icon else 206.0
@@ -2489,7 +2676,7 @@ func _make_stock_card(
 		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip.clip_children = Control.CLIP_CHILDREN_ONLY
 		card.add_child(clip)
-		var sub_label: Label = _small_label(subtitle, 10, MUTED, _get_body_font())
+		var sub_label: Label = _small_label(subtitle, MIN_TEXT_SIZE, MUTED, _get_body_font())
 		sub_label.name = "Subtitle"
 		sub_label.position = Vector2.ZERO
 		sub_label.custom_minimum_size = Vector2(sub_width, 18.0)
@@ -2527,11 +2714,19 @@ func _small_label_at(
 	return label
 
 
-func _small_label(text: String, font_size: int, color: Color, font: Font = null) -> Label:
+func _small_label(
+	text: String,
+	font_size: int,
+	color: Color,
+	font: Font = null,
+	allow_below_min: bool = false
+) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_override("font", UI_FONT if font == null else font)
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override(
+		"font_size", font_size if allow_below_min else text_size(font_size)
+	)
 	label.add_theme_color_override("font_color", color)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
@@ -2776,7 +2971,7 @@ func _make_label(
 	label.position = position
 	label.size = size
 	label.add_theme_font_override("font", UI_FONT if font == null else font)
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", text_size(font_size))
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
 	label.add_theme_constant_override("outline_size", 2)

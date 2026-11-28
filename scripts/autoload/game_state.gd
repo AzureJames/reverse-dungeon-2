@@ -34,6 +34,12 @@ var last_error: String = ""
 
 ## Sentinel for [method new_run]: roll a fresh seed instead of replaying one.
 const AUTO_SEED: int = -1
+## Debug HUD jump. Level 20 is the final regular wave; the gold value is a fixed
+## test stipend, not an economy rule (§6 stays untouched).
+const DEBUG_JUMP_LEVEL: int = DungeonRun.MAX_LEVEL
+## Second dev shortcut: skip the L20 boss and jump straight into endless waves.
+const DEBUG_ENDLESS_LEVEL: int = DungeonRun.ENDLESS_START_LEVEL
+const DEBUG_JUMP_GOLD: int = 6000
 
 var _run_counter: int = 0
 var _last_generated_seed: int = -1
@@ -81,6 +87,77 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	build.reserve_placed.connect(_on_reserve_placed)
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
+
+
+## Continues the level-20 victory as opt-in endless mode. The board, Hoard,
+## Souls, vault, seed, and built defenders stay intact; the level jumps to 21 and
+## the normal between-raid cleanup still runs. No extra Souls are paid here —
+## the L20 win already awarded them (§11).
+func continue_endless() -> bool:
+	last_error = ""
+	if phase != Phase.RUN_END or end_reason != "win" or run == null:
+		last_error = "Endless mode can only continue from the level-20 victory."
+		return false
+	if graph == null:
+		last_error = "The dungeon board is not ready."
+		return false
+	var restored_rooms: Array[int] = _prepare_next_build()
+	run.endless = true
+	run.level = DungeonRun.ENDLESS_START_LEVEL
+	raid = null
+	last_raid_summary = {}
+	last_split_rooms.clear()
+	last_hatched.clear()
+	end_reason = ""
+	last_souls_award = 0
+	_set_phase(Phase.BUILD)
+	if not restored_rooms.is_empty():
+		EventBus.monsters_restored.emit(restored_rooms)
+	EventBus.hoard_changed.emit(run.gold)
+	return true
+
+
+## Tiny debug jump: force the final regular wave with a fixed testing Hoard.
+## The current board, seed, Souls, and vault survive; endless is cleared so the
+## normal L20 boss/win rules apply again. Leaving a live beat runs the same
+## between-raid cleanup as RESULTS so bats, eggs, locks, and HP stay legal.
+func debug_jump_to_final() -> bool:
+	return _debug_jump(false, DEBUG_JUMP_LEVEL)
+
+
+## Companion dev jump: enter endless L21 directly, skipping the L20 boss. Same
+## run identity and stipend as the L20 shortcut; no second Souls award is paid.
+func debug_enter_endless() -> bool:
+	return _debug_jump(true, DEBUG_ENDLESS_LEVEL)
+
+
+## Shared body for both dev jumps. Between-raid cleanup keeps the board legal
+## when the shortcut interrupts a RAID, RESULTS, or RUN_END beat.
+func _debug_jump(endless: bool, level: int) -> bool:
+	last_error = ""
+	if run == null:
+		last_error = "No run is active."
+		return false
+	if graph == null:
+		last_error = "The dungeon board is not ready."
+		return false
+	var restored_rooms: Array[int] = []
+	if phase != Phase.BUILD:
+		restored_rooms = _prepare_next_build()
+	run.endless = endless
+	run.level = level
+	run.gold = DEBUG_JUMP_GOLD
+	raid = null
+	last_raid_summary = {}
+	last_split_rooms.clear()
+	last_hatched.clear()
+	end_reason = ""
+	last_souls_award = 0
+	_set_phase(Phase.BUILD)
+	if not restored_rooms.is_empty():
+		EventBus.monsters_restored.emit(restored_rooms)
+	EventBus.hoard_changed.emit(run.gold)
+	return true
 
 
 ## Flips one combat module for the current run only. A new run re-reads config.
@@ -176,7 +253,10 @@ func start_raid() -> bool:
 		push_error("GameState: economy data has no late_bounty_per_hero_level.")
 		last_error = "Late bounty data is missing from economy.json."
 		return false
-	var heroes: Array[HeroState] = WaveSpawner.spawn_for_level(run.level, run.run_seed)
+	var heroes: Array[HeroState] = (
+		WaveSpawner.spawn_endless(run.level, run.run_seed)
+		if run.endless else WaveSpawner.spawn_for_level(run.level, run.run_seed)
+	)
 	raid = RaidSim.new(
 		graph, run,
 		LootSystem.new(
@@ -211,7 +291,20 @@ func start_raid() -> bool:
 func finish_results() -> bool:
 	if phase != Phase.RESULTS:
 		return false
-	# The locked door regenerates for the next raid (§4.1).
+	var restored_rooms: Array[int] = _prepare_next_build()
+	run.advance_level()
+	raid = null
+	_set_phase(Phase.BUILD)
+	if not restored_rooms.is_empty():
+		# VFX-only: the HP restore already happened above; views draw a sweep.
+		EventBus.monsters_restored.emit(restored_rooms)
+	return true
+
+
+## Shared between-raid cleanup. RESULTS uses it before advancing the level;
+## the L20 victory uses it before jumping into endless mode. Roamers return,
+## the lock regenerates, eggs advance, and monsters restore to full HP.
+func _prepare_next_build() -> Array[int]:
 	if graph != null:
 		graph.reset_lock()
 	last_split_rooms.clear()
@@ -220,14 +313,7 @@ func finish_results() -> bool:
 		build.return_roamers()
 		last_split_rooms = build.split_slimes()
 		last_hatched = build.advance_eggs()
-	var restored_rooms: Array[int] = _restore_monsters()
-	run.advance_level()
-	raid = null
-	_set_phase(Phase.BUILD)
-	if not restored_rooms.is_empty():
-		# VFX-only: the HP restore already happened above; views draw a sweep.
-		EventBus.monsters_restored.emit(restored_rooms)
-	return true
+	return _restore_monsters()
 
 
 ## Restores every monster and returns the occupied room ids for the VFX sweep.
@@ -311,7 +397,12 @@ func _run_end_reason(_summary: Dictionary) -> String:
 		return ""
 	if run.gold <= 0:
 		return "hoard_empty"
-	if run.level >= DungeonRun.MAX_LEVEL and _boss_defeated():
+	# Endless waves have no fixed bosses; only the one L20 final boss wins.
+	if (
+		not run.endless
+		and run.level >= DungeonRun.MAX_LEVEL
+		and _boss_defeated()
+	):
 		return "win"
 	# Breach disabled for now (user directive). Uncomment to restore:
 	# if run.level < 3:
@@ -334,13 +425,21 @@ func _boss_defeated() -> bool:
 	return false
 
 
-## Awards the flat Souls payout owned by [RunScoring] (§11).
+## Awards the flat Souls payout owned by [RunScoring] (§11). Endless levels use
+## the L20 cap, so a later loss cannot pay more than a regular L20 loss.
 func _award_souls(reason: String) -> int:
 	if run == null:
 		return 0
-	var award: int = RunScoring.souls_award(run.level, reason)
+	var award: int = RunScoring.souls_award(_reward_level(), reason)
 	run.souls += award
 	return award
+
+
+## Level used for all rewards. Endless waves grow in stats only (§6, §11).
+func _reward_level() -> int:
+	if run == null:
+		return 0
+	return mini(run.level, DungeonRun.MAX_LEVEL)
 
 
 ## Rolls a positive, non-repeating seed for a default [method new_run] call.

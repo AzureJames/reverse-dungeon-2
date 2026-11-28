@@ -100,6 +100,7 @@ func _run() -> void:
 	_check(state.run.gold == 53, "three level-2 peasants steal 42g")
 	_check(int(state.last_raid_summary.get("escaped", 0)) == 3, "the whole wave escapes")
 	_check(ended_reasons == ["hoard_empty"], "the safe breach does not end the run")
+	controller._handle_click_at(Vector2.ZERO)
 	controller._advance_results_exit(3.0)
 	_check(state.phase == state.Phase.BUILD, "the safe level returns straight to build")
 	_check(state.run.level == 3, "the safe level advances the run")
@@ -121,6 +122,7 @@ func _run() -> void:
 		"both level-3 heroes escape"
 	)
 	_check(ended_reasons == ["hoard_empty"], "the disabled breach emits no run-ended signal")
+	controller._handle_click_at(Vector2.ZERO)
 	controller._advance_results_exit(3.0)
 	_check(state.phase == state.Phase.BUILD, "the level-3 majority returns straight to build")
 	_check(state.run.level == 4, "the level-3 majority still advances the run")

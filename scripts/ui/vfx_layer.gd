@@ -7,6 +7,7 @@ extends Node2D
 ## place so every cue shares the same fonts, cleanup, and timing conventions.
 
 const FONT = preload("res://MedievalSharp-Regular.ttf")
+const UI_TEXT := preload("res://scripts/ui/ui_text.gd")
 const MAX_LABELS: int = 80
 
 const DAMAGE_COLOR: Color = Color(1.0, 1.0, 1.0, 1.0)
@@ -66,7 +67,7 @@ const NO_HATCH_FONT_SIZE: int = 12
 const SPAWN_PORTAL_COLOR: Color = Color(0.72, 0.92, 1.0, 1.0)
 const LOOT_AFTERIMAGE_COLOR: Color = Color(1.0, 0.78, 0.38, 1.0)
 const REGEN_COLOR: Color = Color(0.55, 1.0, 0.58, 1.0)
-const REGEN_SIZE: int = 11
+const REGEN_SIZE: int = UI_TEXT.MIN_SIZE
 const HERO_AFTERIMAGE_RADIUS: float = 5.0
 const REGEN_RISE: float = 14.0
 const REGEN_LIFETIME: float = 0.6
@@ -786,7 +787,7 @@ func _make_label(text: String, color: Color, font_size: int) -> Label:
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_override("font", FONT)
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", UI_TEXT.clamp_size(font_size))
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.02, 1.0))
 	label.add_theme_constant_override("outline_size", 3)

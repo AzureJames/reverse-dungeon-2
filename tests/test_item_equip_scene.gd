@@ -38,6 +38,9 @@ func _run() -> void:
 	var skeleton: MonsterState = room.monsters[0]
 	var skeleton_id: int = skeleton.instance_id
 	var token: Vector2 = unit_view.monster_position(skeleton_id)
+	# The rescaled 93g skeleton leaves too little of the 95g start for a 30g
+	# Whetstone, so top up before checking the purchase flow.
+	state.run.earn(60)
 	var gold_before: int = state.run.gold
 
 	controller._update_hover_at(token)
@@ -129,7 +132,9 @@ func _run() -> void:
 		"the item -> monster flow leaves no stale pick"
 	)
 
-	# The armed card can equip another monster in one more click.
+	# The armed card can equip another monster in one more click. Top up for the
+	# 35g bat + 20g bait after the first purchase.
+	state.run.earn(30)
 	_check(state.build.place_monster(2, "bat"), "a bat is placed in room 2")
 	var bat_room: RoomState = state.graph.get_room(2)
 	if not bat_room.monsters.is_empty():

@@ -798,7 +798,9 @@ func _down_hero(hero: HeroState) -> void:
 	hero.state = HeroState.State.DOWNED
 	hero.target_unit_id = 0
 	kills += 1
-	var bounty: int = loot.pay_bounty(run, hero.level)
+	# Endless heroes keep their rising level for stats, but rewards stay capped
+	# at the L20 rate like every other endless payout (§6, §11).
+	var bounty: int = loot.pay_bounty(run, hero.reward_level())
 	bounty_total += bounty
 	if bounty > 0:
 		bounty_paid.emit(bounty, hero.room_id, hero.id)
@@ -835,7 +837,7 @@ func _on_trap_hero_damaged(hero_id: int, room_id: int, damage: int, source: Stri
 func _loot(hero: HeroState) -> void:
 	if hero.state == HeroState.State.EXIT or hero.state == HeroState.State.DOWNED:
 		return
-	var stolen: int = loot.steal(run, hero.level)
+	var stolen: int = loot.steal(run, hero.reward_level())
 	hero.theft_gold = stolen
 	theft_total += stolen
 	if stolen > 0:

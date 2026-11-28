@@ -4,9 +4,9 @@ extends Node2D
 ## buy specific room-to-room corridor gaps or place monsters/eggs in BUILD; the
 ## START NEXT WAVE button (or Space) launches the raid immediately. Space during
 ## a raid activates/taps the rhythm ultimate and R starts a fresh run. RESULTS
-## holds for one second, fades to black for two seconds, then returns to the same
-## BUILD board with the sidebar and the next wave armed — there is no store
-## phase, Continue prompt, or Back to Dungeon step. The overlays draw state, the
+## holds until a click/Space, fades to black for two seconds, then returns to the
+## same BUILD board with the sidebar and the next wave armed — there is no store
+## phase, Continue button, or Back to Dungeon step. The overlays draw state, the
 ## HUD owns on-screen copy, and this script owns input, stepping, and transitions.
 
 const NEW_RUN_KEY: int = KEY_R
@@ -14,7 +14,6 @@ const RAID_KEY: int = KEY_SPACE
 const SIM_STEP_SECONDS: float = 1.0 / float(RaidSim.TICKS_PER_SECOND)
 const MAX_STEPS_PER_FRAME: int = 8
 const MAX_FRAME_DELTA: float = 0.25
-const RESULTS_HOLD_SECONDS: float = 1.0
 const RESULTS_FADE_SECONDS: float = 2.0
 ## Fade back in after the results fade reaches black and the build board returns.
 const BOARD_REVEAL_SECONDS: float = 0.4
@@ -91,11 +90,15 @@ var selection: BuildSelection = BuildSelection.new()
 var selected_placed_monster: int = -1
 var _sim_accumulator: float = 0.0
 var _results_exiting: bool = false
+## The results panel waits for an explicit click/Space before the black fade
+## starts; the flag clears on confirmation so extra clicks cannot restart it.
+var _results_waiting_for_click: bool = false
+## Elapsed time in the black fade, not in the pre-click results hold.
 var _results_elapsed: float = 0.0
 var _board_restored: bool = false
 var _board_reveal_elapsed: float = 0.0
-## Fade embers start when the black fade starts (not during the 1 s hold), so a
-## headless step can drive the hold and fade independently.
+## Fade embers start when the black fade starts, never while the stats wait for
+## confirmation, so a headless step can drive the wait and fade independently.
 var _fade_motes_started: bool = false
 ## Presentation-only ULT hitstop and style snapshot. The charging monster's
 ## style is captured when the window opens so a later down cannot swap the
@@ -148,6 +151,9 @@ func _ready() -> void:
 	hud.seed_copy_pressed.connect(_copy_seed)
 	hud.action_pressed.connect(_handle_space)
 	hud.new_run_pressed.connect(_start_new_run)
+	hud.endless_pressed.connect(_continue_endless)
+	hud.debug_jump_pressed.connect(_debug_jump_to_final)
+	hud.debug_endless_pressed.connect(_debug_enter_endless)
 	# No stock card is selected at startup; only an explicit Buy button, tab,
 	# or 1/2/3 hotkey arms a placement.
 	clear_stock_selection()
@@ -248,8 +254,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_start_new_run()
 
 
-## Space: BUILD -> start the next wave, RAID -> ultimate. The post-raid fade
-## returns straight to BUILD, and RESULTS is read-only; Space cannot skip it.
+## Space: BUILD -> start the next wave, RAID -> ultimate, RESULTS -> confirm the
+## read-only recap and start the fade. No build action runs from that confirmation.
 func _handle_space() -> void:
 	hud.dismiss_tutorial()
 	if GameState.phase == GameState.Phase.BUILD:
@@ -266,13 +272,14 @@ func _handle_space() -> void:
 			_set_status(GameState.last_error)
 		return
 	if GameState.phase == GameState.Phase.RESULTS:
+		_confirm_results()
 		return
 	if GameState.phase == GameState.Phase.RAID:
 		_handle_raid_space()
 		return
 	if GameState.phase == GameState.Phase.RUN_END:
 		if GameState.end_reason == "win":
-			_set_status("Victory — click NEW RUN or press R.")
+			_set_status("Victory — ENDLESS MODE continues; NEW RUN or R restarts.")
 		else:
 			_set_status("Run over — click NEW RUN or press R.")
 		return
@@ -288,6 +295,9 @@ func _handle_click_at(mouse: Vector2) -> void:
 		_handle_raid_click()
 		return
 	if GameState.phase == GameState.Phase.RESULTS:
+		# Any click confirms the read-only recap; it never falls through into a
+		# board placement on the BUILD screen that appears after the fade.
+		_confirm_results()
 		return
 	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
@@ -303,6 +313,15 @@ func _handle_click_at(mouse: Vector2) -> void:
 		else:
 			_sell_monster(int(sell_target["id"]))
 		return
+	# The forged EQUIP hint targets that exact monster, not just any empty
+	# holder in the room. Price and one-item checks stay in BuildSystem.
+	if selected_kind == HUD.SELECT_ITEM:
+		var equip_id: int = unit_view.equip_button_target_at_position(mouse)
+		if equip_id > 0:
+			var equip_target: MonsterState = _placed_monster_by_id(equip_id)
+			if equip_target != null:
+				_equip_item_on_monster(equip_target, selected_item_id)
+				return
 	var placed: MonsterState = unit_view.monster_at_position(mouse)
 	if placed != null:
 		# Item -> monster: an armed item buys and equips on this exact token.
@@ -611,6 +630,7 @@ func _equip_item_on_monster(monster: MonsterState, item_id: String) -> bool:
 	_set_status("%s equipped on %s (%dg)." % [item_name, monster.display_name, cost])
 	clear_placed_monster_selection()
 	unit_view.set_pinned_monster(-1)
+	_update_build_ghost()
 	overlay.queue_redraw()
 	unit_view.queue_redraw()
 	return true
@@ -644,12 +664,13 @@ func _equip_selected_item(room: RoomState) -> void:
 # --- End-of-raid transition -------------------------------------------------
 
 
-## Results are read-only for one second, then a two-second fade covers the
-## RESULTS -> BUILD hand-off. The board and sidebar never unload: once the fade
-## reaches black, cleanup runs and the same screen fades back in with the next
-## wave armed. Manual stepping keeps the timing deterministic in headless checks.
+## RESULTS stays fully visible until a click/Space confirms it; then a
+## two-second fade covers the RESULTS -> BUILD hand-off. The board and sidebar
+## never unload: once the fade reaches black, cleanup runs and the same screen
+## fades back in with the next wave armed. Manual stepping keeps the timing
+## deterministic in headless checks.
 func _advance_results_exit(delta: float) -> void:
-	if not _results_exiting:
+	if not _results_exiting or _results_waiting_for_click:
 		return
 	if _board_restored:
 		_board_reveal_elapsed += maxf(delta, 0.0)
@@ -663,15 +684,11 @@ func _advance_results_exit(delta: float) -> void:
 			_reset_results_exit()
 		return
 	_results_elapsed += maxf(delta, 0.0)
-	if _results_elapsed < RESULTS_HOLD_SECONDS:
-		return
 	if not _fade_motes_started:
 		_fade_motes_started = true
 		if vfx_layer != null:
 			vfx_layer.spawn_fade_motes(RESULTS_FADE_SECONDS)
-	var progress: float = clampf(
-		(_results_elapsed - RESULTS_HOLD_SECONDS) / RESULTS_FADE_SECONDS, 0.0, 1.0
-	)
+	var progress: float = clampf(_results_elapsed / RESULTS_FADE_SECONDS, 0.0, 1.0)
 	_set_fade_alpha(progress)
 	if progress >= 1.0:
 		_board_restored = true
@@ -685,8 +702,11 @@ func _advance_results_exit(delta: float) -> void:
 			_reset_results_exit()
 
 
+## Arms the read-only results hold. The HUD prompt is the only affordance; there
+## is still no Continue button or scene change.
 func _begin_results_exit() -> void:
 	_results_exiting = true
+	_results_waiting_for_click = true
 	_results_elapsed = 0.0
 	_board_restored = false
 	_board_reveal_elapsed = 0.0
@@ -694,8 +714,23 @@ func _begin_results_exit() -> void:
 	_set_fade_alpha(0.0)
 
 
+## Click/Space acknowledgement: stop holding the stats and start the existing
+## fade clock. Extra input during the fade is ignored, and no BUILD action runs.
+func _confirm_results() -> bool:
+	if not _results_exiting or not _results_waiting_for_click:
+		return false
+	if GameState.phase != GameState.Phase.RESULTS:
+		return false
+	_results_waiting_for_click = false
+	_results_elapsed = 0.0
+	if hud != null:
+		hud.set_results_confirmed()
+	return true
+
+
 func _reset_results_exit() -> void:
 	_results_exiting = false
+	_results_waiting_for_click = false
 	_results_elapsed = 0.0
 	_board_restored = false
 	_board_reveal_elapsed = 0.0
@@ -860,7 +895,33 @@ func _update_build_ghost() -> void:
 	overlay.ghost_kind = kind
 	overlay.ghost_id = stock_id
 	overlay.ghost_valid = valid
-
+	if unit_view == null:
+		return
+	# The PLACE HERE popup mirrors Buy Monster / Buy Egg selection and validity
+	# into the view that owns the forged-button style. It never gates the click.
+	var place_room: int = -1
+	var place_is_egg: bool = false
+	if (
+		(kind == HUD.SELECT_MONSTER or kind == HUD.SELECT_EGG)
+		and GameState.phase == GameState.Phase.BUILD
+		and hovered_room >= 0
+	):
+		place_room = hovered_room
+		place_is_egg = kind == HUD.SELECT_EGG
+	unit_view.set_place_here(place_room, valid, place_is_egg)
+	# The EQUIP hint follows the hovered monster while an item card is armed.
+	# BuildSystem owns the legality check, so a held item / low Hoard greys it.
+	var equip_id: int = -1
+	var equip_valid: bool = false
+	if selected_kind == HUD.SELECT_ITEM and GameState.phase == GameState.Phase.BUILD:
+		equip_id = unit_view.hovered_monster_id
+		if equip_id <= 0 and selected_placed_monster > 0:
+			equip_id = selected_placed_monster
+		if equip_id > 0 and GameState.build != null:
+			equip_valid = GameState.build.can_buy_item(
+				equip_id, selected_item_id
+			).is_empty()
+	unit_view.set_equip_hint(equip_id, equip_valid)
 
 
 func _handle_raid_space() -> void:
@@ -1059,6 +1120,77 @@ func _start_new_run() -> void:
 	_set_status("New run — %dg." % GameState.run.gold)
 
 
+## Continues the L20 victory in the same run. No board, Hoard, Souls, vault, or
+## seed reset: only the level jumps to 21 and endless waves begin. The board is
+## prepared through GameState so lock/egg/monster cleanup still happens.
+func _continue_endless() -> void:
+	_sim_accumulator = 0.0
+	_clear_ult_presentation()
+	_reset_results_exit()
+	if not GameState.continue_endless():
+		_set_status(GameState.last_error)
+		return
+	clear_stock_selection()
+	hovered_room = -1
+	hovered_edge = DungeonGraph.INVALID_EDGE
+	unit_view.clear_sell_target()
+	_set_status(
+		"Endless — level %d — %d heroes, rewards capped at L20." % [
+			GameState.run.level, WaveSpawner.ENDLESS_PARTY_SIZE
+		]
+	)
+
+
+## Debug-only final-wave jump. The HUD button only emits a signal; GameState
+## owns the level/gold mutation and returns to BUILD from whatever beat was live.
+## Clear the same transient presentation a fresh run would so no stale ULT,
+## results card, or hovered sell/ghost survives the jump.
+func _debug_jump_to_final() -> void:
+	_debug_reset_transient_state()
+	if not GameState.debug_jump_to_final():
+		_set_status(GameState.last_error)
+		return
+	_debug_clear_selection()
+	_set_status(
+		"Debug — level %d · %dg." % [
+			GameState.run.level, GameState.run.gold
+		]
+	)
+
+
+## Companion debug jump straight into endless L21. Same run identity and stipend
+## as the L20 shortcut, but the endless flag stays on so waves spawn from L21.
+func _debug_enter_endless() -> void:
+	_debug_reset_transient_state()
+	if not GameState.debug_enter_endless():
+		_set_status(GameState.last_error)
+		return
+	_debug_clear_selection()
+	_set_status(
+		"Debug endless — level %d · %dg." % [
+			GameState.run.level, GameState.run.gold
+		]
+	)
+
+
+func _debug_reset_transient_state() -> void:
+	_sim_accumulator = 0.0
+	_clear_ult_presentation()
+	_reset_results_exit()
+
+
+func _debug_clear_selection() -> void:
+	clear_stock_selection()
+	hovered_room = -1
+	hovered_edge = DungeonGraph.INVALID_EDGE
+	unit_view.clear_sell_target()
+	overlay.hovered_room = -1
+	overlay.hovered_edge = DungeonGraph.INVALID_EDGE
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+	raid_view.queue_redraw()
+
+
 func _update_hover_at(mouse: Vector2) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
@@ -1082,7 +1214,6 @@ func _update_hover_at(mouse: Vector2) -> void:
 		hovered_edge = edge
 		overlay.hovered_room = room_id
 		overlay.hovered_edge = edge
-		_update_build_ghost()
 		overlay.queue_redraw()
 		hud.set_help(_help_text())
 	# Keep the sell button alive while the pointer moves from the token to it,
@@ -1116,6 +1247,8 @@ func _update_hover_at(mouse: Vector2) -> void:
 	unit_view.set_hovered_monster(hovered_monster)
 	unit_view.set_hovered_trap(hovered_trap)
 	unit_view.set_hovered_corridor(corridor_edge)
+	# Runs after the hovered monster is known so the EQUIP hint can target it.
+	_update_build_ghost()
 
 
 func _refresh() -> void:
@@ -1189,7 +1322,7 @@ func _help_text() -> String: #usually unnecc.
 		return " "
 	if GameState.phase == GameState.Phase.RUN_END:
 		if GameState.end_reason == "win":
-			return "Victory — click NEW RUN or press R for a fresh run"
+			return "Victory — ENDLESS MODE continues at L21; NEW RUN or R restarts"
 		return "Run over — click NEW RUN or press R for a fresh run"
 	return "New run ready"
 
@@ -1262,7 +1395,10 @@ func _run_over_text(summary: Dictionary) -> String:
 	var spawned: int = int(summary.get("spawned", 0))
 	var award: int = GameState.last_souls_award
 	if GameState.end_reason == "win":
-		return "VICTORY — the level-20 boss is down! +%d Souls. Click NEW RUN or press R." % award
+		return (
+			"VICTORY — the level-20 boss is down! +%d Souls. "
+			+ "ENDLESS MODE continues; NEW RUN or R restarts."
+		) % award
 	if GameState.end_reason == "hoard_empty":
 		return "Run over — the hoard is empty. +%d Souls. Click NEW RUN or press R." % award
 	if GameState.end_reason == "breach":
@@ -1380,7 +1516,10 @@ func _on_raid_ended(summary: Dictionary) -> void:
 	# banner before the fade. Both are read-only mirrors of already-settled data.
 	if hud != null:
 		hud.show_results(summary)
-		var next_level: int = mini(GameState.run.level + 1, DungeonRun.MAX_LEVEL)
+		var next_level: int = (
+			GameState.run.level + 1
+			if GameState.run.endless else mini(GameState.run.level + 1, DungeonRun.MAX_LEVEL)
+		)
 		hud.show_level_banner(next_level)
 	_begin_results_exit()
 	_refresh()

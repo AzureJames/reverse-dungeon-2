@@ -84,6 +84,8 @@ func _run() -> void:
 		_check(is_equal_approx(stock.position.y, base_y), "leaving a stock card restores its y")
 
 	# A disabled card (unaffordable Soul unlock) never lifts or glows visibly.
+	# Reveal the hidden-by-default view tab so its cards have a live layout.
+	hud.set_souls_tab_visible(true)
 	var disabled_card: Button = null
 	for card in hud.soul_buttons.values():
 		if (card as Button).disabled:

@@ -44,6 +44,14 @@ func _run() -> void:
 		"the wipe never eats tab clicks"
 	)
 	_check(wipe.z_index > 0, "the wipe draws above the stock cards")
+	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
+	hud.select_tab(hud.TAB_SOULS)
+	_check(
+		hud._card_scroll.visible and not hud._soul_scroll.visible,
+		"the hidden Souls tab cannot be selected"
+	)
+	hud.set_souls_tab_visible(true)
+	_check(hud.tab_buttons[hud.TAB_SOULS].visible, "the view flag reveals the Souls tab")
 
 	var start_left: float = wipe.offset_left
 	_check(

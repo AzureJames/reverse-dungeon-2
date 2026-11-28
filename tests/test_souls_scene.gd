@@ -1,7 +1,8 @@
 extends SceneTree
 
-## Headless Souls-tab check: the merged sidebar shows four tabs, the SOULS tab
-## carries the seed/outcome card and option list, Souls-locked direct stock opens
+## Headless Souls-tab check: the merged sidebar registers four tabs but hides the
+## SOULS tab until the view flag reveals it; the SOULS tab carries the seed/outcome
+## card and option list, Souls-locked direct stock opens
 ## when its option is bought (Buy Egg rows never gate on Souls), and the purchase
 ## spends no gold.
 ## Run: godot --headless --path . --script res://tests/test_souls_scene.gd
@@ -54,8 +55,10 @@ func _run() -> void:
 	var trap_list: VBoxContainer = hud.trap_list
 	var soul_list: VBoxContainer = hud.soul_list
 	var souls_tab: Button = tab_buttons.get("souls")
-	_check(tab_buttons.size() == 4, "the sidebar has four tabs")
+	_check(tab_buttons.size() == 4, "the sidebar has four registered tabs")
 	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
+	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
+	_check(souls_tab != null and not souls_tab.is_visible_in_tree(), "the Souls tab button is hidden")
 	_check(monster_row != null, "the monsters tab carries per-monster rows")
 	_check(soul_list != null, "the souls list exists")
 	_check(monster_row.is_visible_in_tree(), "monsters are the default tab")
@@ -88,12 +91,14 @@ func _run() -> void:
 		)
 		_check(expected in status_label.text, "the copy button reports the shareable seed honestly")
 
+	hud.set_souls_tab_visible(true)
+	_check(souls_tab != null and souls_tab.is_visible_in_tree(), "the view flag reveals the Souls tab")
 	if souls_tab != null:
 		souls_tab.pressed.emit()
 		_check(soul_list.is_visible_in_tree(), "the souls tab opens the vault")
 		var wraith_unlock: Button = hud.soul_buttons["unlock_wraith"]
 		_check(
-			wraith_unlock.get_node("Price").text == "16 SOULS",
+			wraith_unlock.get_node("Price").text == "20 SOULS",
 			"the vault card writes its cost as N SOULS"
 		)
 		_check(not monster_row.is_visible_in_tree(), "the monsters list hides")
@@ -104,7 +109,7 @@ func _run() -> void:
 	var soul_purple: Color = Color(0.72, 0.60, 1.0, 1.0)
 	_check(wraith_card.disabled, "a Souls-locked monster card is disabled")
 	_check(
-		wraith_card.get_node("Price").text == "16 SOULS",
+		wraith_card.get_node("Price").text == "20 SOULS",
 		"the locked monster card shows its Souls unlock price"
 	)
 	_check(
@@ -113,7 +118,7 @@ func _run() -> void:
 	)
 	var wraith_visible_price: Label = hud.monster_price_labels["wraith"]
 	_check(
-		wraith_visible_price.text == "16 SOULS"
+		wraith_visible_price.text == "20 SOULS"
 			and wraith_visible_price.get_theme_color("font_color").is_equal_approx(soul_purple),
 		"the visible monster price shows the purple Souls cost"
 	)
@@ -147,7 +152,7 @@ func _run() -> void:
 	)
 	_check(bought_card.disabled, "a bought option cannot be bought twice")
 	_check(not boulder_card.disabled, "the unlocked trap joins direct stock")
-	_check(boulder_card.get_node("Price").text == "50g", "the unlocked trap shows its gold price")
+	_check(boulder_card.get_node("Price").text == "89g", "the unlocked trap shows its gold price")
 	_check(wraith_card.disabled, "other Souls-locked stock stays closed")
 
 	# The newly unlocked stock still follows the normal build-phase click-to-place flow.
@@ -160,7 +165,7 @@ func _run() -> void:
 	controller._handle_click()
 	var room = state.graph.get_room(1)
 	_check(room.trap != null and room.trap.def_id == "boulder", "the unlocked trap can be placed")
-	_check(state.run.gold == gold_before - 50, "the trap placement still charges gold")
+	_check(state.run.gold == gold_before - 89, "the trap placement still charges gold")
 	_check("Boulder placed" in status_label.text, "the store confirms the placement")
 
 	state.end_reason = "win"
@@ -175,7 +180,7 @@ func _run() -> void:
 	controller._refresh()
 	controller._buy_soul_unlock("unlock_wraith")
 	_check(not state.soul_vault.is_unlocked("unlock_wraith"), "an unaffordable unlock stays closed")
-	_check("Need 16 Souls" in status_label.text, "the status explains the Souls shortfall")
+	_check("Need 20 Souls" in status_label.text, "the status explains the Souls shortfall")
 
 	_finish()
 
@@ -188,7 +193,7 @@ func traps_tab_pressed(hud: Node) -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("Souls scene checks passed (four tabs, seed card, vault purchase, gated stock, open Buy Egg).")
+		print("Souls scene checks passed (hidden-by-default view flag, seed card, vault purchase, gated stock, open Buy Egg).")
 		quit(0)
 	else:
 		push_error("Souls scene checks failed: %d" % _failures)

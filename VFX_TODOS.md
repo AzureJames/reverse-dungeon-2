@@ -20,10 +20,12 @@ rest are queued.
   ready/circle events paint no result). The total multiplier versus a normal
   attack comes from `UltimateFx.verdict_text()` and lives in that same large
   stamp and the HUD — no separate small multiplier caption.
-- [x] **Crisp oversampled text** — the project `MedievalSharp` face and the HUD
-  serif body `SystemFont` rasterize glyphs at **2× oversampling**, so small
-  10–14px UI/VFX copy stays readable at the existing layout sizes. Pure
-  presentation: no MSDF, no layout, economy, or sim changes.
+- [x] **Crisp oversampled text** — every visible UI label and button uses at
+  least **12px** (the monster-row body size), including board and ULT copy. The
+  project `MedievalSharp` face and the HUD serif body `SystemFont` rasterize
+  glyphs at **2× oversampling**, so that copy stays readable at the existing
+  layout sizes. Hidden metadata labels remain exempt. Pure presentation: no
+  MSDF, no layout, economy, or sim changes.
 
 ## Highest impact / low risk
 
@@ -36,6 +38,12 @@ rest are queued.
   `hero_damaged`).
 - [x] **Build ghost preview** — monster/trap/egg follows the cursor with a green
   valid / red invalid tint.
+- [x] **PLACE HERE popup** — armed Buy Monster or Buy Egg hovers pop a forged
+  button above that stock's ghost, reusing the SELL style with grey disabled
+  copy for illegal rooms; it is view-only and the click still takes the normal
+  room path.
+- [x] **EQUIP hint** — an armed item hover pops a matching forged EQUIP button
+  beside the exact monster token, greyed when the buy would be refused.
 - [x] **Corridor gap shimmer** — dashed animated highlight on purchasable gaps.
 - [x] **Ultimate circle VFX** — the ring appears and **holds still for 0.5 s**
   (taps ignored) so its **band colours** read before the fill: early **red** →
@@ -88,9 +96,10 @@ rest are queued.
   (and freezes all but the ULT clock during the ring/bar). No build or economy
   rule reads it.
 - [x] **Tab switch wipe** — a thin gold band sweeps across the sidebar while the
-  incoming Monsters/Traps/Items/Souls list fades up. `hud.gd` swaps the stock at
-  once and owns the 0.18 s sweep; rapid switches restore every list to full alpha
-  first. No gold, phase, or stock rule reads it.
+  incoming visible list fades up (Monsters/Traps/Items by default; Souls only
+  when the hidden-by-default `souls_tab_visible` view flag reveals it). `hud.gd`
+  swaps the stock at once and owns the 0.18 s sweep; rapid switches restore every
+  list to full alpha first. No gold, phase, or stock rule reads it.
 - [x] **Card hover lift** — stock cards and monster rows tween up 2px and gain a
   warm gold edge glow. `hud.gd` shares one 0.12 s lift helper, restores the
   container's y on exit, and ignores disabled cards; hover selects no stock and

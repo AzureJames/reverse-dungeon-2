@@ -61,7 +61,7 @@ func _run() -> void:
 	var monster_id: int = room.monsters[0].instance_id
 	_check(view._placement_stamps.has(monster_id), "the new token is stamped")
 	_check(vfx.get_child_count() > children_before, "a dust ring is spawned")
-	_check(state.run.gold == gold_before - 60, "the monster still costs 60g")
+	_check(state.run.gold == gold_before - 93, "the monster still costs 93g")
 	_check(state.phase == state.Phase.BUILD, "the stamp leaves the phase alone")
 
 	# The stamp decays away, leaving no permanent animation state.

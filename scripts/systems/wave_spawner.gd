@@ -7,8 +7,9 @@ extends RefCounted
 ## drawn from the §10 rarity table, seeded from the run seed + level, so the
 ## same run always faces the same party and a new seed rerolls it. L16-L19 mark
 ## a seeded share of the non-boss heroes as elites: +10 detect and an "Elite"
-## name prefix. The wave lives here (not in GameState) so composition changes
-## stay in one place.
+## name prefix. Opt-in endless waves are separate: six seeded non-boss heroes
+## with compounding +10% HP/ATK per level above 20. The wave lives here (not in
+## GameState) so composition changes stay in one place.
 
 const MIN_LEVEL: int = 1
 const MAX_LEVEL: int = HeroState.MAX_LEVEL
@@ -60,6 +61,11 @@ const ELITE_LAST_LEVEL: int = 19
 const ELITE_CHANCE_PERCENT: int = 25
 const ELITE_DETECT_BONUS: float = 0.10
 
+## Endless mode: six random non-boss heroes per wave, no bosses or elites, with
+## the L20 statline as the baseline and compounding +10% per level (§10).
+const ENDLESS_PARTY_SIZE: int = 6
+const ENDLESS_SEED_SALT: int = 0xEA5E
+
 
 ## Returns a fresh party for [param level], clamped to the 20-level run. The
 ## same [param run_seed] + level always yields the same party; L6+ ignore the
@@ -84,6 +90,25 @@ static func spawn_for_level(level: int, run_seed: int = 0) -> Array[HeroState]:
 	while wave.size() < party_size:
 		var hero := HeroState.archetype(_draw_archetype(rng), clamped_level)
 		_maybe_make_elite(hero, rng)
+		wave.append(hero)
+	return wave
+
+
+## Endless waves start at L21 on the victory screen and keep climbing. They use
+## the same §10 rarity table as L6+ but always field six heroes, never a boss or
+## an elite. The seed still binds run + level, so explicit seeds replay exactly.
+static func spawn_endless(level: int, run_seed: int = 0) -> Array[HeroState]:
+	var endless_level: int = maxi(level, MAX_LEVEL + 1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (
+		(run_seed * 2654435761)
+		^ (endless_level * 19349663)
+		^ ENDLESS_SEED_SALT
+	)
+	var wave: Array[HeroState] = []
+	for _index in ENDLESS_PARTY_SIZE:
+		var hero := HeroState.archetype(_draw_archetype(rng), MAX_LEVEL)
+		HeroState.apply_endless_scale(hero, endless_level)
 		wave.append(hero)
 	return wave
 

@@ -88,6 +88,8 @@ func _run() -> void:
 	_check(traps_tab != null and traps_tab.text == "TRAPS", "the traps tab is labelled")
 	_check(items_tab != null and items_tab.text == "ITEMS", "the items tab is labelled")
 	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
+	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
+	_check(souls_tab != null and not souls_tab.is_visible_in_tree(), "the Souls tab button is hidden")
 	_check(monster_list.is_visible_in_tree(), "monsters are the default tab")
 	_check(not trap_list.is_visible_in_tree(), "traps start hidden")
 	_check(not items_list.is_visible_in_tree(), "items start hidden")
@@ -132,6 +134,7 @@ func _run() -> void:
 		items_tab.pressed.emit()
 		_check(items_list.is_visible_in_tree(), "the items tab opens")
 		_check(not trap_list.is_visible_in_tree(), "the traps list hides")
+	hud.set_souls_tab_visible(true)
 	if souls_tab != null:
 		souls_tab.pressed.emit()
 		_check(soul_list.is_visible_in_tree(), "the souls tab opens")
@@ -203,8 +206,9 @@ func _run() -> void:
 		_check(egg.raids_left == 1, "incubation is counted only at RESULTS -> BUILD")
 	_check(state.build.reserve.is_empty(), "results leave the reserve empty")
 
-	controller._advance_results_exit(1.0)
-	_check(state.phase == state.Phase.RESULTS, "results hold before the fade")
+	controller._advance_results_exit(10.0)
+	_check(state.phase == state.Phase.RESULTS, "results wait for a click before the fade")
+	controller._handle_click_at(Vector2.ZERO)
 	controller._advance_results_exit(2.0)
 	_check(state.phase == state.Phase.BUILD, "the fade returns straight to BUILD")
 	_check(state.run.level == 2, "the run advances to level 2")
@@ -261,6 +265,9 @@ func _run() -> void:
 	_check(egg_status_label.text == "0 incubating · 3 reserve", "the tab counts the deployed reserve")
 
 	# A fresh egg is a damageable defender: heroes smash it with no hatch/credit.
+	# Top up so the rescaled egg price does not leave the Hoard short of the
+	# level-2 thefts that end this raid in RESULTS.
+	state.run.gold = 100
 	controller.hovered_room = 1
 	hud.monster_egg_buttons["slime"].pressed.emit()
 	controller._handle_click()
@@ -287,7 +294,8 @@ func _run() -> void:
 	_check(state.build.reserve.size() == reserve_before, "the smashed egg never hatches")
 	_check("smashed" in status_label.text, "the HUD reports the smashed egg")
 	_check(egg_id > 0, "the smashed egg had its own instance id")
-	controller._advance_results_exit(1.0)
+	controller._advance_results_exit(10.0)
+	controller._handle_click_at(Vector2.ZERO)
 	controller._advance_results_exit(2.0)
 	_check(state.phase == state.Phase.BUILD and state.run.level == 3, "the next wave is armed")
 	_check(state.build.reserve.size() == reserve_before, "the destroyed egg stays destroyed")

@@ -327,7 +327,9 @@ func _test_priority_pathfinding() -> void:
 		graph, DungeonRunScript.new(1, 120), LootSystemScript.new(7, 10), heroes
 	)
 	_check(sim.start(), "a priority-routed raid starts")
-	_check(hero.route == detour, "RaidSim assigns the baited route to the hero")
+	# Peasants now roll a seeded random route, so the baited A* detour is only
+	# the pure pathfinder answer; seed 1's random walk lands on the direct hall.
+	_check(hero.route == direct, "RaidSim assigns the seeded random route to the peasant")
 
 	slime.state = MonsterStateScript.State.DOWNED
 	_check(

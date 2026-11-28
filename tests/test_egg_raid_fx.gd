@@ -343,6 +343,7 @@ func _check_layout_spacing(raid_view, unit_view, state) -> void:
 	var spacing_y: float = float(hero_consts.get("HERO_FORMATION_SPACING_Y", 0.0))
 	var hero_radius: float = float(hero_consts.get("HERO_RADIUS", 0.0))
 	var label_size: int = int(hero_consts.get("LABEL_SIZE", 0))
+	var label_rise: float = float(hero_consts.get("HERO_LABEL_RISE", 0.0))
 	_check(int(hero_consts.get("HERO_FORMATION_COLUMNS", -1)) == 3, "heroes use three columns")
 	var slot0: Vector2 = raid_view.call("hero_formation_offset", 0)
 	var slot1: Vector2 = raid_view.call("hero_formation_offset", 1)
@@ -434,7 +435,7 @@ func _check_layout_spacing(raid_view, unit_view, state) -> void:
 
 	# Full names stay at the original inline offset; only the token formation and
 	# defender row spacing were widened.
-	var hero_label_bottom: float = slot6.y - hero_radius + float(label_size)
+	var hero_label_bottom: float = slot6.y - hero_radius - label_rise + float(label_size)
 	var defender_hp_top: float = (
 		float(unit_consts.get("TOKEN_OFFSET_Y", 0.0))
 		- float(unit_consts.get("TOKEN_RADIUS", 0.0))

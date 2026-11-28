@@ -111,7 +111,7 @@ func _run() -> void:
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "the bought pair is board-legal")
 	# Top up to the original content-check budget; the 95g start no longer funds
 	# the trap + two guards below after the 60g lock purchase.
-	state.run.gold = 60
+	state.run.gold = 100
 	controller._select_lock()
 	_check("already has its one lock" in status_label.text, "a second lock is refused in the HUD")
 
@@ -122,29 +122,29 @@ func _run() -> void:
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
 	_check(key_room.trap != null, "the Key Room takes a trap; the key uses no trap slot")
-	_check(state.run.gold == 35, "the trap costs 25g")
+	_check(state.run.gold == 75, "the trap costs 25g")
 	_check(state.build.sell_trap(1), "the test trap sells back out of the Key Room")
-	_check(state.run.gold == 47, "the trap refunds 12g")
+	_check(state.run.gold == 87, "the trap refunds 12g")
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 1, "the Key Room takes a guard")
-	_check(state.run.gold == 27, "the guard costs 20g")
+	_check(state.run.gold == 61, "the guard costs 26g")
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 2, "the Key Room takes a second guard; the key uses no monster slot")
-	_check(state.run.gold == 7, "the second guard costs 20g")
+	_check(state.run.gold == 35, "the second guard costs 26g")
 	_check(state.build.sell_monster(key_room.monsters[1].instance_id), "the extra guard sells back")
-	_check(state.run.gold == 17, "the guard refunds 10g")
+	_check(state.run.gold == 48, "the guard refunds 13g")
 	controller._select_trap("spike_pit")
 	controller._handle_click()
 	_check(key_room.trap == null, "a monster-filled Key Room still refuses a trap")
 	_check("already holds monsters" in status_label.text, "the normal room XOR rule is explained")
-	_check(state.run.gold == 17, "the refused trap costs nothing")
+	_check(state.run.gold == 48, "the refused trap costs nothing")
 
 	# The new slime statline can hold the Key Room against two peasants; clear the
 	# guard so the raid is guaranteed to reach the door and fetch the key.
 	_check(state.build.sell_monster(key_room.monsters[0].instance_id), "the last guard sells before the raid")
-	_check(state.run.gold == 27, "the last guard refunds 10g")
+	_check(state.run.gold == 61, "the last guard refunds 13g")
 
 	# A peasant raid must hit the door, backtrack for the key, and re-walk to the
 	# Hoard. Signals drive the status strip while the sim steps.
@@ -175,8 +175,9 @@ func _run() -> void:
 	_check("Lock opened (1 key run)" in status_label.text, "the results line reports the key run")
 	_check(state.graph.lock_open, "the door stays open for the rest of the raid")
 
-	controller._advance_results_exit(1.0)
-	_check(state.phase == state.Phase.RESULTS, "results hold before the fade")
+	controller._advance_results_exit(10.0)
+	_check(state.phase == state.Phase.RESULTS, "results wait for a click before the fade")
+	controller._handle_click_at(Vector2.ZERO)
 	controller._advance_results_exit(2.0)
 	_check(state.phase == state.Phase.BUILD, "the fade returns to the same build board")
 	_check(not state.graph.lock_open, "RESULTS -> BUILD re-locks the door")

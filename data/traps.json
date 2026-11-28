@@ -60,11 +60,11 @@
 	  "name": "Skullsplitter",
 	  "target": "single",
 	  "trigger": "threshold",
-	  "damage": 50,
+	  "damage": 70,
 	  "cooldown": 2.0,
 	  "double": true,
 	  "tier": "masterwork",
-	  "trait": "Double-damage hit on one hero"
+	  "trait": "High damage hit on one hero"
 	}
   ]
 }

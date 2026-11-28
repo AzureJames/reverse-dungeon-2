@@ -7,9 +7,13 @@ extends RefCounted
 signal gold_changed(gold: int)
 
 const MAX_LEVEL: int = 20
+## Opt-in endless continuation starts here; regular runs still stop at MAX_LEVEL.
+const ENDLESS_START_LEVEL: int = MAX_LEVEL + 1
 
 var run_seed: int = 0
 var level: int = 1
+## True after the L20 victory screen's ENDLESS MODE button continues the run.
+var endless: bool = false
 var gold: int = 0
 ## Meta-currency total carried across session runs by GameState.new_run().
 var souls: int = 0
@@ -23,10 +27,13 @@ func _init(p_run_seed: int = 0, start_gold: int = 0) -> void:
 	gold = start_gold
 
 
-## Moves to the next raid level after RESULTS, capped at the final boss level.
-## Returns the new level.
+## Moves to the next raid level after RESULTS. Regular runs cap at the final
+## boss level; endless runs keep climbing. Returns the new level.
 func advance_level() -> int:
-	level = mini(level + 1, MAX_LEVEL)
+	if endless:
+		level += 1
+	else:
+		level = mini(level + 1, MAX_LEVEL)
 	return level
 
 

@@ -1,8 +1,8 @@
 extends SceneTree
 
 ## Headless check for the five per-archetype pathing strategies (§10 PLAN.md):
-## peasants/dwarves avoid guards, fighters charge them, wizards roll a seeded
-## random route, and clerics copy a party member (random when alone).
+## peasants and wizards roll seeded random routes, dwarves avoid guards,
+## fighters charge them, and clerics copy a party member (random when alone).
 ## Run: godot --headless --path . --script res://tests/test_hero_strategy.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -38,13 +38,13 @@ func _initialize() -> void:
 func _test_archetype_strategies() -> void:
 	_check(
 		HeroStateScript.archetype(HeroStateScript.PEASANT).path_strategy
-			== HeroStateScript.STRATEGY_AVOID,
-		"the peasant avoids monsters"
+			== HeroStateScript.STRATEGY_RANDOM,
+		"the peasant takes a random route"
 	)
 	_check(
 		HeroStateScript.archetype(HeroStateScript.DWARF).path_strategy
 			== HeroStateScript.STRATEGY_AVOID,
-		"the dwarf uses the peasant strategy"
+		"the dwarf avoids monsters"
 	)
 	_check(
 		HeroStateScript.archetype(HeroStateScript.FIGHTER).path_strategy
@@ -116,7 +116,7 @@ func _test_random_route() -> void:
 	rng.seed = 18
 	var route_c: Array[int] = PathfinderScript.find_random_path(graph, 0, 11, rng)
 	var shortest: Array[int] = PathfinderScript.find_path(graph, 0, 11)
-	_check(route_a == route_b, "the same seed replays the wizard's route")
+	_check(route_a == route_b, "the same seed replays a random route")
 	_check(route_a != route_c, "a different seed rolls a different route")
 	_check(
 		route_a.size() >= shortest.size()
@@ -130,7 +130,7 @@ func _test_random_route() -> void:
 	)
 	_check(
 		_is_valid_route(graph, blocked, 0, 11, graph.lock_edge),
-		"a wizard's key-era route respects a blocked edge"
+		"a random-walk key-era route respects a blocked edge"
 	)
 
 
@@ -168,7 +168,7 @@ func _test_sim_assigns_routes() -> void:
 		[peasant, dwarf, fighter] as Array[HeroState]
 	)
 	_check(sim.start(), "a mixed party starts")
-	_check(peasant.route == DIRECT, "RaidSim gives the peasant the avoiding route")
+	_check(peasant.route == DIRECT, "seed 7's random walk lands the peasant on the direct hall")
 	_check(dwarf.route == DIRECT, "RaidSim gives the dwarf the same avoiding route")
 	_check(fighter.route == DETOUR, "RaidSim gives the fighter the guard-charging route")
 

@@ -53,14 +53,14 @@ func _run() -> void:
 	var skeleton_probe: MonsterState = MonsterState.new(
 		data.get_monster_def("skeleton"), 0, -2
 	)
-	_check(slime_probe.sell_refund() == 10, "a 20g slime refunds 10g")
-	_check(skeleton_probe.sell_refund() == 30, "a 60g skeleton refunds 30g")
+	_check(slime_probe.sell_refund() == 13, "a 26g slime refunds 13g")
+	_check(skeleton_probe.sell_refund() == 46, "a 93g skeleton refunds 46g")
 	var spike_probe: TrapState = TrapState.new(data.get_trap_def("spike_pit"), 0)
 	var boulder_probe: TrapState = TrapState.new(data.get_trap_def("boulder"), 0)
 	var gas_probe: TrapState = TrapState.new(data.get_trap_def("gas_vent"), 0)
 	_check(spike_probe.sell_refund() == 12, "a 25g spike pit refunds 12g")
-	_check(boulder_probe.sell_refund() == 25, "a 50g boulder refunds 25g")
-	_check(gas_probe.sell_refund() == 22, "a 45g gas vent refunds 22g")
+	_check(boulder_probe.sell_refund() == 44, "an 89g boulder refunds 44g")
+	_check(gas_probe.sell_refund() == 36, "a 73g gas vent refunds 36g")
 
 	var sold: Array = []
 	var refunded: Array = []
@@ -167,6 +167,7 @@ func _run() -> void:
 	refunded.clear()
 	corridors_sold.clear()
 	state.new_run(23)
+	state.run.gold = 128
 	unit_view.clear_sell_target()
 	controller.select_stock("monster", "skeleton")
 	var room: RoomState = state.graph.get_room(1)
@@ -174,7 +175,7 @@ func _run() -> void:
 	controller._update_hover_at(room_center)
 	controller._handle_click_at(room_center)
 	_check(room.monsters.size() == 1, "a skeleton is placed in room 1")
-	_check(state.run.gold == 35, "the skeleton costs 60g")
+	_check(state.run.gold == 35, "the skeleton costs 93g")
 	if room.monsters.is_empty():
 		_finish()
 		return
@@ -187,7 +188,7 @@ func _run() -> void:
 	controller._update_hover_at(token)
 	_check(unit_view.has_sell_button(), "hovering the token arms the sell button")
 	_check(unit_view.active_sell_monster_id() == monster_id, "the hovered monster owns it")
-	_check(unit_view.sell_refund(monster_id) == 30, "the button quotes a 30g refund")
+	_check(unit_view.sell_refund(monster_id) == 46, "the button quotes a 46g refund")
 	var button: Rect2 = unit_view.sell_button_rect(monster_id)
 	_check(button.size.x > 0.0 and button.size.y > 0.0, "the sell button has a hitbox")
 	_check(button.get_center().y < token.y, "the button floats above the token")
@@ -198,7 +199,7 @@ func _run() -> void:
 
 	controller._handle_click_at(token)
 	_check(unit_view.pinned_monster_id == monster_id, "clicking the token pins the button")
-	_check("SELL 30g" in hud.status_label.text, "the status quotes the pinned sell price")
+	_check("SELL 46g" in hud.status_label.text, "the status quotes the pinned sell price")
 	_check(
 		room.monsters.size() == 1 and state.run.gold == 35,
 		"clicking the token pins; it does not sell yet"
@@ -210,22 +211,22 @@ func _run() -> void:
 	_check(unit_view.sell_button_at_position(button_center) == monster_id, "the button is clicked")
 	controller._handle_click_at(button_center)
 	_check(room.monsters.is_empty(), "clicking the button removes the monster")
-	_check(state.run.gold == 65, "the hoard gains the 30g refund")
-	_check(hud.gold_label.text == "65g", "the HUD shows the refund")
-	_check("+30g" in hud.status_label.text, "the status confirms the refund")
+	_check(state.run.gold == 81, "the hoard gains the 46g refund")
+	_check(hud.gold_label.text == "81g", "the HUD shows the refund")
+	_check("+46g" in hud.status_label.text, "the status confirms the refund")
 	_check(not unit_view.has_sell_button(), "the button clears once the token is gone")
 	_check(unit_view.pinned_monster_id == -1, "the pin clears after a sale")
-	_check(sold.size() == 1 and sold[0] == [monster_id, 1, 30], "monster_sold fires once")
+	_check(sold.size() == 1 and sold[0] == [monster_id, 1, 46], "monster_sold fires once")
 	_check(
-		refunded.size() == 1 and refunded[0] == ["monster", 1, 30],
+		refunded.size() == 1 and refunded[0] == ["monster", 1, 46],
 		"purchase_refunded fires once"
 	)
 	_check(not state.build.sell_monster(monster_id), "a sold monster cannot be sold twice")
-	_check(state.run.gold == 65, "the failed resale pays nothing")
+	_check(state.run.gold == 81, "the failed resale pays nothing")
 
 	# Items are lost with the body: the refund stays at the base roster price.
-	# Top up so both the 60g skeleton and its 30g whetstone fit the 95g start.
-	state.run.gold = 90
+	# Top up so both the 93g skeleton and its 30g whetstone fit.
+	state.run.gold = 153
 	controller.select_stock("monster", "skeleton")
 	var equipped_room: RoomState = state.graph.get_room(2)
 	var equipped_center: Vector2 = state.graph.room_center_px(2)
@@ -246,8 +247,8 @@ func _run() -> void:
 	controller._update_hover_at(equipped_button)
 	controller._handle_click_at(equipped_button)
 	_check(equipped_room.monsters.is_empty(), "the equipped skeleton is sold")
-	_check(state.run.gold == gold_after_place - 30 + 30, "the item is lost; only 30g comes back")
-	_check(sold.size() == 2 and sold[1][2] == 30, "the equipped sale still refunds 30g")
+	_check(state.run.gold == gold_after_place - 30 + 46, "the item is lost; only 46g comes back")
+	_check(sold.size() == 2 and sold[1][2] == 46, "the equipped sale still refunds 46g")
 
 	# The §5 roster is expensive; top up so the egg and both trap checks stay funded.
 	state.run.gold = 85
@@ -339,6 +340,8 @@ func _run() -> void:
 	_check(state.run.gold == gold_before_trap_sale + 12, "the failed trap resale pays nothing")
 
 	# Leave a trap in place to prove RAID hides and blocks the affordance.
+	# Top up for the rescaled 36g choke vent after the spike-pit sale.
+	state.run.gold = 50
 	controller.select_stock("trap", "choke_vent")
 	controller._update_hover_at(trap_room_center)
 	controller._handle_click_at(trap_room_center)

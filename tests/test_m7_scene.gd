@@ -94,6 +94,7 @@ func _run() -> void:
 		int(state.last_raid_summary.get("escaped", 0)) == 1,
 		"only the final boss escapes"
 	)
+	controller._handle_click_at(Vector2.ZERO)
 	controller._advance_results_exit(3.0)
 	_check(state.phase == state.Phase.BUILD, "the failed L20 raid returns straight to build")
 	_check(state.run.level == 20, "the final level stays at 20")

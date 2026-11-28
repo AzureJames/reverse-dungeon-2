@@ -55,6 +55,15 @@ const SELL_RING: Color = Color(1.0, 0.84, 0.34, 0.95)
 const SELL_DISABLED_GLOW: Color = Color(0.62, 0.64, 0.68, 0.9)
 const SELL_DISABLED_FACE: Color = Color(0.14, 0.14, 0.15, 0.97)
 const SELL_DISABLED_EDGE: Color = Color(0.28, 0.29, 0.31, 0.95)
+## Popup anchor matches BuildOverlay's monster ghost slot; kept local so this
+## view does not depend on another view class at compile time.
+const PLACE_GHOST_OFFSET: Vector2 = Vector2(0.0, 8.0)
+const PLACE_GHOST_OCCUPIED_OFFSET_X: float = 8.0
+const PLACE_GHOST_RADIUS: float = 6.0
+const PLACE_EGG_RADIUS: float = 8.0
+## EQUIP hint sits to the right of the monster token, clear of the SELL button
+## above it and still inside the room so the forged button is clickable.
+const EQUIP_OFFSET_X: float = 38.0
 
 ## Hit feedback is shared with RaidView in HitFx: a short white flash and a brief
 ## squash/stretch punch. Each view keeps its own per-id store; only the envelope
@@ -83,10 +92,22 @@ var pinned_trap_room: int = -1
 ## still draws a grey button so the hover explains why it cannot be sold.
 var hovered_corridor: Vector2i = DungeonGraph.INVALID_EDGE
 var pinned_corridor: Vector2i = DungeonGraph.INVALID_EDGE
+## BUILD-only PLACE HERE popup for a picked Buy Monster card. It reuses the
+## forged SELL button style and mirrors placement legality; clicking it still
+## goes through the normal room-click placement path.
+var place_here_room: int = -1
+var place_here_valid: bool = false
+var place_here_is_egg: bool = false
+## BUILD-only EQUIP hint for an armed item card and a hovered placed monster.
+## It reuses the same forged button style and routes clicks to that exact token.
+var equip_hint_monster_id: int = -1
+var equip_hint_valid: bool = false
 var _monster_hits: Dictionary = {}
 var _egg_hits: Dictionary = {}
 var _placement_stamps: Dictionary = {}
 var _sell_time: float = 0.0
+var _place_time: float = 0.0
+var _equip_time: float = 0.0
 ## Incubation shimmer / ready-pulse clock. Only advances while eggs exist.
 var _egg_time: float = 0.0
 ## Bat trail/flutter clock. Only advances while a roaming bat is visible.
@@ -125,6 +146,14 @@ func _process(delta: float) -> void:
 	# only, via _active_sell_target), so no clock runs during raids or idle build.
 	if has_sell_button():
 		_sell_time += maxf(delta, 0.0)
+		active = true
+	# The PLACE HERE popup shares the forged-button gleam, so its clock only
+	# runs while the popup is actually live in BUILD.
+	if place_here_room >= 0 and GameState.phase == GameState.Phase.BUILD:
+		_place_time += maxf(delta, 0.0)
+		active = true
+	if equip_hint_monster_id > 0 and GameState.phase == GameState.Phase.BUILD:
+		_equip_time += maxf(delta, 0.0)
 		active = true
 	if active or not _monster_hits.is_empty() or not _egg_hits.is_empty():
 		queue_redraw()
@@ -259,6 +288,8 @@ func _draw() -> void:
 		if room.trap != null:
 			_draw_trap(graph, room)
 	_draw_sell_affordance()
+	_draw_place_here_affordance()
+	_draw_equip_hint_affordance()
 
 
 ## Centre-to-centre spacing for settled monsters and eggs. One helper keeps the
@@ -387,6 +418,28 @@ func set_pinned_monster(monster_id: int) -> void:
 	if monster_id == pinned_monster_id:
 		return
 	pinned_monster_id = monster_id
+	queue_redraw()
+
+
+## Mirrors the controller's selected Buy Monster/Buy Egg + hovered room. A new
+## room (or a switch between monster and egg) restarts the gleam so the popup
+## reads as a fresh affordance.
+func set_place_here(room_id: int, valid: bool, is_egg: bool = false) -> void:
+	if room_id != place_here_room or is_egg != place_here_is_egg:
+		_place_time = 0.0
+	place_here_room = room_id
+	place_here_valid = valid
+	place_here_is_egg = is_egg
+	queue_redraw()
+
+
+## Mirrors the controller's armed item card + hovered placed monster. A new
+## target restarts the gleam; validity comes from BuildSystem.can_buy_item().
+func set_equip_hint(monster_id: int, valid: bool) -> void:
+	if monster_id != equip_hint_monster_id:
+		equip_hint_monster_id = monster_id
+		_equip_time = 0.0
+	equip_hint_valid = valid
 	queue_redraw()
 
 
@@ -590,13 +643,19 @@ func sell_button_at_position(position: Vector2) -> int:
 
 
 func _sell_button_rect(label: String, anchor: Vector2, radius: float) -> Rect2:
+	return _forged_button_rect(
+		label,
+		anchor + Vector2(0.0, -radius - SELL_BUTTON_GAP - SELL_BUTTON_HEIGHT * 0.5)
+	)
+
+
+## Shared geometry so every forged hint has the same height, padding, and font
+## measurement; callers only decide where its centre sits.
+func _forged_button_rect(label: String, center: Vector2) -> Rect2:
 	var text_size: Vector2 = SELL_FONT.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, SELL_FONT_SIZE
 	)
 	var width: float = maxf(SELL_BUTTON_MIN_WIDTH, text_size.x + SELL_BUTTON_PAD_X)
-	var center: Vector2 = anchor + Vector2(
-		0.0, -radius - SELL_BUTTON_GAP - SELL_BUTTON_HEIGHT * 0.5
-	)
 	return Rect2(
 		center - Vector2(width * 0.5, SELL_BUTTON_HEIGHT * 0.5),
 		Vector2(width, SELL_BUTTON_HEIGHT)
@@ -731,7 +790,9 @@ func _draw_sell_affordance() -> void:
 	_draw_sell_button(trap_sell_button_rect(int(target["id"])), _sell_text(trap.sell_refund()))
 
 
-func _draw_sell_button(button: Rect2, label: String, enabled: bool = true) -> void:
+func _draw_sell_button(
+	button: Rect2, label: String, enabled: bool = true, gleam_time: float = -1.0
+) -> void:
 	if button.size == Vector2.ZERO:
 		return
 	var glow: Color = SELL_GLOW if enabled else SELL_DISABLED_GLOW
@@ -764,11 +825,12 @@ func _draw_sell_button(button: Rect2, label: String, enabled: bool = true) -> vo
 	draw_line(bottom_left, bottom_right, edge_color, 1.0)
 	draw_line(top_right, bottom_right, edge_color, 1.0)
 	# Forge gleam: a thin bright slash sweeps the face while the button is live.
-	# Drawing only reads _sell_time; the sale/economy path is untouched.
+	# Drawing only reads the caller's gleam clock; the sale/buy path is untouched.
 	if enabled:
-		var alpha: float = sell_gleam_alpha(_sell_time)
+		var sweep_time: float = _sell_time if gleam_time < 0.0 else gleam_time
+		var alpha: float = sell_gleam_alpha(sweep_time)
 		if alpha > 0.01:
-			var progress: float = sell_gleam_progress(_sell_time)
+			var progress: float = sell_gleam_progress(sweep_time)
 			var gleam_x: float = (
 				button.position.x - SELL_GLEAM_WIDTH
 				+ progress * (button.size.x + SELL_GLEAM_WIDTH * 2.0)
@@ -795,6 +857,101 @@ func _draw_sell_button(button: Rect2, label: String, enabled: bool = true) -> vo
 		SELL_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		SELL_FONT_SIZE, glow
 	)
+
+
+## BUILD-only PLACE HERE popup for Buy Monster and Buy Egg, drawn with the exact
+## forged-button language of SELL. It is presentation-only: the controller still
+## owns the room click that performs the real BuildSystem purchase. An illegal
+## room draws the grey style.
+func place_here_button_rect(room_id: int) -> Rect2:
+	if room_id < 0 or GameState.graph == null:
+		return Rect2()
+	var room: RoomState = GameState.graph.get_room(room_id)
+	if room == null:
+		return Rect2()
+	var radius: float = PLACE_EGG_RADIUS if place_here_is_egg else PLACE_GHOST_RADIUS
+	return _sell_button_rect("PLACE HERE", _place_ghost_anchor(room), radius)
+
+
+func _place_ghost_anchor(room: RoomState) -> Vector2:
+	var center: Vector2 = GameState.graph.room_center_px(room.id)
+	if place_here_is_egg:
+		# Buy Egg draws its shell at the room centre, not the monster token row.
+		return center
+	var anchor: Vector2 = center + PLACE_GHOST_OFFSET
+	if not room.monsters.is_empty() or not room.eggs.is_empty():
+		anchor.x += PLACE_GHOST_OCCUPIED_OFFSET_X
+	return anchor
+
+
+func _draw_place_here_affordance() -> void:
+	if (
+		GameState.phase != GameState.Phase.BUILD
+		or place_here_room < 0
+		or GameState.graph == null
+	):
+		return
+	# A live hovered SELL target owns this spot; its button wins so the two
+	# forged buttons never overlap. A pin elsewhere does not hide the popup.
+	if (
+		hovered_monster_id > 0
+		or hovered_trap_room >= 0
+		or hovered_corridor != DungeonGraph.INVALID_EDGE
+	):
+		return
+	var room: RoomState = GameState.graph.get_room(place_here_room)
+	if room == null:
+		return
+	var button: Rect2 = place_here_button_rect(place_here_room)
+	if button.size == Vector2.ZERO:
+		return
+	var ghost: Vector2 = _place_ghost_anchor(room)
+	var radius: float = PLACE_EGG_RADIUS if place_here_is_egg else PLACE_GHOST_RADIUS
+	draw_arc(ghost, radius + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
+	_draw_sell_button(button, "PLACE HERE", place_here_valid, _place_time)
+
+
+## BUILD-only EQUIP hint for an armed item card. It uses the same forged-button
+## drawing as SELL but sits beside the token, so both affordances stay readable.
+func equip_button_rect(monster_id: int) -> Rect2:
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
+		return Rect2()
+	var center: Vector2 = info["position"] + Vector2(EQUIP_OFFSET_X, 0.0)
+	return _forged_button_rect("EQUIP", center)
+
+
+## Returns the monster id only when the live EQUIP button is clicked. A greyed
+## hint (already holds an item, no gold, disconnected room) is inert.
+func equip_button_target_at_position(position: Vector2) -> int:
+	if (
+		GameState.phase != GameState.Phase.BUILD
+		or equip_hint_monster_id <= 0
+		or not equip_hint_valid
+	):
+		return -1
+	var button: Rect2 = equip_button_rect(equip_hint_monster_id)
+	return equip_hint_monster_id if button.has_point(position) else -1
+
+
+func _draw_equip_hint_affordance() -> void:
+	if (
+		GameState.phase != GameState.Phase.BUILD
+		or equip_hint_monster_id <= 0
+	):
+		return
+	var info: Dictionary = _find_monster_info(equip_hint_monster_id)
+	if info.is_empty():
+		return
+	var button: Rect2 = equip_button_rect(equip_hint_monster_id)
+	if button.size == Vector2.ZERO:
+		return
+	# The SELL ring above the token already marks it when a sale is live.
+	if _active_sell_target().is_empty():
+		draw_arc(
+			info["position"], TOKEN_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true
+		)
+	_draw_sell_button(button, "EQUIP", equip_hint_valid, _equip_time)
 
 
 ## One fragile egg: a cream oval speckled in the hatch monster's colour, with

@@ -7,15 +7,17 @@ extends Node2D
 ## redraws and sets [member hovered_room] / [member hovered_edge]. In BUILD, a
 ## hovered room holding eggs also gets a short fragile/no-refund/no-hatch tooltip.
 
-const ROOM_LABEL_SIZE: int = 12
-const STATE_LABEL_SIZE: int = 10
+## All visible board copy follows the shared 12px visible-text floor.
+const UI_TEXT := preload("res://scripts/ui/ui_text.gd")
+const ROOM_LABEL_SIZE: int = UI_TEXT.MIN_SIZE
+const STATE_LABEL_SIZE: int = UI_TEXT.MIN_SIZE
 const CORRIDOR_COLOR: Color = Color(0.86, 0.66, 0.32, 0.14)
 const OFFER_UNLOCK_COLOR: Color = Color(0.86, 0.66, 0.32, 0.38)
 const OFFER_SHORTCUT_COLOR: Color = Color(0.48, 0.76, 1.0, 0.34)
 const OFFER_HOVER_COLOR: Color = Color(1.0, 0.94, 0.62, 0.98)
 ## Every legal purchase gap carries its own price plate, so the cost sits on the
 ## gap instead of repeating inside each sealed room's state line.
-const OFFER_LABEL_SIZE: int = 9
+const OFFER_LABEL_SIZE: int = UI_TEXT.MIN_SIZE
 const OFFER_LABEL_FILL: Color = Color(0.03, 0.02, 0.01, 0.86)
 const OFFER_LABEL_TEXT: Color = Color(1.0, 0.90, 0.62, 0.96)
 const OFFER_LABEL_HOVER_TEXT: Color = Color(1.0, 0.98, 0.84, 1.0)
@@ -49,9 +51,14 @@ const INVALID_SHAKE_SECONDS: float = 0.36
 const INVALID_SHAKE_COLOR: Color = Color(1.0, 0.32, 0.26, 0.95)
 const INVALID_SHAKE_AMPLITUDE: float = 2.5
 const INVALID_SHAKE_FREQUENCY: float = 9.0
-const EGG_TOOLTIP_FONT_SIZE: int = 9
-const EGG_TOOLTIP_HEIGHT: float = 38.0
+const EGG_TOOLTIP_FONT_SIZE: int = UI_TEXT.MIN_SIZE
+const EGG_TOOLTIP_HEIGHT: float = 52.0
+const EGG_TOOLTIP_LINE_STEP: float = EGG_TOOLTIP_FONT_SIZE + 2.0
 const EGG_TOOLTIP_INSET: float = 4.0
+## Monster ghost slot; UnitView mirrors these constants for its PLACE HERE popup.
+const GHOST_OFFSET: Vector2 = Vector2(0.0, 8.0)
+const GHOST_OCCUPIED_OFFSET_X: float = 8.0
+const GHOST_RADIUS: float = 6.0
 const EGG_TOOLTIP_FILL: Color = Color(0.03, 0.02, 0.01, 0.92)
 const EGG_TOOLTIP_EDGE: Color = Color(1.0, 0.82, 0.30, 0.95)
 const EGG_TOOLTIP_TEXT: Color = Color(1.0, 0.90, 0.62, 1.0)
@@ -506,6 +513,15 @@ func room_tooltip(room_id: int) -> String:
 	return "FRAGILE DEFENDER\nNO REFUND\nDESTROYED = NO HATCH"
 
 
+## One shared anchor keeps the monster ghost and UnitView's PLACE HERE popup on
+## the same token slot, including the small offset for an occupied room.
+static func ghost_anchor(graph: DungeonGraph, room: RoomState) -> Vector2:
+	var anchor: Vector2 = graph.room_center_px(room.id) + GHOST_OFFSET
+	if not room.monsters.is_empty() or not room.eggs.is_empty():
+		anchor.x += GHOST_OCCUPIED_OFFSET_X
+	return anchor
+
+
 ## Translucent placement preview for the hovered room. The controller keeps the
 ## selection and validity in sync; this is presentation-only.
 func _draw_ghost_preview(graph: DungeonGraph, room_id: int) -> void:
@@ -536,11 +552,9 @@ func _draw_ghost_preview(graph: DungeonGraph, room_id: int) -> void:
 			draw_colored_polygon(shell, color)
 			draw_polyline(shell, edge, 1.2, true)
 		HUD.SELECT_MONSTER:
-			var offset := Vector2(0.0, 8.0)
-			if not room.monsters.is_empty() or not room.eggs.is_empty():
-				offset.x += 8.0
-			draw_circle(center + offset, 6.0, color)
-			draw_arc(center + offset, 6.0, 0.0, TAU, 16, edge, 1.5, true)
+			var anchor: Vector2 = ghost_anchor(graph, room)
+			draw_circle(anchor, GHOST_RADIUS, color)
+			draw_arc(anchor, GHOST_RADIUS, 0.0, TAU, 16, edge, 1.5, true)
 		_:
 			return
 	if ghost_kind == HUD.SELECT_MONSTER or ghost_kind == HUD.SELECT_EGG or ghost_kind == HUD.SELECT_TRAP:
@@ -582,7 +596,8 @@ func _draw_room_egg_tooltip(room_id: int) -> void:
 	var lines: PackedStringArray = text.split("\n")
 	for index in lines.size():
 		var baseline := Vector2(
-			box.position.x + 5.0, box.position.y + 10.0 + float(index) * 9.0
+			box.position.x + 5.0,
+			box.position.y + 12.0 + float(index) * EGG_TOOLTIP_LINE_STEP
 		)
 		draw_string(
 			font, baseline, lines[index], HORIZONTAL_ALIGNMENT_LEFT, -1,

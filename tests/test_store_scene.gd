@@ -215,9 +215,14 @@ func _run() -> void:
 
 	var fade: ColorRect = controller.get("fade_rect")
 	_check(fade != null, "the dungeon has a fade overlay")
-	controller._advance_results_exit(1.0)
-	_check(state.phase == state.Phase.RESULTS, "the results screen holds for one second")
-	_check(fade != null and is_zero_approx(fade.color.a), "the hold is still fully visible")
+	controller._advance_results_exit(10.0)
+	_check(state.phase == state.Phase.RESULTS, "the results screen waits for a click")
+	_check(fade != null and is_zero_approx(fade.color.a), "the stats stay fully visible before the click")
+	_check(
+		hud.results_prompt_label != null and hud.results_prompt_label.visible,
+		"the results panel shows the click prompt"
+	)
+	controller._handle_click_at(Vector2.ZERO)
 	for step in 8:
 		controller._advance_results_exit(0.25)
 	_check(state.phase == state.Phase.BUILD, "the fade returns directly to BUILD")
@@ -279,6 +284,13 @@ func _run() -> void:
 	_check(traps_tab != null and traps_tab.text == "TRAPS", "the traps tab is labelled")
 	_check(items_tab != null and items_tab.text == "ITEMS", "the items tab is labelled")
 	_check(souls_tab != null and souls_tab.text == "SOULS", "the souls tab is labelled")
+	_check(not hud.is_souls_tab_visible(), "the store Souls tab starts hidden")
+	_check(souls_tab != null and not souls_tab.is_visible_in_tree(), "the Souls tab button is hidden")
+	var visible_tabs: int = 0
+	for tab_id in tab_buttons:
+		if (tab_buttons[tab_id] as Button).is_visible_in_tree():
+			visible_tabs += 1
+	_check(visible_tabs == 3, "only three store tabs are visible by default")
 
 	var monster_rows: Dictionary = hud.monster_rows
 	var buy_buttons: Dictionary = hud.monster_buttons
@@ -336,7 +348,7 @@ func _run() -> void:
 	var title_name: Label = title.get_node("Name")
 	var title_price: Label = title.get_node("Price")
 	_check(title_name.text == "Slime", "the row title names the monster")
-	_check(title_price.text == "20g", "the row title shows its price")
+	_check(title_price.text == "26g", "the row title shows its price")
 
 	# Every row ends with a footer: a 32px icon, then ATK/HP/SPD, ROF/REGEN, and
 	# the roster description copy.
@@ -528,6 +540,7 @@ func _run() -> void:
 		await process_frame
 		for stock_id in hud.item_buttons:
 			_check_stock_icon(hud.item_buttons[stock_id], hud, str(stock_id))
+	hud.set_souls_tab_visible(true)
 	if souls_tab != null:
 		souls_tab.pressed.emit()
 		_check(soul_list != null and soul_list.is_visible_in_tree(), "the souls tab shows the vault")
@@ -543,7 +556,7 @@ func _run() -> void:
 	slime_buy.pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(1).monsters.size() == 1, "a build click places a slime")
-	_check(state.run.gold == 61, "the placement charges 20g")
+	_check(state.run.gold == 55, "the placement charges 26g")
 	_check("Slime placed" in status_label.text, "the HUD confirms the placement")
 
 	hud.action_button.pressed.emit()

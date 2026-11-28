@@ -242,6 +242,21 @@ static func content_error(graph: DungeonGraph, room_id: int, content: String) ->
 	return ""
 
 
+## Empty string when another undetectable (`stealth+`) trap may be placed. The
+## premium flag is capped at one per dungeon (§9, §16.1 PLAN.md); every other
+## trap row stays uncapped. Ordinary traps return an empty string immediately.
+static func stealth_trap_error(graph: DungeonGraph, def: TrapDef) -> String:
+	if graph == null or def == null or not def.undetectable:
+		return ""
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null or room.trap == null or room.trap.def == null:
+			continue
+		if room.trap.def.undetectable:
+			return "Only one undetectable trap can guard the dungeon."
+	return ""
+
+
 ## Whole-board sanity check. Expected to be empty at every build step.
 static func board_errors(graph: DungeonGraph) -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -315,6 +330,7 @@ static func _append_lock_errors(graph: DungeonGraph, errors: PackedStringArray) 
 static func _append_content_errors(graph: DungeonGraph, errors: PackedStringArray) -> void:
 	var seen_units: Dictionary = {}
 	var seen_eggs: Dictionary = {}
+	var stealth_traps: int = 0
 	for room_id in graph.room_ids():
 		var room: RoomState = graph.get_room(room_id)
 		if room == null:
@@ -332,6 +348,8 @@ static func _append_content_errors(graph: DungeonGraph, errors: PackedStringArra
 				errors.append("%s holds a trap assigned to room %d." % [
 					room.display_name(), room.trap.room_id
 				])
+			if room.trap.def != null and room.trap.def.undetectable:
+				stealth_traps += 1
 		if room.is_fixed() and not room.is_content_empty():
 			errors.append("%s is fixed and cannot hold content." % room.display_name())
 		if not room.unlocked and not room.is_content_empty():
@@ -362,3 +380,5 @@ static func _append_content_errors(graph: DungeonGraph, errors: PackedStringArra
 			if seen_eggs.has(egg.instance_id):
 				errors.append("Duplicate egg instance %d." % egg.instance_id)
 			seen_eggs[egg.instance_id] = true
+	if stealth_traps > 1:
+		errors.append("Dungeon holds %d undetectable traps (cap 1)." % stealth_traps)

@@ -207,6 +207,9 @@ func can_place_trap(room_id: int, trap_id: String, report_data_errors: bool = fa
 		if report_data_errors:
 			push_error("BuildSystem: traps.json has no '%s'." % trap_id)
 		return "That trap is not in the stock."
+	var stealth_error: String = RoomValidator.stealth_trap_error(graph, def)
+	if not stealth_error.is_empty():
+		return stealth_error
 	if _is_content_locked(KIND_TRAP, trap_id):
 		return "%s is locked — unlock it with Souls." % def.display_name
 	var cost: int = _cost("trap_%s" % trap_id, report_data_errors)

@@ -227,14 +227,26 @@ func _check_controller_wiring(state, dungeon, hud, scene_vfx) -> void:
 		"raid_ended banners the next level"
 	)
 	_check(dungeon.get("_results_exiting"), "raid_ended starts the results exit")
+	_check(dungeon.get("_results_waiting_for_click"), "raid_ended waits for confirmation")
+	_check(
+		hud.results_prompt_label != null and hud.results_prompt_label.visible,
+		"the results panel shows the click prompt"
+	)
 	_check(state.run.gold == gold_before, "results VFX never touch the Hoard")
 	_check(state.phase == state.Phase.RESULTS, "results VFX never change the phase")
 
-	# 13. The black fade spawns motes only once, and the board reveal staggers.
+	# 13. The stats stay until confirmation; then motes spawn once and the board
+	# reveal staggers behind the two-second fade.
+	dungeon.call("_advance_results_exit", 5.0)
+	_check(state.phase == state.Phase.RESULTS, "the stats never auto-fade")
+	_check(scene_vfx._fade_mote_layers.is_empty(), "no fade motes start during the wait")
+	var confirmed: bool = dungeon.call("_confirm_results")
+	_check(confirmed, "a click/Space acknowledges the results hold")
+	_check(not dungeon.get("_results_waiting_for_click"), "confirmation clears the wait flag")
+	_check(not hud.results_prompt_label.visible, "confirmation hides the click prompt")
+	_check(not dungeon.call("_confirm_results"), "extra confirmation during the fade is ignored")
 	dungeon.call("_advance_results_exit", 1.5)
 	_check(scene_vfx._fade_mote_layers.size() == 1, "the fade spawns drifting embers")
-	dungeon.call("_advance_results_exit", 0.5)
-	dungeon.call("_advance_results_exit", 0.5)
 	dungeon.call("_advance_results_exit", 0.49)
 	dungeon.call("_advance_results_exit", 0.01)
 	var reveal := _find_board_reveal(scene_vfx)

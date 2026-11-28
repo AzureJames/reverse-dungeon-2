@@ -1,8 +1,8 @@
 extends TestBase
 
-## Presentation-only check for crisp small text. The imported project face and
-## the HUD's serif body face both rasterize glyphs at 2x oversampling, which
-## keeps 10-14px UI/VFX copy readable without changing any layout or sim state.
+## Presentation-only check for crisp readable text. The imported project face
+## and the HUD's serif body face both rasterize glyphs at 2x oversampling, which
+## keeps the 12px+ UI/VFX copy readable without changing layout or sim state.
 ## Run: godot --headless --path . --script res://tests/test_font_crispness.gd
 
 

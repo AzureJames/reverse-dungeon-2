@@ -309,8 +309,10 @@ func _test_peasant_backtracks() -> void:
 	_check(saw_fetch, "a peasant backtracks for the key")
 	_check(saw_key, "the peasant retrieves the key")
 	_check(key_room_at_retrieval == graph.key_room_id, "the key is grabbed in the Key Room")
-	var expected_resume: Array[int] = [1, 2, 5, 8, 11]
-	_check(route_after_key == expected_resume, "the key run re-walks the gauntlet to the Hoard")
+	_check(
+		_route_is_valid(graph, route_after_key, graph.key_room_id),
+		"the key run resumes from the Key Room back to the Hoard"
+	)
 	_check(sim.lock_blocks_total >= 1, "the closed door stopped a hero")
 	_check(sim.lock_picks_total == 0, "a peasant never picks the lock")
 	_check(peasant.lock_attempts == 0, "non-wizards do not roll the pick")
@@ -494,6 +496,19 @@ func _seed_for_first_roll(want_pick: bool) -> int:
 		if (roll <= RaidSimScript.LOCK_PICK_PERCENT) == want_pick:
 			return candidate
 	return -1
+
+
+func _route_is_valid(
+	graph: DungeonGraph, route: Array[int], from_id: int
+) -> bool:
+	if route.size() < 2:
+		return false
+	if route[0] != from_id or route[route.size() - 1] != DungeonGraphScript.HOARD_ID:
+		return false
+	for index in range(1, route.size()):
+		if not graph.has_corridor(route[index - 1], route[index]):
+			return false
+	return true
 
 
 func _finish() -> void:

@@ -32,7 +32,12 @@ const HP_BACK: Color = Color(0.02, 0.03, 0.05, 0.9)
 const HP_GOOD: Color = Color(0.35, 0.9, 0.45, 1.0)
 const HP_HURT: Color = Color(0.95, 0.72, 0.2, 1.0)
 const HP_LOW: Color = Color(0.95, 0.28, 0.22, 1.0)
-const LABEL_SIZE: int = 9
+## All visible raid/ULT copy follows the shared 12px visible-text floor. Inline
+## hero names rise a few extra pixels so the larger glyphs still clear the
+## defender HP bars below the formation.
+const UI_TEXT := preload("res://scripts/ui/ui_text.gd")
+const LABEL_SIZE: int = UI_TEXT.MIN_SIZE
+const HERO_LABEL_RISE: float = 4.0
 const HP_WIDTH: float = 15.0
 const HP_HEIGHT: float = 3.0
 const HP_OFFSET_Y: float = 8.0
@@ -48,6 +53,10 @@ const METER_HEIGHT: float = 10.0
 ## The bar prompt borrows the circle prompt's font treatment: opaque glyphs with
 ## the same hard 2px shadow, never the small unshadowed fallback-font caption.
 const METER_LABEL_FONT_SIZE: int = 14
+const ULT_BUTTON_FONT_SIZE: int = 13
+const WEAK_ULT_BUTTON_FONT_SIZE: int = UI_TEXT.MIN_SIZE
+const TRAP_HIT_FONT_SIZE: int = UI_TEXT.MIN_SIZE
+const THEFT_FONT_SIZE: int = UI_TEXT.MIN_SIZE
 const METER_LABEL_COLOR: Color = READY_WHITE
 const METER_LABEL_PREVIEW_COLOR: Color = READY_COLOR
 ## Circle phase ring and the parked preview hold that telegraphs the real bar.
@@ -140,7 +149,7 @@ const RETICLE_RADIUS: float = 6.0
 const BOSS_AURA_COLOR: Color = Color(0.96, 0.2, 0.16, 1.0)
 const BOSS_AURA_RADIUS: float = 16.0
 const BOSS_NAME_COLOR: Color = Color(1.0, 0.86, 0.5, 1.0)
-const BOSS_NAME_SIZE: int = 11
+const BOSS_NAME_SIZE: int = UI_TEXT.MIN_SIZE
 
 ## Hero routes are useful for debugging but noisy in play. Kept as a view-only
 ## toggle so the pathing sim and VFX anchors never depend on the overlay.
@@ -425,7 +434,7 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 	if not hero.is_boss:
 		draw_string(
 			ThemeDB.fallback_font,
-			position + Vector2(r + 4.0, -r),
+			position + Vector2(r + 4.0, -r - HERO_LABEL_RISE),
 			hero.display_name,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
@@ -523,8 +532,8 @@ func _draw_boss_entries(raid: RaidSim) -> void:
 		if plate.a <= 0.0:
 			continue
 		var text: String = "BOSS · %s" % hero.display_name
-		var size: int = maxi(
-			1, int(round(float(BOSS_NAME_SIZE) * RaidFx.boss_nameplate_scale(elapsed)))
+		var size: int = UI_TEXT.clamp_size(
+			int(round(float(BOSS_NAME_SIZE) * RaidFx.boss_nameplate_scale(elapsed)))
 		)
 		var width: float = BUTTON_FONT.get_string_size(
 			text, HORIZONTAL_ALIGNMENT_LEFT, -1, size
@@ -571,7 +580,7 @@ func _draw_traps(raid: RaidSim) -> void:
 		"%s -%d" % [trap_id.replace("_", " ").to_upper(), damage],
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
-		11,
+		TRAP_HIT_FONT_SIZE,
 		Color(0.95, 0.4, 0.3, 1.0)
 	)
 
@@ -691,7 +700,7 @@ func _draw_button_label(button: Rect2, glow: Color, has_circle: bool = true) -> 
 	# Weak ults advertise that only the bar is coming, so players do not wait
 	# for a ring that never appears.
 	var label: String = "ULT" if has_circle else "WEAK ULT"
-	var font_size: int = 13 if has_circle else 10
+	var font_size: int = ULT_BUTTON_FONT_SIZE if has_circle else WEAK_ULT_BUTTON_FONT_SIZE
 	var label_size: Vector2 = BUTTON_FONT.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
 	)
@@ -959,6 +968,6 @@ func _draw_theft_marker() -> void:
 		"-%dg stolen" % theft,
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
-		11,
+		THEFT_FONT_SIZE,
 		LOOT_COLOR
 	)

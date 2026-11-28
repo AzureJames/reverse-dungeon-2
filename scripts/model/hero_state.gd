@@ -22,6 +22,9 @@ const TIER_MID_LAST_LEVEL: int = 19
 const TIER_EARLY_MULTIPLIER: float = 1.10
 const TIER_MID_MULTIPLIER: float = 1.50
 const TIER_FINAL_MULTIPLIER: float = 1.75
+## Endless waves keep the L20 statline as their baseline, then compound by 10%
+## per level above 20. Rewards never use this multiplier (§10, §11).
+const ENDLESS_SCALE_PER_LEVEL: float = 1.10
 
 const PEASANT: String = "h1"
 const FIGHTER: String = "h2"
@@ -45,7 +48,7 @@ const ARCHETYPES: Dictionary = {
 	"h1": {
 		"name": "Peasant", "role": "fodder", "hp": 20, "attack": 2,
 		"attack_interval": 1.2, "speed": 3.0, "greed": 1.0, "detect": 0.01,
-		"path": STRATEGY_AVOID,
+		"path": STRATEGY_RANDOM,
 	},
 	"h2": {
 		"name": "Fighter", "role": "bruiser", "hp": 45, "attack": 5,
@@ -74,6 +77,8 @@ var def_id: String = ""
 var display_name: String = ""
 var role: String = ""
 var level: int = 1
+## Levels beyond 20 in opt-in endless mode; zero for the regular 20-level run.
+var endless_depth: int = 0
 var max_hp: int = 0
 var hp: int = 0
 var attack: int = 0
@@ -191,6 +196,33 @@ static func tier_multiplier_for(p_level: int) -> float:
 	if clamped_level <= TIER_MID_LAST_LEVEL:
 		return TIER_MID_MULTIPLIER
 	return TIER_FINAL_MULTIPLIER
+
+
+## Compounding HP/ATK multiplier for endless levels. L20 is the 1.0 baseline;
+## L21 pays 1.10, L22 1.21, and so on. Regular levels are unaffected.
+static func endless_scale_for(p_level: int) -> float:
+	if p_level <= MAX_LEVEL:
+		return 1.0
+	return pow(ENDLESS_SCALE_PER_LEVEL, float(p_level - MAX_LEVEL))
+
+
+## Applies [method endless_scale_for] to a hero already built at L20. Kept as a
+## separate step so the regular archetype/boss factories stay capped at 20.
+static func apply_endless_scale(hero: HeroState, p_level: int) -> void:
+	if hero == null or p_level <= MAX_LEVEL:
+		return
+	hero.level = p_level
+	hero.endless_depth = p_level - MAX_LEVEL
+	var multiplier: float = endless_scale_for(p_level)
+	hero.max_hp = maxi(1, roundi(float(hero.max_hp) * multiplier))
+	hero.hp = hero.max_hp
+	hero.attack = maxi(1, roundi(float(hero.attack) * multiplier))
+
+
+## Level used for bounty/theft/Souls. Endless heroes keep climbing in stats but
+## all rewards stay at their L20 values (§6, §11).
+func reward_level() -> int:
+	return mini(level, MAX_LEVEL)
 
 
 func is_alive() -> bool:

@@ -70,9 +70,9 @@ func _test_egg_data(data) -> void:
 			"a placed egg starts at its full hatch HP"
 		)
 		_check(egg_state.is_alive(), "a fresh egg is alive")
-	_check(data.get_egg_def("slime_egg").price == 10, "a 20g slime egg costs 10g")
-	_check(data.get_egg_def("skeleton_egg").price == 30, "a 60g skeleton egg costs 30g")
-	_check(data.get_egg_def("dragon_whelp_egg").price == 400, "an 800g whelp egg costs 400g")
+	_check(data.get_egg_def("slime_egg").price == 13, "a 26g slime egg costs 13g")
+	_check(data.get_egg_def("skeleton_egg").price == 47, "a 93g skeleton egg costs 47g")
+	_check(data.get_egg_def("dragon_whelp_egg").price == 800, "a 1600g whelp egg costs 800g")
 	_check(data.get_egg_def("slime_egg").raids_text() == "1 raid", "a one-raid egg reads singular")
 	_check(data.get_egg_def("zombie_egg").raids_text() == "2 raids", "a deep egg reads plural")
 	_check(data.get_egg_def("dragon_whelp_egg").min_level == 1, "the whelp egg opens at level 1")
@@ -119,7 +119,7 @@ func _test_egg_placement_and_slots() -> void:
 	)
 	var priority_before: int = PathfinderScript.priority_for(graph.get_room(1))
 	_check(build.place_egg(1, "slime_egg"), "an affordable egg is placed in an open room")
-	_check(run.gold == 110, "the slime egg costs 10g")
+	_check(run.gold == 107, "the slime egg costs 13g")
 	var room: RoomState = graph.get_room(1)
 	_check(room.eggs.size() == 1, "the room tracks one egg")
 	_check(room.content_slot_count() == 1, "the egg uses one monster slot")
@@ -148,11 +148,11 @@ func _test_egg_placement_and_slots() -> void:
 	for index in 3:
 		_check(build.place_egg(1, "slime_egg"), "repeat purchases fill the room")
 	_check(room.content_slot_count() == 4, "four eggs fill all four slots")
-	_check(run.gold == 80, "four slime eggs cost 40g")
+	_check(run.gold == 68, "four slime eggs cost 52g")
 	_check(not build.place_egg(1, "slime_egg"), "a fifth egg is rejected")
 	_check("already holds 4 monster slots" in build.last_error, "the slot cap is explained")
 	_check(not build.place_monster(1, "slime"), "a guard cannot join a full egg room")
-	_check(run.gold == 80, "rejected content costs nothing")
+	_check(run.gold == 68, "rejected content costs nothing")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "four eggs are a legal board")
 	_check(room.content_label() == "Slime Egg ×4", "the label collapses repeated eggs")
 
@@ -337,9 +337,9 @@ func _test_game_state_cleanup_and_loss() -> void:
 	state.new_run(3)
 	_check(state.phase == state.Phase.BUILD, "the M5 run starts in build")
 	_check(state.run.gold == 95, "the M5 run starts with 95g")
-	# Top up to the old test budget so the cleanup scenario can still field
-	# three guards and an egg without changing its content assertions.
-	state.run.gold = 120
+	# Top up so the cleanup scenario can still field three guards and an egg at
+	# their rescaled prices without changing its content assertions.
+	state.run.gold = 200
 	_check(state.build.place_egg(1, "slime_egg"), "the run buys a level-1 egg")
 	_check(state.build.place_monster(5, "slime"), "a lone slime waits in room 5")
 	_check(state.build.place_monster(2, "bat"), "a bat waits in room 2")

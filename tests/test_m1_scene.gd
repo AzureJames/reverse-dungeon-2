@@ -132,17 +132,22 @@ func _run() -> void:
 	_check("looted 14g" in status_label.text, "the status reports the theft")
 	_check("Space" not in help_label.text, "the help bar has no continue prompt")
 	_check(help_label.text.strip_edges().is_empty(), "the results help stays quiet")
-	_check(sidebar != null and not sidebar.is_visible_in_tree(), "the store sidebar stays hidden for results")
+	_check(
+		hud.results_prompt_label != null and hud.results_prompt_label.visible,
+		"the results panel asks for a click"
+	)
 	_check(not hud.action_button.is_visible_in_tree(), "results have no action/continue button")
 	_check(hud.action_button.text != "CONTINUE", "the continue label is gone")
+	_check(sidebar != null and not sidebar.is_visible_in_tree(), "the store sidebar stays hidden for results")
 
 	var fade: ColorRect = controller.get("fade_rect")
 	_check(fade != null, "the fade overlay exists")
-	controller._advance_results_exit(0.99)
-	_check(state.phase == state.Phase.RESULTS, "results hold for one second")
-	_check(fade != null and is_zero_approx(fade.color.a), "the fade has not started during the hold")
-	controller._advance_results_exit(0.01)
-	_check(state.phase == state.Phase.RESULTS, "one second still holds the results")
+	controller._advance_results_exit(10.0)
+	_check(state.phase == state.Phase.RESULTS, "results stay until a click")
+	_check(fade != null and is_zero_approx(fade.color.a), "the fade has not started before the click")
+	controller._handle_click_at(Vector2.ZERO)
+	_check(not hud.results_prompt_label.visible, "the click clears the wait prompt")
+	_check(state.phase == state.Phase.RESULTS, "the click starts the fade without changing phase")
 	controller._advance_results_exit(1.0)
 	_check(state.phase == state.Phase.RESULTS, "results remain visible halfway through the fade")
 	_check(fade != null and is_equal_approx(fade.color.a, 0.5), "the screen is half faded")
@@ -174,6 +179,8 @@ func _run() -> void:
 		frames += 1
 	_check(state.phase == state.Phase.RESULTS, "the controller steps the raid at 30 Hz")
 	_check(state.run.gold == 39, "the second raid steals 14g per level-2 peasant")
+	controller._handle_space()
+	_check(not hud.results_prompt_label.visible, "Space also confirms the results hold")
 	controller._advance_results_exit(3.0)
 	_check(state.phase == state.Phase.BUILD, "the second results screen returns directly to build")
 	_check(state.run.level == 3, "the run reaches level 3")

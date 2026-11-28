@@ -39,7 +39,7 @@ func _test_data(data: Node) -> void:
 	var expected: Dictionary = {
 		"unlock_boulder": [SoulUnlockDef.KIND_TRAP, "boulder", 8],
 		"unlock_gas_vent": [SoulUnlockDef.KIND_TRAP, "gas_vent", 10],
-		"unlock_wraith": [SoulUnlockDef.KIND_MONSTER, "wraith", 16],
+		"unlock_wraith": [SoulUnlockDef.KIND_MONSTER, "wraith", 20],
 		"unlock_mimic": [SoulUnlockDef.KIND_MONSTER, "mimic", 18],
 	}
 	for unlock_id in expected:
@@ -121,13 +121,13 @@ func _test_purchase(data: Node, state: Node) -> void:
 	_check(data.get_trap_def("boulder").damage == boulder_damage, "unlocks never change trap damage")
 
 	_check(state.build.place_trap(1, "boulder"), "an unlocked trap can be placed with gold")
-	_check(state.run.gold == gold_before - 50, "the unlocked trap still costs its gold price")
+	_check(state.run.gold == gold_before - 89, "the unlocked trap still costs its gold price")
 	_check(not state.build.place_monster(2, "wraith"), "a Souls-locked monster is refused")
 	_check("locked" in state.build.last_error, "the locked placement explains why")
 
-	state.run.souls = 1
+	state.run.souls = 19
 	_check(not state.buy_soul_unlock("unlock_wraith"), "an unaffordable unlock is refused")
-	_check(state.run.souls == 1, "an unaffordable unlock does not spend Souls")
+	_check(state.run.souls == 19, "an unaffordable unlock does not spend Souls")
 	_check(not state.soul_vault.is_unlocked("unlock_wraith"), "the failed unlock stays closed")
 
 	# A vault that does not know the option must fail closed, not silently debit.
@@ -140,19 +140,19 @@ func _test_purchase(data: Node, state: Node) -> void:
 	state.soul_vault = live_vault
 	state.run.souls = 1
 
-	state.run.gold = 200
+	state.run.gold = 400
 	_check(state.soul_vault.unlock("unlock_wraith"), "the Wraith option opens in the vault")
 	# A missing vault in BuildSystem must match the HUD's locked presentation.
 	var live_build_vault = state.build.soul_vault
 	state.build.soul_vault = null
 	_check(state.build.can_place_monster(2, "wraith").contains("locked"), "a missing vault keeps gated stock locked")
 	_check(not state.build.place_monster(2, "wraith"), "a missing vault refuses gated placement")
-	_check(state.run.gold == 200, "a missing-vault refusal spends no gold")
+	_check(state.run.gold == 400, "a missing-vault refusal spends no gold")
 	state.build.soul_vault = live_build_vault
 	_check(state.build.place_monster(2, "wraith"), "an unlocked monster can be bought")
 	_check(
-		state.run.gold == 0,
-		"the unlocked monster costs its 200g roster price"
+		state.run.gold == 16,
+		"the unlocked monster costs its 384g roster price"
 	)
 
 

@@ -5,11 +5,11 @@
 	"corridor": 15,
 	"lock_and_key": 60,
 	"trap_spike_pit": 25,
-	"trap_choke_vent": 25,
-	"trap_boulder": 50,
-	"trap_gas_vent": 45,
-	"trap_silent_maw": 160,
-	"trap_skullsplitter": 125
+	"trap_choke_vent": 36,
+	"trap_boulder": 89,
+	"trap_gas_vent": 73,
+	"trap_silent_maw": 320,
+	"trap_skullsplitter": 237
   },
   "bounty_per_hero_level": 10,
   "bounty_reduced_from_level": 8,

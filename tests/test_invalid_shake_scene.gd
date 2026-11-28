@@ -35,8 +35,10 @@ func _run() -> void:
 		"the red shake fades"
 	)
 
-	# A full room refuses a fifth monster and shakes.
+	# A full room refuses a fifth monster and shakes. Top up for four slimes at
+	# their rescaled 26g price (the 95g start no longer covers all four).
 	var room: RoomState = state.graph.get_room(1)
+	state.run.earn(50)
 	for i in 4:
 		_check(state.build.place_monster(1, "slime"), "fill room 1 with slime %d" % (i + 1))
 	_check(room.monsters.size() == 4, "room 1 holds four monsters")
@@ -53,8 +55,8 @@ func _run() -> void:
 	overlay._process(total + 0.05)
 	_check(overlay._shake_room_id == -1, "the shake clears after its window")
 
-	# Trap-XOR also refuses a monster and shakes that room. Top up after the four
-	# slimes drained the 95g start so the 25g trap is affordable here.
+	# Trap-XOR also refuses a monster and shakes that room. Reset the Hoard so
+	# the 25g trap is affordable here.
 	state.run.gold = 50
 	var trap_room: RoomState = state.graph.get_room(2)
 	_check(state.build.place_trap(2, "spike_pit"), "place a trap in room 2")
