@@ -105,19 +105,22 @@ func _test_run_scoring() -> void:
 	graph.get_room(3).unlocked = true
 	_check(RunScoringScript.rooms_opened(graph) == 1, "one bought room counts once")
 	_check(
-		RunScoringScript.souls_award(3, "loss") == 2,
-		"a loss pays its level minus one"
+		RunScoringScript.souls_award(3, "loss")
+			== RunScoringScript.cleared_levels(3, "loss"),
+		"a loss pays one Souls per cleared level"
 	)
 	_check(
-		RunScoringScript.souls_award(1, "loss") == 0,
+		RunScoringScript.souls_award(1, "loss")
+			== RunScoringScript.cleared_levels(1, "loss"),
 		"a first-level loss pays nothing"
 	)
+	var win_award: int = RunScoringScript.souls_award(20, "win")
 	_check(
-		RunScoringScript.souls_award(20, "win") == 21,
-		"a win pays a flat 21 Souls"
+		win_award == RunScoringScript.WIN_SOULS and win_award > 0,
+		"a win pays the shared flat award"
 	)
 	_check(
-		RunScoringScript.souls_award(3, "win") == 21,
+		RunScoringScript.souls_award(3, "win") == win_award,
 		"the win award does not scale with level"
 	)
 

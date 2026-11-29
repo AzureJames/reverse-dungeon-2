@@ -101,11 +101,12 @@ Die, keep meta-progression, go deeper.
   - **Locks regenerate after every raid:** a picked or key-opened lock is
 	re-locked at the start of the next build phase. The one key/lock budget
 	therefore resets each level — you never permanently "use up" the mechanic.
-  - **Placement:** the **60g pair** puts the lock on a corridor that is
+  - **Placement:** the **60g pair** takes two clicks from the LOCK + KEY card:
+	the first puts the lock on a corridor that is
 	**already built** — the door is not a link purchase. The **Key Room** is
-	chosen automatically: the eligible unlocked non-fixed room closest to the
-	Entrance on the entrance side (fewest corridor hops, ties lowest room id) —
-	farthest from the lock, so the key run backtracks through the whole gauntlet.
+	placed by the second click of the LOCK + KEY card: an open, non-fixed room
+	on the entrance side (reachable from the Entrance without crossing the door).
+	The Key Room is a player choice, not auto-selected.
 	The key is a **free marker** — it takes no monster or trap slot — so a Key
 	Room follows the normal room content rules (§4.2), including a trap or a
 	full guard room.
@@ -271,8 +272,10 @@ Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
   in BUILD (including right after RESULTS) and is where you spend gold on
   corridors (bought on board gaps), monsters, eggs, traps, items, and Souls unlocks.
   The sidebar registers exactly three stock tabs — **Monsters / Traps / Items** —
-  plus an **UNLOCKS** drawer that starts closed; there is no Souls tab. Gated
-  stock stays clickable in its normal tab, and the combined Hoard/Souls plate and
+  plus an **UNLOCKS** drawer that starts closed; there is no Souls tab. Each tab
+  carries a small nearest-filtered CC0 chip above its label — `Ac_Medal04` for
+  Monsters, `I_Crystal03` for Traps, `S_Buff12` for Items (presentation-only).
+  Gated stock stays clickable in its normal tab, and the combined Hoard/Souls plate and
   run-end award are unaffected. The Monsters tab gives each roster row **Buy Monster** and
   **Buy Egg** buttons inline to the right of the monster title, with no visible 1/2/3 badges
   (Dragon Whelp is Buy Egg only). There is **no separate store scene or phase**.
@@ -338,7 +341,7 @@ Single source of truth for prices. Numbers are targets, not final.
 | Lock + key (pair) | 60g | the one allowed lock + its Key Room |
 | Monster | **10–1600g** | per-monster column in §5; the wide ladder is the late-game sink (§6.3) |
 | Egg | **50% of the monster it hatches into** (rounded, 1g floor) | bought from its monster's **Buy Egg** row (`min_level` gates it); occupies a **monster slot** and is a fragile, destructible defender for 1–2 raids (§7) |
-| Item | **20–90g per copy** | 1 per monster, no purchase cap; master stat copies at 2× price (§8) |
+| Item | **20–113g per copy** | 1 per monster, no purchase cap; master stat copies at 3× swing and a 25% price bump over their old 2× tier (§8) |
 | Trap: Spike pit (t1) | 25g | permanent, single-hero |
 | Trap: Choke vent (t2) | 36g | permanent, whole-room — the **cheap gas** |
 | Trap: Boulder (t3) | 89g | permanent, single-hero, corridor-facing |
@@ -436,8 +439,8 @@ instead. Three levers do that:
    1600g via egg, Golem 490g, Goblin Chief 375g, Wraith 384g, Shaman 268g, Mimic
    191g) are the second half of the run's shopping. The cheapest row stays 10g,
    the middle lands around ~1.7× its old price, and the ceiling doubles.
-2. **Repeatable items.** Items cost **20–90g per copy** with **no purchase cap**
-   (base stat rows 30/45/35g, master rows 60/90/70g) — one per monster, so a
+2. **Repeatable items.** Items cost **20–113g per copy** with **no purchase cap**
+   (base stat rows 30/45/35g, master rows 75/113/88g) — one per monster, so a
    fully stocked board holds up to **40 copies**
    (10 placeable rooms × 4 monster slots, §8). Item
    gold scales with roster breadth instead of dead-ending at 4 purchases.
@@ -508,9 +511,9 @@ up, and killing the holder drops nothing.
 | i2 | Whetstone   | 30g   | **+25% ATK**                               |
 | i3 | Quickening charm | 45g | **−20% attack interval** (faster swings) |
 | i4 | Vitality totem | 35g | **+25% max HP**                          |
-| i5 | Master Whetstone | 60g | **+50% ATK** (2× price, 2× the bonus)   |
-| i6 | Master Quickening | 90g | **−40% attack interval** (2× price, 2× the bonus) |
-| i7 | Master Vitality | 70g | **+50% max HP** (2× price, 2× the bonus) |
+| i5 | Master Whetstone | 75g | **+75% ATK** (2× base price +25%, 3× the bonus)   |
+| i6 | Master Quickening | 113g | **−60% attack interval** (2× base price +25%, 3× the bonus) |
+| i7 | Master Vitality | 88g | **+75% max HP** (2× base price +25%, 3× the bonus) |
 
 - Items never count against the monster/trap cap — they ride on a monster.
 - **Two-click equip in BUILD:** click a placed monster to select it (gold
@@ -526,9 +529,11 @@ up, and killing the holder drops nothing.
   copies** on a fully stocked board. Items are the income sink that grows with
   your roster, not a one-time shopping list (§6.3).
 - **Master stat tier (flagged):** the ATK, attack-interval, and max-HP items each
-   have a **master copy at 2× the price and 2× the stat swing** (i5–i7 above).
-   Same effects, one-item limit, and two-click equip flow as the base rows — no
-   new effect types and no extra gating, just a stronger late-game gold sink.
+   have a **master copy at 3× the base stat swing** (i5–i7 above: +75% ATK,
+   −60% interval, +75% max HP) and a price **25% above the old 2× master price**
+   (75/113/88g, nearest gold). Same effects, one-item limit, and two-click equip
+   flow as the base rows — no new effect types and no extra gating, just a
+   stronger late-game gold sink.
 - **Hero bait is the routing item**; the other three are the stat items (ATK,
   attack speed, HP). The old gold-pile lure and heal-potion regen are cut: no
   item generates gold or sustain, so every item slot is a *defensive* choice.
@@ -1089,8 +1094,10 @@ identity in the game is the dungeon.
   `ROF` / `REGEN` and the roster description copy beside a **32px CC0 icon on the
   left**. Traps lists the six §6.1 trap cards; Items lists the four §8 items,
   and each trap/item card carries a **32px CC0 icon right-justified** beside its
-  price and subtitle (the LOCK + KEY card gets one too). All sidebar icons come
-  from `496_RPG_icons_cc0/` at nearest-filtered 32px and are presentation-only.
+  price and subtitle (the LOCK + KEY card gets one too). The three tab labels
+  carry **14px nearest-filtered CC0 chips** in Monsters/Traps/Items order:
+  `Ac_Medal04` / `I_Crystal03` / `S_Buff12`. All sidebar icons come
+  from `496_RPG_icons_cc0/` and are presentation-only.
   Click a placed monster to select it (gold ring + pinned SELL), then click an
   item card to buy + equip; item card then monster works the same way (§8).
   The **UNLOCKS** drawer holds the session vault cards and the seed card. No numeric hotkey chip
@@ -1101,7 +1108,14 @@ identity in the game is the dungeon.
   unlocks them permanently; the second click arms the normal gold purchase
   (Buy Egg is never Souls-gated). Hovering Buy Egg expands the
   fragile/no-refund/no-hatch warning beneath it; a hovered egg room draws the
-  same warning on the board. The action button reads **START NEXT WAVE**. Two
+  same warning on the board. The **LOCK + KEY** card expands a matching hover
+  detail with **PLACE LOCK** / **PLACE KEY** steps; the key is a free marker and
+  only wizards may pick. With the card armed, hovering a built corridor draws
+  **PLACE LOCK HERE · CLICK TO STAGE THE KEY**; while the corridor is staged, an
+  eligible room draws **PLACE KEY HERE · FREE MARKER · NO SLOT**. Once placed,
+  hovering the lock or Key Room echoes the pick/backtrack rule in the help strip
+  and on the board.
+  The action button reads **START NEXT WAVE**. Two
   tiny always-visible dev buttons sit under the phase chip: **DBG L20** jumps the
   current run straight to level 20 with **6000g**, clearing endless and restoring
   the normal boss/win rules, while **DBG ENDLESS** skips the boss and jumps the
@@ -1207,10 +1221,10 @@ depth-gated per-monster pool whose rows are bought from each monster's **Buy Egg
 button once `min_level` allows it, eggs share the room's four monster slots as
 fragile destructible defenders, incubation counts only surviving completed raids
 at RESULTS→BUILD, and hatched monsters deploy free from a reserve. Destroyed or
-unhatched eggs never hatch; R starts clean. M6 adds **the one key/lock pair**: the 60g lock must sit on
-an already-built corridor, its Key Room is auto-chosen on the entrance side (the
-eligible room nearest the Entrance — farthest from the lock — with the key as a
-free marker that uses no monster or trap slot), wizards roll a seeded 25% pick,
+unhatched eggs never hatch; R starts clean. M6 adds **the one key/lock pair**: the 60g pair takes two clicks from the LOCK +
+KEY card — a built corridor for the lock, then a player-chosen open, non-fixed
+room on the entrance side for the key (a free marker that uses no monster or trap
+slot) — wizards roll a seeded 25% pick,
 everyone else backtracks to the key and re-walks the gauntlet, and the door
 re-locks at the next raid. Bosses never pick. **M7 shipped:** L6–20
 parties now draw from the §10 rarity table seeded by `run_seed + level` (L1–5
@@ -1241,11 +1255,12 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
 - **Locks:** max **one lock + one key** per dungeon. **Only a wizard can pick a
   lock, at ~25% per attempt**; all other archetypes must fetch the key and
   backtrack inbound. **Locks regenerate after every raid** (budget resets each
-  level). The **60g pair** is placed on an **already-built corridor**; the
-  **Key Room** is auto-chosen as the eligible unlocked room **closest to the
-  Entrance** on the entrance side (fewest corridor hops, ties lowest id), which
-  makes the key run re-walk the gauntlet. The key is a **free marker** — it uses
-  no monster or trap slot — so the room keeps the normal content rules. A picked
+  level). The **60g pair** takes two clicks from the LOCK + KEY card: first an
+  **already-built corridor** for the door, then any open, non-fixed room on the
+  entrance side that is reachable from the Entrance without crossing the door.
+  The **Key Room** is a **player choice**; a refused room leaves the corridor
+  staged and costs nothing. The key is a **free marker** — it uses no monster or
+  trap slot — so the room keeps the normal content rules. A picked
   or keyed lock opens **party-wide for that raid**;
   bosses never unlock doors. **Room destruction is shelved** — bosses use their
   archetype abilities and stat multipliers only.
@@ -1362,7 +1377,7 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   the roster. With no hatched monsters the whole section stays hidden. Clicking
   a reserve card then an open room still deploys free. Layout/copy only — egg
   rules are unchanged.
-- **Buyable depth:** monster prices span **10–1600g**; items cost **20–90g per
+- **Buyable depth:** monster prices span **10–1600g**; items cost **20–113g per
   copy with no purchase cap** (max 1 per monster, so up to 40 copies). Late
   income always has a home — a bigger body, another item copy, a premium trap,
   or an egg. The 12-room cap limits *space*, never the wallet
@@ -1464,9 +1479,9 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   returning nemesis.
 - **Items:** 7 monster-equipped items (1 per monster), not room loot — **hero
   bait** (taunt/routing), **+25% ATK**, **−20% attack interval**, **+25% max
-  HP**, plus master copies of the three stat items at **2× price / 2× swing**
-  (+50% ATK, −40% interval, +50% max HP). Heroes never pick them up and kills
-  drop nothing.
+  HP**, plus master copies of the three stat items at **3× the base swing** and
+  **25% above the old 2× master price** (75/113/88g; +75% ATK, −60% interval,
+  +75% max HP). Heroes never pick them up and kills drop nothing.
 - **Trap chests:** openable props (e.g. the Poison chest) — heroes **do** open
   these and eat the payload. Distinct from monster equipment. The Mimic
   disguises itself as one.
@@ -1601,7 +1616,7 @@ a 30 s sim.
   Strong band is a flagged read of "green is the peak" — confirm whether that
   ramp step should stay lime, go orange, or be dropped.
 - **Buyable depth:** §6.3 answers the fixed-board surplus (10–1600g monster
-  ladder, repeatable 20–90g items, permanently priced premium traps). Still to
+  ladder, repeatable 20–113g items, permanently priced premium traps). Still to
   validate in the harness (§13): does ~11k gross actually convert into a
   ~6–10k board plus premium traps without the player sitting on idle gold late?
   If not, widen the elite tail further rather than raise bounties.
@@ -1659,7 +1674,7 @@ economy:
   lock_and_key: 60
   egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
   monsters: "10-1600 (see monsters.prices)"
-  items: "20-90 per copy; no purchase cap; master stat copies 2x price / 2x swing"
+  items: "20-113 per copy; no purchase cap; master stat copies 3x base swing, price 25% above the old 2x tier"
   traps: {spike_pit: 25, choke_vent: 36, boulder: 89, gas_vent: 73, silent_maw: 320, skullsplitter: 237}
   buyable_depth: "widened monster ladder + repeatable items + premium permanent traps absorb late bounty income; board size limits space, not spend"
 
@@ -1691,8 +1706,9 @@ doors:
   general_doors: false
   links: corridors
   locked_door_max: 1
-  placement: "60g pair on an already-built corridor gap"
-  key_room: "auto: eligible unlocked non-fixed entrance-side room nearest the Entrance (fewest hops, tie lowest id) == farthest from the lock; the key is a free marker and uses no slot, so normal room content rules still apply"
+  placement: "60g pair in two clicks: built corridor gap for the door, then a player-chosen entrance-side room for the key"
+  key_room: "player-chosen open non-fixed room reachable from the Entrance without crossing the lock; refused room keeps the corridor staged and costs nothing; the key is a free marker and uses no slot, so normal room content rules still apply"
+  hover_ui: "LOCK + KEY card expands PLACE LOCK / PLACE KEY steps and free-marker/wizard copy; armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, staged room draws PLACE KEY HERE / FREE MARKER / NO SLOT; placed lock and Key Room echo the same consequence on the board and in the help strip"
   opener: wizard_only
   pick_chance_pct: 25
   pick_rng: run_seed
@@ -1705,10 +1721,10 @@ items:   # 1 per monster, monster-equipped, not room loot; repeatable copies
   whetstone: {price: 30, effect: "+25% ATK"}
   quickening_charm: {price: 45, effect: "-20% attack interval"}
   vitality_totem: {price: 35, effect: "+25% max HP"}
-  master_whetstone: {price: 60, effect: "+50% ATK"}
-  master_quickening_charm: {price: 90, effect: "-40% attack interval"}
-  master_vitality_totem: {price: 70, effect: "+50% max HP"}
-  master_tier: "2x price, 2x stat swing; no new effects or gating"
+  master_whetstone: {price: 75, effect: "+75% ATK"}
+  master_quickening_charm: {price: 113, effect: "-60% attack interval"}
+  master_vitality_totem: {price: 88, effect: "+75% max HP"}
+  master_tier: "3x base stat swing; price 25% above old 2x tier (nearest gold); no new effects or gating"
   purchase_cap: none   # max 1 per monster -> up to 40 copies on a stocked board
   equip_ui: "BUILD: click placed monster then item card, or item card then monster, to buy + equip; room click equips first empty holder; pick clears on equip/phase change/sale/new run; card stays armed for repeat copies"
 
@@ -1818,7 +1834,7 @@ board:
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs (Monsters/Traps/Items) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 14-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, a 32px nearest-filtered CC0 icon left of each stat/description footer, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, two tiny always-visible dev buttons under the phase chip (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs (Monsters/Traps/Items, with 14px CC0 tab chips Ac_Medal04/I_Crystal03/S_Buff12) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, incubation line leads the Monsters tab, HATCHED MONSTERS! header + reserve list + MONSTERS divider appear only with hatched monsters, then 14-monster roster sorted by cost with Buy Monster + Buy Egg buttons inline right of each title, a 32px nearest-filtered CC0 icon left of each stat/description footer, no visible 1/2/3 badges, Dragon Whelp Buy Egg only, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, two tiny always-visible dev buttons under the phase chip (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
@@ -1850,14 +1866,15 @@ decisions:
   - "no general doors; corridors only; bought per specific gap between adjacent rooms (>=1 open endpoint); board cap 12 fixed"
   - "rooms already exist on the 12-room board; corridors are the only board purchase; sealed endpoint unlocks, open-to-open gap = routing shortcut"
   - "starting layout: top row + right column (0-1-2-5-8-11) open/connected; other rooms via corridors"
-  - "locks: max 1 lock+key; 60g pair on an already-built corridor; Key Room auto-chosen as the eligible entrance-side room nearest the Entrance (farthest from the lock; key is a free marker using no slot, normal content rules apply); wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
+  - "locks: max 1 lock+key; 60g pair takes two clicks from the LOCK + KEY card — a built corridor for the door, then a player-chosen open non-fixed room on the entrance side reachable without crossing the door (a refused room leaves the corridor staged and costs nothing); the key is a free marker using no slot, so normal room content rules apply; wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
+  - "lock/key hover UI: the card expands PLACE LOCK / PLACE KEY steps and free-marker/wizard copy, an armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged key room draws PLACE KEY HERE / FREE MARKER / NO SLOT on the board, and hovering the placed lock or Key Room echoes the same consequence in the help strip and on the board; copy only, no rule change"
   - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"
   - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open but an isolated room refuses new placements and items until reconnected"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
-  - "buyable depth: monster prices 10-1600g + repeatable items (20-90g, no cap; master stat copies 2x price / 2x swing) + premium permanent traps absorb late income"
+  - "buyable depth: monster prices 10-1600g + repeatable items (20-113g, no cap; master stat copies 3x base swing, price 25% above the old 2x tier) + premium permanent traps absorb late income"
   - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"
   - "all traps permanent: cheap 25/36/89/73g + masterworks 320/237g; cooldown-gated only, no uses/raid or re-arm fees; sell refunds 50% of those base prices"
-  - "items: hero bait + ATK/attack-speed/HP plus master copies of the three stat items (2x price / 2x swing)"
+  - "items: hero bait + ATK/attack-speed/HP plus master copies of the three stat items (3x base swing; prices 75/113/88g, 25% above the old 2x tier; flagged retune)"
   - "eggs: 50% price, share the 4 monster slots, bought per monster via Buy Egg (min_level gated, Souls never gates, no offer), fragile destructible defenders at max(5, roundi(0.5 * base HP)), surviving eggs hatch at RESULTS->BUILD into a free-deploy reserve; destroyed/unhatched/lost-run eggs never hatch"
   - "egg targeting (flagged): heroes target eggs like monsters; eggs do not change A* priority or charge the ultimate"
   - "egg risk UI: Buy Egg hover expands FRAGILE DEFENDER / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"

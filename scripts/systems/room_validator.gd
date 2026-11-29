@@ -88,8 +88,8 @@ static func corridor_sale_error(graph: DungeonGraph, room_a: int, room_b: int) -
 
 ## Empty string when the corridor between [param room_a] and [param room_b] can
 ## carry the run's one lock. The door must sit on an already-built corridor, the
-## run must not already have a lock, and a legal Key Room must exist on the
-## entrance side. The key itself waits in that room (§4.1).
+## run must not already have a lock, and a legal Key Room must be placeable on
+## the entrance side. The player then clicks that room for the key (§4.1).
 static func lock_error(graph: DungeonGraph, room_a: int, room_b: int) -> String:
 	if graph == null:
 		return MESSAGE_NO_BOARD
@@ -138,6 +138,36 @@ static func key_room_for_lock(graph: DungeonGraph, room_a: int, room_b: int) -> 
 			best_hops = hops
 			best_id = int(room_id)
 	return best_id
+
+
+## Empty string when [param room_id] can hold the key for a lock on
+## [param room_a]-[param room_b]. The room must be open, non-fixed, and reachable
+## from the Entrance without crossing that lock, so the hero's key run stays on
+## the entrance side. Contents never matter: the key is a free marker (§4.1).
+static func key_room_error(
+	graph: DungeonGraph, room_a: int, room_b: int, room_id: int
+) -> String:
+	if graph == null:
+		return MESSAGE_NO_BOARD
+	if not graph.are_adjacent(room_a, room_b):
+		var a: RoomState = graph.get_room(room_a)
+		var b: RoomState = graph.get_room(room_b)
+		if a == null or b == null:
+			return "There is no room there."
+		return "%s and %s are not adjacent." % [a.display_name(), b.display_name()]
+	var room: RoomState = graph.get_room(room_id)
+	if room == null:
+		return "There is no room %d." % room_id
+	if not room.unlocked:
+		return "Open that room before hiding the key."
+	if room.is_fixed():
+		return "The key cannot go in the Entrance or Hoard."
+	var distances: Dictionary = _entrance_hops_without_edge(
+		graph, Vector2i(mini(room_a, room_b), maxi(room_a, room_b))
+	)
+	if not distances.has(room_id):
+		return "The key room must stay on the entrance side of the lock."
+	return ""
 
 
 ## True when a room can hold the key: open and normal. Contents never matter;

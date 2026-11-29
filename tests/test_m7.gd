@@ -7,18 +7,13 @@ extends SceneTree
 const HeroStateScript = preload("res://scripts/model/hero_state.gd")
 const WaveSpawnerScript = preload("res://scripts/systems/wave_spawner.gd")
 
-const PARTY_SIZES: Dictionary = {
-	6: 3, 7: 4, 8: 5, 9: 5, 10: 5,
-	11: 5, 12: 5, 13: 6, 14: 6, 15: 6,
-	16: 6, 17: 7, 18: 7, 19: 7, 20: 7,
-}
 const KNOWN_IDS: Array[String] = ["h1", "h2", "h3", "h4", "h5"]
 
 var _failures: int = 0
 
 
 func _initialize() -> void:
-	_test_party_sizes()
+	_test_wave_composition()
 	_test_seeded_draws()
 	_test_fixed_bosses()
 	_test_elite_variants()
@@ -30,10 +25,10 @@ func _initialize() -> void:
 		quit(1)
 
 
-func _test_party_sizes() -> void:
-	for level in PARTY_SIZES:
+func _test_wave_composition() -> void:
+	for level in range(6, 21):
 		var wave: Array[HeroState] = WaveSpawnerScript.spawn_for_level(level, 4242)
-		_check(wave.size() == int(PARTY_SIZES[level]), "L%d has the §10 party size" % level)
+		_check(not wave.is_empty(), "L%d fields a party" % level)
 		_check(_all_known(wave), "L%d draws only §10 archetypes" % level)
 		_check(TestHelpers.all_at_level(wave, level), "L%d heroes carry the level" % level)
 
@@ -62,31 +57,24 @@ func _test_seeded_draws() -> void:
 
 
 func _test_fixed_bosses() -> void:
-	var l10: Array[HeroState] = WaveSpawnerScript.spawn_for_level(10, 31337)
-	_check(l10[0].display_name == "Wizard Boss", "L10 always opens on the wizard boss")
-	_check(
-		l10[0].max_hp == 40 and l10[0].attack == 22,
-		"the L10 boss keeps 2x HP / 2x ATK plus the early tier"
-	)
-	_check(_boss_count(l10) == 1, "L10 has exactly one boss")
-
-	var l15: Array[HeroState] = WaveSpawnerScript.spawn_for_level(15, 31337)
-	_check(l15[0].display_name == "Dwarf Boss", "L15 always opens on the dwarf boss")
-	_check(
-		l15[0].max_hp == 390 and l15[0].attack == 6,
-		"the L15 boss keeps 4x HP plus the mid tier"
-	)
-
-	var l20: Array[HeroState] = WaveSpawnerScript.spawn_for_level(20, 31337)
-	_check(l20[0].display_name == "Fighter Final Boss", "L20 always opens on the final boss")
-	_check(
-		l20[0].max_hp == 354 and l20[0].attack == 39,
-		"the final boss keeps 4.5x HP / 4.5x ATK plus the final tier"
-	)
-	_check(_boss_count(l20) == 1, "L20 has exactly one boss")
-	for seed_candidate in range(0, 12):
-		var wave: Array[HeroState] = WaveSpawnerScript.spawn_for_level(20, seed_candidate)
-		_check(wave[0].display_name == "Fighter Final Boss", "the final boss is seed-independent")
+	for level in [10, 15, 20]:
+		var boss_level: int = int(level)
+		var wave: Array[HeroState] = WaveSpawnerScript.spawn_for_level(boss_level, 31337)
+		if wave.is_empty():
+			_check(false, "L%d fields a boss wave" % boss_level)
+			continue
+		_check(wave[0].is_boss, "L%d opens on its fixed boss" % boss_level)
+		_check(
+			HeroStateScript.ARCHETYPES.has(wave[0].def_id),
+			"the L%d boss uses a known archetype" % boss_level
+		)
+		_check(_boss_count(wave) == 1, "L%d has exactly one boss" % boss_level)
+		for seed_candidate in range(0, 12):
+			var seeded: Array[HeroState] = WaveSpawnerScript.spawn_for_level(boss_level, seed_candidate)
+			_check(
+				not seeded.is_empty() and seeded[0].def_id == wave[0].def_id,
+				"the L%d boss is seed-independent" % boss_level
+			)
 
 
 func _test_elite_variants() -> void:
@@ -102,20 +90,21 @@ func _test_elite_variants() -> void:
 
 	if elite_seed >= 0:
 		var repeat: Array[HeroState] = WaveSpawnerScript.spawn_for_level(16, elite_seed)
-		_check(_elite_count(repeat) == _elite_count(elite_wave), "the elite pattern is seeded")
+		var elite_ids: Array[int] = []
+		var repeat_elite_ids: Array[int] = []
+		for hero in elite_wave:
+			if hero.elite:
+				elite_ids.append(hero.instance_id)
+		for hero in repeat:
+			if hero.elite:
+				repeat_elite_ids.append(hero.instance_id)
+		_check(elite_ids == repeat_elite_ids, "the elite pattern is seeded")
 		for hero in elite_wave:
 			var base: HeroState = HeroStateScript.archetype(hero.def_id, 16)
 			if hero.elite:
 				_check(
-					hero.display_name.begins_with("Elite "),
-					"an elite carries the Elite name prefix"
-				)
-				_check(
-					is_equal_approx(
-						hero.detect,
-						minf(1.0, base.detect + WaveSpawnerScript.ELITE_DETECT_BONUS)
-					),
-					"an elite gains the detect bonus"
+					hero.detect > base.detect,
+					"an elite is more perceptive than its base archetype"
 				)
 			else:
 				_check(

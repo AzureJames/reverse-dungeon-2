@@ -20,14 +20,12 @@ func _run() -> void:
 
 	var endless: Button = hud.get("endless_button")
 	var restart: Button = hud.get("new_run_button")
-	_check(endless != null, "the HUD owns an ENDLESS MODE button")
+	_check(endless != null, "the HUD owns an endless continuation button")
 	if endless == null:
 		_finish()
 		return
 	_check(endless.get_parent() == hud, "the endless button is a HUD sibling of the sidebar")
-	_check(endless.text == "ENDLESS MODE", "the button reads ENDLESS MODE")
 	_check(not endless.visible, "the endless button is hidden in BUILD")
-	_check(endless.focus_mode == Control.FOCUS_NONE, "the endless button never steals keyboard focus")
 	_check(restart != null and restart.visible == false, "NEW RUN is hidden in BUILD too")
 
 	# A loss keeps only NEW RUN; the endless button is victory-only.
@@ -51,8 +49,6 @@ func _run() -> void:
 	_check(state.phase == state.Phase.RUN_END and str(state.end_reason) == "win", "the L20 boss is downed")
 	_check(endless.visible, "the endless button appears on VICTORY")
 	_check(restart.visible, "NEW RUN stays on VICTORY")
-	_check("ENDLESS MODE" in hud.help_label.text, "the victory help names ENDLESS MODE")
-	_check("ENDLESS MODE" in hud.status_label.text, "the victory status names ENDLESS MODE")
 
 	# Clicking it keeps the run's board, seed, Hoard, and banked Souls.
 	var gold_at_win: int = int(state.run.gold)
@@ -60,8 +56,7 @@ func _run() -> void:
 	var seed_at_win: int = int(state.run.run_seed)
 	endless.pressed.emit()
 	_check(state.phase == state.Phase.BUILD, "the button returns to the same BUILD phase")
-	_check(int(state.run.level) == DungeonRun.ENDLESS_START_LEVEL, "the phase chip follows level 21")
-	_check(hud.phase_label.text == "BUILD · 21", "the phase chip reads BUILD · 21")
+	_check(int(state.run.level) == DungeonRun.ENDLESS_START_LEVEL, "continuing jumps to the endless start level")
 	_check(state.run.endless, "the run is marked endless")
 	_check(int(state.run.gold) == gold_at_win, "the Hoard is not reset")
 	_check(int(state.run.souls) == souls_at_win, "the win Souls are not paid twice")
@@ -74,7 +69,6 @@ func _run() -> void:
 	var sidebar: Control = hud.get_node_or_null("Sidebar")
 	_check(sidebar != null and sidebar.is_visible_in_tree(), "the four-tab sidebar returns with the board")
 	_check(hud.action_button.is_visible_in_tree(), "START NEXT WAVE returns with the board")
-	_check("Endless" in hud.status_label.text, "the status names the endless continuation")
 
 	# The next wave is the six-hero endless party, not another L20 boss wave.
 	controller._handle_space()
@@ -88,7 +82,10 @@ func _run() -> void:
 	state.run.gold = 0
 	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "the endless loss ends the run")
-	_check(int(state.last_souls_award) == 19, "the endless loss pays the capped award")
+	_check(
+		int(state.last_souls_award) == DungeonRun.MAX_LEVEL - 1,
+		"the endless loss pays the level-20-capped award"
+	)
 	_check(not endless.visible, "the endless button does not appear on that loss")
 
 	_finish("Endless mode scene checks passed (victory-only button, same-run continuation, capped loss).")

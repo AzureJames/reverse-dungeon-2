@@ -11,26 +11,35 @@ const RoomStateScript = preload("res://scripts/model/room_state.gd")
 const RoomValidatorScript = preload("res://scripts/systems/room_validator.gd")
 const BuildSystemScript = preload("res://scripts/systems/build_system.gd")
 
-const COSTS := {"corridor": 15, "lock_and_key": 60}
 const STARTING_ROOMS := [0, 1, 2, 5, 8, 11]
 const STARTING_LINKS := [
 	Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 5), Vector2i(5, 8), Vector2i(8, 11)
 ]
 
 var _failures: int = 0
+var _data = null
 
 
 func _initialize() -> void:
+	_data = root.get_node_or_null("DataDB")
+	_check(_data != null, "DataDB autoload supplies economy costs")
 	_test_board_shape()
-	_test_corridor_flow()
-	_test_gating()
-	_test_affordability()
+	if _data != null:
+		_test_corridor_flow()
+		_test_gating()
+		_test_affordability()
 	if _failures == 0:
 		print("M0 build checks passed (board, starting L, corridors, gold).")
 		quit(0)
 	else:
 		push_error("M0 build checks failed: %d" % _failures)
 		quit(1)
+
+
+func _economy_costs() -> Dictionary:
+	if _data == null:
+		return {}
+	return _data.get_costs()
 
 
 func _test_board_shape() -> void:
@@ -71,26 +80,32 @@ func _test_board_shape() -> void:
 
 
 func _test_corridor_flow() -> void:
+	var costs: Dictionary = _economy_costs()
+	var corridor_cost: int = int(costs.get("corridor", -1))
+	_check(corridor_cost > 0, "economy supplies a positive corridor cost")
+	if corridor_cost <= 0:
+		return
 	var graph = DungeonGraphScript.new()
-	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS)
+	var start_gold: int = corridor_cost * 8
+	var run = DungeonRunScript.new(0, start_gold)
+	var build = BuildSystemScript.new(graph, run, costs)
 	_check(not build.buy_corridor(0, 1), "an existing corridor cannot be bought again")
-	_check(run.gold == 120, "failed repeat costs nothing")
+	_check(run.gold == start_gold, "failed repeat costs nothing")
 	_check(not build.buy_corridor(0, 4), "non-adjacent rooms cannot be linked")
-	_check(run.gold == 120, "an invalid edge costs nothing")
+	_check(run.gold == start_gold, "an invalid edge costs nothing")
 	_check(build.buy_corridor(0, 3), "buy the 0-3 gap")
-	_check(run.gold == 105, "corridor costs 15g")
+	_check(run.gold == start_gold - corridor_cost, "a bought corridor charges the economy cost")
 	_check(graph.get_room(3).unlocked, "room 3 unlocked")
 	_check(graph.has_corridor(0, 3), "corridor 0-3 recorded")
 	_check(graph.corridor_count() == 6, "six corridors on the board")
 	_check(build.buy_corridor(4, 5), "buy the 4-5 gap from open room 5")
 	_check(graph.get_room(4).unlocked, "room 4 unlocks from its open endpoint")
-	_check(run.gold == 90, "second bought corridor charged")
+	_check(run.gold == start_gold - 2 * corridor_cost, "second bought corridor charged")
 	_check(build.buy_corridor(3, 4), "buy the open-to-open 3-4 shortcut")
 	_check(graph.has_corridor(3, 4), "the shortcut is recorded")
-	_check(run.gold == 75, "the shortcut costs the same 15g")
+	_check(run.gold == start_gold - 3 * corridor_cost, "the shortcut costs the economy price")
 	_check(not build.buy_corridor(3, 4), "a shortcut cannot be bought twice")
-	_check(run.gold == 75, "the duplicate charges nothing")
+	_check(run.gold == start_gold - 3 * corridor_cost, "the duplicate charges nothing")
 	_check(build.buy_corridor(4, 7), "buy corridor to room 7")
 	_check(graph.get_room(7).unlocked, "room 7 unlocked from room 4")
 	_check(build.buy_corridor(6, 7), "buy corridor to room 6")
@@ -101,31 +116,43 @@ func _test_corridor_flow() -> void:
 	_check(graph.get_room(10).unlocked, "room 10 unlocked from room 9")
 	_check(build.buy_corridor(10, 11), "buy the open-to-open hoard shortcut")
 	_check(graph.corridor_count() == 13, "five starting + eight bought corridors")
-	_check(run.gold == 0, "eight bought corridors cost 120g")
+	_check(run.gold == 0, "eight bought corridors exhaust the starting Hoard")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "full board invariants pass")
 
 
 func _test_gating() -> void:
+	var costs: Dictionary = _economy_costs()
+	var corridor_cost: int = int(costs.get("corridor", -1))
+	_check(corridor_cost > 0, "economy supplies a positive corridor cost")
+	if corridor_cost <= 0:
+		return
 	var graph = DungeonGraphScript.new()
-	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS)
+	var start_gold: int = corridor_cost * 8
+	var run = DungeonRunScript.new(0, start_gold)
+	var build = BuildSystemScript.new(graph, run, costs)
 	_check(not build.buy_corridor(3, 6), "3-6 has no open endpoint")
 	_check(not build.last_error.is_empty(), "a sealed-to-sealed edge reports a reason")
-	_check(run.gold == 120, "failed purchase costs nothing")
+	_check(run.gold == start_gold, "failed purchase costs nothing")
 	_check(not build.buy_corridor(6, 9), "6-9 has no open endpoint")
-	_check(run.gold == 120, "failed second purchase costs nothing")
+	_check(run.gold == start_gold, "failed second purchase costs nothing")
 	_check(not build.buy_corridor(3, 4), "3-4 has no open endpoint before either side opens")
-	_check(run.gold == 120, "failed third purchase costs nothing")
+	_check(run.gold == start_gold, "failed third purchase costs nothing")
 
 
 func _test_affordability() -> void:
+	var costs: Dictionary = _economy_costs()
+	var corridor_cost: int = int(costs.get("corridor", -1))
+	_check(corridor_cost > 1, "the corridor cost leaves room for an unaffordable remainder")
+	if corridor_cost <= 1:
+		return
 	var graph = DungeonGraphScript.new()
-	var run = DungeonRunScript.new(0, 20)
-	var build = BuildSystemScript.new(graph, run, COSTS)
-	_check(build.buy_corridor(0, 3), "corridor affordable with 20g")
-	_check(run.gold == 5, "gold down to 5g")
-	_check(not build.buy_corridor(4, 5), "second corridor unaffordable at 5g")
-	_check(run.gold == 5, "failed purchase costs nothing")
+	var start_gold: int = 2 * corridor_cost - 1
+	var run = DungeonRunScript.new(0, start_gold)
+	var build = BuildSystemScript.new(graph, run, costs)
+	_check(build.buy_corridor(0, 3), "one corridor is affordable")
+	_check(run.gold == start_gold - corridor_cost, "one corridor charges the economy cost")
+	_check(not build.buy_corridor(4, 5), "a second corridor is unaffordable at the remainder")
+	_check(run.gold == start_gold - corridor_cost, "failed purchase costs nothing")
 	_check(not build.last_error.is_empty(), "unaffordable corridor reports a reason")
 
 

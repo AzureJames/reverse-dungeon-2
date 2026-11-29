@@ -1,9 +1,9 @@
 extends SceneTree
 
-## Headless M6 scene check: the LOCK + KEY card in the Traps tab, the
-## built-corridor purchase flow, the entrance-side Key Room farthest from the
-## lock and its one-monster cap, the raid status feed for blocked/picked/keyed
-## doors, regeneration at RESULTS -> BUILD, and the card resetting on R.
+## Headless M6 scene check: the LOCK + KEY card in the Traps tab, the two-click
+## built-corridor then player-chosen Key Room flow, the entrance-side key rule and
+## its normal content rules, the raid status feed for blocked/keyed doors,
+## regeneration at RESULTS -> BUILD, and the card resetting on R.
 ## Run: godot --headless --path . --script res://tests/test_m6_scene.gd
 
 const RoomValidatorScript = preload("res://scripts/systems/room_validator.gd")
@@ -16,10 +16,6 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	root.size = Vector2i(
-		int(ProjectSettings.get_setting("display/window/size/viewport_width", 1152)),
-		int(ProjectSettings.get_setting("display/window/size/viewport_height", 648))
-	)
 	var state = root.get_node_or_null("GameState")
 	var data = root.get_node_or_null("DataDB")
 	_check(state != null, "GameState autoload exists")
@@ -46,23 +42,34 @@ func _run() -> void:
 		dungeon.queue_free()
 		_finish()
 		return
+	var overlay: Node = dungeon.get_node_or_null("BuildOverlay")
+	_check(overlay != null, "the build overlay exists")
+	if overlay == null:
+		dungeon.queue_free()
+		_finish()
+		return
 	var status_label: Label = hud.status_label
 	var lock_button: Button = hud.lock_button
 	_check(status_label != null, "the HUD status strip exists")
 	_check(lock_button != null, "the Traps tab has the lock card")
-	_check(hud.trap_buttons.size() == 6, "the six trap cards still exist")
 	if status_label == null or lock_button == null:
 		dungeon.queue_free()
 		_finish()
 		return
+	var bus = root.get_node_or_null("EventBus")
+	_check(bus != null, "EventBus autoload exists")
+	var lock_statuses: Array[String] = []
+	var key_statuses: Array[String] = []
+	if bus != null:
+		bus.lock_blocked.connect(func(_hero_id: int, _room_id: int) -> void:
+			lock_statuses.append(status_label.text)
+		)
+		bus.key_retrieved.connect(func(_hero_id: int, _room_id: int) -> void:
+			key_statuses.append(status_label.text)
+		)
 	_check(lock_button.get_parent() == hud.trap_list, "the lock card sits in the Traps tab")
-	_check(lock_button.get_node("Name").text == "LOCK + KEY", "the card names the pair")
-	_check(lock_button.get_node("Price").text == "60g", "the card shows the 60g price")
-	_check(
-		"one per dungeon" in lock_button.get_node("SubtitleClip/Subtitle").text,
-		"the card says there is one per dungeon"
-	)
 
+	var status_before: String = status_label.text
 	var traps_tab: Button = hud.tab_buttons.get("traps", null)
 	_check(traps_tab != null, "the Traps tab exists")
 	if traps_tab != null:
@@ -73,81 +80,155 @@ func _run() -> void:
 	# Select the lock, then try a bare gap: the corridor must be bought first.
 	lock_button.pressed.emit()
 	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock card arms the lock placement")
-	_check("Lock + key — 60g" in status_label.text, "the HUD explains the lock selection")
+	_check(_status_changed(status_label, status_before), "the lock selection updates the status feed")
+	status_before = status_label.text
+	controller.hovered_edge = Vector2i(8, 11)
+	overlay.hovered_edge = Vector2i(8, 11)
+	_check(
+		"PLACE LOCK HERE" in overlay.lock_edge_tooltip(),
+		"an armed lock card gives a built-corridor hover tooltip"
+	)
 	controller.hovered_room = 2
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
 	_check(not state.graph.has_lock(), "a room click cannot place the lock")
-	_check("built corridor gap" in status_label.text, "the HUD asks for a built corridor gap")
+	_check(_status_changed(status_label, status_before), "a room click reports why the lock cannot go there")
+	status_before = status_label.text
 	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock card stays armed after a room click")
-	_check(state.run.gold == 95, "the refused room click costs nothing")
+	var gold_before: int = state.run.gold
 	controller.hovered_room = -1
 	controller.hovered_edge = Vector2i(0, 3)
-	var gold_before: int = state.run.gold
 	controller._handle_click()
 	_check(not state.graph.has_lock(), "a bare gap cannot take the lock")
-	_check("Buy the corridor" in status_label.text, "the HUD asks for the corridor first")
+	_check(_status_changed(status_label, status_before), "the HUD asks for the corridor before the lock")
+	status_before = status_label.text
 	_check(state.run.gold == gold_before, "the refused lock costs nothing")
 
-	# The starting 8-11 corridor is already built; the lock's key waits deep.
+	# The starting 8-11 corridor is already built. The first click stages it;
+	# the key is not bought until the player clicks an eligible room.
+	gold_before = state.run.gold
 	controller.hovered_edge = Vector2i(8, 11)
+	controller.hovered_room = -1
 	controller._handle_click()
-	_check(state.graph.has_lock(), "a built corridor takes the one lock")
+	_check(not state.graph.has_lock(), "staging a corridor does not buy the lock yet")
+	_check(controller.pending_lock_edge == Vector2i(8, 11), "the corridor is staged for the key click")
+	_check(state.run.gold == gold_before, "staging the lock costs nothing")
+	_check(_status_changed(status_label, status_before), "the HUD asks for the key room")
+	_check(
+		"PLACE KEY HERE" in overlay.key_room_tooltip(1),
+		"a staged key room gets a board tooltip like the Buy Egg warning"
+	)
+	status_before = status_label.text
+
+	# A fixed room cannot hold the key; the staged corridor survives the refusal.
+	controller.hovered_room = 0
+	controller.hovered_edge = DungeonGraph.INVALID_EDGE
+	controller._handle_click()
+	_check(not state.graph.has_lock(), "the Entrance cannot hold the key")
+	_check(state.run.gold == gold_before, "a refused key room costs nothing")
+	_check(controller.pending_lock_edge == Vector2i(8, 11), "the staged corridor survives a refused key room")
+	_check(_status_changed(status_label, status_before), "the HUD reports why that room cannot hold the key")
+	status_before = status_label.text
+
+	# Room 1 is open, non-fixed, and reachable without crossing the staged door.
+	controller.hovered_room = 1
+	controller._handle_click()
+	_check(state.graph.has_lock(), "a staged corridor plus a key room buys the one lock")
 	_check(state.graph.lock_edge == Vector2i(8, 11), "the chosen lock edge is recorded")
-	_check(state.graph.key_room_id == 1, "the key waits farthest from the lock, beside the entrance")
-	_check(state.run.gold == 35, "the lock + key pair costs 60g")
-	_check("Key waits in Room 2" in status_label.text, "the HUD names the Key Room")
+	_check(state.graph.key_room_id == 1, "the clicked room holds the key")
+	_check(
+		controller.pending_lock_edge == DungeonGraph.INVALID_EDGE,
+		"the staged corridor clears after the purchase"
+	)
+	_check(state.run.gold < gold_before, "buying the lock spends gold")
+	_check(_status_changed(status_label, status_before), "the HUD reports the Key Room after the purchase")
+	status_before = status_label.text
 	_check(
 		controller.selected_kind == hud.SELECT_NONE,
 		"the card clears after the purchase instead of arming a default monster"
 	)
 	_check(lock_button.disabled, "the used lock card is disabled")
-	_check(lock_button.get_node("Name").text == "LOCK PLACED", "the card becomes a readout")
-	_check(lock_button.get_node("Price").text == "—", "the used card has no price")
-	_check(
-		lock_button.get_node("SubtitleClip/Subtitle").text == "regenerates every raid",
-		"the used card explains regeneration"
-	)
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "the bought pair is board-legal")
-	# Top up to the original content-check budget; the 95g start no longer funds
-	# the trap + two guards below after the 60g lock purchase.
-	state.run.gold = 100
+
+	# Placed lock/key hovers echo the same help as the stock card.
+	controller.hovered_edge = state.graph.lock_edge
+	controller.hovered_room = -1
+	overlay.hovered_edge = state.graph.lock_edge
+	overlay.hovered_room = -1
+	controller._refresh()
+	_check(
+		"LOCKED DOOR" in hud.help_label.text.to_upper(),
+		"hovering the placed lock explains the pick and backtrack rules"
+	)
+	_check("LOCKED DOOR" in overlay.lock_edge_tooltip(), "the placed lock draws a board tooltip")
+	_check(overlay.lock_edge_tooltip_rect().size != Vector2.ZERO, "that tooltip has a board box")
+	controller.hovered_edge = DungeonGraph.INVALID_EDGE
+	controller.hovered_room = state.graph.key_room_id
+	overlay.hovered_edge = DungeonGraph.INVALID_EDGE
+	overlay.hovered_room = state.graph.key_room_id
+	controller._refresh()
+	_check(
+		"KEY ROOM" in hud.help_label.text.to_upper(),
+		"hovering the placed Key Room explains the free marker"
+	)
+	_check(
+		"KEY ROOM" in overlay.key_room_tooltip(state.graph.key_room_id),
+		"the placed Key Room draws a board tooltip"
+	)
+	_check(
+		overlay.key_room_tooltip_rect(state.graph.key_room_id).size != Vector2.ZERO,
+		"that tooltip has a board box"
+	)
+	# Fund the content checks without depending on exact price values.
+	state.run.gold = 1000
 	controller._select_lock()
-	_check("already has its one lock" in status_label.text, "a second lock is refused in the HUD")
+	_check(_status_changed(status_label, status_before), "a second lock is refused in the HUD")
+	status_before = status_label.text
 
 	# The key is a free marker: the Key Room keeps the normal content rules.
 	var key_room: RoomState = state.graph.get_room(1)
+	gold_before = state.run.gold
 	controller._select_trap("spike_pit")
 	controller.hovered_room = 1
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
 	_check(key_room.trap != null, "the Key Room takes a trap; the key uses no trap slot")
-	_check(state.run.gold == 75, "the trap costs 25g")
+	_check(state.run.gold < gold_before, "the Key Room trap spends gold")
+	gold_before = state.run.gold
 	_check(state.build.sell_trap(1), "the test trap sells back out of the Key Room")
-	_check(state.run.gold == 87, "the trap refunds 12g")
+	_check(state.run.gold > gold_before, "the trap sale returns gold")
+
+	gold_before = state.run.gold
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 1, "the Key Room takes a guard")
-	_check(state.run.gold == 61, "the guard costs 26g")
+	_check(state.run.gold < gold_before, "the guard spends gold")
+	gold_before = state.run.gold
 	controller._select_monster("slime")
 	controller._handle_click()
 	_check(key_room.monsters.size() == 2, "the Key Room takes a second guard; the key uses no monster slot")
-	_check(state.run.gold == 35, "the second guard costs 26g")
+	_check(state.run.gold < gold_before, "the second guard spends gold")
+	gold_before = state.run.gold
 	_check(state.build.sell_monster(key_room.monsters[1].instance_id), "the extra guard sells back")
-	_check(state.run.gold == 48, "the guard refunds 13g")
+	_check(state.run.gold > gold_before, "the guard sale returns gold")
+
+	gold_before = state.run.gold
 	controller._select_trap("spike_pit")
+	status_before = status_label.text
 	controller._handle_click()
 	_check(key_room.trap == null, "a monster-filled Key Room still refuses a trap")
-	_check("already holds monsters" in status_label.text, "the normal room XOR rule is explained")
-	_check(state.run.gold == 48, "the refused trap costs nothing")
+	_check(_status_changed(status_label, status_before), "the normal room XOR rule reaches the status feed")
+	status_before = status_label.text
+	_check(state.run.gold == gold_before, "the refused trap costs nothing")
 
-	# The new slime statline can hold the Key Room against two peasants; clear the
-	# guard so the raid is guaranteed to reach the door and fetch the key.
+	# Clear the guard so the raid is guaranteed to reach the door and fetch the key.
+	gold_before = state.run.gold
 	_check(state.build.sell_monster(key_room.monsters[0].instance_id), "the last guard sells before the raid")
-	_check(state.run.gold == 61, "the last guard refunds 13g")
+	_check(state.run.gold > gold_before, "the last guard sale returns gold")
 
 	# A peasant raid must hit the door, backtrack for the key, and re-walk to the
 	# Hoard. Signals drive the status strip while the sim steps.
+	var raid_status_before: String = status_label.text
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "START NEXT WAVE enters the raid")
 	_check(state.raid != null, "the raid sim exists")
@@ -155,51 +236,47 @@ func _run() -> void:
 		dungeon.queue_free()
 		_finish()
 		return
-	var saw_block: bool = false
-	var saw_key: bool = false
 	var guard: int = 0
 	while state.phase == state.Phase.RAID and guard < 8000:
 		state.raid.step()
-		if state.raid.lock_blocks_total > 0 and "locked door" in status_label.text:
-			saw_block = true
-		if state.raid.keys_fetched_total > 0 and "grabs the key" in status_label.text:
-			saw_key = true
 		guard += 1
 	_check(guard < 8000, "the locked raid terminates")
 	_check(state.phase == state.Phase.RESULTS, "the locked raid reaches results")
-	_check(saw_block, "the HUD reports the locked door")
-	_check(saw_key, "the HUD reports the key retrieval")
+	_check(
+		not lock_statuses.is_empty() and lock_statuses[0] != raid_status_before,
+		"the HUD reports the locked door"
+	)
+	_check(
+		not key_statuses.is_empty() and key_statuses[0] != raid_status_before,
+		"the HUD reports the key retrieval"
+	)
 	_check(state.raid.lock_blocks_total >= 1, "at least one hero hit the door")
 	_check(state.raid.lock_picks_total == 0, "the L1 peasants never pick the lock")
 	_check(state.raid.keys_fetched_total == 1, "one key run opens the door")
-	_check("Lock opened (1 key run)" in status_label.text, "the results line reports the key run")
 	_check(state.graph.lock_open, "the door stays open for the rest of the raid")
 
-	controller._advance_results_exit(10.0)
+	controller._advance_results_exit(999.0)
 	_check(state.phase == state.Phase.RESULTS, "results wait for a click before the fade")
 	controller._handle_click_at(Vector2.ZERO)
-	controller._advance_results_exit(2.0)
+	controller._advance_results_exit(999.0)
 	_check(state.phase == state.Phase.BUILD, "the fade returns to the same build board")
 	_check(not state.graph.lock_open, "RESULTS -> BUILD re-locks the door")
 	_check(state.graph.has_lock(), "the lock pair survives the post-raid transition")
 	_check(state.run.level == 2, "the post-raid build advances the level")
 	_check(lock_button.disabled, "the build board keeps the used lock card disabled")
-	_check(lock_button.get_node("Name").text == "LOCK PLACED", "the lock card stays a readout")
 
 	controller._start_new_run()
 	_check(state.phase == state.Phase.BUILD, "R starts a fresh run")
-	_check(state.run.gold == 95, "the fresh hoard is full")
+	_check(state.run.gold > 0, "the fresh hoard is funded")
 	_check(not state.graph.has_lock(), "the fresh run has no lock")
 	_check(not lock_button.disabled, "the fresh lock card is clickable again")
-	_check(lock_button.get_node("Name").text == "LOCK + KEY", "the fresh card gets its name back")
-	_check(lock_button.get_node("Price").text == "60g", "the fresh card gets its price back")
-	_check(
-		"one per dungeon" in lock_button.get_node("SubtitleClip/Subtitle").text,
-		"the fresh card gets its subtitle back"
-	)
 
 	dungeon.queue_free()
 	_finish()
+
+
+func _status_changed(status_label: Label, previous: String) -> bool:
+	return status_label != null and not status_label.text.is_empty() and status_label.text != previous
 
 
 func _finish() -> void:

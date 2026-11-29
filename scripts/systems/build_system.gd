@@ -118,11 +118,22 @@ func can_sell_corridor(room_a: int, room_b: int) -> String:
 	return ""
 
 
-func can_buy_lock(room_a: int, room_b: int, report_data_errors: bool = false) -> String:
+func can_buy_lock(
+	room_a: int,
+	room_b: int,
+	key_room_id: int = -1,
+	report_data_errors: bool = false
+) -> String:
 	var validation_error: String = RoomValidator.lock_error(graph, room_a, room_b)
 	if not validation_error.is_empty():
 		return validation_error
-	if RoomValidator.key_room_for_lock(graph, room_a, room_b) < 0:
+	if key_room_id >= 0:
+		var key_error: String = RoomValidator.key_room_error(
+			graph, room_a, room_b, key_room_id
+		)
+		if not key_error.is_empty():
+			return key_error
+	elif RoomValidator.key_room_for_lock(graph, room_a, room_b) < 0:
 		return RoomValidator.MESSAGE_NO_KEY_ROOM
 	var cost: int = _cost("lock_and_key", report_data_errors)
 	if cost < 0:
@@ -325,24 +336,27 @@ func sell_corridor(room_a: int, room_b: int) -> bool:
 
 
 ## Buys the run's one lock + Key Room pair (§4.1). The lock must sit on an
-## existing corridor; the Key Room is the eligible entrance-side room nearest
-## the Entrance (farthest from the lock), so the key run backtracks through the
-## gauntlet.
-func buy_lock(room_a: int, room_b: int) -> bool:
-	last_error = can_buy_lock(room_a, room_b, true)
+## existing corridor and the player-chosen Key Room must stay reachable from the
+## Entrance without crossing it. Headless tools may omit [param key_room_id] to
+## fall back to the validator's nearest legal room; the scene always passes the
+## room the player clicked.
+func buy_lock(room_a: int, room_b: int, key_room_id: int = -1) -> bool:
+	last_error = can_buy_lock(room_a, room_b, key_room_id, true)
 	if not last_error.is_empty():
 		return false
-	var key_room_id: int = RoomValidator.key_room_for_lock(graph, room_a, room_b)
+	var chosen_key_room: int = key_room_id
+	if chosen_key_room < 0:
+		chosen_key_room = RoomValidator.key_room_for_lock(graph, room_a, room_b)
 	var cost: int = _cost("lock_and_key")
 	if not run.spend(cost):
 		last_error = "The hoard cannot cover the %dg lock + key." % cost
 		return false
-	if not graph.set_lock(room_a, room_b, key_room_id):
+	if not graph.set_lock(room_a, room_b, chosen_key_room):
 		run.earn(cost)
 		last_error = "The lock could not be placed there."
 		return false
 	purchase_made.emit(KIND_LOCK, room_a, cost)
-	lock_placed.emit(room_a, room_b, key_room_id, cost)
+	lock_placed.emit(room_a, room_b, chosen_key_room, cost)
 	return true
 
 

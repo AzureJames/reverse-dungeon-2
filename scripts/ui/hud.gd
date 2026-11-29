@@ -55,10 +55,20 @@ const SELECT_RESERVE: String = "reserve"
 const SELECT_LOCK: String = "lock"
 
 ## Sidebar icons come from the existing CC0 34x34 pack and display at 32px with
-## nearest filtering. Stock icons sit at the far right of trap/item cards; a
-## monster icon sits left of its stat/description footer. Presentation only.
+## nearest filtering. Small tab chips sit above their labels; stock icons sit at
+## the far right of trap/item cards, and a monster icon sits left of its
+## stat/description footer. Presentation only.
 const ICON_ROOT: String = "res://496_RPG_icons_cc0/"
 const ICON_SIZE: float = 32.0
+## Tab chips are stacked above the 12px labels so three tabs still fit 244px.
+const TAB_ICON_SIZE: float = 14.0
+const TAB_ICON_TOP: float = 2.0
+const TAB_HEIGHT: float = 46.0
+const TAB_ICON_FILES: Dictionary = {
+	TAB_MONSTERS: "Ac_Medal04.png",
+	TAB_TRAPS: "I_Crystal03.png",
+	TAB_ITEMS: "S_Buff12.png",
+}
 const STOCK_ICON_INSET: float = 6.0
 const STOCK_ICON_NAME_WIDTH: float = 100.0
 const STOCK_ICON_PRICE_WIDTH: float = 60.0
@@ -136,6 +146,8 @@ const MONSTER_ROW_HEIGHT: float = CARD_HEIGHT + 3.0 + MONSTER_DESCRIPTION_HEIGHT
 ## much while it is visible so the next roster row is pushed down, not covered.
 const EGG_DETAIL_HEIGHT: float = 44.0
 const EGG_DETAIL_SEPARATION: float = 3.0
+## The lock card gets the same hover-expanded treatment in the Traps tab.
+const LOCK_DETAIL_HEIGHT: float = 56.0
 
 ## Hoard plate juice: income flashes green, theft flashes red and shakes, and a
 ## near-empty Hoard pulses red until it recovers. Presentation-only.
@@ -285,6 +297,9 @@ var trap_buttons: Dictionary = {}
 var item_buttons: Dictionary = {}
 ## The one lock + key card in the Traps tab.
 var lock_button: Button
+## Hover-only sibling label under the lock card: the two-click placement and the
+## free-marker/wizard-pick consequences, mirroring the Buy Egg warning.
+var lock_detail_label: Label
 
 ## The Monsters tab's reserve. Cards are keyed by MonsterState.instance_id and
 ## deploy for free; the status line counts eggs still incubating in rooms.
@@ -660,6 +675,7 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 		endless_button.visible = phase == GameState.Phase.RUN_END and won
 	if not sidebar_visible:
 		_hide_egg_details()
+		_set_lock_detail_visible(false)
 		_clear_card_lifts()
 		_stop_card_sheen()
 		_clear_button_squashes()
@@ -1106,7 +1122,7 @@ func set_selected_reserve(monster_id: int) -> void:
 		_card_scroll.ensure_control_visible(card)
 
 
-## Arms the lock card; the next click on a built corridor gap places the pair.
+## Arms the lock card; the next click stages a built corridor for the key.
 func set_selected_lock() -> void:
 	_selected_kind = SELECT_LOCK
 	_selected_monster_id = ""
@@ -1124,6 +1140,8 @@ func set_lock_placed(placed: bool) -> void:
 	if lock_button == null:
 		return
 	lock_button.disabled = placed
+	if placed:
+		_set_lock_detail_visible(false)
 	var name_label: Label = lock_button.get_node_or_null("Name")
 	var price_label: Label = lock_button.get_node_or_null("Price")
 	var subtitle: Label = _stock_subtitle(lock_button)
@@ -1135,7 +1153,7 @@ func set_lock_placed(placed: bool) -> void:
 		subtitle.text = (
 			"regenerates every raid"
 			if placed
-			else "one per dungeon · regenerates each raid\nclick a built corridor"
+			else "one per dungeon · regenerates each raid\nclick a built corridor, then a room"
 		)
 
 
@@ -1778,11 +1796,24 @@ func _add_tab(parent: HBoxContainer, tab_id: String, text: String) -> void:
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size = Vector2(0.0, 30.0)
+	button.custom_minimum_size = Vector2(0.0, TAB_HEIGHT)
 	button.add_theme_font_override("font", UI_FONT)
 	button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.pressed.connect(_select_tab.bind(tab_id))
+	if TAB_ICON_FILES.has(tab_id):
+		var icon := _make_icon(
+			str(TAB_ICON_FILES[tab_id]), "TabIcon", TAB_ICON_SIZE
+		)
+		button.add_child(icon)
+		icon.anchor_left = 0.5
+		icon.anchor_right = 0.5
+		icon.anchor_top = 0.0
+		icon.anchor_bottom = 0.0
+		icon.offset_left = -TAB_ICON_SIZE * 0.5
+		icon.offset_right = TAB_ICON_SIZE * 0.5
+		icon.offset_top = TAB_ICON_TOP
+		icon.offset_bottom = TAB_ICON_TOP + TAB_ICON_SIZE
 	parent.add_child(button)
 	tab_buttons[tab_id] = button
 
@@ -1913,11 +1944,21 @@ func _build_trap_rows() -> void:
 		"lock",
 		"LOCK + KEY",
 		"%dg" % DataDB.get_cost("lock_and_key"),
-		"one per dungeon · regenerates each raid\nclick a built corridor",
-		"choose the one locked door; the key waits in the nearest entrance-side room"
+		"one per dungeon · regenerates each raid\nclick a built corridor, then a room",
+		_lock_tooltip()
 	)
 	lock_button.pressed.connect(func() -> void: lock_pressed.emit())
+	lock_detail_label = _small_label(
+		_lock_detail_text(), MIN_TEXT_SIZE, MUTED, _get_body_font()
+	)
+	lock_detail_label.name = "LockDetail"
+	lock_detail_label.custom_minimum_size = Vector2(0.0, LOCK_DETAIL_HEIGHT)
+	lock_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lock_detail_label.visible = false
+	lock_button.mouse_entered.connect(func() -> void: _set_lock_detail_visible(true))
+	lock_button.mouse_exited.connect(func() -> void: _set_lock_detail_visible(false))
 	trap_list.add_child(lock_button)
+	trap_list.add_child(lock_detail_label)
 	var defs: Dictionary = DataDB.get_trap_defs()
 	var ids: Array[String] = []
 	for trap_id in defs:
@@ -2219,6 +2260,33 @@ func _build_monster_rows(card_list: VBoxContainer) -> void:
 	var defs: Dictionary = DataDB.get_monster_defs()
 	for id in _monster_ids_by_cost(defs):
 		card_list.add_child(_make_monster_row(str(id)))
+
+
+## Lock/key copy is shared by the card tooltip and the hover-expanded label so
+## the two-click flow and the free-marker consequence never drift.
+func _lock_tooltip() -> String:
+	return (
+		"Place the one %dg lock + key: PLACE LOCK on a built corridor, then "
+		+ "PLACE KEY in an open room on the entrance side. The key is a free "
+		+ "marker; wizards may pick the door and everyone else backtracks."
+	) % DataDB.get_cost("lock_and_key")
+
+
+func _lock_detail_text() -> String:
+	return (
+		"PLACE LOCK · CLICK A BUILT CORRIDOR\n"
+		+ "PLACE KEY · CLICK AN OPEN ROOM\n"
+		+ "FREE MARKER · NO MONSTER/TRAP SLOT\n"
+		+ "WIZARDS MAY PICK · BOSSES NEVER"
+	)
+
+
+func _set_lock_detail_visible(visible: bool) -> void:
+	if lock_detail_label == null:
+		return
+	lock_detail_label.visible = visible and not (
+		lock_button != null and lock_button.disabled
+	)
 
 
 ## Tooltip copy is shared by the creation and phase-refresh paths so the
@@ -2812,16 +2880,18 @@ func _icon_texture(file_name: String) -> Texture2D:
 	return load(path) as Texture2D
 
 
-func _make_icon(file_name: String, node_name: String) -> TextureRect:
+func _make_icon(
+	file_name: String, node_name: String, size: float = ICON_SIZE
+) -> TextureRect:
 	var icon := TextureRect.new()
 	icon.name = node_name
 	icon.texture = _icon_texture(file_name)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	# The pack is 34x34; ignore its expanded rect so every chip is exactly 32px.
+	# The pack is 34x34; ignore its expanded rect so chips use the requested size.
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
-	icon.size = Vector2(ICON_SIZE, ICON_SIZE)
+	icon.custom_minimum_size = Vector2(size, size)
+	icon.size = Vector2(size, size)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return icon
 

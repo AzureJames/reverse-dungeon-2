@@ -24,6 +24,10 @@ func _run() -> void:
 	_check_pick(dungeon, hud, "_select_item", ["whetstone"], "item", "selected_item_id", "_selected_item_id", "whetstone", overlay, "")
 	_check_pick(dungeon, hud, "_select_egg", ["slime_egg"], "egg", "selected_egg_id", "_selected_egg_id", "slime_egg", overlay, "egg")
 	_check_pick(dungeon, hud, "_select_lock", [], "lock", "", "", "", overlay, "")
+	_check(
+		dungeon.pending_lock_edge == DungeonGraph.INVALID_EDGE,
+		"arming the lock card starts with no staged corridor"
+	)
 
 	dungeon.call("clear_stock_selection")
 	_check(str(dungeon.get("selected_kind")) == "", "clearing resets the controller kind")

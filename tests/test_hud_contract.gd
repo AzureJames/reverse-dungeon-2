@@ -25,7 +25,7 @@ const SETTERS: Array[String] = [
 const NODE_FIELDS: Array[String] = [
 	"gold_label", "souls_label", "status_label", "help_label", "phase_label",
 	"monster_rows", "monster_buttons", "monster_egg_buttons", "monster_egg_details",
-	"trap_buttons", "item_buttons", "lock_button", "reserve_buttons",
+	"trap_buttons", "item_buttons", "lock_button", "lock_detail_label", "reserve_buttons",
 	"tab_buttons", "unlock_layer_button", "soul_list", "seed_card_label",
 	"seed_copy_button", "action_button", "egg_status_label", "debug_button",
 	"debug_endless_button", "results_prompt_label",
@@ -52,7 +52,7 @@ func _run() -> void:
 		"the retired Souls tab constant is gone"
 	)
 	var unlock_button: Button = hud.unlock_layer_button
-	_check(unlock_button != null and unlock_button.text == "UNLOCKS", "the drawer has its own button")
+	_check(unlock_button != null, "the drawer has its own button")
 	_check(not hud.is_soul_layer_open(), "the UNLOCKS layer starts closed")
 	_check(
 		hud.soul_list != null and not hud.soul_list.is_visible_in_tree(),
@@ -83,7 +83,15 @@ func _run() -> void:
 	_check_selection(hud, "set_selected_lock", [], "lock", "", "")
 	hud.call("clear_stock_selection")
 	_check(str(hud.get("_selected_kind")) == "", "clearing leaves no stock armed")
-	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors).")
+
+	var lock_card: Button = hud.lock_button
+	var lock_detail: Label = hud.lock_detail_label
+	_check(not lock_detail.visible, "the lock warning starts collapsed")
+	lock_card.mouse_entered.emit()
+	_check(lock_detail.visible, "hovering the lock card expands its placement warning")
+	lock_card.mouse_exited.emit()
+	_check(not lock_detail.visible, "leaving the lock card collapses the warning")
+	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover).")
 
 
 func _check_selection(

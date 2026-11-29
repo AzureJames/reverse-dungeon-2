@@ -26,7 +26,8 @@ https://opengameart.org/content/roguelike-monsters
 **Sidebar icons** — a subset of `496_RPG_icons_cc0/` (“496 pixel art icons for
 medieval/fantasy RPG”, repacked by MedicineStorm from 7Soul1’s CC0 /
 public-domain sets), drawn at 32px with nearest filtering for the Monsters,
-Traps, Items, and lock cards. **CC0 / public domain**; credit is optional.
+Traps, Items, and lock cards and at 14px for the three store tab chips. **CC0 /
+public domain**; credit is optional.
 https://opengameart.org/content/496-pixel-art-icons-for-medievalfantasy-rpg
 
 **Dragon Whelp token** — `isometric-parts-02/flying_dragon-1.1/PNG/144x128/flying_dragon-red.png`,

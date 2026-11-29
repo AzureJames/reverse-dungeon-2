@@ -43,7 +43,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"lock_key": [
 		"LOCK + KEY NEEDS A BUILT CORRIDOR",
-		"Buy the door first then place key. Wizards may be able to pick the lock. Make everyone backtrack to the Key Room."
+		"Click a built corridor, then an entrance-side room for the key. Wizards may pick the door; everyone else backtracks."
 	],
 	"wizard_key": [
 		"ONLY WIZARDS PICK THE LOCK",
@@ -83,6 +83,9 @@ var selected_trap_id: String = ""
 var selected_item_id: String = ""
 var selected_egg_id: String = ""
 var selected_reserve_id: int = -1
+## First click of the lock flow stages a built corridor; the second click places
+## the key on a room. Presentation/routing only: BuildSystem still owns the buy.
+var pending_lock_edge: Vector2i = DungeonGraph.INVALID_EDGE
 ## Single value object behind the mirrored `selected_*` fields above.
 var selection: BuildSelection = BuildSelection.new()
 ## Instance id of a placed monster picked in BUILD. A second click on an item
@@ -349,7 +352,7 @@ func _handle_click_at(mouse: Vector2) -> void:
 			graph != null and graph.has_corridor(hovered_edge.x, hovered_edge.y)
 		)
 		if selected_kind == HUD.SELECT_LOCK:
-			_place_lock(hovered_edge)
+			_stage_lock(hovered_edge, built)
 			return
 		if built:
 			var sale_error: String = RoomValidator.corridor_sale_error(
@@ -383,7 +386,10 @@ func _handle_click_at(mouse: Vector2) -> void:
 		return
 	match selected_kind:
 		HUD.SELECT_LOCK:
-			_set_status("Click a built corridor gap to place the lock + key.")
+			if pending_lock_edge == DungeonGraph.INVALID_EDGE:
+				_set_status("Click a built corridor gap to place the lock + key.")
+			else:
+				_place_lock(pending_lock_edge, room.id)
 		HUD.SELECT_TRAP:
 			_place_trap(room)
 		HUD.SELECT_ITEM:
@@ -568,10 +574,29 @@ func _place_trap(room: RoomState) -> void:
 	unit_view.queue_redraw()
 
 
-## Buys the one lock + key pair onto an already-built corridor. The validator
-## picks the Key Room, so a failed purchase leaves the card armed.
-func _place_lock(edge: Vector2i) -> void:
-	if not GameState.build.buy_lock(edge.x, edge.y):
+## First half of the lock flow: stage a built corridor, then ask for the key
+## room. No gold moves yet, so a wrong second click can be corrected freely.
+func _stage_lock(edge: Vector2i, built: bool) -> void:
+	if not built:
+		_set_status("Buy the corridor between %s and %s first." % [
+			_room_name(edge.x), _room_name(edge.y)
+		])
+		return
+	var lock_error: String = GameState.build.can_buy_lock(edge.x, edge.y)
+	if not lock_error.is_empty():
+		_set_status(lock_error)
+		return
+	pending_lock_edge = edge
+	overlay.armed_lock_edge = edge
+	overlay.queue_redraw()
+	_set_status("Now click an open room on the entrance side for the key — free marker, no slot.")
+
+
+## Second half of the lock flow: buy the staged corridor + the clicked Key Room.
+## A refused room keeps the corridor staged so the player can pick another one.
+func _place_lock(edge: Vector2i, key_room_id: int) -> void:
+	if not GameState.build.buy_lock(edge.x, edge.y, key_room_id):
+		overlay.shake_room(key_room_id)
 		_set_status(GameState.build.last_error)
 		return
 
@@ -793,6 +818,10 @@ func _clear_stock_pick() -> void:
 func _apply_selection(
 	kind: String, stock_id: String = "", reserve_id: int = -1
 ) -> void:
+	if kind != HUD.SELECT_LOCK:
+		pending_lock_edge = DungeonGraph.INVALID_EDGE
+		if overlay != null:
+			overlay.armed_lock_edge = DungeonGraph.INVALID_EDGE
 	if kind == HUD.SELECT_RESERVE:
 		selection.set_reserve(reserve_id)
 	elif kind == HUD.SELECT_NONE:
@@ -899,6 +928,10 @@ func _update_build_ghost() -> void:
 	overlay.ghost_kind = kind
 	overlay.ghost_id = stock_id
 	overlay.ghost_valid = valid
+	overlay.lock_selected = (
+		GameState.phase == GameState.Phase.BUILD
+		and selected_kind == HUD.SELECT_LOCK
+	)
 	if unit_view == null:
 		return
 	# The PLACE HERE popup mirrors Buy Monster / Buy Egg selection and validity
@@ -1068,8 +1101,8 @@ func _select_egg(egg_id: String) -> void:
 	_show_tutorial("egg_gamble")
 
 
-## Arms the one lock + key card. The next click must land on a built corridor
-## gap; the Key Room is chosen by RoomValidator when the pair is bought.
+## Arms the one lock + key card. The next click stages a built corridor gap;
+## the following click places the key on an eligible room.
 func _select_lock() -> void:
 	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
@@ -1081,11 +1114,12 @@ func _select_lock() -> void:
 		_set_status("The dungeon already has its one lock.")
 		return
 	clear_placed_monster_selection()
+	pending_lock_edge = DungeonGraph.INVALID_EDGE
 	_apply_selection(HUD.SELECT_LOCK)
 	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
 	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
 	_update_build_ghost()
-	_set_status("Lock + key — %dg. Click a built corridor gap." % DataDB.get_cost("lock_and_key"))
+	_set_status("Lock + key — %dg. Click a built corridor, then a room for the key." % DataDB.get_cost("lock_and_key"))
 	_show_tutorial("lock_key")
 
 
@@ -1218,6 +1252,10 @@ func _update_hover_at(mouse: Vector2) -> void:
 		hovered_edge = edge
 		overlay.hovered_room = room_id
 		overlay.hovered_edge = edge
+		overlay.armed_lock_edge = (
+			pending_lock_edge if selected_kind == HUD.SELECT_LOCK
+			else DungeonGraph.INVALID_EDGE
+		)
 		overlay.queue_redraw()
 		hud.set_help(_help_text())
 	# Keep the sell button alive while the pointer moves from the token to it,
@@ -1309,7 +1347,13 @@ func _help_text() -> String: #usually unnecc.
 			and GameState.graph.has_corridor(hovered_edge.x, hovered_edge.y)
 		):
 			if selected_kind == HUD.SELECT_LOCK:
-				return "Lock + key — click this corridor to place the door"
+				if pending_lock_edge == DungeonGraph.INVALID_EDGE:
+					return "PLACE LOCK — click this corridor, then choose the key room"
+				return "PLACE KEY — click a room for the key"
+			if GameState.graph.is_lock_edge(hovered_edge.x, hovered_edge.y):
+				return "Locked door — wizards may pick (25%%); others fetch the key from %s · re-locks each raid" % (
+					_room_name(GameState.graph.key_room_id)
+				)
 			var sale_error: String = RoomValidator.corridor_sale_error(
 				GameState.graph, hovered_edge.x, hovered_edge.y
 			)
@@ -1319,10 +1363,29 @@ func _help_text() -> String: #usually unnecc.
 				return "Corridor — click to sell for %dg (50%%)" % (
 					GameState.build.corridor_sell_refund()
 				)
+		if selected_kind == HUD.SELECT_LOCK and hovered_room >= 0:
+			if pending_lock_edge == DungeonGraph.INVALID_EDGE:
+				return "Click a built corridor gap first to stage the lock"
+			if GameState.build != null:
+				var key_error: String = GameState.build.can_buy_lock(
+					pending_lock_edge.x, pending_lock_edge.y, hovered_room
+				)
+				if not key_error.is_empty():
+					return key_error
+				return "PLACE KEY — free marker; heroes backtrack to it"
 		if hovered_room >= 0 and GameState.graph != null:
 			var room: RoomState = GameState.graph.get_room(hovered_room)
+			var help_parts: Array[String] = []
+			if GameState.graph.is_key_room(hovered_room):
+				help_parts.append(
+					"Key Room — free marker, no slot; heroes backtrack here when the door stays shut"
+				)
 			if room != null and not room.eggs.is_empty():
-				return "Eggs here: fragile defenders · no refund · destroyed = no hatch"
+				help_parts.append(
+					"Eggs here: fragile defenders · no refund · destroyed = no hatch"
+				)
+			if not help_parts.is_empty():
+				return " · ".join(help_parts)
 		return " "
 	if GameState.phase == GameState.Phase.RUN_END:
 		if GameState.end_reason == "win":
@@ -1488,6 +1551,8 @@ func _on_corridor_bought(
 func _on_lock_placed(
 	room_a: int, room_b: int, key_room_id: int, cost: int
 ) -> void:
+	pending_lock_edge = DungeonGraph.INVALID_EDGE
+	overlay.armed_lock_edge = DungeonGraph.INVALID_EDGE
 	_set_status("Lock + key — %s–%s sealed (%dg). Key waits in %s." % [
 		_room_name(room_a), _room_name(room_b), cost, _room_name(key_room_id)
 	])

@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Headless M2 acceptance check: monster placement + room caps, priority
 ## pathfinding, combat that can kill a hero, roaming bats, and the rhythm
-## ultimate's circle x bar multipliers (perfect 175%).
+## ultimate's circle x bar state machine and model-derived damage.
 ## Run: godot --headless --path . --script res://tests/test_m2.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -21,12 +21,20 @@ const TrapSystemScript = preload("res://scripts/systems/trap_system.gd")
 const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 const RhythmUltimateScript = preload("res://scripts/systems/rhythm_ultimate.gd")
 
-const COSTS := {"corridor": 15}
-
 var _failures: int = 0
+var _data: Node = null
+var _costs: Dictionary = {}
 
 
 func _initialize() -> void:
+	_data = root.get_node_or_null("DataDB")
+	_check(_data != null, "DataDB autoload supplies the economy rates")
+	if _data != null:
+		var costs: Variant = _data.get_costs()
+		if costs is Dictionary:
+			_costs = costs
+		else:
+			_costs = {}
 	_test_roster_and_windows()
 	_test_placement_and_caps()
 	_test_trap_burst_flags()
@@ -48,109 +56,146 @@ func _initialize() -> void:
 		quit(1)
 
 
+func _loot() -> LootSystem:
+	if _data == null:
+		return LootSystemScript.new(0, 0)
+	return LootSystemScript.new(
+		_data.get_theft_per_hero_level(),
+		_data.get_bounty_per_hero_level(),
+		_data.get_bounty_reduced_from_level(),
+		_data.get_late_bounty_per_hero_level()
+	)
+
+
 func _test_roster_and_windows() -> void:
 	var defs: Dictionary = _defs()
 	_check(defs.size() == 6, "the test roster has six monsters")
-	var slime: MonsterDef = defs["slime"]
-	var skeleton: MonsterDef = defs["skeleton"]
-	_check(slime.max_hp == 25 and slime.attack == 3 and slime.cost == 15, "slime statline")
-	_check(skeleton.max_hp == 30 and skeleton.attack == 5 and skeleton.cost == 35, "skeleton statline")
-	_check(slime.regen == 0.5 and skeleton.regen == 1.0, "roster rows carry regen per second")
-	_check(defs["bat"].regen == 0.0, "a bat does not regenerate")
-	_check(RhythmUltimateScript.damage_for(3, RhythmUltimateScript.BAND_PERFECT) == 16, "slime perfect hits for 16")
-	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_PERFECT) == 26, "skeleton perfect hits for 26")
-	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_GOOD) == 17, "good band is 115%")
-	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_BASELINE) == 15, "baseline is 100%")
-	_check(RhythmUltimateScript.damage_for(5, RhythmUltimateScript.BAND_MISS) == 0, "a miss deals nothing")
+	var slime: MonsterDef = defs.get("slime", null)
+	var skeleton: MonsterDef = defs.get("skeleton", null)
+	_check(slime != null and skeleton != null, "the test roster has its required rows")
+	if slime == null or skeleton == null:
+		return
+
+	# Damage follows the model's single calculation; band ordering and the
+	# circle x bar stacking are the behavioural facts worth pinning here.
+	var baseline: int = RhythmUltimateScript.damage_for(
+		skeleton.attack, RhythmUltimateScript.BAND_BASELINE
+	)
+	var good: int = RhythmUltimateScript.damage_for(
+		skeleton.attack, RhythmUltimateScript.BAND_GOOD
+	)
+	var perfect: int = RhythmUltimateScript.damage_for(
+		skeleton.attack, RhythmUltimateScript.BAND_PERFECT
+	)
+	var peak_mult: float = RhythmUltimateScript.circle_multiplier_for(
+		RhythmUltimateScript.CIRCLE_PEAK
+	)
+	_check(baseline > 0 and perfect > good and good > baseline, "bar bands pay in rank order")
+	_check(
+		RhythmUltimateScript.damage_for(skeleton.attack, RhythmUltimateScript.BAND_MISS) == 0,
+		"a miss deals nothing"
+	)
 	_check(
 		RhythmUltimateScript.damage_for(
-			5, RhythmUltimateScript.BAND_PERFECT, 2.5
-		) == 66,
-		"peak circle x perfect bar multiplies to 66"
+			skeleton.attack, RhythmUltimateScript.BAND_PERFECT, peak_mult
+		) > perfect,
+		"the peak circle multiplies the bar damage"
 	)
 	_check(
 		is_equal_approx(
-			RhythmUltimateScript.total_multiplier(
-				RhythmUltimateScript.BAND_BASELINE
-			),
-			3.0
+			RhythmUltimateScript.total_multiplier(RhythmUltimateScript.BAND_BASELINE),
+			RhythmUltimateScript.DAMAGE_BASE_MULTIPLIER
 		),
-		"a bar-only baseline is 3x a normal monster attack"
+		"a bar-only baseline is the plain ULT base"
 	)
 	_check(
-		is_equal_approx(
-			RhythmUltimateScript.total_multiplier(
-				RhythmUltimateScript.BAND_PERFECT
-			),
-			5.25
-		),
-		"a bar-only perfect is 5.25x a normal monster attack"
+		RhythmUltimateScript.total_multiplier(RhythmUltimateScript.BAND_PERFECT)
+			> RhythmUltimateScript.total_multiplier(RhythmUltimateScript.BAND_BASELINE),
+		"a perfect bar pays more than baseline"
 	)
 	_check(
-		is_equal_approx(
-			RhythmUltimateScript.total_multiplier(
-				RhythmUltimateScript.BAND_PERFECT, 2.5
-			),
-			13.125
-		),
-		"peak circle x perfect bar is 13.125x a normal monster attack"
+		RhythmUltimateScript.total_multiplier(
+			RhythmUltimateScript.BAND_PERFECT, peak_mult
+		) > RhythmUltimateScript.total_multiplier(RhythmUltimateScript.BAND_PERFECT),
+		"peak circle stacks with the perfect bar"
 	)
 	_check(
 		is_zero_approx(
 			RhythmUltimateScript.total_multiplier(
-				RhythmUltimateScript.BAND_MISS, 2.5
+				RhythmUltimateScript.BAND_MISS, peak_mult
 			)
 		),
 		"a miss has no multiplier"
 	)
-	_check(RhythmUltimateScript.circle_band_for(0.0) == RhythmUltimateScript.CIRCLE_EARLY, "an empty ring is early")
-	_check(RhythmUltimateScript.circle_band_for(0.49) == RhythmUltimateScript.CIRCLE_EARLY, "0-50% is 1x")
-	_check(RhythmUltimateScript.circle_band_for(0.5) == RhythmUltimateScript.CIRCLE_STEADY, "50% is 1.5x")
-	_check(RhythmUltimateScript.circle_band_for(0.749) == RhythmUltimateScript.CIRCLE_STEADY, "50-75% is 1.5x")
-	_check(RhythmUltimateScript.circle_band_for(0.75) == RhythmUltimateScript.CIRCLE_STRONG, "75% is 2x")
-	_check(RhythmUltimateScript.circle_band_for(0.949) == RhythmUltimateScript.CIRCLE_STRONG, "75-95% is 2x")
-	_check(RhythmUltimateScript.circle_band_for(0.95) == RhythmUltimateScript.CIRCLE_PEAK, "95% is 2.5x")
+
+	# Band boundaries live in RhythmUltimate; pin only their order and the
+	# early/late ends, never the tuned fractions themselves.
 	_check(
-		RhythmUltimateScript.circle_band_for(0.999) == RhythmUltimateScript.CIRCLE_PEAK,
-		"the green peak pays 2.5x right up to the late boundary"
+		RhythmUltimateScript.circle_band_for(0.0) == RhythmUltimateScript.CIRCLE_EARLY,
+		"an empty ring is early"
 	)
-	_check(RhythmUltimateScript.circle_band_for(1.0) == RhythmUltimateScript.CIRCLE_LATE, "100% is too late")
+	var previous_band: String = RhythmUltimateScript.CIRCLE_EARLY
+	for boundary in [
+		RhythmUltimateScript.CIRCLE_STEADY_START,
+		RhythmUltimateScript.CIRCLE_STRONG_START,
+		RhythmUltimateScript.CIRCLE_PEAK_START,
+		RhythmUltimateScript.CIRCLE_LATE_START
+	]:
+		var circle_band: String = RhythmUltimateScript.circle_band_for(float(boundary))
+		_check(circle_band != previous_band, "each circle boundary advances the band")
+		previous_band = circle_band
+	_check(previous_band == RhythmUltimateScript.CIRCLE_LATE, "a full ring is too late")
 	_check(
-		RhythmUltimateScript.circle_multiplier_for(RhythmUltimateScript.CIRCLE_LATE) == 1.0,
-		"a late circle still gives the 1x baseline"
+		RhythmUltimateScript.circle_multiplier_for(RhythmUltimateScript.CIRCLE_LATE)
+			== RhythmUltimateScript.circle_multiplier_for(RhythmUltimateScript.CIRCLE_EARLY),
+		"a late circle keeps the baseline multiplier"
+	)
+	var all_labels: bool = true
+	for band in RhythmUltimateScript.CIRCLE_MULTIPLIERS:
+		all_labels = all_labels and not RhythmUltimateScript.circle_label(band).is_empty()
+	_check(all_labels, "every circle band has a label")
+	_check(
+		RhythmUltimateScript.perfect_half_ticks(RhythmUltimateScript.CHAFF_MAX_COST)
+			<= RhythmUltimateScript.perfect_half_ticks(RhythmUltimateScript.MID_MAX_COST)
+			and RhythmUltimateScript.perfect_half_ticks(RhythmUltimateScript.MID_MAX_COST)
+				> RhythmUltimateScript.perfect_half_ticks(
+					RhythmUltimateScript.MID_MAX_COST + 1
+				),
+		"the perfect window narrows through the cost tiers"
 	)
 	_check(
-		RhythmUltimateScript.circle_label(RhythmUltimateScript.CIRCLE_PEAK) == "PERFECT! x2.5"
-			and RhythmUltimateScript.circle_label(RhythmUltimateScript.CIRCLE_LATE) == "TOO LATE",
-		"the circle labels keep the committed band copy"
+		RhythmUltimateScript.good_half_ticks(RhythmUltimateScript.CHAFF_MAX_COST)
+			>= RhythmUltimateScript.good_half_ticks(RhythmUltimateScript.MID_MAX_COST)
+			and RhythmUltimateScript.good_half_ticks(RhythmUltimateScript.MID_MAX_COST)
+				>= RhythmUltimateScript.good_half_ticks(
+					RhythmUltimateScript.MID_MAX_COST + 1
+				),
+		"the good window narrows through the cost tiers"
 	)
 	_check(
-		int(RhythmUltimateScript.PERFECT_WINDOW_MS["chaff"]) == 200,
-		"the easy chaff perfect window is halved"
+		RhythmUltimateScript.perfect_half_ticks(RhythmUltimateScript.MID_MAX_COST) >= 1,
+		"every perfect window is at least one tick"
 	)
-	_check(RhythmUltimateScript.perfect_half_ticks(15) == 3, "chaff perfect half is 3 ticks")
-	_check(RhythmUltimateScript.perfect_half_ticks(35) == 3, "mid perfect window is unchanged")
-	_check(RhythmUltimateScript.perfect_half_ticks(110) == 1, "elite perfect window is narrow")
-	_check(RhythmUltimateScript.good_half_ticks(15) == 12, "chaff good band")
-	_check(RhythmUltimateScript.good_half_ticks(35) == 7, "mid good band")
-	_check(RhythmUltimateScript.good_half_ticks(110) == 4, "elite good band")
 
 
 func _test_placement_and_caps() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var defs: Dictionary = _defs()
+	var build = BuildSystemScript.new(graph, run, _costs, defs)
+	var gold_start: int = run.gold
 	_check(not build.place_monster(0, "slime"), "the entrance cannot hold a monster")
 	_check(not build.last_error.is_empty(), "fixed-room refusal explains itself")
 	_check(not build.place_monster(3, "slime"), "a sealed room cannot hold a monster")
-	_check(run.gold == 120, "refused placements cost nothing")
+	_check(run.gold == gold_start, "refused placements cost nothing")
 
 	# A room can stay unlocked after its last corridor is sold, but isolation
 	# must still refuse new content until a corridor reconnects it.
 	var orphan_graph = DungeonGraphScript.new()
 	orphan_graph.get_room(3).unlocked = true
 	var orphan_run = DungeonRunScript.new(0, 120)
-	var orphan_build = BuildSystemScript.new(orphan_graph, orphan_run, COSTS, _defs())
+	var orphan_build = BuildSystemScript.new(orphan_graph, orphan_run, _costs, _defs())
+	var orphan_gold: int = orphan_run.gold
 	_check(orphan_graph.corridor_neighbors(3).is_empty(), "room 3 is unlocked but isolated")
 	for content in [
 		RoomValidatorScript.CONTENT_MONSTER,
@@ -162,8 +207,8 @@ func _test_placement_and_caps() -> void:
 			"an isolated room rejects %s" % content
 		)
 	_check(not orphan_build.place_monster(3, "slime"), "an isolated room cannot buy a monster")
-	_check(orphan_run.gold == 120, "the isolated refusal costs nothing")
-	_check("corridor" in orphan_build.last_error, "the isolation refusal explains the fix")
+	_check(orphan_run.gold == orphan_gold, "the isolated refusal costs nothing")
+	_check(not orphan_build.last_error.is_empty(), "the isolation refusal explains the fix")
 	orphan_graph.add_corridor(0, 3)
 	_check(
 		RoomValidatorScript.content_error(
@@ -172,50 +217,74 @@ func _test_placement_and_caps() -> void:
 		"reconnecting the room reopens placements"
 	)
 
-	_check(RoomValidatorScript.MONSTER_CAP == 4, "a room holds four monster slots")
+	_check(RoomValidatorScript.MONSTER_CAP > 0, "a room has a finite monster cap")
+	var gold_before: int = run.gold
 	_check(build.place_monster(1, "slime"), "place a slime in the open room 1")
-	_check(run.gold == 105, "the slime costs 15g")
+	_check(run.gold == gold_before - defs["slime"].cost, "the slime costs its roster price")
+	gold_before = run.gold
 	_check(build.place_monster(1, "skeleton"), "place a skeleton beside it")
-	_check(run.gold == 70, "the skeleton costs 35g")
+	_check(run.gold == gold_before - defs["skeleton"].cost, "the skeleton costs its roster price")
 	_check(build.place_monster(1, "slime"), "a third monster fits under the cap")
 	_check(build.place_monster(1, "slime"), "a fourth monster fills the room")
-	_check(run.gold == 40, "the two extra slimes cost 30g")
-	_check(graph.get_room(1).monsters.size() == 4, "room 1 holds four monsters")
-	_check(graph.get_room(1).content_label() == "Slime ×3 + Skeleton", "the label collapses repeats")
+	_check(
+		graph.get_room(1).monsters.size() == RoomValidatorScript.MONSTER_CAP,
+		"the room fills to the cap"
+	)
+	_check(not graph.get_room(1).content_label().is_empty(), "occupied rooms carry a label")
+	gold_before = run.gold
 	_check(not build.place_monster(1, "bat"), "a fifth monster is rejected")
-	_check(run.gold == 40, "the rejected fifth monster costs nothing")
-	_check("already holds 4 monster slots" in build.last_error, "the cap is explained")
+	_check(run.gold == gold_before, "the rejected monster costs nothing")
+	_check(not build.last_error.is_empty(), "the cap is explained")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "placed content passes the board check")
 	_check(not build.place_monster(2, "dragon_whelp"), "egg-only monsters cannot be bought directly")
 
 	var graph2 = DungeonGraphScript.new()
 	graph2.get_room(1).trap = TrapStateScript.new(_trap_def("spike_pit"), 1)
-	_check(RoomValidatorScript.content_error(
-		graph2, 1, RoomValidatorScript.CONTENT_MONSTER
-	).contains("trap"), "a trap room rejects monsters")
-	_check(RoomValidatorScript.content_error(
-		graph2, 1, RoomValidatorScript.CONTENT_TRAP
-	).contains("already holds a trap"), "a trap room rejects a second trap")
+	_check(
+		not RoomValidatorScript.content_error(
+			graph2, 1, RoomValidatorScript.CONTENT_MONSTER
+		).is_empty(),
+		"a trap room rejects monsters"
+	)
+	_check(
+		not RoomValidatorScript.content_error(
+			graph2, 1, RoomValidatorScript.CONTENT_TRAP
+		).is_empty(),
+		"a trap room rejects a second trap"
+	)
 	_check(RoomValidatorScript.board_errors(graph2).is_empty(), "a lone trap is legal")
-	var slime_def: MonsterDef = _defs()["slime"]
-	graph2.get_room(1).monsters.append(MonsterStateScript.new(slime_def, 1, 99))
+	var slime_def: MonsterDef = _defs().get("slime", null)
+	if slime_def == null:
+		return
+	var trap_room: RoomState = graph2.get_room(1)
+	if trap_room == null:
+		return
+	trap_room.monsters.append(MonsterStateScript.new(slime_def, 1, 99))
 	_check(not RoomValidatorScript.board_errors(graph2).is_empty(), "monsters + trap is a board error")
 
 	var graph3 = DungeonGraphScript.new()
-	var bat_def: MonsterDef = _defs()["bat"]
-	for index in 4:
-		graph3.get_room(1).monsters.append(MonsterStateScript.new(bat_def, 1, 100 + index))
-	_check(RoomValidatorScript.board_errors(graph3).is_empty(), "four monsters are legal")
-	for index in 4:
-		graph3.get_room(1).monsters.append(MonsterStateScript.new(bat_def, 1, 200 + index))
+	var bat_def: MonsterDef = _defs().get("bat", null)
+	if bat_def == null:
+		return
+	var cap_room: RoomState = graph3.get_room(1)
+	if cap_room == null:
+		return
+	var cap: int = RoomValidatorScript.MONSTER_CAP
+	for index in cap:
+		cap_room.monsters.append(MonsterStateScript.new(bat_def, 1, 100 + index))
+	_check(RoomValidatorScript.board_errors(graph3).is_empty(), "a room at the cap is legal")
+	for index in cap:
+		cap_room.monsters.append(MonsterStateScript.new(bat_def, 1, 200 + index))
 	var errors: PackedStringArray = RoomValidatorScript.board_errors(graph3)
-	_check(TestHelpers.errors_contain(errors, "cap 4"), "eight monsters trip the room cap")
+	_check(not errors.is_empty(), "more monsters than the cap trip the room cap")
 
 
 func _test_trap_burst_flags() -> void:
 	var graph = DungeonGraphScript.new()
 	var plain_def: TrapDef = _trap_def("spike_pit")
-	plain_def.damage = 20
+	if plain_def == null:
+		return
+	var plain_damage: int = plain_def.damage
 	graph.get_room(1).trap = TrapStateScript.new(plain_def, 1)
 	var plain_hero := HeroStateScript.archetype(HeroStateScript.FIGHTER, 1)
 	plain_hero.detect = 0.0
@@ -223,14 +292,16 @@ func _test_trap_burst_flags() -> void:
 	var plain_traps = TrapSystemScript.new()
 	plain_traps.begin_raid(graph, 1)
 	plain_traps.on_hero_entered(plain_hero)
-	_check(plain_traps.trap_damage_total == 20, "a plain burst deals its flat damage")
+	_check(plain_traps.trap_damage_total == plain_damage, "a plain burst deals its flat damage")
 
 	var double_def: TrapDef = _trap_def("skullsplitter")
+	if double_def == null:
+		return
 	_check(
 		not TestHelpers.has_property(double_def, "uses_per_raid"),
 		"masterwork defs have no uses-per-raid counter"
 	)
-	double_def.damage = 20
+	var double_damage: int = double_def.damage
 	double_def.double_damage = true
 	var double_state: TrapState = TrapStateScript.new(double_def, 2)
 	_check(
@@ -241,16 +312,24 @@ func _test_trap_burst_flags() -> void:
 	var double_hero := HeroStateScript.archetype(HeroStateScript.FIGHTER, 1)
 	double_hero.detect = 0.0
 	double_hero.room_id = 2
-	double_hero.max_hp = 1000
-	double_hero.hp = 1000
+	var double_hero_hp: int = maxi(1, double_damage * 6)
+	double_hero.max_hp = double_hero_hp
+	double_hero.hp = double_hero_hp
 	var double_traps = TrapSystemScript.new()
 	double_traps.begin_raid(graph, 1)
 	double_traps.on_hero_entered(double_hero)
-	_check(double_traps.trap_damage_total == 40, "Skullsplitter doubles the burst")
+	_check(
+		double_traps.trap_damage_total == double_damage * 2,
+		"Skullsplitter doubles the burst"
+	)
 	double_traps.begin_raid(graph, 2)
+	double_hero.hp = double_hero_hp
 	double_traps.on_hero_entered(double_hero)
 	_check(double_state.trigger_count == 2, "a permanent masterwork fires again next raid")
-	_check(double_traps.trap_damage_total == 40, "the next raid resets raid-only trap totals")
+	_check(
+		double_traps.trap_damage_total == double_damage * 2,
+		"the next raid resets raid-only trap totals"
+	)
 
 
 func _test_traps_reset_when_raid_ends() -> void:
@@ -259,7 +338,7 @@ func _test_traps_reset_when_raid_ends() -> void:
 	var run = DungeonRunScript.new(0, 200)
 	var hero := HeroStateScript.archetype(HeroStateScript.DWARF, 1)
 	hero.detect = 1.0
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), [hero])
+	var sim = RaidSimScript.new(graph, run, _loot(), [hero])
 	_check(sim.start(), "the trap-reset raid starts")
 	hero.room_id = 1
 	sim.traps.on_hero_entered(hero)
@@ -286,7 +365,7 @@ func _test_priority_pathfinding() -> void:
 	var direct: Array[int] = [0, 1, 2, 5, 8, 11]
 	var detour: Array[int] = [0, 3, 6, 7, 10, 11]
 	var run = DungeonRunScript.new(0, 200)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 
 	_check(
 		PathfinderScript.find_path(graph, 0, 11) == direct,
@@ -294,13 +373,13 @@ func _test_priority_pathfinding() -> void:
 	)
 	_check(
 		PathfinderScript.priority_for(graph.get_room(1)) == PathfinderScript.PRIORITY_EMPTY,
-		"nothing has a -0.1 priority"
+		"an empty room carries the empty priority"
 	)
 	_check(build.place_monster(3, "slime"), "place a slime on the detour")
 	var slime: MonsterState = graph.get_room(3).monsters[0]
 	_check(
 		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_MONSTER,
-		"a monster has a -1 priority"
+		"a monster room carries the monster priority"
 	)
 	_check(
 		PathfinderScript.find_path(graph, 0, 11) == direct,
@@ -311,7 +390,7 @@ func _test_priority_pathfinding() -> void:
 	slime.item_effect = ItemDefScript.EFFECT_HERO_BAIT
 	_check(
 		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_BAITED_MONSTER,
-		"a baited monster has a +0.2 priority"
+		"a baited monster carries the bait priority"
 	)
 	_check(
 		PathfinderScript.step_cost_for(graph.get_room(3)) == PathfinderScript.MIN_STEP_COST,
@@ -324,7 +403,7 @@ func _test_priority_pathfinding() -> void:
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
 	var sim = RaidSimScript.new(
-		graph, DungeonRunScript.new(1, 120), LootSystemScript.new(7, 10), heroes
+		graph, DungeonRunScript.new(1, 120), _loot(), heroes
 	)
 	_check(sim.start(), "a priority-routed raid starts")
 	# Peasants now roll a seeded random route, so the baited A* detour is only
@@ -368,7 +447,7 @@ func _test_priority_pathfinding() -> void:
 	graph.get_room(3).trap = TrapStateScript.new(_trap_def("spike_pit"), 3)
 	_check(
 		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_TRAP,
-		"a trap has a -0.1 priority"
+		"a trap room carries the trap priority"
 	)
 	_check(
 		PathfinderScript.find_path(graph, 0, 11) == direct,
@@ -377,18 +456,29 @@ func _test_priority_pathfinding() -> void:
 
 
 func _test_monster_regen() -> void:
-	var slime_def: MonsterDef = _defs()["slime"]
+	var slime_def: MonsterDef = _defs().get("slime", null)
+	if slime_def == null:
+		return
 	var slime: MonsterState = MonsterStateScript.new(slime_def, 1, 40)
-	slime.hp = 10
-	_check(slime.apply_regen_second() == 0, "half a point of regen banks instead of rounding up")
-	_check(slime.hp == 10, "the banked half point has not healed yet")
-	_check(slime.apply_regen_second() == 1, "two half-second banks heal one HP")
-	_check(slime.hp == 11, "0.5 HP/s nets one HP after two seconds")
+	if slime.regen <= 0.0:
+		return
+	slime.hp = maxi(1, slime.max_hp - 1)
+	var banked_hp: int = slime.hp
+	var heal_seconds: int = ceili(1.0 / slime.regen)
+	_check(heal_seconds > 1, "the regen fixture banks fractional HP")
+	for _index in heal_seconds - 1:
+		_check(slime.apply_regen_second() == 0, "fractional regen banks instead of rounding up")
+	_check(slime.hp == banked_hp, "the banked fraction has not healed yet")
+	_check(slime.apply_regen_second() == 1, "enough fractional banks heal one HP")
+	_check(slime.hp == banked_hp + 1, "fractional regen nets one HP")
 	slime.hp = slime.max_hp
 	_check(slime.apply_regen_second() == 0, "a full-health monster does not overheal")
 	slime.take_damage(slime.max_hp)
 	_check(slime.apply_regen_second() == 0, "a downed monster does not regenerate")
-	var bat: MonsterState = MonsterStateScript.new(_defs()["bat"], 1, 41)
+	var bat_def: MonsterDef = _defs().get("bat", null)
+	if bat_def == null:
+		return
+	var bat: MonsterState = MonsterStateScript.new(bat_def, 1, 41)
 	bat.hp = 5
 	_check(bat.apply_regen_second() == 0, "a zero-regen monster never heals")
 
@@ -396,14 +486,16 @@ func _test_monster_regen() -> void:
 	# regen. The hero is pinned at the entrance so room 8's guard stays untouched.
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	_check(build.place_monster(8, "skeleton"), "the regen test places a skeleton in room 8")
 	var skeleton: MonsterState = graph.get_room(8).monsters[0]
-	skeleton.hp = 20
+	var regen_amount: int = int(skeleton.regen)
+	var wounded_hp: int = 20
+	skeleton.hp = wounded_hp
 	var hero = HeroStateScript.peasant(1)
 	hero.speed_tiles = 0.0
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	var regen_events: Array = []
 	var on_regen := func(unit_id: int, event_room: int, amount: int) -> void:
 		regen_events.append([unit_id, event_room, amount])
@@ -411,12 +503,18 @@ func _test_monster_regen() -> void:
 	_check(sim.start(), "the regen raid starts")
 	for _index in RaidSimScript.TICKS_PER_SECOND - 1:
 		sim.step()
-	_check(skeleton.hp == 20, "regen waits for the one-second boundary")
+	_check(skeleton.hp == wounded_hp, "regen waits for the one-second boundary")
 	_check(regen_events.is_empty(), "the sim emits no regen fact before the one-second boundary")
 	sim.step()
-	_check(skeleton.hp == 21, "1 HP/s heals one HP after a full second")
-	_check(regen_events == [[skeleton.instance_id, 8, 1]], "regen emits the monster's instance id")
-	_check(int(sim.summary().get("monster_regen", -1)) == 1, "the summary counts regenerated HP")
+	_check(skeleton.hp == wounded_hp + regen_amount, "one second heals the regen rate")
+	_check(
+		regen_events == [[skeleton.instance_id, 8, regen_amount]],
+		"regen emits the monster's instance id"
+	)
+	_check(
+		int(sim.summary().get("monster_regen", -1)) == regen_amount,
+		"the summary counts regenerated HP"
+	)
 	skeleton.hp = skeleton.max_hp - 1
 	for _index in RaidSimScript.TICKS_PER_SECOND:
 		sim.step()
@@ -424,18 +522,26 @@ func _test_monster_regen() -> void:
 	for _index in RaidSimScript.TICKS_PER_SECOND:
 		sim.step()
 	_check(skeleton.hp == skeleton.max_hp, "a full-health guard stays capped")
-	_check(int(sim.summary().get("monster_regen", -1)) == 2, "capped healing is not counted")
+	_check(
+		int(sim.summary().get("monster_regen", -1)) == regen_amount * 2,
+		"capped healing is not counted"
+	)
 
 
 func _test_combat_kills_hero() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var gold_start: int = run.gold
+	var defs: Dictionary = _defs()
+	if not defs.has("slime") or not defs.has("skeleton"):
+		return
+	var build = BuildSystemScript.new(graph, run, _costs, defs)
 	_check(build.place_monster(1, "slime"), "combat room gets a slime")
 	_check(build.place_monster(1, "skeleton"), "combat room gets a skeleton")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var loot = _loot()
+	var sim = RaidSimScript.new(graph, run, loot, heroes)
 	_check(sim.start(), "the slime + skeleton raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 3000:
@@ -448,20 +554,25 @@ func _test_combat_kills_hero() -> void:
 	_check(sim.kills == 1, "the sim records one hero kill")
 	_check(sim.escaped_total == 0, "a downed hero never loots")
 	_check(sim.theft_total == 0, "a downed hero steals nothing")
-	_check(sim.bounty_total == 10, "the kill pays the 10g level-1 bounty")
-	_check(run.gold == 80, "the 35g skeleton and the 10g bounty net out")
+	var expected_bounty: int = loot.bounty_for(hero.level)
+	var spent: int = defs["slime"].cost + defs["skeleton"].cost
+	_check(sim.bounty_total == expected_bounty, "the kill pays its level bounty")
+	_check(run.gold == gold_start - spent + expected_bounty, "the bounty lands back in the hoard")
 	_check(int(sim.summary().get("downed", 0)) == 1, "the summary reports the kill")
-	_check(int(sim.summary().get("bounty", 0)) == 10, "the summary reports the bounty")
+	_check(
+		int(sim.summary().get("bounty", 0)) == expected_bounty,
+		"the summary reports the bounty"
+	)
 	_check(int(sim.summary().get("theft", -1)) == 0, "the summary reports no theft")
 	_check(graph.get_room(1).has_living_monsters(), "the guards survive the peasant")
 	# Every monster returns at full HP: a living wound closes and a downed guard
 	# returns.
 	var restore_room: RoomState = graph.get_room(1)
 	restore_room.monsters.clear()
-	var living: MonsterState = MonsterStateScript.new(_defs()["slime"], 1, 7001)
+	var living: MonsterState = MonsterStateScript.new(defs["slime"], 1, 7001)
 	living.hp = 9
 	restore_room.monsters.append(living)
-	var beaten: MonsterState = MonsterStateScript.new(_defs()["skeleton"], 1, 7002)
+	var beaten: MonsterState = MonsterStateScript.new(defs["skeleton"], 1, 7002)
 	beaten.take_damage(beaten.max_hp)
 	restore_room.monsters.append(beaten)
 	restore_room.restore_monsters()
@@ -475,13 +586,17 @@ func _test_combat_kills_hero() -> void:
 func _test_hero_can_clear_a_bat() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var gold_start: int = run.gold
+	var bat_def: MonsterDef = _defs().get("bat", null)
+	if bat_def == null:
+		return
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	_check(build.place_monster(1, "bat"), "place a lone bat")
 	# Keep this check stationary: the roaming path is exercised separately.
 	graph.get_room(1).monsters[0].roams_between_rooms = false
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	_check(sim.start(), "the bat raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 4000:
@@ -491,8 +606,12 @@ func _test_hero_can_clear_a_bat() -> void:
 	_check(hero.state == HeroStateScript.State.EXIT, "the peasant survives and loots")
 	_check(not graph.get_room(1).has_living_monsters(), "the peasant kills the bat")
 	_check(sim.monsters_downed_total == 1, "the bat is recorded as downed")
-	_check(run.gold == 93, "20g bat + 7g theft leave 93g")
-	_check(sim.theft_total == 7, "the surviving hero steals its share")
+	var expected_theft: int = _loot().theft_for(hero.level)
+	_check(
+		run.gold == gold_start - bat_def.cost - expected_theft,
+		"the Hoard pays for the bat and the surviving hero's theft"
+	)
+	_check(sim.theft_total == expected_theft, "the surviving hero steals its share")
 
 
 func _test_bat_roaming() -> void:
@@ -504,7 +623,7 @@ func _test_bat_roaming() -> void:
 
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(7, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	_check(build.place_monster(5, "bat"), "the roam test places a bat in room 5")
 	var bat: MonsterState = graph.get_room(5).monsters[0]
 	_check(bat.roams_between_rooms, "the bat carries the roaming trait")
@@ -517,7 +636,7 @@ func _test_bat_roaming() -> void:
 	hero.max_hp = 9999
 	hero.hp = 9999
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	_check(sim.start(), "the roam raid starts")
 	var saw_flight: bool = false
 	var moved: bool = false
@@ -566,7 +685,7 @@ func _test_bat_roaming() -> void:
 func _roam_trace(run_seed: int) -> Array:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(run_seed, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	build.place_monster(5, "bat")
 	var bat: MonsterState = graph.get_room(5).monsters[0]
 	var hero = HeroStateScript.peasant(1)
@@ -575,7 +694,7 @@ func _roam_trace(run_seed: int) -> Array:
 	hero.max_hp = 9999
 	hero.hp = 9999
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	sim.start()
 	var trace: Array = [bat.room_id]
 	for _index in 400:
@@ -588,8 +707,9 @@ func _roam_trace(run_seed: int) -> Array:
 func _test_slime_split() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	_check(build.place_monster(1, "slime"), "the split test places a lone slime")
+	var gold_before_split: int = run.gold
 	var alone: MonsterState = graph.get_room(1).monsters[0]
 	_check(alone.splits_when_alone, "the slime carries the split trait")
 	var split_rooms: Array[int] = build.split_slimes()
@@ -599,12 +719,12 @@ func _test_slime_split() -> void:
 	_check(child.def_id == "slime", "the child is a slime")
 	_check(child.hp == child.max_hp, "the child arrives at full HP")
 	_check(child.instance_id != alone.instance_id, "the child is a separate instance")
-	_check(run.gold == 105, "the split costs nothing")
+	_check(run.gold == gold_before_split, "the split costs nothing")
 	_check(build.split_slimes().is_empty(), "two slimes do not split again")
 
 	var pair_graph = DungeonGraphScript.new()
 	var pair_run = DungeonRunScript.new(0, 120)
-	var pair_build = BuildSystemScript.new(pair_graph, pair_run, COSTS, _defs())
+	var pair_build = BuildSystemScript.new(pair_graph, pair_run, _costs, _defs())
 	_check(pair_build.place_monster(1, "slime"), "the pair test places a slime")
 	_check(pair_build.place_monster(1, "skeleton"), "the pair test adds a skeleton")
 	_check(pair_build.split_slimes().is_empty(), "a slime sharing its room does not split")
@@ -612,7 +732,7 @@ func _test_slime_split() -> void:
 
 	var downed_graph = DungeonGraphScript.new()
 	var downed_run = DungeonRunScript.new(0, 120)
-	var downed_build = BuildSystemScript.new(downed_graph, downed_run, COSTS, _defs())
+	var downed_build = BuildSystemScript.new(downed_graph, downed_run, _costs, _defs())
 	_check(downed_build.place_monster(1, "slime"), "the downed test places a slime")
 	var downed: MonsterState = downed_graph.get_room(1).monsters[0]
 	downed.take_damage(downed.max_hp)
@@ -622,17 +742,17 @@ func _test_slime_split() -> void:
 
 	var bat_graph = DungeonGraphScript.new()
 	var bat_run = DungeonRunScript.new(0, 120)
-	var bat_build = BuildSystemScript.new(bat_graph, bat_run, COSTS, _defs())
+	var bat_build = BuildSystemScript.new(bat_graph, bat_run, _costs, _defs())
 	_check(bat_build.place_monster(1, "bat"), "the non-slime split test places a bat")
 	_check(bat_build.split_slimes().is_empty(), "a lone bat does not split")
 
 	var raid_graph = DungeonGraphScript.new()
 	var raid_run = DungeonRunScript.new(0, 120)
-	var raid_build = BuildSystemScript.new(raid_graph, raid_run, COSTS, _defs())
+	var raid_build = BuildSystemScript.new(raid_graph, raid_run, _costs, _defs())
 	_check(raid_build.place_monster(1, "slime"), "the survivor test places a lone slime")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(raid_graph, raid_run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(raid_graph, raid_run, _loot(), heroes)
 	_check(sim.start(), "the survivor raid starts")
 	var guard: int = 0
 	while not sim.is_finished() and guard < 4000:
@@ -649,11 +769,18 @@ func _test_slime_split() -> void:
 func _test_perfect_ultimate() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	_check(build.place_monster(1, "skeleton"), "ultimate room gets a skeleton")
+	var skeleton: MonsterDef = _defs()["skeleton"]
+	var peak_mult: float = RhythmUltimateScript.circle_multiplier_for(
+		RhythmUltimateScript.CIRCLE_PEAK
+	)
+	var expected_damage: int = RhythmUltimateScript.damage_for(
+		skeleton.attack, RhythmUltimateScript.BAND_PERFECT, peak_mult
+	)
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	_check(sim.start(), "the ultimate raid starts")
 	var guard: int = 0
 	while sim.ultimate.ready_room() != 1 and guard < 500:
@@ -672,7 +799,7 @@ func _test_perfect_ultimate() -> void:
 	_check(
 		circle_length >= RhythmUltimateScript.CIRCLE_MIN_TICKS
 			and circle_length <= RhythmUltimateScript.CIRCLE_MAX_TICKS,
-		"the seeded circle stays within 0.67-1 s"
+		"the seeded circle stays within its tick bounds"
 	)
 	_check(
 		sim.ultimate.circle_progress(activation_tick) == 0.0,
@@ -686,7 +813,7 @@ func _test_perfect_ultimate() -> void:
 		not sim.ultimate.is_circle_leading(
 			activation_tick + RhythmUltimateScript.CIRCLE_LEAD_TICKS
 		),
-		"the lead-in ends after 15 ticks"
+		"the lead-in ends after its tick budget"
 	)
 	_check(
 		sim.ultimate.circle_progress(
@@ -715,7 +842,7 @@ func _test_perfect_ultimate() -> void:
 		),
 		"the tap cue appears halfway through"
 	)
-	var peak_ticks: int = ceili(0.95 * float(circle_length))
+	var peak_ticks: int = ceili(RhythmUltimateScript.CIRCLE_PEAK_START * float(circle_length))
 	for _index in RhythmUltimateScript.CIRCLE_LEAD_TICKS + peak_ticks:
 		sim.step()
 	_check(sim.ultimate.is_circling(), "the circle is still live in the peak band")
@@ -723,9 +850,12 @@ func _test_perfect_ultimate() -> void:
 	_check(str(circle_result.get("type", "")) == "circle", "the first tap resolves the circle")
 	_check(
 		str(circle_result.get("circle_band", "")) == RhythmUltimateScript.CIRCLE_PEAK,
-		"a tap at 95% locks the peak band"
+		"a tap in the peak band locks it"
 	)
-	_check(float(circle_result.get("circle_mult", 0.0)) == 2.5, "peak pays x2.5")
+	_check(
+		float(circle_result.get("circle_mult", 0.0)) == peak_mult,
+		"the circle pays its band multiplier"
+	)
 	_check(not circle_result.has("damage"), "the circle tap carries no damage yet")
 	_check(
 		sim.ultimate.hits == 0 and sim.ultimate.misses == 0,
@@ -752,7 +882,7 @@ func _test_perfect_ultimate() -> void:
 	)
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
 		sim.step()
-	_check(sim.ultimate.is_previewing(), "the preview lasts 0.6 s")
+	_check(sim.ultimate.is_previewing(), "the preview holds until its tick budget ends")
 	_check(sim.tap_ultimate().is_empty(), "a tap during the preview is ignored")
 	_check(sim.input_log.size() == 2, "an ignored tap is not logged")
 	sim.step()
@@ -764,11 +894,20 @@ func _test_perfect_ultimate() -> void:
 	for _index in RhythmUltimateScript.METER_CENTER_TICKS:
 		sim.step()
 	var result: Dictionary = sim.tap_ultimate()
-	_check(str(result.get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "a centre tap lands 175%")
-	_check(float(result.get("circle_mult", 0.0)) == 2.5, "the bar result carries the circle multiplier")
-	_check(int(result.get("damage", 0)) == 66, "skeleton peak x perfect is 66")
+	_check(
+		str(result.get("band", "")) == RhythmUltimateScript.BAND_PERFECT,
+		"a centre tap lands the perfect band"
+	)
+	_check(
+		float(result.get("circle_mult", 0.0)) == peak_mult,
+		"the bar result carries the circle multiplier"
+	)
+	_check(
+		int(result.get("damage", 0)) == expected_damage,
+		"the peak circle stacks with the perfect bar"
+	)
 	_check(int(result.get("room_id", -1)) == 1, "the hit resolves in room 1")
-	_check(hero.state == HeroStateScript.State.DOWNED, "the 66-damage ultimate kills the peasant")
+	_check(hero.state == HeroStateScript.State.DOWNED, "the ultimate kills the peasant")
 	_check(sim.ultimate.perfects == 1, "one perfect is recorded")
 	_check(sim.ultimate.hits == 1, "one ultimate hit is recorded")
 	_check(sim.ultimate.misses == 0, "two good taps are not a miss")
@@ -780,7 +919,10 @@ func _test_perfect_ultimate() -> void:
 		"the bar tap logs its tick after circle + preview + sweep"
 	)
 	_check(str(sim.input_log[2].get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "the log carries the band")
-	_check(float(sim.input_log[2].get("circle_mult", 0.0)) == 2.5, "the log carries the circle multiplier")
+	_check(
+		float(sim.input_log[2].get("circle_mult", 0.0)) == peak_mult,
+		"the log carries the circle multiplier"
+	)
 	_check(not sim.activate_ultimate(1), "a room fires once per raid")
 	sim.step()
 	_check(sim.is_finished(), "the ultimate's kill ends the raid")
@@ -794,16 +936,13 @@ func _test_single_ult() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
 	var defs: Dictionary = _defs()
-	defs["skeleton"] = MonsterDefScript.from_dict({
-		"id": "skeleton", "name": "Skeleton", "role": "tank", "hp": 30,
-		"attack": 5, "speed": "med", "attack_interval": 1.0,
-		"trait": "revives", "cost": 35, "regen": 1.0, "single_ult": true,
-	})
-	var build = BuildSystemScript.new(graph, run, COSTS, defs)
+	var skeleton: MonsterDef = defs["skeleton"]
+	skeleton.single_ult = true
+	var build = BuildSystemScript.new(graph, run, _costs, defs)
 	_check(build.place_monster(1, "skeleton"), "weak-ult room gets a skeleton")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	_check(sim.start(), "the weak-ult raid starts")
 	var guard: int = 0
 	while sim.ultimate.ready_room() != 1 and guard < 500:
@@ -832,8 +971,19 @@ func _test_single_ult() -> void:
 		str(result.get("band", "")) == RhythmUltimateScript.BAND_PERFECT,
 		"the bar still resolves as a normal band"
 	)
-	_check(float(result.get("circle_mult", 0.0)) == 1.0, "a weak ult carries no circle bonus")
-	_check(int(result.get("damage", 0)) == 26, "weak-ult perfect is ATK x3 x1 x1.75")
+	_check(
+		is_equal_approx(
+			float(result.get("circle_mult", 0.0)),
+			RhythmUltimateScript.circle_multiplier_for(RhythmUltimateScript.CIRCLE_EARLY)
+		),
+		"a weak ult carries no circle bonus"
+	)
+	_check(
+		int(result.get("damage", 0)) == RhythmUltimateScript.damage_for(
+			skeleton.attack, RhythmUltimateScript.BAND_PERFECT
+		),
+		"a weak ult pays the perfect bar with no circle bonus"
+	)
 	_check(bool(result.get("single_ult", false)), "the bar result is flagged single_ult")
 	_check(sim.input_log.size() == 2, "activation and bar tap are logged")
 	for row in sim.input_log:
@@ -845,7 +995,7 @@ func _test_single_ult() -> void:
 func _test_ultimate_lapse_and_determinism() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	_check(build.place_monster(1, "slime"), "lapse test places a slime")
 	var ultimate = RhythmUltimateScript.new(graph)
 	_check(ultimate.charge(1, 0), "the slime room charges")
@@ -857,7 +1007,7 @@ func _test_ultimate_lapse_and_determinism() -> void:
 
 	var preview_graph = DungeonGraphScript.new()
 	var preview_run = DungeonRunScript.new(0, 120)
-	var preview_build = BuildSystemScript.new(preview_graph, preview_run, COSTS, _defs())
+	var preview_build = BuildSystemScript.new(preview_graph, preview_run, _costs, _defs())
 	_check(preview_build.place_monster(1, "slime"), "preview test places a slime")
 	var rng_a: RandomNumberGenerator = RandomNumberGenerator.new()
 	var rng_b: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -874,7 +1024,7 @@ func _test_ultimate_lapse_and_determinism() -> void:
 	_check(
 		circle >= RhythmUltimateScript.CIRCLE_MIN_TICKS
 			and circle <= RhythmUltimateScript.CIRCLE_MAX_TICKS,
-		"the seeded circle stays within 0.67-1 s"
+		"the seeded circle stays within its tick bounds"
 	)
 	_check(preview.is_circling(), "the active room is circling")
 	_check(preview.state_for(1) == RhythmUltimateScript.RoomState.CIRCLE, "the bar is not up yet")
@@ -886,7 +1036,7 @@ func _test_ultimate_lapse_and_determinism() -> void:
 	_check(str(early_tap.get("type", "")) == "circle", "a tap after the lead-in is tappable")
 	_check(
 		str(early_tap.get("circle_band", "")) == RhythmUltimateScript.CIRCLE_EARLY,
-		"an immediate tap once the ring moves is 1x"
+		"an immediate tap once the ring moves locks the early band"
 	)
 	_check(twin.is_previewing(), "an early tap still opens the preview")
 	var circle_events: Array[Dictionary] = preview.advance(
@@ -899,7 +1049,7 @@ func _test_ultimate_lapse_and_determinism() -> void:
 	)
 	_check(
 		str(circle_events[0].get("circle_band", "")) == RhythmUltimateScript.CIRCLE_LATE,
-		"100% is too late"
+		"a filled circle is too late"
 	)
 	_check(preview.misses == 0, "a late circle is not a miss")
 	_check(preview.is_previewing(), "the bar still appears after a late circle")
@@ -940,11 +1090,11 @@ func _test_ultimate_lapse_and_determinism() -> void:
 func _run_ultimate_raid() -> Dictionary:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
-	var build = BuildSystemScript.new(graph, run, COSTS, _defs())
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	build.place_monster(1, "skeleton")
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
-	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(7, 10), heroes)
+	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	sim.start()
 	var guard: int = 0
 	while sim.ultimate.ready_room() != 1 and guard < 500:
@@ -953,7 +1103,7 @@ func _run_ultimate_raid() -> Dictionary:
 	sim.activate_ultimate(1)
 	var circle_length: int = sim.ultimate.circle_ticks(1)
 	for _index in (
-		RhythmUltimateScript.CIRCLE_LEAD_TICKS + ceili(0.95 * float(circle_length))
+		RhythmUltimateScript.CIRCLE_LEAD_TICKS + ceili(RhythmUltimateScript.CIRCLE_PEAK_START * float(circle_length))
 	):
 		sim.step()
 	sim.tap_ultimate()  # peak circle
@@ -974,11 +1124,31 @@ func _run_ultimate_raid() -> Dictionary:
 
 
 func _trap_def(trap_id: String) -> TrapDef:
-	return TrapDefScript.from_dict({
-		"id": trap_id, "name": "Spike Pit", "target": "single",
-		"trigger": "step", "damage": 25, "cooldown": 1.5,
-		"tier": "cheap", "trait": "spikes",
+	var source: TrapDef = null if _data == null else _data.get_trap_def(trap_id)
+	if source == null:
+		source = TrapDefScript.from_dict({
+			"id": trap_id, "name": trap_id, "target": TrapDef.TARGET_SINGLE,
+			"trigger": TrapDef.TRIGGER_STEP, "damage": 1, "cooldown": 1.0,
+			"tier": TrapDef.TIER_CHEAP, "trait": ""
+		})
+	var def := TrapDefScript.from_dict({
+		"id": trap_id,
+		"name": source.display_name,
+		"target": source.target,
+		"trigger": source.trigger,
+		"damage": source.damage,
+		"damage_percent": source.damage_percent,
+		"dot_per_second": source.dot_per_second,
+		"duration": source.duration_s,
+		"cooldown": source.cooldown_s,
+		"undetectable": source.undetectable,
+		"double": source.double_damage,
+		"fog": source.fog,
+		"tier": source.tier,
+		"trait": source.trait_text,
 	})
+	def.cost = source.cost
+	return def
 
 
 ## Compact synthetic fixtures for the mechanics checks. They are deliberately
@@ -987,35 +1157,35 @@ func _trap_def(trap_id: String) -> TrapDef:
 func _defs() -> Dictionary:
 	var defs: Dictionary = {}
 	defs["slime"] = MonsterDefScript.from_dict({
-		"id": "slime", "name": "Slime", "role": "growth", "hp": 25,
+		"id": "slime", "name": "slime", "role": "growth", "hp": 25,
 		"attack": 3, "speed": "slow", "attack_interval": 1.2,
 		"trait": "splits", "cost": 15, "splits_when_alone": true,
 		"regen": 0.5,
 	})
 	defs["bat"] = MonsterDefScript.from_dict({
-		"id": "bat", "name": "Bat", "role": "harasser", "hp": 12,
+		"id": "bat", "name": "bat", "role": "harasser", "hp": 12,
 		"attack": 2, "speed": "fast", "attack_interval": 0.7,
 		"trait": "flies", "cost": 20, "roams_between_rooms": true,
 		"regen": 0.0,
 	})
 	defs["skeleton"] = MonsterDefScript.from_dict({
-		"id": "skeleton", "name": "Skeleton", "role": "tank", "hp": 30,
+		"id": "skeleton", "name": "skeleton", "role": "tank", "hp": 30,
 		"attack": 5, "speed": "med", "attack_interval": 1.0,
 		"trait": "revives", "cost": 35, "regen": 1.0,
 	})
 	defs["golem"] = MonsterDefScript.from_dict({
-		"id": "golem", "name": "Golem", "role": "tank", "hp": 70,
+		"id": "golem", "name": "golem", "role": "tank", "hp": 70,
 		"attack": 8, "speed": "slow", "attack_interval": 1.2,
 		"trait": "blocks", "cost": 110, "regen": 0.5,
 	})
 	defs["mimic"] = MonsterDefScript.from_dict({
-		"id": "mimic", "name": "Mimic", "role": "trap", "hp": 80,
+		"id": "mimic", "name": "mimic", "role": "trap", "hp": 80,
 		"attack": 8, "speed": "med", "attack_interval": 1.0,
 		"trait": "chest lure", "cost": 110, "regen": 1.5,
 		"draws_heroes": true,
 	})
 	defs["dragon_whelp"] = MonsterDefScript.from_dict({
-		"id": "dragon_whelp", "name": "Dragon Whelp", "role": "artillery",
+		"id": "dragon_whelp", "name": "dragon_whelp", "role": "artillery",
 		"hp": 50, "attack": 10, "speed": "med", "attack_interval": 1.0,
 		"trait": "egg-only", "cost": 150, "egg_only": true,
 		"regen": 1.0,

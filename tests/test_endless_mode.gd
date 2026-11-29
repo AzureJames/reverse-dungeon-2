@@ -1,7 +1,7 @@
 extends TestBase
 
 ## Endless-mode rule checks: the L20 victory continues in the same run at level
-## 21, waves are six seeded non-boss heroes with compounding +10% HP/ATK, and
+## 21, waves are six seeded non-boss heroes with compounding HP/ATK, and
 ## bounty/theft/Souls rewards stay at their L20 values. Regular 20-level waves,
 ## bosses, and the capped advance path are untouched.
 ## Run: godot --headless --path . --script res://tests/test_endless_mode.gd
@@ -35,9 +35,18 @@ func _run() -> void:
 	_check(state.raid == null, "the old raid is cleared")
 	_check(not state.continue_endless(), "BUILD refuses another endless continuation")
 
-	# L21: six random non-boss heroes at 1.10x the L20 statline, rewards capped.
+	# L21: six random non-boss heroes on a compounding statline, rewards capped.
 	_check(state.start_raid(), "the endless raid starts from BUILD")
+	_check(state.raid != null, "the endless raid exists")
+	if state.raid == null:
+		_finish("Endless mode checks failed (no raid).")
+		return
 	var wave: Array[HeroState] = state.raid.heroes
+	var loot: LootSystem = state.raid.loot
+	_check(loot != null, "the endless raid carries economy rates for capped rewards")
+	if loot == null:
+		_finish("Endless mode checks failed (no economy rates).")
+		return
 	_check(wave.size() == WaveSpawner.ENDLESS_PARTY_SIZE, "endless fields six heroes")
 	_check(TestHelpers.all_at_level(wave, DungeonRun.ENDLESS_START_LEVEL), "the wave carries level 21")
 	var has_boss: bool = false
@@ -47,31 +56,38 @@ func _run() -> void:
 		has_elite = has_elite or hero.elite
 	_check(not has_boss, "endless waves have no fixed bosses")
 	_check(not has_elite, "endless waves have no L16-L19 elites")
-	_check(_stats_match(wave, DungeonRun.ENDLESS_START_LEVEL), "L21 stats compound 10% over L20")
+	_check(_stats_match(wave, DungeonRun.ENDLESS_START_LEVEL), "L21 stats use the endless scale")
 
+	var first_scale: float = HeroState.endless_scale_for(DungeonRun.ENDLESS_START_LEVEL)
+	var next_scale: float = HeroState.endless_scale_for(DungeonRun.ENDLESS_START_LEVEL + 1)
 	_check(
-		TestHelpers.approx(HeroState.endless_scale_for(21), 1.10, 0.0001),
-		"the endless scale is x1.10 at L21"
-	)
-	_check(
-		TestHelpers.approx(HeroState.endless_scale_for(22), 1.21, 0.0001),
-		"the endless scale compounds to x1.21 at L22"
+		first_scale > 1.0
+			and TestHelpers.approx(
+				next_scale, first_scale * HeroState.ENDLESS_SCALE_PER_LEVEL, 0.0001
+			),
+		"endless stats compound by the model's per-level scale"
 	)
 
 	# Rewards use the capped hero level even though the statline keeps climbing.
+	var capped_bounty: int = loot.bounty_for(DungeonRun.MAX_LEVEL)
+	var capped_theft: int = loot.theft_for(DungeonRun.MAX_LEVEL)
+	_check(wave[0].reward_level() == DungeonRun.MAX_LEVEL, "endless rewards use the L20 cap")
 	var bounty_before: int = int(state.run.gold)
 	state.raid._down_hero(wave[0])
 	_check(
-		int(state.run.gold) == bounty_before + 135,
-		"an endless bounty pays the capped 135g L20 rate"
+		int(state.run.gold) == bounty_before + capped_bounty,
+		"an endless bounty pays the capped L20 rate"
 	)
-	_check(int(state.raid.bounty_total) == 135, "the bounty total records the capped rate")
+	_check(
+		int(state.raid.bounty_total) == capped_bounty,
+		"the bounty total records the capped rate"
+	)
 	var theft_before: int = int(state.run.gold)
 	state.raid._loot(wave[1])
 	_check(
-		int(wave[1].theft_gold) == 140
-			and int(state.run.gold) == theft_before - 140,
-		"an endless hero steals the capped 140g L20 rate"
+		int(wave[1].theft_gold) == capped_theft
+			and int(state.run.gold) == theft_before - capped_theft,
+		"an endless hero steals the capped L20 rate"
 	)
 
 	# Same seed + level replays the same six-hero party; stats rise each level.
@@ -89,11 +105,15 @@ func _run() -> void:
 	TestHelpers.step_raid_to_end(state)
 	_check(state.phase == state.Phase.RUN_END, "an empty Hoard still ends an endless run")
 	_check(str(state.end_reason) == "hoard_empty", "the endless loss reports the Hoard")
+	var capped_loss_souls: int = RunScoring.souls_award(DungeonRun.MAX_LEVEL, "loss")
 	_check(
-		int(state.last_souls_award) == 19,
+		int(state.last_souls_award) == capped_loss_souls,
 		"an endless loss pays the capped L20 loss award"
 	)
-	_check(int(state.run.souls) == souls_at_win + 19, "the endless loss adds only the capped award")
+	_check(
+		int(state.run.souls) == souls_at_win + capped_loss_souls,
+		"the endless loss adds only the capped award"
+	)
 
 	_finish("Endless mode checks passed (continuation, seeded six-hero waves, compounding stats, capped rewards).")
 

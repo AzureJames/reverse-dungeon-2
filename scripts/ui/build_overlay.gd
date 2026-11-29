@@ -76,6 +76,13 @@ const VALIDATION_ROUTE_NODE_RADIUS: float = 3.0
 
 var hovered_room: int = -1
 var hovered_edge: Vector2i = DungeonGraph.INVALID_EDGE
+## Staged corridor from the controller's two-click lock flow. Drives the in-room
+## key placement tooltip and the staged-corridor copy; the controller still owns
+## the click and purchase.
+var armed_lock_edge: Vector2i = DungeonGraph.INVALID_EDGE
+## Mirrors the controller's armed LOCK + KEY card so the corridor hover can show
+## the PLACE LOCK step. Presentation-only; placement rules stay in BuildSystem.
+var lock_selected: bool = false
 
 var _time: float = 0.0
 var _shake_room_id: int = -1
@@ -125,8 +132,11 @@ func _draw() -> void:
 		if room_id == hovered_room and show_room_fills:
 			_draw_ghost_preview(graph, room_id)
 			_draw_room_egg_tooltip(room_id)
+			_draw_room_key_tooltip(room_id)
 		if room_id == _shake_room_id:
 			_draw_invalid_shake(rect, _time - _shake_start)
+	if show_room_fills:
+		_draw_lock_edge_tooltip()
 	if validation_routes_visible and show_room_fills:
 		_draw_validation_routes(graph)
 
@@ -513,6 +523,49 @@ func room_tooltip(room_id: int) -> String:
 	return "FRAGILE DEFENDER\nNO REFUND\nDESTROYED = NO HATCH"
 
 
+## BUILD hover copy for a placed Key Room or a room under the staged lock card.
+## It mirrors the Buy Egg warning: the player sees the consequence right where
+## the key sits or would land.
+func key_room_tooltip(room_id: int) -> String:
+	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
+		return ""
+	if GameState.graph.is_key_room(room_id):
+		return "KEY ROOM\nFREE MARKER · NO SLOT"
+	if armed_lock_edge == DungeonGraph.INVALID_EDGE or GameState.build == null:
+		return ""
+	var error: String = GameState.build.can_buy_lock(
+		armed_lock_edge.x, armed_lock_edge.y, room_id
+	)
+	if not error.is_empty():
+		return ""
+	return "PLACE KEY HERE\nFREE MARKER · NO SLOT"
+
+
+## BUILD hover copy for both halves of the LOCK + KEY flow and for the placed
+## door. An armed card gets PLACE LOCK on a built corridor; after staging, the
+## eligible room gets PLACE KEY HERE via key_room_tooltip(). Once bought, the
+## padlock adds the wizard-pick/backtrack consequence.
+func lock_edge_tooltip() -> String:
+	if (
+		GameState.phase != GameState.Phase.BUILD
+		or GameState.graph == null
+		or hovered_edge == DungeonGraph.INVALID_EDGE
+	):
+		return ""
+	if (
+		lock_selected
+		and not GameState.graph.has_lock()
+		and GameState.graph.has_corridor(hovered_edge.x, hovered_edge.y)
+	):
+		if armed_lock_edge == hovered_edge:
+			return "LOCK STAGED\nNOW PLACE THE KEY"
+		if armed_lock_edge == DungeonGraph.INVALID_EDGE:
+			return "PLACE LOCK HERE\nCLICK TO STAGE THE KEY"
+	if GameState.graph.is_lock_edge(hovered_edge.x, hovered_edge.y):
+		return "LOCKED DOOR\nWIZARDS MAY PICK · OTHERS USE KEY"
+	return ""
+
+
 ## One shared anchor keeps the monster ghost and UnitView's PLACE HERE popup on
 ## the same token slot, including the small offset for an occupied room.
 static func ghost_anchor(graph: DungeonGraph, room: RoomState) -> Vector2:
@@ -563,7 +616,26 @@ func _draw_ghost_preview(graph: DungeonGraph, room_id: int) -> void:
 
 
 func room_tooltip_rect(room_id: int) -> Rect2:
-	if room_tooltip(room_id).is_empty():
+	return _tooltip_rect(room_id, room_tooltip(room_id))
+
+
+func key_room_tooltip_rect(room_id: int) -> Rect2:
+	return _tooltip_rect(room_id, key_room_tooltip(room_id))
+
+
+func lock_edge_tooltip_rect() -> Rect2:
+	var text: String = lock_edge_tooltip()
+	if text.is_empty() or GameState.graph == null:
+		return Rect2()
+	var gap: Rect2 = GameState.graph.edge_rect_px(hovered_edge.x, hovered_edge.y)
+	if gap.size == Vector2.ZERO:
+		return Rect2()
+	var size := Vector2(maxf(gap.size.x, 150.0), EGG_TOOLTIP_HEIGHT)
+	return Rect2(gap.get_center() - size * 0.5, size)
+
+
+func _tooltip_rect(room_id: int, text: String) -> Rect2:
+	if text.is_empty():
 		return Rect2()
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
@@ -584,11 +656,23 @@ func room_tooltip_rect(room_id: int) -> Rect2:
 
 
 func _draw_room_egg_tooltip(room_id: int) -> void:
-	var text: String = room_tooltip(room_id)
-	if text.is_empty():
-		return
-	var box: Rect2 = room_tooltip_rect(room_id)
-	if box.size == Vector2.ZERO:
+	_draw_room_tooltip(room_id, room_tooltip(room_id))
+
+
+func _draw_room_key_tooltip(room_id: int) -> void:
+	_draw_room_tooltip(room_id, key_room_tooltip(room_id))
+
+
+func _draw_lock_edge_tooltip() -> void:
+	_draw_tooltip_box(lock_edge_tooltip_rect(), lock_edge_tooltip())
+
+
+func _draw_room_tooltip(room_id: int, text: String) -> void:
+	_draw_tooltip_box(_tooltip_rect(room_id, text), text)
+
+
+func _draw_tooltip_box(box: Rect2, text: String) -> void:
+	if text.is_empty() or box.size == Vector2.ZERO:
 		return
 	draw_rect(box, EGG_TOOLTIP_FILL, true)
 	draw_rect(box, EGG_TOOLTIP_EDGE, false, 1.0)

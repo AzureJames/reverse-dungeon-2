@@ -42,7 +42,7 @@ and exits non-zero if any fail. No manual test list to keep in sync.
 
 New scene tests start with `extends TestBase` and `var ctx = await boot_dungeon()`
 (`tests/support/test_base.gd`) instead of copying the old bootstrap boilerplate.
-See `tests/test_reserve_pop_scene.gd` for the pattern.
+See `tests/test_build_contract.gd` for the pattern.
 
 ## Validate data tables
 
