@@ -217,9 +217,24 @@ func _run() -> void:
 	_check(unit_view.monster_at_position(token) == monster, "the token is hit-testable")
 	_check(not unit_view.has_sell_button(), "no sell button shows before hover")
 
+	controller._set_status("normal feed")
 	controller._update_hover_at(token)
 	_check(unit_view.has_sell_button(), "hovering the token arms the sell button")
 	_check(unit_view.active_sell_monster_id() == monster_id, "the hovered monster owns it")
+	var reload_text: String = String.num(monster.attack_interval_s, 1).trim_suffix(".0")
+	var expected_stats: String = "%s: ATK %d HP %d Reload %ss Value %dg Item: none" % [
+		monster.display_name, monster.attack, monster.max_hp, reload_text, monster.cost
+	]
+	_check(
+		hud.status_label.text == expected_stats,
+		"hovering a monster shows its live stats in the bottom-left console"
+	)
+	controller._update_hover_at(Vector2(-100.0, -100.0))
+	_check(
+		hud.status_label.text == "normal feed",
+		"leaving the monster restores the normal console line"
+	)
+	controller._update_hover_at(token)
 	var monster_refund: int = unit_view.sell_refund(monster_id)
 	_check(
 		_half_refund(monster_refund, skeleton_price),
@@ -244,6 +259,10 @@ func _run() -> void:
 	_check(unit_view.sell_button_at_position(button_center) == monster_id, "the button is clicked")
 	controller._handle_click_at(button_center)
 	_check(room.monsters.is_empty(), "clicking the button removes the monster")
+	_check(
+		hud.status_label.text == "Monster sold — +%dg refunded (50%%)." % monster_refund,
+		"selling the hovered monster clears its stale console stat line"
+	)
 	_check(
 		state.run.gold == gold_before_monster - skeleton_price + monster_refund,
 		"the hoard gains the quoted monster refund"
@@ -281,7 +300,17 @@ func _run() -> void:
 	var gold_after_item: int = state.run.gold
 	_check(gold_after_item == gold_before_item - item_price, "equipping spends the item price")
 	var equipped_refund: int = unit_view.sell_refund(equipped_id)
+	var equipped_reload: String = String.num(equipped.attack_interval_s, 1).trim_suffix(".0")
+	var item_def = data.get_item_def(equipped.item_id)
+	var boosted_stats: String = "%s: ATK %d HP %d Reload %ss Value %dg Item: %s" % [
+		equipped.display_name, equipped.attack, equipped.max_hp, equipped_reload,
+		equipped.cost, item_def.display_name
+	]
 	controller._update_hover_at(unit_view.monster_position(equipped_id))
+	_check(
+		hud.status_label.text == boosted_stats,
+		"the hover line reports item-boosted stats and the equipped item"
+	)
 	controller._handle_click_at(unit_view.monster_position(equipped_id))
 	var equipped_button: Vector2 = unit_view.sell_button_rect(equipped_id).get_center()
 	controller._update_hover_at(equipped_button)

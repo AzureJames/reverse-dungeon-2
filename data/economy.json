@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "start_gold": 95,
+  "start_gold": 120,
   "costs": {
 	"corridor": 15,
 	"lock_and_key": 60,

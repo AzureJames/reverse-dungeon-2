@@ -16,7 +16,7 @@ const SETTERS: Array[String] = [
 	"set_selected_lock", "select_tab",
 	"set_soul_layer_open", "open_soul_layer", "close_soul_layer",
 	"toggle_soul_layer", "is_soul_layer_open",
-	"set_hoard", "set_souls", "set_phase", "set_status", "set_help",
+	"set_hoard", "set_souls", "set_phase", "set_status", "set_hover_status", "set_help",
 	"show_results", "set_results_confirmed", "show_tutorial", "dismiss_tutorial",
 	"is_tutorial_visible", "pulse_hoard", "pulse_egg_status",
 	"hoard_screen_position", "reserve_card_screen_position",
@@ -91,7 +91,19 @@ func _run() -> void:
 	_check(lock_detail.visible, "hovering the lock card expands its placement warning")
 	lock_card.mouse_exited.emit()
 	_check(not lock_detail.visible, "leaving the lock card collapses the warning")
-	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover).")
+
+	hud.call("set_status", "normal feed")
+	hud.call("set_hover_status", "hovered monster stats")
+	_check(
+		hud.status_label.text == "hovered monster stats",
+		"a monster hover overrides the bottom-left console"
+	)
+	hud.call("set_hover_status", "")
+	_check(
+		hud.status_label.text == "normal feed",
+		"leaving the monster restores the normal console feed"
+	)
+	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover, console hover).")
 
 
 func _check_selection(

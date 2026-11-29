@@ -468,6 +468,10 @@ func _sell_monster(monster_id: int) -> void:
 		clear_placed_monster_selection()
 	unit_view.set_pinned_monster(-1)
 	unit_view.set_hovered_monster(-1)
+	# The pointer can still be over the now-gone sell button, so no hover event
+	# will clear the console stat line for us.
+	if hud != null:
+		hud.set_hover_status("")
 	if not GameState.build.sell_monster(monster_id):
 		_set_status(GameState.build.last_error)
 		_refresh()
@@ -1289,6 +1293,16 @@ func _update_hover_at(mouse: Vector2) -> void:
 	unit_view.set_hovered_monster(hovered_monster)
 	unit_view.set_hovered_trap(hovered_trap)
 	unit_view.set_hovered_corridor(corridor_edge)
+	# The bottom-left console mirrors a hovered monster's live stats; moving off
+	# the token hands the strip back to its last normal status message.
+	var stat_monster: MonsterState = (
+		unit_view.monster_by_id(hovered_monster) if hovered_monster > 0 else null
+	)
+	if hud != null:
+		if stat_monster == null or GameState.phase != GameState.Phase.BUILD:
+			hud.set_hover_status("")
+		else:
+			hud.set_hover_status(_monster_hover_text(stat_monster))
 	# Runs after the hovered monster is known so the EQUIP hint can target it.
 	_update_build_ghost()
 
@@ -1408,6 +1422,25 @@ func _show_tutorial(key: String) -> void:
 func _room_name(room_id: int) -> String:
 	var room: RoomState = GameState.graph.get_room(room_id) if GameState.graph != null else null
 	return "that room" if room == null else room.display_name()
+
+
+## Bottom-left console line for a hovered placed monster. Reload is the current
+## attack interval, Value is the roster gold value, and Item is the equipped
+## item's display name (or "none"). Live stats include equipped-item boosts.
+func _monster_hover_text(monster: MonsterState) -> String:
+	var reload: String = String.num(monster.attack_interval_s, 1).trim_suffix(".0")
+	var item_name: String = "none"
+	if not monster.item_id.is_empty():
+		var item_def: ItemDef = DataDB.get_item_def(monster.item_id)
+		item_name = item_def.display_name if item_def != null else monster.item_id
+	return "%s: ATK %s HP %s Reload %ss Value %sg Item: %s" % [
+		monster.display_name,
+		String.num(float(monster.attack), 1).trim_suffix(".0"),
+		String.num(float(monster.max_hp), 1).trim_suffix(".0"),
+		reload,
+		monster.cost,
+		item_name,
+	]
 
 
 func _summary_text(summary: Dictionary) -> String:

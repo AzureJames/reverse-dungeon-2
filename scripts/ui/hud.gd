@@ -254,6 +254,10 @@ var hoard_panel: Panel
 var hoard_style: StyleBoxFlat
 var souls_label: Label
 var status_label: Label
+## The status strip shows the normal feed unless a live monster hover supplies a
+## stat line; leaving the token restores the last regular status message.
+var _base_status_text: String = ""
+var _hover_status_text: String = ""
 var help_label: Label
 var tutorial_panel: Panel
 var tutorial_title: Label
@@ -636,6 +640,7 @@ func _finish_seed_copy_flash() -> void:
 func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	if phase_label == null or _phase_panel == null:
 		return
+	set_hover_status("")
 	_level = maxi(level, 1)
 	var text: String = "BUILD"
 	var color: Color = PHASE_BUILD
@@ -729,8 +734,19 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 
 
 func set_status(text: String) -> void:
-	if status_label != null:
+	_base_status_text = text
+	if status_label != null and _hover_status_text.is_empty():
 		status_label.text = text
+
+
+## Presentation-only override for the bottom-left console. An empty line hands
+## the strip back to the last normal status message.
+func set_hover_status(text: String) -> void:
+	if text == _hover_status_text:
+		return
+	_hover_status_text = text
+	if status_label != null:
+		status_label.text = text if not text.is_empty() else _base_status_text
 
 
 func set_help(text: String) -> void:
@@ -1468,7 +1484,7 @@ func _build_status_strip() -> void:
 	panel.add_child(accent)
 
 	status_label = _make_label(
-		panel, "", Vector2(16.0, 4.0), Vector2(430.0, 42.0), 14, TEXT, _get_body_font()
+		panel, "", Vector2(16.0, 4.0), Vector2(430.0, 42.0), 16, TEXT, _get_body_font()
 	)
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

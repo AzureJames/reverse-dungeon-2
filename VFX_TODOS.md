@@ -26,6 +26,11 @@ rest are queued.
   glyphs at **2× oversampling**, so that copy stays readable at the existing
   layout sizes. Hidden metadata labels remain exempt. Pure presentation: no
   MSDF, no layout, economy, or sim changes.
+- [x] **Status console hover stats** — the bottom-left status strip uses **16px**
+  copy in the same rect; hovering a placed monster in BUILD temporarily shows
+  `Name: ATK n HP n Reload ns Value ng Item: name` with live item-boosted stats.
+  `HUD.set_hover_status()` restores the last normal status on hover exit, and no
+  build, economy, or sim rule reads the line.
 
 ## Highest impact / low risk
 

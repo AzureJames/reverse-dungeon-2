@@ -59,8 +59,14 @@ table/key if a JSON file is wrong. Useful before a test run after editing `data/
 & $env:GODOT --headless --path . --script res://scripts/tools/balance_harness.gd -- --seeds=3 --strategy=all --out=build/report.json
 ```
 
-Args after Godot's `--` separator; defaults are `--seeds=20 --strategy=balanced`.
-Strategies are `balanced`, `monsters`, `traps`, `all`.
+Args after Godot's `--` separator; defaults are `--seeds=20 --strategy=balanced
+--ult=none`. Strategies are `balanced`, `monsters`, `traps`, `half`, `items`,
+`expensive_items`, `all` (`half` alternates trap and monster rooms; `items`
+gives each monster the cheapest affordable item; `expensive_items` tries the
+priciest affordable item first). `--ult=good` is a harness-only estimate that
+fires one scripted GOOD circle + GOOD bar tap per ready room while combat
+freezes for the minigame. The harness keeps 65g back from corridor buys so each
+policy can field defenders.
 
 ## Where things live
 

@@ -39,6 +39,7 @@ func _test_parse_options() -> void:
 	_check(int(options.get("seeds", 0)) == 3, "--seeds sets the seed count")
 	_check(str(options.get("strategy", "")) == "all", "--strategy sets the policy")
 	_check(str(options.get("out", "")) == "build/report.json", "--out sets the JSON path")
+	_check(str(options.get("ult", "")) == "none", "ULT estimate mode defaults to none")
 
 	var separate := PackedStringArray()
 	separate.append("--seeds")
@@ -48,6 +49,24 @@ func _test_parse_options() -> void:
 	var separate_parsed: Dictionary = Harness.parse_options(separate)
 	_check(bool(separate_parsed.get("ok", false)), "separate option values parse")
 	_check(int(separate_parsed["options"].get("seeds", 0)) == 7, "--seeds N sets the count")
+	for policy in ["traps", "monsters", "half", "items", "expensive_items"]:
+		var policy_parsed: Dictionary = Harness.parse_options(
+			PackedStringArray(["--strategy=" + str(policy)])
+		)
+		_check(
+			bool(policy_parsed.get("ok", false))
+				and str(policy_parsed["options"].get("strategy", "")) == str(policy),
+			"--strategy=%s is accepted" % str(policy)
+		)
+
+	var good_ult: Dictionary = Harness.parse_options(PackedStringArray(["--ult=good"]))
+	_check(bool(good_ult.get("ok", false)), "--ult=good is accepted")
+	_check(
+		str(good_ult["options"].get("ult", "")) == "good",
+		"--ult sets the estimate mode"
+	)
+	var bad_ult: Dictionary = Harness.parse_options(PackedStringArray(["--ult=perfect"]))
+	_check(not bool(bad_ult.get("ok", true)), "an unknown ULT mode is rejected")
 
 	var help: Dictionary = Harness.parse_options(PackedStringArray(["--help"]))
 	_check(bool(help.get("ok", false)) and bool(help.get("help", false)), "--help is accepted")
@@ -59,7 +78,15 @@ func _test_parse_options() -> void:
 
 func _test_strategies() -> void:
 	_check(Harness.effective_strategies("all") == Harness.STRATEGIES, "all expands to every policy")
-	_check(Harness.effective_strategies("monsters") == ["monsters"], "one policy stays singular")
+	for policy in ["traps", "monsters", "half", "items", "expensive_items"]:
+		_check(
+			Harness.effective_strategies(str(policy)) == [str(policy)],
+			"--strategy=%s stays singular" % str(policy)
+		)
+		_check(
+			Harness.STRATEGIES.has(str(policy)),
+			"all includes the %s policy" % str(policy)
+		)
 	_check(Harness.effective_strategies("nope").is_empty(), "unknown policies expand to nothing")
 
 
@@ -86,6 +113,7 @@ func _test_summary() -> void:
 	_check(int(balanced["runs"]) == 2, "the level bucket counts both balanced rows")
 	_check(is_equal_approx(float(balanced["theft_avg"]), 10.5), "theft averages across rows")
 	_check(is_equal_approx(float(balanced["breach_rate"]), 0.5), "breach is a reported rate")
+	_check(balanced.has("ultimates_avg"), "ULT counts survive aggregation")
 	_check(int(balanced["wins"]) == 0, "breach rows are not wins")
 	var traps: Dictionary = summary["by_level"]["traps|1"]
 	_check(int(traps["wins"]) == 1, "win flags survive aggregation")

@@ -558,6 +558,15 @@ func monster_at_position(position: Vector2) -> MonsterState:
 	return best
 
 
+## Presentation lookup for a hovered/pinned id, including when the pointer has
+## moved onto the forged SELL button above the token.
+func monster_by_id(monster_id: int) -> MonsterState:
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
+		return null
+	return info["slot"] as MonsterState
+
+
 ## The built corridor whose wall gap contains [param position], or
 ## [constant DungeonGraph.INVALID_EDGE]. Bare gaps are purchase targets, not
 ## sale targets, so they are ignored here.

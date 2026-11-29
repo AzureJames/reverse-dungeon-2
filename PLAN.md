@@ -1032,11 +1032,22 @@ identity in the game is the dungeon.
 - **Determinism:** separate seeded RNG streams per system (`spawn`, `detect`,
   `loot`, `crit`) so tuning one system never invalidates unrelated replays.
 - **Balance harness (first pass shipped):** a headless CLI sim (`scripts/tools/
-  balance_harness.gd`) runs N seeds × fixed `balanced` / `monsters` / `traps`
-  build policies (`all` runs the three) through the real raid loop and prints
-  per-level win/breach/theft/bounty/gold rows plus a JSON report. Breach is a
-  reported metric only (the loss stays disabled), no ultimate taps are sent,
-  and invariant failures exit non-zero; the §16.2 acceptance tests run here.
+  balance_harness.gd`) runs N seeds × fixed `balanced` / `monsters` / `traps` /
+  `half` / `items` / `expensive_items` build policies (`all` runs the six)
+  through the real raid loop and prints per-level win/breach/theft/bounty/gold/
+  ULT rows plus a JSON report. `traps` and `monsters` are pure-stock runs,
+  `half` alternates trap and monster rooms, `items` fills monsters then equips
+  the cheapest affordable item on each holder (one per monster), and
+  `expensive_items` uses the same build but tries the **priciest** affordable
+  item first (falling back down the price ladder when gold is short). Corridor
+  buys stop once only **65g** remains, reserving enough Hoard to field two cheap
+  defenders; otherwise every policy is an identical level-1 wipe. Breach is a
+  reported metric only (the loss stays disabled), no ULT taps are sent by
+  default, and invariant failures exit non-zero; the §16.2 acceptance tests run
+  here. `--ult=good` is a flagged harness-only estimate: every ready room gets
+  one scripted **GOOD** circle (steady ×1.5) + **GOOD** bar (×1.15) tap with the
+  raid frozen for the minigame, exactly as the UI does; it does not change the
+  shipped ULT rules or input handling.
 - **Persistence (shipped scope):** no disk save — Souls and vault unlocks are
   session-only and carry across R / **NEW RUN**, then reset on app restart.
   Versioned seed cards (`seed + module flags + outcome`) remain the shareable
@@ -1841,7 +1852,7 @@ architecture:
   equip_hint: "BUILD-only forged EQUIP button beside a hovered placed monster while an item card is armed; exact-token target, greyed when BuildSystem.can_buy_item refuses; click runs the normal buy + equip path; no item card or other stock pick leaves it live"
   egg_ux: "Buy Egg hover expands the fragile/incubation/no-refund warning under the button; tooltips and BUILD room hover repeat it"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
-  balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|all -> per-level win/breach/theft/gold rows + JSON; breach reported only, no ultimate taps"
+  balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|half|items|expensive_items|all -> per-level win/breach/theft/gold/ULT rows + JSON; corridor buys reserve 65g for defenders, half alternates trap/monster rooms, items equips cheapest affordable item per monster, expensive_items tries priciest affordable first; breach reported only; --ult=good is a flagged harness-only GOOD circle+bar estimate, default no ULT taps"
   persistence: "no disk save shipped; session-only Souls/vault carry across new runs; seed cards (seed + module flags + outcome)"
   hero_budget_cap: 12
   tick_rate_hz: 30

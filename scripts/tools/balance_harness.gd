@@ -4,14 +4,31 @@ extends SceneTree
 ## through the real GameState/RaidSim loop and prints per-level gold, theft,
 ## breach, and outcome rows. Breach is reported only: the loss rule is disabled.
 ##
+## Policies: `traps` = traps only, `monsters` = monsters only, `half` = alternating
+## trap/monster rooms, `items` = monsters with the cheapest affordable item each,
+## `expensive_items` = monsters with the priciest affordable item each,
+## `balanced` = the existing mixed default, `all` = every policy. Corridor buys
+## keep CONTENT_RESERVE so each policy can actually field defenders.
+##
+## `--ult=good` is an estimate mode: every ready room gets one scripted GOOD
+## circle (steady x1.5) + GOOD bar (x1.15) tap while combat is frozen, as the UI
+## does. It is harness-only; the default `none` runs no ULT inputs.
+##
 ## godot --headless --path . --script res://scripts/tools/balance_harness.gd -- \
-##   --seeds=200 --strategy=balanced --out=build/report.json
+##   --seeds=200 --strategy=expensive_items --ult=good --out=build/report.json
 
 const DEFAULT_SEEDS: int = 20
 const MAX_SEEDS: int = 10000
 const TICK_CAP: int = 6000
-const STRATEGIES: Array[String] = ["balanced", "monsters", "traps"]
+## Leave enough of the starting Hoard for two cheap defenders. Buying all six
+## corridors up front made every policy an identical level-1 hoard_empty wipe.
+const CONTENT_RESERVE: int = 65
+const STRATEGIES: Array[String] = [
+	"balanced", "monsters", "traps", "half", "items", "expensive_items"
+]
 const ALL_STRATEGY: String = "all"
+const ULT_NONE: String = "none"
+const ULT_GOOD: String = "good"
 
 ## Fixed corridor buy order: unlocks the six non-starting rooms in two columns.
 const CORRIDOR_ORDER: Array[Vector2i] = [
@@ -53,9 +70,12 @@ func _run() -> void:
 		_finish(options, run_reports, level_rows, violations)
 		return
 	var strategies: Array[String] = effective_strategies(str(options["strategy"]))
+	var ult_mode: String = str(options["ult"])
 	for strategy in strategies:
 		for seed_value in range(1, int(options["seeds"]) + 1):
-			var result: Dictionary = _simulate_run(data, state, seed_value, strategy)
+			var result: Dictionary = _simulate_run(
+				data, state, seed_value, strategy, ult_mode
+			)
 			run_reports.append(result["run"])
 			level_rows.append_array(result["rows"])
 			violations.append_array(result["violations"])
@@ -63,7 +83,9 @@ func _run() -> void:
 
 
 static func parse_options(args: PackedStringArray) -> Dictionary:
-	var options: Dictionary = {"seeds": DEFAULT_SEEDS, "strategy": "balanced", "out": ""}
+	var options: Dictionary = {
+		"seeds": DEFAULT_SEEDS, "strategy": "balanced", "ult": ULT_NONE, "out": ""
+	}
 	var index: int = 0
 	while index < args.size():
 		var arg: String = str(args[index])
@@ -147,7 +169,13 @@ static func write_report(path: String, report: Dictionary) -> String:
 	return ""
 
 
-func _simulate_run(data: Node, state: Node, seed_value: int, strategy: String) -> Dictionary:
+func _simulate_run(
+	data: Node,
+	state: Node,
+	seed_value: int,
+	strategy: String,
+	ult_mode: String
+) -> Dictionary:
 	state.soul_vault = SoulVault.new(data.get_soul_unlocks())
 	state.new_run(seed_value)
 	state.run.souls = 0
@@ -164,11 +192,13 @@ func _simulate_run(data: Node, state: Node, seed_value: int, strategy: String) -
 			break
 		if state.phase != state.Phase.RAID:
 			_add_violation(run_violations, seed_value, level, strategy, "start_raid did not enter RAID.")
-		var timecode: Dictionary = _step_raid(state)
+		var timecode: Dictionary = _step_raid(state, ult_mode)
 		if bool(timecode["timed_out"]):
 			_add_violation(run_violations, seed_value, level, strategy, "Raid exceeded %d ticks." % TICK_CAP)
 			outcome = "timeout"
-		rows.append(_raid_row(state, strategy, seed_value, level, gold_start, timecode))
+		rows.append(
+			_raid_row(state, strategy, seed_value, level, gold_start, timecode, ult_mode)
+		)
 		if state.run.gold < 0:
 			_add_violation(run_violations, seed_value, level, strategy, "The Hoard went negative.")
 		if state.phase == state.Phase.RUN_END:
@@ -213,13 +243,19 @@ func _build_phase(
 	violations: Array
 ) -> void:
 	state.build.last_error = ""
-	_buy_corridors(state)
+	_buy_corridors(data, state)
 	_deploy_reserve(state)
 	match strategy:
 		"monsters":
 			_fill_monsters(data, state)
 		"traps":
 			_fill_traps(data, state)
+		"half":
+			_fill_half(data, state)
+		"items":
+			_fill_items(data, state)
+		"expensive_items":
+			_fill_expensive_items(data, state)
 		_:
 			_fill_balanced(data, state)
 	var board_errors: PackedStringArray = RoomValidator.board_errors(state.graph)
@@ -229,10 +265,13 @@ func _build_phase(
 		_add_violation(violations, seed_value, level, strategy, "The Hoard went negative during BUILD.")
 
 
-func _buy_corridors(state: Node) -> void:
+func _buy_corridors(data: Node, state: Node) -> void:
+	var corridor_cost: int = data.get_cost("corridor")
 	for edge in CORRIDOR_ORDER:
 		if state.graph.has_corridor(edge.x, edge.y):
 			continue
+		if state.run.gold - corridor_cost < CONTENT_RESERVE:
+			break
 		state.build.buy_corridor(edge.x, edge.y)
 
 
@@ -277,6 +316,65 @@ func _fill_balanced(data: Node, state: Node) -> void:
 			continue
 		if room.is_content_empty():
 			_try_place_trap(data, state, room_id)
+
+
+## Alternating-room policy: even eligible rooms are monster rooms (filled to the
+## normal cap), odd eligible rooms get one trap. A refused purchase leaves that
+## room empty rather than silently switching roles.
+func _fill_half(data: Node, state: Node) -> void:
+	var trap_turn: bool = false
+	for room_id in ROOM_ORDER:
+		var room: RoomState = state.graph.get_room(room_id)
+		if not _can_hold_monsters(room) or not room.is_content_empty():
+			continue
+		if trap_turn:
+			_try_place_trap(data, state, room_id)
+		else:
+			while room.content_slot_count() < RoomValidator.MONSTER_CAP:
+				if not _try_place_monster(data, state, room_id):
+					break
+		trap_turn = not trap_turn
+
+
+## Monsters-plus-items policy: fill monster rooms as the monsters policy does,
+## then equip the cheapest affordable item on each unarmed holder. Item copies
+## persist on their monster across raids, so later levels build on earlier buys.
+func _fill_items(data: Node, state: Node) -> void:
+	_fill_item_build(data, state, false)
+
+
+## Same build, but try the priciest affordable item first. When gold cannot
+## cover a master copy it falls back down the price ladder, so this is "expensive
+## items when affordable" rather than "master items only".
+func _fill_expensive_items(data: Node, state: Node) -> void:
+	_fill_item_build(data, state, true)
+
+
+func _fill_item_build(data: Node, state: Node, expensive: bool) -> void:
+	var item_defs: Dictionary = data.get_item_defs()
+	for room_id in ROOM_ORDER:
+		var room: RoomState = state.graph.get_room(room_id)
+		if not _can_hold_monsters(room):
+			continue
+		while room.content_slot_count() < RoomValidator.MONSTER_CAP:
+			if not _try_place_monster(data, state, room_id):
+				break
+			_try_equip_item(state, room, item_defs, expensive)
+
+
+func _try_equip_item(
+	state: Node, room: RoomState, item_defs: Dictionary, expensive: bool = false
+) -> bool:
+	for monster in room.monsters:
+		if monster == null or not monster.item_id.is_empty():
+			continue
+		for item_id in _sorted_item_ids(item_defs, expensive):
+			var def: ItemDef = item_defs[item_id] as ItemDef
+			if def == null or def.price > state.run.gold:
+				continue
+			if state.build.buy_item(monster.instance_id, str(item_id)):
+				return true
+	return false
 
 
 func _can_hold_monsters(room: RoomState) -> bool:
@@ -329,12 +427,95 @@ func _sorted_trap_ids(data: Node, defs: Dictionary) -> Array:
 	return ids
 
 
-func _step_raid(state: Node) -> Dictionary:
+func _sorted_item_ids(defs: Dictionary, expensive: bool = false) -> Array:
+	var ids: Array = defs.keys()
+	ids.sort_custom(func(a, b):
+		var first: ItemDef = defs[a] as ItemDef
+		var second: ItemDef = defs[b] as ItemDef
+		if first.price != second.price:
+			return first.price > second.price if expensive else first.price < second.price
+		return str(a) < str(b)
+	)
+	return ids
+
+
+func _step_raid(state: Node, ult_mode: String) -> Dictionary:
 	var ticks: int = 0
 	while not state.raid.is_finished() and ticks < TICK_CAP:
+		if ult_mode == ULT_GOOD:
+			var ult_ticks: int = _drive_good_ult(state, TICK_CAP - ticks)
+			if ult_ticks >= 0:
+				ticks += ult_ticks
+				continue
+		if state.raid.is_finished():
+			break
 		state.raid.step()
 		ticks += 1
 	return {"ticks": ticks, "timed_out": not state.raid.is_finished()}
+
+
+## Harness-only estimate: fire one scripted GOOD circle + GOOD bar tap for the
+## earliest ready room, stepping only the ULT clock (combat stays frozen just as
+## it does while the real timing minigame owns the screen). Returns -1 when no
+## ready/active ULT exists; otherwise the number of ULT-only ticks consumed.
+func _drive_good_ult(state: Node, budget: int) -> int:
+	var raid: RaidSim = state.raid
+	var ult: RhythmUltimate = raid.ultimate
+	if ult == null:
+		return -1
+	if not raid.is_ultimate_active():
+		var room_id: int = ult.ready_room()
+		if room_id < 0 or not raid.activate_ultimate(room_id):
+			return -1
+	var active_room: int = ult.active_room()
+	if active_room < 0:
+		return -1
+	var consumed: int = 0
+	while raid.is_ultimate_active() and consumed < budget:
+		var info: Dictionary = ult.room_info(active_room)
+		var ult_state: int = int(info.get("state", -1))
+		if ult_state == RhythmUltimate.RoomState.CIRCLE:
+			if (
+				not ult.is_circle_leading(raid.tick)
+				and raid.tick >= _good_circle_tick(info)
+			):
+				raid.tap_ultimate()
+				continue
+		elif ult_state == RhythmUltimate.RoomState.METER:
+			if raid.tick >= _good_bar_tick(info):
+				raid.tap_ultimate()
+				continue
+		raid.step_ultimate_only()
+		consumed += 1
+	return consumed
+
+
+## Target 60% circle fill: inside the GOOD/steady band (0.5-0.75), never the
+## 100% late timeout. Derived from the same data the view draws.
+func _good_circle_tick(info: Dictionary) -> int:
+	var circle_ticks: int = maxi(
+		1, int(info.get("circle_ticks", RhythmUltimate.CIRCLE_MIN_TICKS))
+	)
+	var fill_ticks: int = maxi(1, roundi(float(circle_ticks) * 0.6))
+	return (
+		int(info.get("meter_tick", 0))
+		+ RhythmUltimate.CIRCLE_LEAD_TICKS
+		+ fill_ticks
+	)
+
+
+## One tick outside the perfect window but still inside GOOD, so the estimate
+## never accidentally records a perfect.
+func _good_bar_tick(info: Dictionary) -> int:
+	var perfect_half: int = maxi(1, int(info.get("perfect_half", 1)))
+	var good_half: int = maxi(1, int(info.get("good_half", 1)))
+	var offset: int = mini(good_half, perfect_half + 1)
+	return (
+		int(info.get("meter_tick", 0))
+		+ RhythmUltimate.PREVIEW_TICKS
+		+ RhythmUltimate.METER_CENTER_TICKS
+		+ offset
+	)
 
 
 func _raid_row(
@@ -343,7 +524,8 @@ func _raid_row(
 	seed_value: int,
 	level: int,
 	gold_start: int,
-	timecode: Dictionary
+	timecode: Dictionary,
+	ult_mode: String
 ) -> Dictionary:
 	var summary: Dictionary = state.last_raid_summary
 	if summary.is_empty():
@@ -364,6 +546,10 @@ func _raid_row(
 		"breach": spawned > 0 and escaped * 2 > spawned,
 		"kills": int(summary.get("downed", 0)),
 		"monsters_downed": int(summary.get("monsters_downed", 0)),
+		"ultimates": int(summary.get("ultimates", 0)),
+		"perfects": int(summary.get("perfects", 0)),
+		"ultimate_misses": int(summary.get("ultimate_misses", 0)),
+		"ult_mode": ult_mode,
 		"ticks": int(summary.get("tick", int(timecode["ticks"]))),
 		"timeout": bool(timecode["timed_out"]),
 		"win": win,
@@ -391,7 +577,8 @@ func _finish(
 			"strategy": str(options["strategy"]),
 			"effective_strategies": strategies,
 			"tick_cap": TICK_CAP,
-			"ultimate_inputs": false,
+			"ultimate_mode": str(options["ult"]),
+			"ultimate_inputs": str(options["ult"]) == ULT_GOOD,
 			"breach_loss_enabled": false,
 		},
 		"summary": summary,
@@ -421,6 +608,8 @@ static func _parse_option(args: PackedStringArray, index: int, options: Dictiona
 		options["seeds"] = value
 	elif arg.begins_with("--strategy="):
 		options["strategy"] = arg.trim_prefix("--strategy=")
+	elif arg.begins_with("--ult="):
+		options["ult"] = arg.trim_prefix("--ult=")
 	elif arg.begins_with("--out="):
 		options["out"] = arg.trim_prefix("--out=")
 	elif _takes_separate_value(arg):
@@ -431,13 +620,17 @@ static func _parse_option(args: PackedStringArray, index: int, options: Dictiona
 			options["seeds"] = value
 		elif arg == "--strategy":
 			options["strategy"] = value
+		elif arg == "--ult":
+			options["ult"] = value
 		else:
 			options["out"] = value
 	return ""
 
 
 static func _takes_separate_value(arg: String) -> bool:
-	return arg == "--seeds" or arg == "--strategy" or arg == "--out"
+	return (
+		arg == "--seeds" or arg == "--strategy" or arg == "--ult" or arg == "--out"
+	)
 
 
 static func _validate_options(options: Dictionary) -> String:
@@ -456,8 +649,15 @@ static func _validate_options(options: Dictionary) -> String:
 	options["seeds"] = seeds
 	var strategy: String = str(options["strategy"]).strip_edges().to_lower()
 	if not STRATEGIES.has(strategy) and strategy != ALL_STRATEGY:
-		return "--strategy must be balanced, monsters, traps, or all."
+		return (
+			"--strategy must be balanced, monsters, traps, half, items, "
+			+ "expensive_items, or all."
+		)
 	options["strategy"] = strategy
+	var ult_mode: String = str(options["ult"]).strip_edges().to_lower()
+	if ult_mode != ULT_NONE and ult_mode != ULT_GOOD:
+		return "--ult must be none or good."
+	options["ult"] = ult_mode
 	return ""
 
 
@@ -474,6 +674,9 @@ static func _new_aggregate(strategy: String, level: int) -> Dictionary:
 		"escaped_sum": 0,
 		"kills_sum": 0,
 		"monsters_downed_sum": 0,
+		"ultimates_sum": 0,
+		"perfects_sum": 0,
+		"ultimate_misses_sum": 0,
 		"ticks_sum": 0,
 		"breaches": 0,
 		"wins": 0,
@@ -482,7 +685,7 @@ static func _new_aggregate(strategy: String, level: int) -> Dictionary:
 
 static func _accumulate(bucket: Dictionary, row: Dictionary) -> void:
 	bucket["runs"] = int(bucket["runs"]) + 1
-	for field in ["gold_start", "gold_end", "theft", "bounty", "spawned", "escaped", "kills", "monsters_downed", "ticks"]:
+	for field in ["gold_start", "gold_end", "theft", "bounty", "spawned", "escaped", "kills", "monsters_downed", "ultimates", "perfects", "ultimate_misses", "ticks"]:
 		bucket[field + "_sum"] = int(bucket[field + "_sum"]) + int(row.get(field, 0))
 	if bool(row.get("breach", false)):
 		bucket["breaches"] = int(bucket["breaches"]) + 1
@@ -492,7 +695,7 @@ static func _accumulate(bucket: Dictionary, row: Dictionary) -> void:
 
 static func _finalize_aggregate(bucket: Dictionary) -> void:
 	var runs: int = maxi(1, int(bucket["runs"]))
-	for field in ["gold_start", "gold_end", "theft", "bounty", "spawned", "escaped", "kills", "monsters_downed", "ticks"]:
+	for field in ["gold_start", "gold_end", "theft", "bounty", "spawned", "escaped", "kills", "monsters_downed", "ultimates", "perfects", "ultimate_misses", "ticks"]:
 		bucket[field + "_avg"] = snappedf(float(int(bucket[field + "_sum"])) / float(runs), 0.01)
 		bucket.erase(field + "_sum")
 	bucket["breach_rate"] = snappedf(float(int(bucket["breaches"])) / float(runs), 0.01)
@@ -519,9 +722,9 @@ static func _add_violation(
 
 
 func _print_rows(by_level: Dictionary) -> void:
-	print("%-9s %5s %5s %7s %9s %10s %10s %8s %8s %6s %7s %8s" % [
+	print("%-15s %5s %5s %7s %9s %10s %10s %8s %8s %6s %7s %8s %6s %6s" % [
 		"strategy", "level", "runs", "win%", "breach%", "gold_in", "gold_out",
-		"theft", "bounty", "ticks", "kills", "escaped",
+		"theft", "bounty", "ticks", "kills", "escaped", "ults", "miss",
 	])
 	var keys: Array = by_level.keys()
 	keys.sort_custom(func(a, b):
@@ -533,12 +736,13 @@ func _print_rows(by_level: Dictionary) -> void:
 	)
 	for key in keys:
 		var row: Dictionary = by_level[key]
-		print("%-9s %5d %5d %7.1f%% %8.1f%% %10.1f %10.1f %8.1f %8.1f %6.1f %7.1f %8.1f" % [
+		print("%-15s %5d %5d %7.1f%% %8.1f%% %10.1f %10.1f %8.1f %8.1f %6.1f %7.1f %8.1f %6.1f %6.1f" % [
 			str(row["strategy"]), int(row["level"]), int(row["runs"]),
 			float(row["win_rate"]) * 100.0, float(row["breach_rate"]) * 100.0,
 			float(row["gold_start_avg"]), float(row["gold_end_avg"]),
 			float(row["theft_avg"]), float(row["bounty_avg"]), float(row["ticks_avg"]),
 			float(row["kills_avg"]), float(row["escaped_avg"]),
+			float(row["ultimates_avg"]), float(row["ultimate_misses_avg"]),
 		])
 
 
@@ -562,4 +766,10 @@ func _print_totals(summary: Dictionary) -> void:
 func _print_usage() -> void:
 	print("Balance harness: godot --headless --path . \\")
 	print("  --script res://scripts/tools/balance_harness.gd -- \\")
-	print("  --seeds=%d --strategy=balanced|monsters|traps|all --out=build/report.json" % DEFAULT_SEEDS)
+	print(
+		(
+			"  --seeds=%d "
+			+ "--strategy=balanced|monsters|traps|half|items|expensive_items|all "
+			+ "--ult=none|good --out=build/report.json"
+		) % DEFAULT_SEEDS
+	)

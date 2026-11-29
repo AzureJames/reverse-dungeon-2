@@ -52,7 +52,8 @@ gated rows take Souls on their first click and then arm the normal gold buy, and
 a closed UNLOCKS drawer shows the shareable seed; the row choices, costs, and
 second-click gold-buy interpretation are flagged. M8 adds the
 headless balance harness (`scripts/tools/balance_harness.gd`): N seeds × fixed
-build policies produce per-level win/breach/theft/gold rows and a JSON report.
+build policies produce per-level win/breach/theft/gold/ULT rows and a JSON
+report, with an optional flagged GOOD-ULT estimate.
 M9 adds `scripts/systems/combat_modules.gd`: per-run flags, `data/combat/<id>.json`,
 and one `damage_calc` hook. Only `armor_pierce` ships (flat armor with a 1-damage
 floor plus a pierce keyword); its retuned rows are confirmed and all other modules
@@ -908,17 +909,26 @@ includes the active module flags for harness/replay diagnostics.
 
 ```
 godot --headless --path . --script res://scripts/tools/balance_harness.gd -- \
-  --seeds=200 --strategy=balanced --out=build/report.json
+  --seeds=200 --strategy=balanced --ult=good --out=build/report.json
 ```
 
 `--seeds=N` runs seeds 1..N; `--strategy` is `balanced`, `monsters`, `traps`,
-or `all` (all three). Options must follow Godot's `--` separator. The harness
-buys a fixed corridor order, places cheapest ungated stock under the fixed
-policies, deploys free reserve monsters, and steps each raid at 30 Hz up to
-6000 ticks. It prints per-level win/breach/theft/bounty/gold rows and writes
+`half`, `items`, `expensive_items`, or `all` (all six). `traps` and `monsters`
+are pure-stock runs, `half` alternates trap and monster rooms, `items` fills
+monsters then equips the cheapest affordable item on each holder (one item per
+monster), and `expensive_items` tries the priciest affordable item first
+(falling back down the price ladder when gold is short). `--ult` is `none` by
+default; the flagged `--ult=good` estimate fires one scripted GOOD circle
+(steady ×1.5) + GOOD bar (×1.15) tap per ready room while combat freezes for
+the minigame, without changing shipped ULT rules. Options must follow Godot's
+`--` separator. The harness buys a fixed corridor
+order until only **65g** remains (so every policy can field defenders), places
+cheapest ungated stock under the fixed policies, deploys free
+reserve monsters, and steps each raid at 30 Hz up to
+6000 ticks. It prints per-level win/breach/theft/bounty/gold/ULT rows and writes
 a JSON report with per-run rows, aggregates, and violations. Breach is only a
-reported metric (the loss stays disabled), no ultimate taps are sent, Souls
-unlocks start empty for each run, and invariant failures exit non-zero.
+reported metric (the loss stays disabled), no ultimate taps are sent by default,
+Souls unlocks start empty for each run, and invariant failures exit non-zero.
 
 ---
 
@@ -1001,7 +1011,7 @@ validation, and manual inspection rather than frozen in tests.
 | M6 (shipped) | `tests/test_m6.gd` (lock only on built corridors, entrance-side farthest Key Room, content rules, sale guards, blocked-edge A*, backtrack/reroute, seeded wizard pick, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in Traps tab, corridor gating, signal-backed status feed, re-lock, R reset) |
 | M7 (shipped) | `tests/test_m7.gd` (seeded L6–20 draws, repeat/reroll, fixed boss levels/archetypes, elite determinism) + `tests/test_m7_scene.gd` (fresh vs. explicit seed, L20 escape retry vs. downed-boss win, VICTORY/no store fade, Souls award/carry via state and signals) |
 | Souls spend (shipped) | `tests/test_souls.gd` (vault validation/gating, Souls-only spend, stale-vault refusal) + `tests/test_souls_scene.gd` (drawer seed/outcome card, two-step unlock→gold buy, Buy Egg never gated) |
-| M8 harness (shipped) | `tests/test_balance_harness.gd` (CLI parsing, `all` expansion, report paths, aggregate shape, breach reported only, shared scoring helpers, RESULTS→BUILD advance) |
+| M8 harness (shipped) | `tests/test_balance_harness.gd` (CLI parsing, all six policies including `half`/`items`/`expensive_items`, default `none` vs `--ult=good`, `all` expansion, report paths, aggregate shape/ULT counts, breach reported only, shared scoring helpers, RESULTS→BUILD advance) |
 | M9 modules (shipped) | `tests/test_m9.gd` (module validation without base-table rewrite, default-off/config/per-run flags, one damage hook, chip floor and pierce semantics, optional field attachment) |
 | Refactor contracts (shipped) | `tests/test_refactor_goldens.gd` (seed replay golden for summary/input log/final state) + `tests/test_signal_contract.gd` (EventBus names/arities + relay) + `tests/test_hud_contract.gd` (façade/signals/nodes/selection mirrors) + `tests/test_build_contract.gd` (controller/HUD/ghost selection mirrors) |
 | Build route overlay (shipped) | `tests/test_build_route_overlay.gd` (default-off view-only Hoard/Key guard routes, blocked lock edge, phase-gated labels, no gold/phase/board mutation) |
