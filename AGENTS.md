@@ -288,10 +288,9 @@ living artifact and follow these rules:
   `NS`) until bought, while Buy Egg is never gated.
   The action button reads **START NEXT WAVE** and starts the raid immediately.
   Hovering **Buy Egg** grows that row and expands a warning under the button
-  led by **N DAY(S) TILL HATCH** (one day = one completed raid) and then
-  **FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH**; the tooltip repeats it,
-  and a BUILD hover over an egg-holding room draws the same warning plus
-  matching help copy. The **LOCK + KEY** card likewise expands a hover detail
+  led by **FRAGILE. INCUBATES FOR 1–2 RAIDS.**, then its HP/no-attacks line and
+  **NO REFUND · DESTROYED = NO HATCH**; the tooltip repeats it, and a BUILD hover
+  over an egg-holding room draws the same warning plus matching help copy. The **LOCK + KEY** card likewise expands a hover detail
   with **PLACE LOCK** / **PLACE KEY** steps (free marker, wizard-only pick); an
   armed card hovering a built corridor draws **PLACE LOCK HERE · CLICK TO STAGE
   THE KEY**, a staged key room draws **PLACE KEY HERE · FREE MARKER · NO SLOT**,
@@ -511,10 +510,10 @@ living artifact and follow these rules:
   and incubates **1–2 completed raids**. The Monsters tab's **Buy Egg** row
   buys that monster's egg whenever `run.level >= min_level` (repeatable, never
   Souls-gated); there is no deterministic offer. Hovering **Buy Egg** grows the
-  row and expands a warning led by **N DAY(S) TILL HATCH** followed by the
-  fragile/no-refund/no-hatch copy, and a BUILD hover over an
+  row and expands a warning led by **FRAGILE. INCUBATES FOR 1–2 RAIDS.**, then
+  HP/no-attacks and no-refund/no-hatch copy, and a BUILD hover over an
   egg room repeats it on the board. An egg occupies a monster slot
-  (same ≤4 cap and trap XOR) and is a fragile defender with
+  (same ≤4 cap and trap XOR) and is a fragile incubating defender with
   `max(5, roundi(0.5 × base monster HP))` HP: heroes target it, `RaidSim` routes
   hits through `damage_calc`, and a destroyed egg is erased from `room.eggs`
   immediately with **no refund, hatch, bounty, `kills`, or `monsters_fielded`

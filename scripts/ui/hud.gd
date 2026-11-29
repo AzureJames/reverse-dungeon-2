@@ -13,7 +13,7 @@ extends Control
 ## scrolls the full roster cheapest-first; each row offers Buy Monster and Buy
 ## Egg sub-buttons inline to the right of the title (Dragon Whelp is Buy Egg
 ## only); no numeric hotkey chips are drawn. Hovering Buy Egg expands a short
-## fragile/no-refund/no-hatch warning beneath the row; the count and free reserve
+## fragile/incubation/no-refund/no-hatch warning beneath the row; the count and free reserve
 ## Traps and Items are the other two tabs. Souls-gated stock stays in its normal
 ## Monsters/Traps tab: its first click spends Souls on a permanent session unlock
 ## and its next click arms the ordinary gold purchase. A separate UNLOCKS layer
@@ -289,7 +289,7 @@ var monster_icons: Dictionary = {}
 ## visible label (and the hidden one) into the purple Souls price.
 var monster_price_labels: Dictionary = {}
 ## def_id -> hover-only warning label beneath the Buy Egg button. It expands the
-## row to spell out the fragile/no-refund/no-hatch gamble (§7 PLAN.md).
+## row to spell out the fragile/incubation/no-refund/no-hatch gamble (§7 PLAN.md).
 var monster_egg_details: Dictionary = {}
 ## trap_id / item_id -> Button. Stock cards share the "Name"/"Price"/"Subtitle"
 ## child layout so one style pass can highlight any selection.
@@ -2290,30 +2290,31 @@ func _set_lock_detail_visible(visible: bool) -> void:
 
 
 ## Tooltip copy is shared by the creation and phase-refresh paths so the
-## fragile-defender rule never drifts between them.
+## fragile/incubation warning never drifts between them.
 func _egg_tooltip(egg_def: EggDef, display_name: String) -> String:
 	if egg_def == null:
 		return "No egg row for %s." % display_name
 	var base: String = (
-		"Buy a %s — %dg, %d HP, hatches in %s (level %d+)." % [
+		"Buy a %s — %dg, %d HP, level %d+." % [
 			egg_def.display_name, egg_def.price, egg_def.hatch_hp,
-			egg_def.raids_text(), egg_def.min_level
+			egg_def.min_level
 		]
 	)
-	return base + "\nFRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH"
+	return (
+		base + "\nFRAGILE. INCUBATES FOR %s.\nNO REFUND · DESTROYED = NO HATCH"
+	) % egg_def.raids_text().to_upper()
 
 
-## The hover-expanded label under Buy Egg: it leads with the incubation wait
-## (one "day" is one completed raid, §5), then the three consequences that make
-## an egg a gamble.
+## The hover-expanded label under Buy Egg: it leads with the incubation wait in
+## completed raids (§7), then why an egg is a gamble instead of a normal guard.
 func _egg_detail_text(egg_def: EggDef) -> String:
 	if egg_def == null:
 		return "NO EGG ROW"
-	var days: int = maxi(egg_def.incubation_raids, 1)
-	var day_word: String = "DAY" if days == 1 else "DAYS"
-	return "%d %s TILL HATCH · %d HP\nFRAGILE DEFENDER · NO REFUND\nDESTROYED = NO HATCH" % [
-		days, day_word, egg_def.hatch_hp
-	]
+	return (
+		"FRAGILE. INCUBATES FOR %s.\n"
+		+ "%d HP · NO ATTACKS WHILE INCUBATING\n"
+		+ "NO REFUND · DESTROYED = NO HATCH"
+	) % [egg_def.raids_text().to_upper(), egg_def.hatch_hp]
 
 
 ## Expanding one row grows its panel so the description is laid out instead of

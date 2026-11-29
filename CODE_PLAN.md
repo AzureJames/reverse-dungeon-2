@@ -326,9 +326,8 @@ footer, and the row height stays `MONSTER_ROW_HEIGHT` so it never overlaps the
 next card. Trap/lock/item stock cards reserve the far-right 32px for their own
 CC0 icon, with the price and subtitle yielding width first. All icon maps live
 in `hud.gd` and are presentation-only. Hovering Buy Egg grows the roster row and
-expands a short description beneath the button led by **N DAY(S) TILL HATCH**
-(one day = one completed raid), then
-**FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH**; the tooltip and a BUILD
+expands **FRAGILE. INCUBATES FOR 1–2 RAIDS.**, the egg's HP/no-attacks line, and
+**NO REFUND · DESTROYED = NO HATCH** beneath the button; the tooltip and a BUILD
 hover over an egg-holding room repeat the same warning (drawn by
 `BuildOverlay`, echoed in help). This is copy only — egg rules are unchanged. The incubation line leads;
 a **HATCHED MONSTERS!** header, its reserve list, and a **MONSTERS** divider
@@ -954,7 +953,7 @@ unlocks start empty for each run, and invariant failures exit non-zero.
   sale, new run, or another stock pick; the item card stays armed for repeat
   copies. `BuildSystem.buy_item()` remains the only price/gold/one-item check.
 - `HUD` keeps one hover-only `EggDetail` label per roster row and one shared
-  tooltip builder, so the fragile/no-refund/no-hatch copy cannot drift between
+  tooltip builder, so the fragile/incubation/no-refund copy cannot drift between
   creation and `set_phase()` refreshes. The LOCK + KEY card uses the same pattern
   with `_lock_tooltip()` / `lock_detail_label` and explicit PLACE LOCK / PLACE KEY
   steps. `BuildOverlay.room_tooltip()` and `key_room_tooltip()` drive BUILD room

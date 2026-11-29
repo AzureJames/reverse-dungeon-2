@@ -5,7 +5,7 @@ extends Node2D
 ## only), purchased corridor links, purchasable corridor gaps, and the hovered
 ## room/edge outlines. Reads GameState directly; the controller only requests
 ## redraws and sets [member hovered_room] / [member hovered_edge]. In BUILD, a
-## hovered room holding eggs also gets a short fragile/no-refund/no-hatch tooltip.
+## hovered room holding eggs also gets a short fragile/incubation/no-refund tooltip.
 
 ## All visible board copy follows the shared 12px visible-text floor.
 const UI_TEXT := preload("res://scripts/ui/ui_text.gd")
@@ -512,7 +512,7 @@ func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
 
 
 ## BUILD hover copy for a room holding incubating eggs. It answers the same
-## three questions as the Buy Egg hover label, right where the egg sits.
+## questions as the Buy Egg hover label, right where the egg sits.
 func room_tooltip(room_id: int) -> String:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
@@ -520,7 +520,7 @@ func room_tooltip(room_id: int) -> String:
 	var room: RoomState = graph.get_room(room_id)
 	if room == null or room.eggs.is_empty():
 		return ""
-	return "FRAGILE DEFENDER\nNO REFUND\nDESTROYED = NO HATCH"
+	return "FRAGILE. INCUBATES FOR 1–2 RAIDS.\nNO REFUND\nDESTROYED = NO HATCH"
 
 
 ## BUILD hover copy for a placed Key Room or a room under the staged lock card.

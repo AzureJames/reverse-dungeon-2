@@ -458,7 +458,7 @@ buying**, which is what a capped board otherwise takes away.
 
 ## 7. Eggs
 
-- **Cheap eggs, fragile defenders:** an egg costs **50% of the gold of the monster
+- **Cheap eggs, fragile incubation:** an egg costs **50% of the gold of the monster
   it hatches into** (rounded, 1g floor), but it is a gamble with a real cost:
   - it **occupies a monster slot** in a room (respecting the ≤4 cap) while it
 	incubates — a slot you could fill with a working monster now;
@@ -470,8 +470,7 @@ buying**, which is what a capped board otherwise takes away.
   - it still delivers no monster's attacks or traits while incubating, so a
 	surviving egg becomes useful only when it hatches in 1–2 raids.
 - **No egg nests** — eggs are placed directly into a room's monster slot. A
-  room full of eggs (up to 4) has four fragile defenders, not four grown
-  monsters.
+  room full of eggs (up to 4) has four fragile eggs, not four grown monsters.
 - Incubation progresses **per completed raid**, so buying eggs is a bet on
   surviving long enough to collect. An egg bought on level 1 hatches around
   level 2–3; an egg bought on level 10 hatches by 11–12.
@@ -483,13 +482,12 @@ buying**, which is what a capped board otherwise takes away.
 	sub-button beside its Buy Monster card. When `run.level >= min_level`, that
 	egg can be bought repeatedly while the price and a free monster slot allow
 	it. There is **no deterministic per-level offer**. Hovering **Buy Egg**
-	expands a short **FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH**
-	description beneath the button, and the button tooltip repeats it; the
-	gamble is visible before the purchase.
+	expands **FRAGILE. INCUBATES FOR 1–2 RAIDS.** followed by its HP/no-attacks
+	line and **NO REFUND · DESTROYED = NO HATCH**; the button tooltip repeats
+	the warning, so the gamble is visible before the purchase.
   - **Room tooltip:** in BUILD, hovering a room that holds incubating eggs also
-	draws the same three-line warning on the board and echoes it in the help
-	strip, so the slot you are filling reads as a fragile defender, not a
-	refundable monster.
+	draws the same warning on the board and echoes it in the help strip, so the
+	slot you are filling reads as a fragile egg, not a refundable monster.
   - **Price = 50% of the hatch monster's roster cost**, rounded to the nearest
 	gold with a **1g floor** (`economy.egg_price_percent`): a 26g Slime egg is 13g,
 	a 1600g Dragon Whelp egg is 800g. Souls never gate Buy Egg.
@@ -1107,7 +1105,7 @@ identity in the game is the dungeon.
   unlock price in purple (`8 SOULS` / `10 SOULS` / `20 SOULS` / `18 SOULS`) until the first click
   unlocks them permanently; the second click arms the normal gold purchase
   (Buy Egg is never Souls-gated). Hovering Buy Egg expands the
-  fragile/no-refund/no-hatch warning beneath it; a hovered egg room draws the
+  fragile/incubation/no-refund warning beneath it; a hovered egg room draws the
   same warning on the board. The **LOCK + KEY** card expands a matching hover
   detail with **PLACE LOCK** / **PLACE KEY** steps; the key is a free marker and
   only wizards may pick. With the card armed, hovering a built corridor draws
@@ -1162,7 +1160,7 @@ identity in the game is the dungeon.
 | 2 | Monsters + combat + regen + rhythm ultimate + ≤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a circle × bar ultimate lands |
 | 3 | ✅ Gold economy (lose curve, tapered bounties)    | hoard drains; kill bounties = 10g × level through L7, then +5g/level (flagged); hoard-empty ends the run; L3+ majority breach is currently disabled |
 | 4 | ✅ Traps, items, bait-weighted routing                | hero bait changes a hero's route; traps dodge locally |
-| 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→BUILD; the hatched monster deploys free from the reserve; Buy Egg hover and egg-room hover warn about the fragile/no-refund/no-hatch gamble |
+| 5 | ✅ Eggs + incubation + reserves                       | egg hatches at RESULTS→BUILD; the hatched monster deploys free from the reserve; Buy Egg hover and egg-room hover warn about the fragile/incubation/no-refund gamble |
 | 6 | ✅ Single key/lock + inbound backtrack + wizard pick   | hero backtracks to key, re-walks gauntlet, then loots; lock regenerates next raid |
 | 7 | ✅ Run structure: 20 levels, bosses 5/10/15/20, Souls meta | full loop, restart in <5 s |
 | 8 | ✅ Headless balance harness; Souls vault (2 traps + 2 monsters), balance, juice | harness sweeps N seeds × fixed policies and reports per-level rows; vault/seed card in; unlock rows/costs, tuning, and juice remain flagged |
@@ -1366,11 +1364,12 @@ tab and seed card are in (four gated store rows; rows/costs flagged).
   the token pins the forged **SELL** button so it stays reachable. Traps use the
   same affordance and refund 50% of their base price. Items are lost and eggs
   are not sellable.
-- **Egg risk is explicit UI:** hovering **Buy Egg** expands a
-  **FRAGILE DEFENDER · NO REFUND · DESTROYED = NO HATCH** description under the
-  button, the tooltip repeats it after every refresh, and a BUILD hover over a
-  room holding eggs draws the same warning plus help-strip copy. This is copy
-  only — it does not change egg rules, pricing, or slots.
+- **Egg risk is explicit UI:** hovering **Buy Egg** expands
+  **FRAGILE. INCUBATES FOR 1–2 RAIDS.**, the egg's HP and no-attacks line, and
+  **NO REFUND · DESTROYED = NO HATCH** under the button; the tooltip repeats the
+  warning after every refresh, and a BUILD hover over a room holding eggs draws
+  the same warning plus help-strip copy. This is copy only — it does not change
+  egg rules, pricing, or slots.
 - **Hatched reserve is conditional:** the incubation line leads the Monsters
   tab; a **HATCHED MONSTERS!** header and reserve list appear only once at least
   one monster has hatched, and a **MONSTERS** divider then separates them from
@@ -1651,8 +1650,8 @@ core_invariants:
   - "at most 1 locked door + 1 key room per dungeon"
   - "looted heroes teleport out instantly (no post-loot backtrack)"
   - "eggs incubate per completed raid; only surviving eggs hatch at RESULTS->BUILD; destroyed/unhatched/lost-run eggs never hatch"
-  - "eggs are targetable fragile defenders: max(5, roundi(0.5 * base monster HP)); no refund/hatch/bounty/kills/monsters_fielded credit when destroyed"
-  - "egg risk is explicit UI: Buy Egg hover expands FRAGILE DEFENDER / NO REFUND / DESTROYED = NO HATCH; BUILD room hover repeats it"
+  - "eggs are targetable fragile incubating defenders: max(5, roundi(0.5 * base monster HP)); no refund/hatch/bounty/kills/monsters_fielded credit when destroyed"
+  - "egg risk is explicit UI: Buy Egg hover expands FRAGILE. INCUBATES FOR 1-2 RAIDS. / HP + no attacks / NO REFUND / DESTROYED = NO HATCH; BUILD room hover repeats it"
   - "trap avoidance is local (step around, same room); never graph rerouting"
   - "lose: hoard emptied; L3+ majority breach is currently disabled in the build (50% is not a majority when re-enabled)"
 
@@ -1840,7 +1839,7 @@ architecture:
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
   place_here_popup: "BUILD-only forged PLACE HERE button above the current ghost while a Buy Monster or Buy Egg card is armed; monster uses the token slot and egg uses the room-centre shell; illegal rooms use the grey disabled style; presentation-only and not a separate click target, so the room click and BuildSystem remain authoritative; traps/items/lock never arm it"
   equip_hint: "BUILD-only forged EQUIP button beside a hovered placed monster while an item card is armed; exact-token target, greyed when BuildSystem.can_buy_item refuses; click runs the normal buy + equip path; no item card or other stock pick leaves it live"
-  egg_ux: "Buy Egg hover expands the fragile/no-refund/no-hatch warning under the button; tooltips and BUILD room hover repeat it"
+  egg_ux: "Buy Egg hover expands the fragile/incubation/no-refund warning under the button; tooltips and BUILD room hover repeat it"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
   balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|all -> per-level win/breach/theft/gold rows + JSON; breach reported only, no ultimate taps"
   persistence: "no disk save shipped; session-only Souls/vault carry across new runs; seed cards (seed + module flags + outcome)"
@@ -1877,7 +1876,7 @@ decisions:
   - "items: hero bait + ATK/attack-speed/HP plus master copies of the three stat items (3x base swing; prices 75/113/88g, 25% above the old 2x tier; flagged retune)"
   - "eggs: 50% price, share the 4 monster slots, bought per monster via Buy Egg (min_level gated, Souls never gates, no offer), fragile destructible defenders at max(5, roundi(0.5 * base HP)), surviving eggs hatch at RESULTS->BUILD into a free-deploy reserve; destroyed/unhatched/lost-run eggs never hatch"
   - "egg targeting (flagged): heroes target eggs like monsters; eggs do not change A* priority or charge the ultimate"
-  - "egg risk UI: Buy Egg hover expands FRAGILE DEFENDER / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"
+  - "egg risk UI: Buy Egg hover expands FRAGILE. INCUBATES FOR 1-2 RAIDS. / HP + no attacks / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"
   - "HATCHED MONSTERS! section is hidden until at least one monster has hatched; when shown it carries the incubation count + reserve list and a MONSTERS divider leads the roster; layout/copy only"
   - "hero path priorities: monster -1, nothing -0.1, trap -0.1, baited monster +0.2; living bait overrides monster; ties lowest room id"
   - "bat corridor collisions: a settled bat holds its hop while a hero walks an incident corridor, and an in-flight bat aborts back to its room if a hero enters that corridor; the fight resolves in the room, and any mid-corridor hero counts as a risk (flagged) so the bat does not chase"

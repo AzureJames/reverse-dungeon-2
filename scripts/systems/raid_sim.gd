@@ -507,7 +507,7 @@ func _on_room_entered(hero: HeroState) -> void:
 		hero.position_px = _room_goal_px(room.id)
 	if room.has_living_defenders():
 		_engage(hero)
-		# Eggs are fragile defenders, not ultimate carriers: only a living guard
+		# Eggs are fragile incubating defenders, not ultimate carriers: only a living guard
 		# charges the rhythm window (§10).
 		if (
 			ultimate != null

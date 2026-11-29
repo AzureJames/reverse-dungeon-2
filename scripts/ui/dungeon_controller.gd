@@ -39,7 +39,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"egg_gamble": [
 		"EGGS ARE FRAGILE",
-		"They hatch after 1-2 raids, but heroes can smash them first."
+		"They incubate for 1–2 raids, but heroes can smash them first."
 	],
 	"lock_key": [
 		"LOCK + KEY NEEDS A BUILT CORRIDOR",
@@ -1382,7 +1382,7 @@ func _help_text() -> String: #usually unnecc.
 				)
 			if room != null and not room.eggs.is_empty():
 				help_parts.append(
-					"Eggs here: fragile defenders · no refund · destroyed = no hatch"
+					"Eggs here: fragile · incubate 1–2 raids · no refund · destroyed = no hatch"
 				)
 			if not help_parts.is_empty():
 				return " · ".join(help_parts)

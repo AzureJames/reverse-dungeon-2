@@ -399,7 +399,7 @@ func sell_monster(monster_id: int) -> bool:
 
 
 ## Buys an incubating egg into one of the room's monster slots (§7). The egg is a
-## fragile defender: heroes can destroy it during a raid, and a destroyed egg is
+## fragile incubating defender: heroes can destroy it during a raid, and a destroyed egg is
 ## erased from the room with no refund. Surviving eggs hatch at RESULTS->BUILD.
 func place_egg(room_id: int, egg_id: String) -> bool:
 	last_error = can_place_egg(room_id, egg_id, true)
