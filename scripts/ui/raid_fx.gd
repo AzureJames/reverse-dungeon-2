@@ -7,8 +7,8 @@ extends RefCounted
 ## these values into draw calls. Shared envelopes live in FxMath, and a new hero
 ## variation is one ATTACK_STYLES row (with its boss override), never a new path.
 
-## Four shared primitives, keyed by hero def_id (§10: h1..h5). Bosses inherit
-## the archetype's shape and swap in the row's hotter tint / extra sparks.
+## Shared primitives, keyed by hero def_id (§10: h1..h6). Bosses inherit the
+## archetype's shape and swap in the row's hotter tint / extra sparks.
 const ATTACK_STYLES: Dictionary = {
 	"h1": {
 		"shape": "slash", "color": Color(0.95, 0.95, 1.0, 1.0), "sparks": 2,
@@ -29,6 +29,10 @@ const ATTACK_STYLES: Dictionary = {
 	"h5": {
 		"shape": "thud", "color": Color(0.92, 0.62, 0.38, 1.0), "sparks": 3,
 		"boss_color": Color(1.0, 0.3, 0.22, 1.0), "boss_sparks": 5,
+	},
+	"h6": {
+		"shape": "thud", "color": Color(0.55, 0.72, 0.62, 1.0), "sparks": 2,
+		"boss_color": Color(0.75, 0.9, 0.55, 1.0), "boss_sparks": 4,
 	},
 }
 const DEFAULT_ATTACK_STYLE: String = "h1"

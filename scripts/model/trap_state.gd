@@ -21,9 +21,10 @@ var active_ticks: int = 0
 ## Number of times this trap fired across the run (tests/UI).
 var trigger_count: int = 0
 
-## Optional combat-module field (§16.2). False is the base-game default; only
-## an enabled module may attach a pierce keyword to a trap.
+## Trap pierce is a base keyword from the trap row (§16.2). `base_pierce` keeps
+## that value so an optional module can layer and then restore it between raids.
 var pierce: bool = false
+var base_pierce: bool = false
 
 
 func _init(p_def: TrapDef, p_room_id: int) -> void:
@@ -33,6 +34,8 @@ func _init(p_def: TrapDef, p_room_id: int) -> void:
 		push_error("TrapState: missing TrapDef.")
 		return
 	def_id = def.id
+	pierce = def.pierce
+	base_pierce = def.pierce
 
 
 func display_name() -> String:

@@ -7,9 +7,10 @@
 	  "target": "single",
 	  "trigger": "step",
 	  "damage": 25,
+	  "pierce": true,
 	  "cooldown": 1.5,
 	  "tier": "cheap",
-	  "trait": "Flat damage to 1 target"
+	  "trait": "PIERCE Flat damage to 1 target"
 	},
 	{
 	  "id": "choke_vent",
@@ -61,10 +62,11 @@
 	  "target": "single",
 	  "trigger": "threshold",
 	  "damage": 70,
+	  "pierce": true,
 	  "cooldown": 2.0,
 	  "double": true,
 	  "tier": "masterwork",
-	  "trait": "High damage hit on one hero"
+	  "trait": "PIERCE High damage hit on one hero"
 	}
   ]
 }

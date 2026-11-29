@@ -1,10 +1,10 @@
 extends SceneTree
 
 ## Headless M7 run-loop check: default runs roll a fresh seed while explicit
-## seeds replay deterministically, L20 only wins when the final boss is downed,
-## a failed L20 raid returns to build and can be retried, victory pays Souls and
-## skips the results fade, Souls carry into the next run, and an empty-Hoard loss
-## pays/carries Souls too.
+## seeds replay deterministically, any completed L20 raid wins (escaped boss
+## included), that win outranks an empty Hoard, victory pays Souls and skips the
+## results fade, Souls carry into the next run, and an empty-Hoard loss before
+## L20 pays/carries Souls too.
 ## Run: godot --headless --path . --script res://tests/test_m7_scene.gd
 
 var _failures: int = 0
@@ -71,9 +71,8 @@ func _run() -> void:
 		"the HUD starts at the run's Souls total"
 	)
 
-	# A: reaching L20 and letting the final boss escape is not a win. The boss
-	# still loots, RESULTS fades straight back to build, and the run stays at
-	# level 20 so the final raid can be retried.
+	# A: reaching L20 and letting the final boss escape is still a win. The boss
+	# loots, VICTORY shows at once, and the run can continue into endless mode.
 	state.run.level = DungeonRun.MAX_LEVEL
 	state.run.gold = 1000
 	controller._handle_space()
@@ -92,9 +91,9 @@ func _run() -> void:
 			state.raid._down_hero(hero)
 	_check(final_boss_present, "the final wave includes the boss")
 	TestHelpers.step_raid_to_end(state)
-	_check(state.phase == state.Phase.RESULTS, "an escaped final boss is not a win")
-	_check(state.end_reason == "", "a boss escape sets no run-end reason")
-	_check(state.last_souls_award == 0, "Souls are paid only when the run ends")
+	_check(state.phase == state.Phase.RUN_END, "an escaped final boss wins the run")
+	_check(state.end_reason == "win", "a boss escape reports VICTORY")
+	_check(state.last_souls_award > 0, "the escaped-boss win pays Souls")
 	_check(
 		int(state.last_raid_summary.get("theft", 0)) > 0,
 		"the escaped boss still loots gold"
@@ -103,23 +102,31 @@ func _run() -> void:
 		int(state.last_raid_summary.get("escaped", 0)) == final_boss_count,
 		"only the final boss escapes"
 	)
-	controller._handle_click_at(Vector2.ZERO)
+	_check(controller.get("_results_exiting") == false, "victory never starts the results fade")
 	controller._advance_results_exit(999.0)
-	_check(state.phase == state.Phase.BUILD, "the failed L20 raid returns straight to build")
-	_check(state.run.level == DungeonRun.MAX_LEVEL, "the final level stays at 20")
-	_check(state.raid == null, "the escaped-boss raid is cleared for a retry")
+	_check(state.phase == state.Phase.RUN_END, "victory never fades back into build")
+	_check(state.continue_endless(), "an escaped-boss victory offers endless mode")
+	_check(state.run.endless and state.run.level == 21, "endless continues at L21")
 
-	# B: downing the whole retried L20 party (including the boss) wins the run.
+	# B: the L20 win also outranks an empty Hoard when the boss is downed. The
+	# heroes are marked down directly so no bounty can refill the pile.
+	controller._start_new_run()
+	state.run.level = DungeonRun.MAX_LEVEL
+	state.run.gold = 0
 	var souls_before: int = state.run.souls
 	var status_before_win: String = status_label.text
 	end_statuses.clear()
 	controller._handle_space()
-	_check(state.phase == state.Phase.RAID, "the retried L20 raid starts")
+	_check(state.phase == state.Phase.RAID, "the empty-Hoard L20 raid starts")
+	if state.raid == null:
+		_finish()
+		return
 	for hero in state.raid.heroes:
-		state.raid._down_hero(hero)
+		hero.state = HeroState.State.DOWNED
 	TestHelpers.step_raid_to_end(state)
-	_check(state.phase == state.Phase.RUN_END, "a downed final boss wins the run")
-	_check(state.end_reason == "win", "the run reports the win")
+	_check(state.run.gold == 0, "no bounty refilled the empty Hoard")
+	_check(state.phase == state.Phase.RUN_END, "the completed L20 raid ends the run")
+	_check(state.end_reason == "win", "VICTORY takes priority over an empty Hoard")
 	_check(state.last_souls_award > 0, "the win pays Souls")
 	_check(
 		state.run.souls == souls_before + state.last_souls_award,
@@ -180,7 +187,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M7 scene checks passed (L20 win on boss down, retry on escape, Souls award/carry).")
+		print("M7 scene checks passed (L20 win on escape and empty Hoard, Souls award/carry).")
 		quit(0)
 	else:
 		push_error("M7 scene checks failed: %d" % _failures)

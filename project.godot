@@ -23,7 +23,7 @@ GameState="*res://scripts/autoload/game_state.gd"
 
 [combat]
 
-modules/armor_pierce=false
+modules/armor_pierce=true
 
 [display]
 

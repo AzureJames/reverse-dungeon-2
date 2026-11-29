@@ -35,7 +35,8 @@ const SPRITES: Dictionary = {
 
 ## Empty by default: heroes keep their geometric tokens until a row is added.
 ## The row shape is identical to [member SPRITES], keyed by HeroState.def_id
-## (`h1` peasant, `h2` fighter, `h3` wizard, `h4` cleric, `h5` dwarf).
+## (`h1` peasant, `h2` fighter, `h3` wizard, `h4` cleric, `h5` dwarf,
+## `h6` Turtle Knight).
 const HERO_SPRITES: Dictionary = {}
 
 static var _textures: Dictionary = {}

@@ -15,6 +15,10 @@ var speed: String = ""
 var attack_interval_s: float = 1.0
 var trait_text: String = ""
 var cost: int = 0
+## Base combat fields (§16.2): armor is a 0-100 percent reduction and `pierce`
+## ignores armor. Defaults are 0/false for every roster row that omits them.
+var armor: int = 0
+var pierce: bool = false
 var egg_only: bool = false
 var regen: float = 0.0
 ## Weak-ult monsters skip the circle phase; the timing bar still fires for
@@ -45,6 +49,8 @@ static func from_dict(data: Dictionary) -> MonsterDef:
 	monster.attack_interval_s = float(data.get("attack_interval", 1.0))
 	monster.trait_text = str(data.get("trait", ""))
 	monster.cost = int(data.get("cost", 0))
+	monster.armor = clampi(int(data.get("armor", 0)), 0, 100)
+	monster.pierce = bool(data.get("pierce", false))
 	monster.egg_only = bool(data.get("egg_only", false))
 	monster.splits_when_alone = bool(data.get("splits_when_alone", false))
 	monster.roams_between_rooms = bool(data.get("roams_between_rooms", false))

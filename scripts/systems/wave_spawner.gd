@@ -44,15 +44,21 @@ const BOSSES: Dictionary = {
 	},
 }
 
-## §10 archetype rarity weights for seeded draws (sum = 100).
+## §10 archetype rarity weights for seeded draws. The five original rows sum to
+## 100; Turtle Knight adds 10 eligible weight from L12 on (flagged weight).
 const RARITY_TABLE: Array = [
 	{"id": HeroState.PEASANT, "weight": 20},
 	{"id": HeroState.FIGHTER, "weight": 30},
 	{"id": HeroState.WIZARD, "weight": 20},
 	{"id": HeroState.CLERIC, "weight": 20},
 	{"id": HeroState.DWARF, "weight": 10},
+	{
+		"id": HeroState.TURTLE_KNIGHT, "weight": 10,
+		"min_level": 12,
+	},
 ]
 const RARITY_TOTAL: int = 100
+const TURTLE_KNIGHT_START_LEVEL: int = 12
 
 ## L16-L19 elite variants: a seeded 25% of non-boss heroes gain +10 detect.
 ## These numbers are the first implementation, flagged for confirmation.
@@ -88,7 +94,7 @@ static func spawn_for_level(level: int, run_seed: int = 0) -> Array[HeroState]:
 			str(boss_data.get("title", ""))
 		))
 	while wave.size() < party_size:
-		var hero := HeroState.archetype(_draw_archetype(rng), clamped_level)
+		var hero := HeroState.archetype(_draw_archetype(rng, clamped_level), clamped_level)
 		_maybe_make_elite(hero, rng)
 		wave.append(hero)
 	return wave
@@ -107,7 +113,7 @@ static func spawn_endless(level: int, run_seed: int = 0) -> Array[HeroState]:
 	)
 	var wave: Array[HeroState] = []
 	for _index in ENDLESS_PARTY_SIZE:
-		var hero := HeroState.archetype(_draw_archetype(rng), MAX_LEVEL)
+		var hero := HeroState.archetype(_draw_archetype(rng, endless_level), MAX_LEVEL)
 		HeroState.apply_endless_scale(hero, endless_level)
 		wave.append(hero)
 	return wave
@@ -132,15 +138,27 @@ static func _scripted_wave(level: int) -> Array[HeroState]:
 	return wave
 
 
-## One weighted draw from the §10 rarity table.
-static func _draw_archetype(rng: RandomNumberGenerator) -> String:
-	var roll: int = rng.randi_range(1, RARITY_TOTAL)
-	var cumulative: int = 0
+## One weighted draw from the §10 rarity table. A row's `min_level` gates it,
+## so Turtle Knight only enters the pool at L12; endless waves inherit the gate.
+static func _draw_archetype(rng: RandomNumberGenerator, level: int) -> String:
+	var weights: Array[int] = []
+	var total: int = 0
 	for raw_row in RARITY_TABLE:
 		var row: Dictionary = raw_row
-		cumulative += int(row["weight"])
+		if level < int(row.get("min_level", MIN_LEVEL)):
+			weights.append(0)
+			continue
+		var weight: int = int(row["weight"])
+		weights.append(weight)
+		total += weight
+	if total <= 0:
+		return HeroState.PEASANT
+	var roll: int = rng.randi_range(1, total)
+	var cumulative: int = 0
+	for index in weights.size():
+		cumulative += weights[index]
 		if roll <= cumulative:
-			return str(row["id"])
+			return str((RARITY_TABLE[index] as Dictionary)["id"])
 	return HeroState.PEASANT
 
 

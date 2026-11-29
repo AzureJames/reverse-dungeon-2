@@ -3,15 +3,18 @@ extends RefCounted
 
 ## Per-run opt-in combat module flags (§16.2 PLAN.md).
 ##
-## Every module is off by default. Flags can come from ProjectSettings
-## (`combat.modules.<id>` and its section-style aliases) or be passed explicitly
-## by a run. This object never edits base JSON tables: it only copies optional
-## fields onto raid-state instances through [method attach_to_raid].
+## Flags default to false in this class, then read ProjectSettings
+## (`combat.modules.<id>` and its section-style aliases); the shipped project
+## config enables `armor_pierce`, while the other modules stay off. A run can
+## pass explicit flags to override config. Base `armor`/`pierce` fields always
+## apply through [method damage_calc]; the `armor_pierce` module only layers
+## tuned overrides onto raid instances and never edits the base JSON tables.
 
 const ARMOR_PIERCE: String = "armor_pierce"
 const ALL_MODULES: PackedStringArray = [ARMOR_PIERCE]
 const CONFIG_PREFIX: String = "combat.modules."
-const MAX_ARMOR: int = 15
+## Armor is a percentage, so the full-reduction cap is 100.
+const MAX_ARMOR: int = 100
 
 var _flags: Dictionary = {}
 ## Validated optional-field data injected by the run owner. Never looked up
@@ -85,20 +88,21 @@ func set_enabled(module_id: String, enabled: bool) -> bool:
 
 
 ## Copies module data onto raid instances. Base [MonsterDef]/[TrapDef] rows and
-## hero archetypes are never touched.
+## hero archetypes are never touched; disabling a module restores base fields.
 func attach_to_raid(graph: DungeonGraph, heroes: Array[HeroState]) -> void:
-	_clear_optional_fields(graph, heroes)
+	_restore_base_fields(graph, heroes)
 	if is_enabled(ARMOR_PIERCE):
 		_attach_armor_pierce(graph, heroes)
 
 
-## Always clear first: a module toggled off mid-run must not leave stale armor
-## or pierce fields on persistent monsters/traps.
-func _clear_optional_fields(graph: DungeonGraph, heroes: Array[HeroState]) -> void:
+## Always restore first: a module toggled off mid-run must not leave stale armor
+## or pierce fields on persistent monsters/traps, and base armor (Turtle Knight)
+## must survive a run with no module enabled.
+func _restore_base_fields(graph: DungeonGraph, heroes: Array[HeroState]) -> void:
 	for hero in heroes:
 		if hero != null:
-			hero.armor = 0
-			hero.pierce = false
+			hero.armor = hero.base_armor
+			hero.pierce = hero.base_pierce
 	if graph == null:
 		return
 	for room_id in graph.room_ids():
@@ -107,14 +111,15 @@ func _clear_optional_fields(graph: DungeonGraph, heroes: Array[HeroState]) -> vo
 			continue
 		for monster in room.monsters:
 			if monster != null:
-				monster.armor = 0
-				monster.pierce = false
+				monster.armor = monster.base_armor
+				monster.pierce = monster.base_pierce
 		if room.trap != null:
-			room.trap.pierce = false
+			room.trap.pierce = room.trap.base_pierce
 
 
-## The single `damage_calc` hook. A pierce keyword ignores armor entirely;
-## otherwise armor is flat reduction and a positive hit always deals at least 1.
+## The single `damage_calc` hook. Base armor always applies as a 0-100 percent
+## reduction; a `pierce` attacker ignores it entirely. A positive hit still
+## deals at least 1 after rounding, so full armor is never invulnerability.
 func damage_calc(
 	base_damage: int,
 	attacker: Variant = null,
@@ -123,12 +128,15 @@ func damage_calc(
 ) -> int:
 	if base_damage <= 0:
 		return 0
-	if not is_enabled(ARMOR_PIERCE):
-		return base_damage
 	if _bool_field(attacker, "pierce"):
 		return base_damage
-	var armor: int = maxi(0, _int_field(defender, "armor"))
-	return maxi(1, base_damage - armor)
+	var armor: int = clampi(_int_field(defender, "armor"), 0, MAX_ARMOR)
+	if armor <= 0:
+		return base_damage
+	var reduced: int = roundi(
+		float(base_damage) * float(MAX_ARMOR - armor) / float(MAX_ARMOR)
+	)
+	return maxi(1, reduced)
 
 
 func _attach_armor_pierce(graph: DungeonGraph, heroes: Array[HeroState]) -> void:

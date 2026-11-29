@@ -1,13 +1,14 @@
 extends SceneTree
 
 ## Headless M7 wave check: L6-L20 parties are seeded from the run seed, the
-## L10/L15/L20 bosses stay fixed, and L16-L19 add the seeded elite variants.
+## L10/L15/L20 bosses stay fixed, L16-L19 add elite variants, and Turtle Knight
+## enters the random pool at L12 with 65 percent armor.
 ## Run: godot --headless --path . --script res://tests/test_m7.gd
 
 const HeroStateScript = preload("res://scripts/model/hero_state.gd")
 const WaveSpawnerScript = preload("res://scripts/systems/wave_spawner.gd")
 
-const KNOWN_IDS: Array[String] = ["h1", "h2", "h3", "h4", "h5"]
+const KNOWN_IDS: Array[String] = ["h1", "h2", "h3", "h4", "h5", "h6"]
 
 var _failures: int = 0
 
@@ -17,8 +18,9 @@ func _initialize() -> void:
 	_test_seeded_draws()
 	_test_fixed_bosses()
 	_test_elite_variants()
+	_test_turtle_knight()
 	if _failures == 0:
-		print("M7 wave checks passed (seeded L6-20 draws, fixed bosses, elite variants).")
+		print("M7 wave checks passed (seeded draws, fixed bosses, elites, Turtle Knight).")
 		quit(0)
 	else:
 		push_error("M7 wave checks failed: %d" % _failures)
@@ -123,11 +125,52 @@ func _test_elite_variants() -> void:
 		)
 
 
+func _test_turtle_knight() -> void:
+	for seed_candidate in range(0, 100):
+		for level in range(6, WaveSpawnerScript.TURTLE_KNIGHT_START_LEVEL):
+			_check(
+				not _has_id(WaveSpawnerScript.spawn_for_level(level, seed_candidate),
+					HeroStateScript.TURTLE_KNIGHT),
+				"L%d never rolls Turtle Knight" % level
+			)
+	var seen: bool = false
+	for seed_candidate in range(0, 100):
+		var wave: Array[HeroState] = WaveSpawnerScript.spawn_for_level(12, seed_candidate)
+		var turtle: HeroState = _find_hero(wave, HeroStateScript.TURTLE_KNIGHT)
+		if turtle != null:
+			seen = true
+			_check(int(turtle.armor) == 65, "Turtle Knight carries 65 percent armor")
+			_check(
+				turtle.path_strategy == HeroStateScript.STRATEGY_AVOID,
+				"Turtle Knight avoids guard rooms"
+			)
+			break
+	_check(seen, "L12 can roll Turtle Knight")
+	var endless_seen: bool = false
+	for seed_candidate in range(0, 100):
+		var endless: Array[HeroState] = WaveSpawnerScript.spawn_endless(21, seed_candidate)
+		if _find_hero(endless, HeroStateScript.TURTLE_KNIGHT) != null:
+			endless_seen = true
+			break
+	_check(endless_seen, "endless waves inherit the Turtle Knight gate")
+
+
 func _all_known(wave: Array[HeroState]) -> bool:
 	for hero in wave:
 		if not KNOWN_IDS.has(hero.def_id):
 			return false
 	return true
+
+
+func _has_id(wave: Array[HeroState], def_id: String) -> bool:
+	return _find_hero(wave, def_id) != null
+
+
+func _find_hero(wave: Array[HeroState], def_id: String) -> HeroState:
+	for hero in wave:
+		if hero != null and hero.def_id == def_id:
+			return hero
+	return null
 
 
 func _boss_count(wave: Array[HeroState]) -> int:

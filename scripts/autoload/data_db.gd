@@ -13,14 +13,14 @@ const FILES: PackedStringArray = ["economy", "monsters", "traps", "items", "eggs
 const REQUIRED_COSTS: PackedStringArray = ["corridor", "lock_and_key"]
 const MONSTER_FIELDS: PackedStringArray = [
 	"id", "name", "role", "hp", "attack", "speed", "attack_interval",
-	"trait", "cost", "egg_only", "splits_when_alone", "roams_between_rooms",
-	"regen", "single_ult", "draws_heroes", "desc"
+	"trait", "cost", "armor", "pierce", "egg_only", "splits_when_alone",
+	"roams_between_rooms", "regen", "single_ult", "draws_heroes", "desc"
 ]
 const MONSTER_SPEEDS: PackedStringArray = ["slow", "med", "fast"]
 const REQUIRED_MONSTER_ROLES: PackedStringArray = ["tank", "glass_cannon", "healer"]
 const TRAP_FIELDS: PackedStringArray = [
 	"id", "name", "target", "trigger", "damage", "damage_percent",
-	"dot_per_second", "duration", "cooldown", "undetectable",
+	"dot_per_second", "duration", "cooldown", "pierce", "undetectable",
 	"double", "fog", "tier", "trait",
 ]
 const TRAP_TARGETS: PackedStringArray = [TrapDef.TARGET_SINGLE, TrapDef.TARGET_ROOM]
@@ -297,9 +297,21 @@ func _validate_monster_entry(entry: Dictionary, where: String) -> bool:
 	if not _require_positive_floats(entry, ["attack_interval"], where):
 		valid = false
 	if not _require_optional_bools(entry, [
-		"egg_only", "splits_when_alone", "roams_between_rooms", "single_ult", "draws_heroes"
+		"pierce", "egg_only", "splits_when_alone", "roams_between_rooms",
+		"single_ult", "draws_heroes"
 	], where):
 		valid = false
+	if entry.has("armor"):
+		if not _is_number(entry["armor"]):
+			_errors.append("DataDB: %s.armor must be a number" % where)
+			valid = false
+		else:
+			var armor: int = int(entry["armor"])
+			if armor < MIN_ARMOR or armor > CombatModulesScript.MAX_ARMOR:
+				_errors.append("DataDB: %s.armor must be %d-%d" % [
+					where, MIN_ARMOR, CombatModulesScript.MAX_ARMOR
+				])
+				valid = false
 	if entry.has("regen"):
 		if not _is_number(entry["regen"]):
 			_errors.append("DataDB: %s.regen must be a number" % where)
@@ -377,7 +389,7 @@ func _validate_trap_entry(entry: Dictionary, where: String) -> bool:
 		if not _is_number(entry.get("duration", null)) or float(entry["duration"]) <= 0.0:
 			_errors.append("DataDB: %s.duration must be positive" % where)
 			valid = false
-	if not _require_optional_bools(entry, ["undetectable", "double", "fog"], where):
+	if not _require_optional_bools(entry, ["pierce", "undetectable", "double", "fog"], where):
 		valid = false
 	return valid
 

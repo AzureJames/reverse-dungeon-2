@@ -92,7 +92,8 @@ rest are queued.
 - [x] **Centre-screen tutorial card** — a small translucent, click-through card
   teaches the easy-to-miss rules once per scene (Hoard-as-health, stock picking,
   corridor gaps, fragile eggs, lock/wizard, routing, traps, ULT timing, 0g loss)
-  and re-arms on a fresh run. Cards hold 7 s, overlapping hints queue instead
+  and re-arms on a fresh run; the first L12 BUILD return adds the one-shot
+  `ARMOR` card about armor penetration. Cards hold 7 s, overlapping hints queue instead
   of cutting each other off, and click/Space advances them (the click still
   lands on the board). While the ULT ring/bar is live, the live card hides and
   the queue waits until the verdict resolves, so a 0.35 s inter-card gap cannot
@@ -194,15 +195,17 @@ rest are queued.
   `RaidFx.reticle_corners()`; hero target fields are read only.
 - [x] **Attack arcs** — slash, bolt, sparkle, and thud ring drawn from four shared
   primitives. `EventBus.hero_attacked` (a VFX-only fact re-emitted by GameState)
-  feeds `VfxLayer.spawn_attack_arc()`; `RaidFx.ATTACK_STYLES` keys all five
-  archetypes and each row carries its boss tint/spark overrides, so a new hero is
-  one registry row, never a new animation path. Arcs start at
-  `RaidView.hero_world_position()` and land on the shared `UnitView` target anchor.
-- [x] **Bat trail** — faint wing streak while roaming; stronger flutter on landing.
-  `UnitView._draw_bat_cues()` reads the sim's roaming target/pause timer and
-  draws three chevrons behind a bat in flight, then a stronger double-wing flutter
-  as it lands. `RaidFx.bat_streak_points()` / `bat_flutter_*()` keep the shape and
-  timing purely presentational; targeting and flight rules are untouched.
+  feeds `VfxLayer.spawn_attack_arc()`; `RaidFx.ATTACK_STYLES` keys all six
+  archetypes (including Turtle Knight `h6`) and each row carries its boss
+  tint/spark overrides, so a new hero is one registry row, never a new animation
+  path. Arcs start at `RaidView.hero_world_position()` and land on the shared
+  `UnitView` target anchor.
+- [x] **Roamer trail** — faint streak while roaming; stronger flutter on landing
+  for both Bats and Ghosts. `UnitView._draw_bat_cues()` reads the sim's roaming
+  target/pause timer and draws three chevrons behind a roaming monster in flight,
+  then a stronger double-wing flutter as it lands. `RaidFx.bat_streak_points()` /
+  `bat_flutter_*()` keep the shape and timing purely presentational; targeting and
+  flight rules are untouched.
 - [x] **Boss entrance** — nameplate slam and pulsing red aura ring in
   `RaidView._draw_boss_entries()`, tracked from `wave_spawned` and driven by pure
   `RaidFx` envelopes. The short camera shake already ships (checked Camera

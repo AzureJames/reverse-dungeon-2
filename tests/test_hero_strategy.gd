@@ -1,8 +1,9 @@
 extends SceneTree
 
-## Headless check for the five per-archetype pathing strategies (§10 PLAN.md):
-## peasants and wizards roll seeded random routes, dwarves avoid guards,
-## fighters charge them, and clerics copy a party member (random when alone).
+## Headless check for the per-archetype pathing strategies (§10 PLAN.md):
+## peasants and wizards roll seeded random routes, dwarves and Turtle Knights
+## avoid guards, fighters charge them, and clerics copy a party member
+## (random when alone).
 ## Run: godot --headless --path . --script res://tests/test_hero_strategy.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -60,6 +61,11 @@ func _test_archetype_strategies() -> void:
 		HeroStateScript.archetype(HeroStateScript.CLERIC).path_strategy
 			== HeroStateScript.STRATEGY_FOLLOW,
 		"the cleric follows the party"
+	)
+	_check(
+		HeroStateScript.archetype(HeroStateScript.TURTLE_KNIGHT).path_strategy
+			== HeroStateScript.STRATEGY_AVOID,
+		"the Turtle Knight avoids guards"
 	)
 	var boss := HeroStateScript.boss(
 		HeroStateScript.CLERIC, 5, 2, 2, "Cleric Boss"

@@ -384,9 +384,10 @@ func _on_raid_finished(summary: Dictionary) -> void:
 	EventBus.raid_ended.emit(last_raid_summary)
 
 
-## The Hoard is the health bar, so an empty pile ends the run at any level.
-## Beating the level-20 final boss wins; the boss must be downed, not merely
-## escaped, so a failed L20 raid stays on level 20 and can be retried from BUILD.
+## Any completed regular level-20 raid wins, whether the final boss was downed
+## or escaped. Taking the win before the empty-Hoard check keeps ENDLESS MODE and
+## NEW RUN reachable even when the last raid drains the pile. Endless waves have
+## no fixed boss and still end only on an empty Hoard.
 ##
 ## Breach loss is temporarily disabled by directive: heroes may loot and leave
 ## even in majority from level 3+, making the Hoard the only loss condition.
@@ -395,15 +396,11 @@ func _on_raid_finished(summary: Dictionary) -> void:
 func _run_end_reason(_summary: Dictionary) -> String:
 	if run == null:
 		return ""
+	# Endless waves have no fixed bosses; only the one L20 final raid wins.
+	if not run.endless and run.level >= DungeonRun.MAX_LEVEL:
+		return "win"
 	if run.gold <= 0:
 		return "hoard_empty"
-	# Endless waves have no fixed bosses; only the one L20 final boss wins.
-	if (
-		not run.endless
-		and run.level >= DungeonRun.MAX_LEVEL
-		and _boss_defeated()
-	):
-		return "win"
 	# Breach disabled for now (user directive). Uncomment to restore:
 	# if run.level < 3:
 	# 	return ""
@@ -412,17 +409,6 @@ func _run_end_reason(_summary: Dictionary) -> String:
 	# if spawned > 0 and escaped * 2 > spawned:
 	# 	return "breach"
 	return ""
-
-
-## True when the level's boss is downed. Bosses are fixed on 5/10/15/20; only
-## the final one turns the raid end into a run win.
-func _boss_defeated() -> bool:
-	if raid == null:
-		return false
-	for hero in raid.heroes:
-		if hero.is_boss and hero.state == HeroState.State.DOWNED:
-			return true
-	return false
 
 
 ## Awards the flat Souls payout owned by [RunScoring] (§11). Endless levels use

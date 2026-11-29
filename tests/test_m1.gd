@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_pathfinder()
 	_test_tie_break()
 	_test_waves()
+	_test_early_weaken()
 	_test_loot()
 	_test_raid()
 	_test_unreachable()
@@ -156,7 +157,7 @@ func _test_waves() -> void:
 
 	var l6: Array[HeroState] = WaveSpawnerScript.spawn_for_level(6)
 	_check(l6.size() == WaveSpawnerScript.PARTY_SIZES[6], "L6 opens the full-roster window")
-	_check(_all_known_archetypes(l6), "L6 draws from the five §10 archetypes")
+	_check(_all_known_archetypes(l6), "L6 draws from the known §10 archetypes")
 	_check(TestHelpers.all_at_level(l6, 6) and not l6[0].is_boss, "L6 draws are scaled non-boss heroes")
 	_check(
 		TestHelpers.ids(WaveSpawnerScript.spawn_for_level(6, 12345))
@@ -214,6 +215,52 @@ func _test_waves() -> void:
 	_check(run.advance_level() == 2, "advancing leaves level 1 for level 2")
 	run.level = DungeonRunScript.MAX_LEVEL
 	_check(run.advance_level() == DungeonRunScript.MAX_LEVEL, "the level advance caps at 20")
+
+
+func _test_early_weaken() -> void:
+	# Levels 1-10 field 10% weaker HP/ATK; L11+ and Turtle Knight are untouched.
+	_check(
+		is_equal_approx(HeroStateScript.early_weaken_for(1), 0.9),
+		"L1 enemies take the 10% weaken"
+	)
+	_check(
+		is_equal_approx(HeroStateScript.early_weaken_for(10), 0.9),
+		"L10 enemies take the 10% weaken"
+	)
+	_check(
+		is_equal_approx(HeroStateScript.early_weaken_for(11), 1.0),
+		"L11 enemies are no longer weakened"
+	)
+	var l1_peasant: HeroState = HeroStateScript.peasant(1)
+	_check(
+		l1_peasant.max_hp == 18 and l1_peasant.attack == 2,
+		"L1 peasants are 10% weaker (18 HP; ATK rounds back to 2)"
+	)
+	var l4_fighter: HeroState = HeroStateScript.archetype(HeroStateScript.FIGHTER, 4)
+	_check(
+		l4_fighter.max_hp == roundi(45.0 * 1.08 * 0.9),
+		"L4 fighters keep the level scalar plus the weaken"
+	)
+	var l11_peasant: HeroState = HeroStateScript.peasant(11)
+	_check(
+		l11_peasant.max_hp == roundi(20.0 * HeroStateScript.scale_for(11)),
+		"L11 peasants are not weakened"
+	)
+	var turtle: HeroState = HeroStateScript.archetype(HeroStateScript.TURTLE_KNIGHT, 1)
+	_check(
+		turtle.max_hp == 80 and turtle.attack == 5,
+		"Turtle Knight is exempt from the weaken"
+	)
+	var l5_boss: HeroState = WaveSpawnerScript.spawn_for_level(5)[0]
+	_check(
+		l5_boss.max_hp == 54 and l5_boss.attack == 4,
+		"the L5 boss is weakened with its level"
+	)
+	var l15_boss: HeroState = WaveSpawnerScript.spawn_for_level(15)[0]
+	_check(
+		l15_boss.max_hp == 390 and l15_boss.attack == 6,
+		"L15 bosses are not weakened"
+	)
 
 
 func _loot() -> LootSystem:
@@ -335,7 +382,7 @@ func _check(condition: bool, message: String) -> void:
 func _all_known_archetypes(wave: Array[HeroState]) -> bool:
 	var known: Array[String] = [
 		HeroStateScript.PEASANT, HeroStateScript.FIGHTER, HeroStateScript.WIZARD,
-		HeroStateScript.CLERIC, HeroStateScript.DWARF
+		HeroStateScript.CLERIC, HeroStateScript.DWARF, HeroStateScript.TURTLE_KNIGHT
 	]
 	for hero in wave:
 		if hero == null or not known.has(hero.def_id):

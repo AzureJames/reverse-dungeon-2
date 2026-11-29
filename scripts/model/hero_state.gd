@@ -25,12 +25,18 @@ const TIER_FINAL_MULTIPLIER: float = 1.75
 ## Endless waves keep the L20 statline as their baseline, then compound by 10%
 ## per level above 20. Rewards never use this multiplier (§10, §11).
 const ENDLESS_SCALE_PER_LEVEL: float = 1.10
+## Levels 1-10 field 10% weaker enemies (HP and ATK) as a separate difficulty
+## trim on top of the level scalar. Turtle Knight is exempt (and only appears at
+## L12+ anyway). Flagged tuning.
+const EARLY_WEAKEN_LAST_LEVEL: int = 10
+const EARLY_WEAKEN_MULTIPLIER: float = 0.90
 
 const PEASANT: String = "h1"
 const FIGHTER: String = "h2"
 const WIZARD: String = "h3"
 const CLERIC: String = "h4"
 const DWARF: String = "h5"
+const TURTLE_KNIGHT: String = "h6"
 
 ## Per-archetype pathing strategy (§10 PLAN.md). `avoid` walks the cheap
 ## empty/trap route around guards, `seek` charges monster rooms, `random` takes a
@@ -70,6 +76,13 @@ const ARCHETYPES: Dictionary = {
 		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.75,
 		"path": STRATEGY_AVOID,
 	},
+	## Turtle Knight joins the random pool at L12. Armor is a percent (§16.2);
+	## the first-pass HP/ATK/interval line is flagged tuning, the 65 armor is not.
+	"h6": {
+		"name": "Turtle Knight", "role": "tank", "hp": 80, "attack": 5,
+		"attack_interval": 1.0, "speed": 2.4, "greed": 1.0, "detect": 0.05,
+		"path": STRATEGY_AVOID, "armor": 65, "pierce": false,
+	},
 }
 
 var id: int = 0
@@ -89,9 +102,13 @@ var detect: float = 0.0
 var is_boss: bool = false
 ## L16-L19 seeded elite variant: +detect and an "Elite" name prefix (§10).
 var elite: bool = false
-## Optional combat-module fields (§16.2). Zero/false is the base-game default.
+## Base combat fields (§16.2). Armor is a 0-100 percent reduction and `pierce`
+## ignores it; both are copied from the archetype row and always apply. The
+## `base_*` copies let an optional module override restore them between raids.
 var armor: int = 0
 var pierce: bool = false
+var base_armor: int = 0
+var base_pierce: bool = false
 
 ## Routing strategy copied from the archetype row at spawn (§10).
 var path_strategy: String = STRATEGY_AVOID
@@ -126,9 +143,13 @@ static func peasant(p_level: int = 1) -> HeroState:
 
 
 ## Builds one hero from its §10 base statline. [param p_level] applies the
-## onboarding scalar and tier multiplier to HP and ATK; attack speed, move
-## speed, and detect never scale (§10).
-static func archetype(def_id: String, p_level: int = 1) -> HeroState:
+## onboarding scalar, tier multiplier, and the L1-10 weaken trim to HP and ATK;
+## attack speed, move speed, and detect never scale (§10). [param apply_weaken]
+## is false when building an unscaled base (the boss factory does this so the
+## weaken only lands on the boss's own level, not L1's).
+static func archetype(
+	def_id: String, p_level: int = 1, apply_weaken: bool = true
+) -> HeroState:
 	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
 	var stats: Dictionary = ARCHETYPES.get(def_id, {})
 	if stats.is_empty():
@@ -136,19 +157,26 @@ static func archetype(def_id: String, p_level: int = 1) -> HeroState:
 		def_id = PEASANT
 		stats = ARCHETYPES[PEASANT]
 	var scale: float = scale_for(clamped_level)
+	var weaken: float = early_weaken_for(clamped_level) if apply_weaken else 1.0
+	if def_id == TURTLE_KNIGHT:
+		weaken = 1.0
 	var hero := HeroState.new()
 	hero.def_id = def_id
 	hero.display_name = str(stats["name"])
 	hero.role = str(stats["role"])
 	hero.level = clamped_level
-	hero.max_hp = maxi(1, roundi(float(stats["hp"]) * scale))
+	hero.max_hp = maxi(1, roundi(float(stats["hp"]) * scale * weaken))
 	hero.hp = hero.max_hp
-	hero.attack = maxi(1, roundi(float(stats["attack"]) * scale))
+	hero.attack = maxi(1, roundi(float(stats["attack"]) * scale * weaken))
 	hero.attack_interval_s = float(stats["attack_interval"])
 	hero.speed_tiles = float(stats["speed"])
 	hero.greed = float(stats["greed"])
 	hero.detect = float(stats["detect"])
 	hero.path_strategy = str(stats.get("path", STRATEGY_AVOID))
+	hero.armor = clampi(int(stats.get("armor", 0)), 0, 100)
+	hero.pierce = bool(stats.get("pierce", false))
+	hero.base_armor = hero.armor
+	hero.base_pierce = hero.pierce
 	return hero
 
 
@@ -163,14 +191,17 @@ static func boss(
 	attack_multiplier: float,
 	title: String = ""
 ) -> HeroState:
-	var hero := archetype(def_id, 1)
+	var hero := archetype(def_id, 1, false)
 	hero.level = clampi(p_level, 1, MAX_LEVEL)
 	hero.is_boss = true
 	hero.display_name = title if not title.is_empty() else "%s Boss" % hero.display_name
 	var tier: float = tier_multiplier_for(hero.level)
-	hero.max_hp = maxi(1, roundi(float(hero.max_hp) * hp_multiplier * tier))
+	var weaken: float = 1.0
+	if def_id != TURTLE_KNIGHT:
+		weaken = early_weaken_for(hero.level)
+	hero.max_hp = maxi(1, roundi(float(hero.max_hp) * hp_multiplier * tier * weaken))
 	hero.hp = hero.max_hp
-	hero.attack = maxi(1, roundi(float(hero.attack) * attack_multiplier * tier))
+	hero.attack = maxi(1, roundi(float(hero.attack) * attack_multiplier * tier * weaken))
 	return hero
 
 
@@ -196,6 +227,16 @@ static func tier_multiplier_for(p_level: int) -> float:
 	if clamped_level <= TIER_MID_LAST_LEVEL:
 		return TIER_MID_MULTIPLIER
 	return TIER_FINAL_MULTIPLIER
+
+
+## HP/ATK trim applied on top of the level scalar for the early game. Levels
+## 1-10 field 10% weaker enemies; L11+ are unaffected. Turtle Knight is exempt
+## at the call sites because it never appears before L12.
+static func early_weaken_for(p_level: int) -> float:
+	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
+	if clamped_level <= EARLY_WEAKEN_LAST_LEVEL:
+		return EARLY_WEAKEN_MULTIPLIER
+	return 1.0
 
 
 ## Compounding HP/ATK multiplier for endless levels. L20 is the 1.0 baseline;

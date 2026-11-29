@@ -3,11 +3,14 @@ extends Node2D
 ## Build-mode controller (M0/M2) plus fixed-step raid playback (M1/M2). Clicks
 ## buy specific room-to-room corridor gaps or place monsters/eggs in BUILD; the
 ## START NEXT WAVE button (or Space) launches the raid immediately. Space during
-## a raid activates/taps the rhythm ultimate and R starts a fresh run. RESULTS
-## holds until a click/Space, fades to black for two seconds, then returns to the
-## same BUILD board with the sidebar and the next wave armed — there is no store
-## phase, Continue button, or Back to Dungeon step. The overlays draw state, the
-## HUD owns on-screen copy, and this script owns input, stepping, and transitions.
+## a raid activates/taps the rhythm ultimate and R starts a fresh run. F11 or
+## Alt+Enter toggles fullscreen from any phase. RESULTS holds until a click/Space,
+## fades to black for two seconds, then returns to the same BUILD board with the
+## sidebar and the next wave armed — there is no store phase, Continue button, or
+## Back to Dungeon step. The overlays draw state, the HUD owns on-screen copy, and
+## this script owns input, stepping, and transitions.
+
+const DisplayModeScript = preload("res://scripts/ui/display_mode.gd")
 
 const NEW_RUN_KEY: int = KEY_R
 const RAID_KEY: int = KEY_SPACE
@@ -36,6 +39,10 @@ const TUTORIALS: Dictionary = {
 	"corridor_gaps": [
 		"CONNECTING ROOMS",
 		"Click the gap between two rooms for 15g. Then you'll have more room for monsters or making hard choices for heroes."
+	],
+	"armor": [
+		"ARMOR",
+		"Turtle Knights are heavily armored, make sure you have something with armor penetration..."
 	],
 	"egg_gamble": [
 		"EGGS ARE FRAGILE",
@@ -230,6 +237,24 @@ func _clear_ult_presentation() -> void:
 	# A phase/run boundary can strand the pause if no resolution event arrives.
 	if hud != null:
 		hud.set_tutorials_paused(false)
+
+
+## Window controls are global, so they run before the GUI consumes the key.
+func _input(event: InputEvent) -> void:
+	if DisplayModeScript.is_fullscreen_shortcut(event):
+		get_viewport().set_input_as_handled()
+		_toggle_fullscreen()
+
+
+func _toggle_fullscreen() -> void:
+	var next_mode: int = DisplayModeScript.next_window_mode(DisplayServer.window_get_mode())
+	DisplayServer.window_set_mode(next_mode)
+	if hud == null:
+		return
+	if next_mode == DisplayServer.WINDOW_MODE_WINDOWED:
+		hud.set_status("Windowed — F11 or Alt+Enter toggles fullscreen.")
+	else:
+		hud.set_status("Fullscreen — F11 or Alt+Enter toggles.")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -797,6 +822,10 @@ func _finish_results() -> void:
 	clear_stock_selection()
 	hud.select_tab(HUD.TAB_MONSTERS)
 	_set_status("Wave %d — place guards or eggs, then START NEXT WAVE." % GameState.run.level)
+	# Turtle Knights enter the draw at L12, so teach the armor counter as soon as
+	# the next BUILD board is armed. The HUD keys this one-shot by "armor".
+	if GameState.run != null and not GameState.run.endless and GameState.run.level == 12:
+		_show_tutorial("armor")
 	_refresh()
 	# Presentation only: pulse the incubation line when this raid hatched eggs.
 	if not GameState.last_hatched.is_empty():

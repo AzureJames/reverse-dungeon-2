@@ -52,7 +52,8 @@ var loot: LootSystem
 var heroes: Array[HeroState] = []
 var ultimate: RhythmUltimate = null
 var traps: TrapSystem = null
-## Per-run opt-in modules. Null/default construction keeps the base game clean.
+## Damage hook plus per-run opt-in module overrides. Default construction keeps
+## base armor/pierce active without any tuned module data.
 var modules: CombatModules = null
 var tick: int = 0
 var theft_total: int = 0
@@ -152,14 +153,15 @@ func start() -> bool:
 	_path_rng.seed = (run.run_seed * 2246822519) ^ 0x51A7
 	if graph != null:
 		graph.reset_lock()
-	# Optional fields are copied onto raid instances here, never onto base defs.
+	# Base fields are restored and optional overrides copied here, never onto
+	# the immutable base defs.
 	if modules != null:
 		modules.attach_to_raid(graph, heroes)
 	ultimate = RhythmUltimate.new(graph, _ult_rng)
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
-	# Per-archetype routes (§10): peasants/dwarves take the avoiding route,
-	# fighters charge guard rooms, wizards roll a seeded random route, and
+	# Per-archetype routes (§10): peasants/wizards take a seeded random route,
+	# dwarves and Turtle Knights avoid guards, fighters charge monster rooms, and
 	# clerics copy a party member (a random route when fighting alone).
 	var leader_route: Array[int] = []
 	for hero in heroes:

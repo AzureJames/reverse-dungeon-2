@@ -27,6 +27,7 @@ bar. A run is 20 levels with bosses at 5/10/15/20.
 ## Run the game
 
 Open the project in Godot and press F5 (or run `dungeon.tscn` directly).
+Press **F11** or **Alt+Enter** to toggle fullscreen at any time.
 For a headless boot smoke test: `& $env:GODOT --headless --path . --quit-after 10`.
 
 ## Run the tests
@@ -85,8 +86,13 @@ Code layout: `scripts/autoload/` (globals), `scripts/model/` (state/data),
 
 ## Status
 
-M9 shipped: opt-in combat modules + `armor_pierce` (both off by default). The
-other §16.2 modules remain unshipped; Souls row/cost tuning and remaining juice
-are flagged. Design decisions are locked in `PLAN.md` §15 unless explicitly
-reopened. Presentation work must stay presentation-only — no sim or build rule
-may read it.
+M9 shipped: the combat module framework plus always-on base `armor`/`pierce`
+fields (`armor_pierce` ships on by default and only layers percent-point
+overrides onto raid instances; per-run flags can override). The roster has 15
+monsters and six hero archetypes, including Turtle Knight from L12+ with 65%
+armor; the first L12 BUILD return teaches armor penetration with a one-shot card.
+Any completed regular L20 raid wins, so VICTORY always offers NEW RUN and
+ENDLESS MODE. The other §16.2 modules remain unshipped; Souls row/cost tuning and
+remaining juice are flagged. Design decisions are locked in `PLAN.md` §15 unless
+explicitly reopened. Presentation work must stay presentation-only — no sim or
+build rule may read it.

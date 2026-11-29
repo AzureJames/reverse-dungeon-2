@@ -42,10 +42,13 @@ var single_ult: bool = false
 ## Innate lure from the roster row (Mimic). Uses the same routing weight as the
 ## hero-bait item and needs no equipment; lives only as long as this monster does.
 var draws_heroes: bool = false
-## Optional combat-module fields (§16.2). Zero/false is the base-game default;
-## only an enabled module may attach non-default values at raid start.
+## Base combat fields (§16.2): armor is a 0-100 percent reduction and `pierce`
+## ignores it. Both copy from [MonsterDef] and always apply; the `base_*` copies
+## let an optional module override restore them between raids.
 var armor: int = 0
 var pierce: bool = false
+var base_armor: int = 0
+var base_pierce: bool = false
 var item_id: String = ""
 ## Effect id copied from [ItemDef] so routing can read the bait flag without a
 ## data lookup. Empty when no item is equipped.
@@ -78,6 +81,10 @@ func _init(def: MonsterDef, p_room_id: int, p_instance_id: int) -> void:
 	attack_interval_s = def.attack_interval_s
 	cost = def.cost
 	trait_text = def.trait_text
+	armor = clampi(def.armor, 0, 100)
+	pierce = def.pierce
+	base_armor = armor
+	base_pierce = pierce
 	splits_when_alone = def.splits_when_alone
 	roams_between_rooms = def.roams_between_rooms
 	speed = def.speed

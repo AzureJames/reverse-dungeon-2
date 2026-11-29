@@ -29,6 +29,9 @@ var damage_percent: float = 0.0
 var dot_per_second: int = 0
 var duration_s: float = 0.0
 var cooldown_s: float = 1.0
+## Base armor-piercing keyword (§16.2): this trap ignores hero armor even with
+## every module off. The `armor_pierce` module may also layer the same override.
+var pierce: bool = false
 var undetectable: bool = false
 var double_damage: bool = false
 var fog: bool = false
@@ -50,6 +53,7 @@ static func from_dict(data: Dictionary) -> TrapDef:
 	trap.dot_per_second = int(data.get("dot_per_second", 0))
 	trap.duration_s = float(data.get("duration", 0.0))
 	trap.cooldown_s = float(data.get("cooldown", 1.0))
+	trap.pierce = bool(data.get("pierce", false))
 	trap.undetectable = bool(data.get("undetectable", false))
 	trap.double_damage = bool(data.get("double", false))
 	trap.fog = bool(data.get("fog", false))
