@@ -7,8 +7,9 @@ extends SceneTree
 ## Policies: `traps` = traps only, `monsters` = monsters only, `half` = alternating
 ## trap/monster rooms, `items` = monsters with the cheapest affordable item each,
 ## `expensive_items` = monsters with the priciest affordable item each,
-## `balanced` = the existing mixed default, `all` = every policy. Corridor buys
-## keep CONTENT_RESERVE so each policy can actually field defenders.
+## `bait_and_key` = mixed roster + Hero Bait + a lock whose key run forces the
+## trap gauntlet twice, `balanced` = the existing mixed default, `all` = every
+## policy. Corridor buys keep a reserve so each policy can field defenders.
 ##
 ## `--ult=good` is an estimate mode: every ready room gets one scripted GOOD
 ## circle (steady x1.5) + GOOD bar (x1.15) tap while combat is frozen, as the UI
@@ -24,9 +25,24 @@ const TICK_CAP: int = 6000
 ## corridors up front made every policy an identical level-1 hoard_empty wipe.
 const CONTENT_RESERVE: int = 65
 const STRATEGIES: Array[String] = [
-	"balanced", "monsters", "traps", "half", "items", "expensive_items"
+	"balanced", "monsters", "traps", "half", "items", "expensive_items",
+	"bait_and_key"
 ]
 const ALL_STRATEGY: String = "all"
+
+## Advanced policy: reserve more gold up front so the 60g lock does not starve
+## the mixed roster. The key room lands nearest the entrance, so a failed wizard
+## pick walks back through both trap rooms before the second door attempt.
+const BAIT_AND_KEY_RESERVE: int = 150
+const BAIT_AND_KEY_LOCK_EDGE: Vector2i = Vector2i(8, 11)
+const BAIT_AND_KEY_BAIT_ROOM: int = 1
+const BAIT_AND_KEY_TRAP_ROOMS: Array[int] = [2, 5]
+## Curated rotation, not the cheapest-first ladder: each room prefers its own
+## id and falls back along the rotation when gold cannot cover the first pick.
+const BAIT_AND_KEY_MONSTER_CYCLE: Array[String] = [
+	"skeleton", "mimic", "zombie", "shaman", "golem", "imp", "wraith",
+	"magician", "bat", "slime", "goblin"
+]
 const ULT_NONE: String = "none"
 const ULT_GOOD: String = "good"
 
@@ -178,6 +194,8 @@ func _simulate_run(
 ) -> Dictionary:
 	state.soul_vault = SoulVault.new(data.get_soul_unlocks())
 	state.new_run(seed_value)
+	# Sweeps run hundreds of raids; never write the debug profile from a tool.
+	state.save_path = ""
 	state.run.souls = 0
 	var rows: Array[Dictionary] = []
 	var run_violations: Array = []
@@ -243,7 +261,10 @@ func _build_phase(
 	violations: Array
 ) -> void:
 	state.build.last_error = ""
-	_buy_corridors(data, state)
+	var reserve: int = (
+		BAIT_AND_KEY_RESERVE if strategy == "bait_and_key" else CONTENT_RESERVE
+	)
+	_buy_corridors(data, state, reserve)
 	_deploy_reserve(state)
 	match strategy:
 		"monsters":
@@ -256,6 +277,8 @@ func _build_phase(
 			_fill_items(data, state)
 		"expensive_items":
 			_fill_expensive_items(data, state)
+		"bait_and_key":
+			_fill_bait_and_key(data, state)
 		_:
 			_fill_balanced(data, state)
 	var board_errors: PackedStringArray = RoomValidator.board_errors(state.graph)
@@ -265,12 +288,12 @@ func _build_phase(
 		_add_violation(violations, seed_value, level, strategy, "The Hoard went negative during BUILD.")
 
 
-func _buy_corridors(data: Node, state: Node) -> void:
+func _buy_corridors(data: Node, state: Node, reserve: int = CONTENT_RESERVE) -> void:
 	var corridor_cost: int = data.get_cost("corridor")
 	for edge in CORRIDOR_ORDER:
 		if state.graph.has_corridor(edge.x, edge.y):
 			continue
-		if state.run.gold - corridor_cost < CONTENT_RESERVE:
+		if state.run.gold - corridor_cost < reserve:
 			break
 		state.build.buy_corridor(edge.x, edge.y)
 
@@ -348,6 +371,69 @@ func _fill_items(data: Node, state: Node) -> void:
 ## items when affordable" rather than "master items only".
 func _fill_expensive_items(data: Node, state: Node) -> void:
 	_fill_item_build(data, state, true)
+
+
+## Advanced policy: install the one lock on the last free-L corridor, keep the
+## two rooms before it as traps, fill every other eligible room from a rotated
+## roster, and bait the entrance-side guard. A hero that misses the seeded wizard
+## pick backtracks through both trap rooms on the way to the key and again on the
+## return, which is the "double trap" loop the lock + key pair enables.
+func _fill_bait_and_key(data: Node, state: Node) -> void:
+	_try_buy_bait_and_key_lock(data, state)
+	for index in ROOM_ORDER.size():
+		var room_id: int = ROOM_ORDER[index]
+		var room: RoomState = state.graph.get_room(room_id)
+		if not _can_hold_monsters(room):
+			continue
+		if room.is_content_empty() and BAIT_AND_KEY_TRAP_ROOMS.has(room_id):
+			if _try_place_trap(data, state, room_id):
+				continue
+		while room.content_slot_count() < RoomValidator.MONSTER_CAP:
+			if not _try_place_mixed_monster(data, state, room_id, index):
+				break
+	_try_bait_room(state, BAIT_AND_KEY_BAIT_ROOM)
+
+
+func _try_buy_bait_and_key_lock(data: Node, state: Node) -> bool:
+	if state.graph.has_lock():
+		return true
+	var lock_cost: int = data.get_cost("lock_and_key")
+	if lock_cost < 0 or state.run.gold - lock_cost < CONTENT_RESERVE:
+		return false
+	return state.build.buy_lock(
+		BAIT_AND_KEY_LOCK_EDGE.x, BAIT_AND_KEY_LOCK_EDGE.y
+	)
+
+
+## Prefers this room's rotated roster id, then walks the rotation until gold
+## covers a pick. Cheap bodies are the fallback, not the default, so a funded
+## board ends up with a genuine mix of roles.
+func _try_place_mixed_monster(
+	data: Node, state: Node, room_id: int, room_index: int
+) -> bool:
+	var defs: Dictionary = data.get_monster_defs()
+	var count: int = BAIT_AND_KEY_MONSTER_CYCLE.size()
+	var offset: int = room_index % count
+	for step in count:
+		var def_id: String = str(BAIT_AND_KEY_MONSTER_CYCLE[(offset + step) % count])
+		var def: MonsterDef = defs.get(def_id, null) as MonsterDef
+		if def == null or def.egg_only or def.cost > state.run.gold:
+			continue
+		if state.build.place_monster(room_id, def_id):
+			return true
+	return false
+
+
+func _try_bait_room(state: Node, room_id: int) -> bool:
+	var room: RoomState = state.graph.get_room(room_id)
+	if room == null:
+		return false
+	for monster in room.monsters:
+		if monster == null or not monster.item_id.is_empty():
+			continue
+		if state.build.buy_item(monster.instance_id, "hero_bait"):
+			return true
+	return false
 
 
 func _fill_item_build(data: Node, state: Node, expensive: bool) -> void:

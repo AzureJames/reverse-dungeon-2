@@ -21,11 +21,14 @@ extends RefCounted
 
 const NO_PATH: Array[int] = []
 
-## Content priorities in tenths (PLAN.md §10): monster -1, nothing -0.1,
-## trap -0.1, baited monster +0.2 (hero-bait item or innate Mimic lure). A `seek`
-## hero flips the monster rows to a lure (+1) so fighters charge guards instead
-## of walking around them.
-const PRIORITY_MONSTER: int = -10
+## Content priorities in tenths (PLAN.md §10). A living baited monster —
+## item-baited or an innate Mimic — overrides the monster row: the lure is the
+## routing signal, not the guard. Default/random heroes treat a guard as a mild
+## lure (cost 10 vs 11 for an empty room) so a plain monster build actually
+## fights the wave; only `avoid` heroes (Dwarf/Turtle Knight) still dodge guards,
+## and `seek` (Fighter) treats any guard as a free-entry lure.
+const PRIORITY_MONSTER: int = 0
+const PRIORITY_AVOID_MONSTER: int = -4
 const PRIORITY_EMPTY: int = -1
 const PRIORITY_TRAP: int = -1
 const PRIORITY_BAITED_MONSTER: int = 2
@@ -96,9 +99,10 @@ static func find_random_path(
 	from_id: int,
 	to_id: int,
 	rng: RandomNumberGenerator,
-	blocked_edge: Vector2i = DungeonGraph.INVALID_EDGE
+	blocked_edge: Vector2i = DungeonGraph.INVALID_EDGE,
+	strategy: String = HeroState.STRATEGY_RANDOM
 ) -> Array[int]:
-	var shortest: Array[int] = find_path(graph, from_id, to_id, blocked_edge)
+	var shortest: Array[int] = find_path(graph, from_id, to_id, blocked_edge, strategy)
 	if rng == null or shortest.size() <= 2:
 		return shortest
 	var budget: int = shortest.size() + RANDOM_DETOUR_ROOMS
@@ -106,7 +110,9 @@ static func find_random_path(
 	var current: int = from_id
 	while current != to_id:
 		# Stop wandering once even the direct finish would fill the detour budget.
-		var remaining: Array[int] = find_path(graph, current, to_id, blocked_edge)
+		var remaining: Array[int] = find_path(
+			graph, current, to_id, blocked_edge, strategy
+		)
 		if remaining.is_empty():
 			return NO_PATH.duplicate()
 		if path.size() - 1 + remaining.size() >= budget:
@@ -133,7 +139,9 @@ static func find_random_path(
 		current = int(options[rng.randi_range(0, options.size() - 1)])
 		path.append(current)
 	if current != to_id:
-		var tail: Array[int] = find_path(graph, current, to_id, blocked_edge)
+		var tail: Array[int] = find_path(
+		graph, current, to_id, blocked_edge, strategy
+	)
 		if tail.is_empty():
 			return NO_PATH.duplicate()
 		for index in range(1, tail.size()):
@@ -142,9 +150,11 @@ static func find_random_path(
 
 
 ## Content priority for one room, in tenths (§10). A living baited monster —
-## item-baited or an innate Mimic — overrides the monster penalty: the lure is
-## the routing signal, not the guard.
-## A `seek` hero treats any living guard (baited or not) as the lure instead.
+## item-baited or an innate Mimic — overrides the guard row: the lure is the
+## routing signal, not the guard. `avoid` heroes (Dwarf/Turtle Knight) still pay
+## the bigger dodge penalty; everyone else treats a guard as a mild lure so
+## baseline monsters actually see combat. A `seek` hero treats any living guard
+## as a free-entry lure instead.
 static func priority_for(
 	room: RoomState, strategy: String = HeroState.STRATEGY_AVOID
 ) -> int:
@@ -159,6 +169,8 @@ static func priority_for(
 	if room.has_baited_monster():
 		return PRIORITY_BAITED_MONSTER
 	if room.has_living_monsters():
+		if strategy == HeroState.STRATEGY_AVOID:
+			return PRIORITY_AVOID_MONSTER
 		return PRIORITY_MONSTER
 	if room.has_trap():
 		return PRIORITY_TRAP

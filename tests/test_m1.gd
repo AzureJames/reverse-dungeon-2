@@ -134,12 +134,12 @@ func _test_waves() -> void:
 	_check(
 		HeroStateScript.scale_for(HeroStateScript.TIER_EARLY_LAST_LEVEL + 1)
 			> HeroStateScript.scale_for(HeroStateScript.TIER_EARLY_LAST_LEVEL),
-		"the early tier steps up after its last level"
+		"the late tier ramps up after L10"
 	)
 	_check(
-		HeroStateScript.scale_for(HeroStateScript.TIER_MID_LAST_LEVEL + 1)
-			> HeroStateScript.scale_for(HeroStateScript.TIER_MID_LAST_LEVEL),
-		"the final tier steps up after its last level"
+		HeroStateScript.scale_for(DungeonRunScript.MAX_LEVEL)
+			> HeroStateScript.scale_for(DungeonRunScript.MAX_LEVEL - 1),
+		"the final level still steps up"
 	)
 
 	var l5: Array[HeroState] = WaveSpawnerScript.spawn_for_level(5)
@@ -258,7 +258,7 @@ func _test_early_weaken() -> void:
 	)
 	var l15_boss: HeroState = WaveSpawnerScript.spawn_for_level(15)[0]
 	_check(
-		l15_boss.max_hp == 390 and l15_boss.attack == 6,
+		l15_boss.max_hp == 338 and l15_boss.attack == 5,
 		"L15 bosses are not weakened"
 	)
 

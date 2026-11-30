@@ -13,7 +13,7 @@ tuning remains flagged.** The fixed 12-room board starts with the top row +
 right column open and connected, further rooms are corridor-gated, and the
 contained HUD (`scripts/ui/hud.gd`) plus headless checks exist. M1 adds
 deterministic A* room routing, Hoard theft, instant teleport-out, and raid
-playback. M2 adds the 15-monster roster, room content caps, stationary combat
+playback. M2 adds the 16-monster roster, room content caps, stationary combat
 with passive per-second monster regen and roaming Bats and Ghosts, the rhythm
 ultimate, build-mode monster placement, `UnitView`, the 2.0x party-follow raid
 camera, and priority-weighted hero routing (now with per-archetype strategies:
@@ -22,7 +22,7 @@ fighter seeks guards, cleric follows a party member). The wave slice adds all
 six hero archetypes (Turtle Knight enters the seeded draw at L12 with 65% base
 armor), L1-L5 scripted parties, bosses at 5/10/15/20, and RESULTS→BUILD level
 advancement. M3 adds the Hoard economy from a **120g** start: theft takes
-`7g x hero level` and kill bounties pay into the same pool (`10g x level`
+theft (`5g x hero level`, retuned from 7g by the harness) and kill bounties pay into the same pool (`10g x level`
 through L7, then `10g x 7 + 5g x (L - 7)` from L8; 135g at L20, flagged), an
 empty-Hoard loss at any level, and a level-3+ strict-majority breach loss over
 the spawned wave (currently disabled in the build by directive, kept commented);
@@ -118,7 +118,7 @@ res://
 ├── README.md / VFX_TODOS.md / CREDITS.md / credit.txt
 ├── data/
 │   ├── economy.json          # §6.1 prices (120g start)
-│   ├── monsters.json         # §5 15-row roster + base armor/pierce + prices
+│   ├── monsters.json         # §5 16-row roster + base armor/pierce + prices
 │   ├── traps.json            # §9 cheap traps + masterworks
 │   ├── items.json            # §8 items
 │   ├── eggs.json             # §7 depth-gated per-monster pool
@@ -540,7 +540,9 @@ M0 shapes (later fields join with their systems):
   `fetching_key` keeps combat returns on
   the `FETCH_KEY` leg; `lock_attempts` counts wizard rolls.
   `HeroState.archetype(id, level)` builds any of the six §10 rows and applies
-  the HP/ATK scalar; Turtle Knight (`h6`) adds a **10-weight** tank draw from
+  the HP/ATK scalar plus the flagged L1–10 **×0.90** trim (`early_weaken_for()`;
+  Turtle Knight exempt, and `archetype(..., apply_weaken = false)` skips it);
+  Turtle Knight (`h6`) adds a **10-weight** tank draw from
   L12+ (endless inherits the gate), with flagged 80 HP / 5 ATK / 1.0 s interval /
   2.4 speed / 5% detect, `avoid` pathing, and locked 65% base armor.
   `HeroState.boss()` swaps the scalar for the level-table
@@ -563,10 +565,11 @@ M0 shapes (later fields join with their systems):
 - `MonsterDef` / `MonsterState` (M2): the immutable roster row and the placed
   instance (`instance_id`, `def_id`, `hp`, `room_id`, `attack_cooldown_ticks`,
   `state`, `splits_when_alone`, `single_ult`, `draws_heroes`). `data/monsters.json`
-  ships **15 rows spanning 10–2000g** (`goblin` 10, `slime` 26, `bat` 35,
+  ships **16 rows spanning 10–2500g** (`goblin` 10, `slime` 26, `bat` 35,
   `spider` 67, `skeleton` 93, `magician` 122, `zombie` 168, `mimic` 190,
   `ghost` 200, `shaman` 268, `imp` 300, `wraith` 384, `goblin_chief` 400,
-  `golem` 600, `dragon_whelp` 2000 egg-only at 1000g per egg). Base `armor`
+  `golem` 600, `dragon_whelp` 2000 egg-only at 1000g per egg, `blue_dragon`
+  2500 Souls-gated direct stock). Base `armor`
   (integer **percent**, 0–100) and `pierce` (bool) default 0/false on every
   current row and are copied onto instances with `base_armor` / `base_pierce`
   so an opt-in module can restore them. The Mimic's roster
@@ -728,7 +731,7 @@ room centre — a mid-corridor ally finishes its current leg first so it never
 cuts diagonally across the grid — and a late arrival at the Key Room resumes
 without counting a second key run. A picked or keyed door
 stays open for the rest of the raid and re-locks at the next one. `LOOT`
-subtracts `7g × level` from the Hoard, then queues `EXIT` (instant teleport out
+subtracts `5g × level` from the Hoard, then queues `EXIT` (instant teleport out
 — no return gauntlet). M1 implemented `SPAWN → ADVANCE → LOOT/EXIT`; **M2 adds
 `FIGHT`** (a hero stops on entering a room with a living monster) and `DOWNED`;
 M6 adds the lock leg. A settled hero re-checks its room each tick, so it also
@@ -738,9 +741,12 @@ engages a roaming Bat or Ghost that lands there mid-raid.
 
 A* over the room graph using corridor edges. Inside a room, simple steering to
 the exit/interactable. Entering a room costs `1 - priority`, with priorities
-stored in tenths: monster **-1**, nothing **-0.1**, trap **-0.1**, baited
-monster **+0.2** (hero-bait item or innate Mimic lure). A living baited monster
-overrides the room's monster penalty, so the lure is the routing signal; lower
+stored in tenths: monster **0.0**, avoid-monster **-0.4** (Dwarf/Turtle Knight),
+nothing **-0.1**, trap **-0.1**, baited monster **+0.2** (hero-bait item or
+innate Mimic lure), seek-monster **+1.0** (Fighter). A guard is mildly attractive
+for baseline heroes, so plain monster builds engage; `avoid` heroes still dodge
+and `seek` enters free. A living baited monster overrides the guard row, so the
+lure is the routing signal; lower
 total cost wins, ties go to the lowest
 room id, and the route is chosen at raid start. Traps share the empty-room
 graph weight because a detected trap adds a local avoidance offset **within the
@@ -795,9 +801,9 @@ cleanup, clears the run-end reason/award, and returns to BUILD at L21 with no
 extra Souls. A win shows `VICTORY` in the phase chip and never starts the
 results fade.
 
-The Souls spend layer is options-only. `data/souls.json` loads four first-pass
+The Souls spend layer is options-only. `data/souls.json` loads five first-pass
 rows into `SoulUnlockDef` (`Boulder` 8 Souls, `Gas Vent` 10, `Wraith` 20, `Mimic`
-18; rows/costs flagged). Cards write the cost as `N SOULS`, never `NS`. `GameState.soul_vault` is a session-wide `SoulVault`
+18, `Blue Dragon` 21; rows/costs flagged). Cards write the cost as `N SOULS`, never `NS`. `GameState.soul_vault` is a session-wide `SoulVault`
 that survives `new_run()`; `GameState.buy_soul_unlock()` spends `run.souls` in
 BUILD and records the option, with no gold or statline changes. The debit happens
 only after the vault accepts the exact option, and a missing/stale vault fails
@@ -873,7 +879,8 @@ fighters, then seeded L6–20 draws with L16–19 elites), and steps `RaidSim` f
 `WaveSpawner.spawn_endless()` instead: six seeded non-boss heroes at L21+ with
 compounding ×1.10 HP/ATK and L20-capped rewards. `HeroState.scale_for()` layers the
 flagged late tier multiplier on the base `+8%`/level HP/ATK scalar (bosses take
-it after their table multipliers). `LootSystem` reads `theft_per_hero_level`,
+it after their table multipliers), and `HeroState.early_weaken_for()` applies the
+flat L1–10 ×0.90 trim (Turtle Knight exempt). `LootSystem` reads `theft_per_hero_level`,
 `bounty_per_hero_level`, `bounty_reduced_from_level`, and
 `late_bounty_per_hero_level` from `economy.json`; a hero that survives the route
 loots and exits on the arrival tick, and a downed hero pays its bounty into the
@@ -950,10 +957,19 @@ harness/replay diagnostics.
 
 ## 9. Seed cards, harness
 
-- **No disk save ships.** Souls totals and vault unlocks are session-only
-  process state: they carry across `new_run()` / R / **NEW RUN**, then reset on
-  app restart. There is no file to delete or validate; mid-run save remains a
-  future idea, not a shipped feature.
+- **Debug-only disk profile (not a full save).** `GameState.save_path` defaults
+  to `user://souls_debug.json`. `save_profile()` writes
+  `{version, souls, vault, stats}` after each completed raid (RESULTS or RUN_END)
+  and after `buy_soul_unlock()`; `stats` is the lifetime sum of the four RESULTS
+  ticker values (`downed`, `theft`, `bounty`, `escaped`) plus `raids`, recorded
+  once in `_on_raid_finished()`. Boot never calls `load_profile()`: the HUD
+  **LOAD** / **CLEAR** debug buttons emit controller signals, with no start screen
+  and no save button. `load_profile()` validates the version, JSON object, vault
+  ids, and stat values and fails closed; `clear_profile()` deletes the file and
+  zeroes the live profile (flagged debug behavior). Tests set a unique
+  `save_path`; the balance harness sets it to `""` to disable IO. Souls/vault
+  still carry across `new_run()` in memory; mid-run save of gold/board/level
+  remains a future idea.
 - **Seed card** = `seed + module flags + won/lost` (no prestige count — there is
   no Rebirth).
 - **Balance harness** (`scripts/tools/balance_harness.gd`, shipped) runs the
@@ -965,16 +981,20 @@ godot --headless --path . --script res://scripts/tools/balance_harness.gd -- \
 ```
 
 `--seeds=N` runs seeds 1..N; `--strategy` is `balanced`, `monsters`, `traps`,
-`half`, `items`, `expensive_items`, or `all` (all six). `traps` and `monsters`
-are pure-stock runs, `half` alternates trap and monster rooms, `items` fills
-monsters then equips the cheapest affordable item on each holder (one item per
-monster), and `expensive_items` tries the priciest affordable item first
-(falling back down the price ladder when gold is short). `--ult` is `none` by
-default; the flagged `--ult=good` estimate fires one scripted GOOD circle
+`half`, `items`, `expensive_items`, `bait_and_key`, or `all` (all seven).
+`traps` and `monsters` are pure-stock runs, `half` alternates trap and monster
+rooms, `items` fills monsters then equips the cheapest affordable item on each
+holder (one item per monster), and `expensive_items` tries the priciest
+affordable item first (falling back down the price ladder when gold is short).
+`bait_and_key` reserves **150g** before corridor buys, installs the one lock on
+corridor 8–11, leaves rooms 2 and 5 as traps on the key run, fills the other
+rooms from a rotated mixed roster, and baits the room-1 guard. `--ult` is `none`
+by default; the flagged `--ult=good` estimate fires one scripted GOOD circle
 (steady ×1.5) + GOOD bar (×1.15) tap per ready room while combat freezes for
 the minigame, without changing shipped ULT rules. Options must follow Godot's
 `--` separator. The harness buys a fixed corridor
-order until only **65g** remains (so every policy can field defenders), places
+order until only **65g** remains (**150g** for `bait_and_key`, so the lock does
+not starve defenders), places
 cheapest ungated stock under the fixed policies, deploys free
 reserve monsters, and steps each raid at 30 Hz up to
 6000 ticks. It prints per-level win/breach/theft/bounty/gold/ULT rows and writes
@@ -1045,7 +1065,7 @@ validation, and manual inspection rather than frozen in tests.
 | Milestone | the "done when" column in `PLAN.md` §14, one acceptance per M |
 | M0 (shipped) | `tests/test_m0.gd` (12-room board, starting L, corridor unlocks/gating, affordability, no-side-effect refusals) + `tests/test_m0_scene.gd` (scene boot, HUD widgets, gap clicks, new run) |
 | M1 (shipped) | `tests/test_m1.gd` (A* tie-break/reachability, wave composition, theft/loot accounting, raid determinism, teleport-out, one `raid_finished`) + `tests/test_m1_scene.gd` (Space start, phase gating, click/Space results hold then fade, no store phase, level advance, reset) |
-| M2 (shipped) | `tests/test_m2.gd` (roster/monster model, placement + XOR/cap, priority routing + bait/Mimic lure, trap burst/double/reset, fractional regen, kills, bat roam/lair return, slime split, ULT state machine/input log/seeded replay) + `tests/test_m2_scene.gd` (data load, full roster rows, three tabs with UNLOCKS drawer, placement/combat/ULT routing, results→BUILD split/restore) |
+| M2 (shipped) | `tests/test_m2.gd` (roster/monster model, placement + XOR/cap, priority routing + bait/Mimic lure, trap burst/double/reset, fractional regen, kills, bat roam/lair return, slime split, ULT state machine/input log/seeded replay) + `tests/test_m2_scene.gd` (data load, full roster rows, Blue Dragon direct stock/sprite/no egg, three tabs with UNLOCKS drawer, placement/combat/ULT routing, results→BUILD split/restore) |
 | Roamer collision (shipped) | `tests/test_bat_roam_collision.gd` (bat fixture for the shared Bat/Ghost rule: settled roamer holds for a hero in its corridor; in-flight roamer aborts home and waits; no corridor pass-by) |
 | Hero strategies (shipped) | `tests/test_hero_strategy.gd` (archetype→strategy mapping including Turtle Knight's `avoid`, boss inheritance, seek/avoid weights, seeded random walk bounds, cleric follow/fallback, valid routes with blocked edges) |
 | Cleric heal (shipped) | `tests/test_cleric_heal.gd` (cleric heals living non-clerics for current ATK on its attack tick, capped and reported; no cleric-to-cleric/cross-room heal; cooldown still spent; lone cleric attacks) + `tests/test_signal_contract.gd` (`hero_healed` arity) |
@@ -1060,12 +1080,13 @@ validation, and manual inspection rather than frozen in tests.
 | Fullscreen (shipped) | `tests/test_fullscreen_scene.gd` (F11 / Alt+Enter / numpad Enter recognition, physical-key fallback, release/echo ignored, windowed↔fullscreen mode math, controller wiring) |
 | Endless mode (shipped) | `tests/test_endless_mode.gd` (VICTORY continues the same run/seed/Hoard/Souls with no extra award, six non-boss heroes, seeded waves, capped rewards, empty-Hoard loss) + `tests/test_endless_mode_scene.gd` (victory-only HUD button/signal wiring and same-run continuation) + `tests/test_hud_contract.gd` (`endless_pressed` façade) |
 | Debug jumps (shipped) | `tests/test_debug_jump_scene.gd` (final/endless HUD jump buttons, signal wiring, level/flag state, board/seed/Souls/vault preserved, live raid and run-end state cleared, no extra award) + `tests/test_hud_contract.gd` (debug signals/nodes) |
+| Debug save profile (shipped) | `tests/test_souls_save.gd` (two real raids sum the four RESULTS stats, silent auto-save, Souls/vault persistence, HUD LOAD/CLEAR signal wiring and drawer totals, corrupt/versioned/bad-schema fail-closed, empty path disables IO) + `tests/test_hud_contract.gd` (save signals/setter/nodes) |
 | M3 (shipped) | `tests/test_m3.gd` (bounty/theft rules derived from data, zero-level bounty, Hoard never negative, downed/escape no-bounty, deterministic summary) + `tests/test_m3_scene.gd` (empty-Hoard loss, majority escapes with breach disabled, RUN_END store block, R restart) |
 | M5 (shipped) | `tests/test_m5.gd` (egg pool shape/gates, HP/destruction, slot sharing/XOR/cap, A* neutrality, incubation/hatch/reserve timing, free deploy, no-credit rules, cleanup ordering) + `tests/test_m5_scene.gd` (Buy Egg rows and depth gates, Souls never gates eggs, smashed eggs, hatch in BUILD, reserve deploy, loss keeps eggs, R reset) |
 | M6 (shipped) | `tests/test_m6.gd` (lock only on built corridors, entrance-side farthest Key Room, content rules, sale guards, blocked-edge A*, backtrack/reroute, seeded wizard pick, boss refusal, per-raid re-lock) + `tests/test_m6_scene.gd` (lock card in Traps tab, corridor gating, signal-backed status feed, re-lock, R reset) |
 | M7 (shipped) | `tests/test_m7.gd` (seeded L6–20 draws, repeat/reroll, fixed boss levels/archetypes, elite determinism, Turtle Knight L12+/endless gate and 65% base armor) + `tests/test_m7_scene.gd` (fresh vs. explicit seed, escaped-boss VICTORY, L20 win priority over empty Hoard, VICTORY/no store fade, Souls award/carry via state and signals) |
-| Souls spend (shipped) | `tests/test_souls.gd` (vault validation/gating, Souls-only spend, stale-vault refusal) + `tests/test_souls_scene.gd` (drawer seed/outcome card, two-step unlock→gold buy, Buy Egg never gated) |
-| M8 harness (shipped) | `tests/test_balance_harness.gd` (CLI parsing, all six policies including `half`/`items`/`expensive_items`, default `none` vs `--ult=good`, `all` expansion, report paths, aggregate shape/ULT counts, breach reported only, shared scoring helpers, RESULTS→BUILD advance) |
+| Souls spend (shipped) | `tests/test_souls.gd` (vault validation/gating, Souls-only spend, stale-vault refusal, Blue Dragon direct-stock gate) + `tests/test_souls_scene.gd` (drawer seed/outcome card, two-step unlock→gold buy, Buy Egg never gated) |
+| M8 harness (shipped) | `tests/test_balance_harness.gd` (CLI parsing, all seven policies including `half`/`items`/`expensive_items`/`bait_and_key`, a smoke run checking the mixed roster + bait + lock + two traps, default `none` vs `--ult=good`, `all` expansion, report paths, aggregate shape/ULT counts, breach reported only, shared scoring helpers, RESULTS→BUILD advance) |
 | M9 modules (shipped) | `tests/test_m9.gd` (module validation without base-table rewrite, base percent armor/chip floor and pierce with every module off, Turtle Knight base armor, shipped default-on config and per-run flags, one damage hook, Fighter/Dwarf 25 and Cleric 2 hero armor, Spike Pit/Skullsplitter trap pierce, +1 ATK data, module overrides and base-field restore) |
 | Refactor contracts (shipped) | `tests/test_refactor_goldens.gd` (seed replay golden for summary/input log/final state) + `tests/test_signal_contract.gd` (EventBus names/arities + relay) + `tests/test_hud_contract.gd` (façade/signals/nodes/selection mirrors) + `tests/test_build_contract.gd` (controller/HUD/ghost selection mirrors) |
 | Build route overlay (shipped) | `tests/test_build_route_overlay.gd` (default-off view-only Hoard/Key guard routes, blocked lock edge, phase-gated labels, no gold/phase/board mutation) |
@@ -1162,7 +1183,8 @@ enough — no command list to update. One-offs still call Godot directly:
    directive; changing it touches `RunScoring.souls_award()` and the win/loss
    award checks in `tests/test_m7_scene.gd` / `tests/test_balance_harness.gd`.
 9. **Souls unlock rows and costs** — the shipped vault reuses Boulder (8 Souls),
-   Gas Vent (10), Wraith (20), and Mimic (18) to exercise the options-only loop.
+   Gas Vent (10), Wraith (20), Mimic (18), and Blue Dragon (21) to exercise the
+   options-only loop.
    Flagged for confirmation; edits belong in `data/souls.json` and
    `tests/test_souls.gd`, not in statlines or gold prices.
 10. **M9 base fields and first module** — "combat modules" was requested without

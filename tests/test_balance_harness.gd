@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_strategies()
 	_test_paths()
 	_test_summary()
+	_test_bait_and_key_policy()
 	_test_run_scoring()
 	_test_results_transition()
 	if _failures == 0:
@@ -49,7 +50,7 @@ func _test_parse_options() -> void:
 	var separate_parsed: Dictionary = Harness.parse_options(separate)
 	_check(bool(separate_parsed.get("ok", false)), "separate option values parse")
 	_check(int(separate_parsed["options"].get("seeds", 0)) == 7, "--seeds N sets the count")
-	for policy in ["traps", "monsters", "half", "items", "expensive_items"]:
+	for policy in ["traps", "monsters", "half", "items", "expensive_items", "bait_and_key"]:
 		var policy_parsed: Dictionary = Harness.parse_options(
 			PackedStringArray(["--strategy=" + str(policy)])
 		)
@@ -78,7 +79,7 @@ func _test_parse_options() -> void:
 
 func _test_strategies() -> void:
 	_check(Harness.effective_strategies("all") == Harness.STRATEGIES, "all expands to every policy")
-	for policy in ["traps", "monsters", "half", "items", "expensive_items"]:
+	for policy in ["traps", "monsters", "half", "items", "expensive_items", "bait_and_key"]:
 		_check(
 			Harness.effective_strategies(str(policy)) == [str(policy)],
 			"--strategy=%s stays singular" % str(policy)
@@ -121,6 +122,45 @@ func _test_summary() -> void:
 	var totals: Dictionary = summary["totals"]
 	_check(int(totals["runs"]) == 3, "totals count every row")
 	_check(int(totals["breaches"]) == 1, "totals count breaches without enforcing the loss")
+
+
+## The advanced policy must actually assemble its pieces through the real
+## BuildSystem, not just exist as a CLI token: one lock, two gauntlet traps, a
+## baited guard, and more than one monster id on the board.
+func _test_bait_and_key_policy() -> void:
+	var data = root.get_node_or_null("DataDB")
+	var state = root.get_node_or_null("GameState")
+	_check(data != null and state != null, "autoloads exist for the policy smoke run")
+	if data == null or state == null:
+		return
+	var harness = Harness.new()
+	var result: Dictionary = harness._simulate_run(
+		data, state, 7, "bait_and_key", "none"
+	)
+	_check(result["violations"].is_empty(), "the bait-and-key policy keeps the board legal")
+	_check(state.graph.has_lock(), "the policy installs the one lock")
+	_check(
+		state.graph.lock_edge == Harness.BAIT_AND_KEY_LOCK_EDGE,
+		"the lock sits on the last free-L corridor"
+	)
+	_check(state.graph.key_room_id >= 0, "a legal entrance-side key room is chosen")
+	var trap_rooms: int = 0
+	var monster_ids: Dictionary = {}
+	var baited: bool = false
+	for room_id in Harness.ROOM_ORDER:
+		var room = state.graph.get_room(room_id)
+		if room == null:
+			continue
+		if room.has_trap():
+			trap_rooms += 1
+		for monster in room.monsters:
+			monster_ids[str(monster.def_id)] = true
+			if str(monster.item_id) == "hero_bait":
+				baited = true
+	_check(trap_rooms >= 2, "both pre-lock rooms carry traps")
+	_check(monster_ids.size() >= 2, "the roster is a mix of monster types")
+	_check(baited, "a guard carries Hero Bait")
+	harness.free()
 
 
 func _test_run_scoring() -> void:

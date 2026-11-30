@@ -21,6 +21,28 @@ func is_unlocked(unlock_id: String) -> bool:
 	return purchased.has(unlock_id)
 
 
+## Owned unlock ids, for debug save snapshots. Ids this session's data no longer
+## offers are dropped so a stale save cannot resurrect a removed option.
+func purchased_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for unlock_id in purchased:
+		var id: String = str(unlock_id)
+		if _defs.has(id):
+			ids.append(id)
+	ids.sort()
+	return ids
+
+
+## Replaces the session's owned options with a saved snapshot. Used only by the
+## debug LOAD button; data-defined defs still gate every purchase.
+func restore_purchased(ids: Array) -> void:
+	purchased.clear()
+	for unlock_id in ids:
+		var id: String = str(unlock_id)
+		if _defs.has(id):
+			purchased[id] = true
+
+
 ## True when a content row needs no unlock or its Souls option is owned.
 func is_content_unlocked(kind: String, ref_id: String) -> bool:
 	for unlock_id in _defs:

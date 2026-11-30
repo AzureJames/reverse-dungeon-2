@@ -246,5 +246,22 @@
 	  "single_ult": false,
 	  "desc": "PIERCE, PATROLS."
 	},
+	{
+	  "id": "blue_dragon",
+	  "name": "Blue Dragon",
+	  "role": "artillery",
+	  "hp": 1500,
+	  "attack": 201,
+	  "speed": "med",
+	  "attack_interval": 2.0,
+	  "trait": "Room-scale burn",
+	  "cost": 2500,
+	  "armor": 0,
+	  "pierce": true,
+	  "egg_only": false,
+	  "regen": 9,
+	  "single_ult": false,
+	  "desc": "Epic boss."
+	},
   ]
 }

@@ -31,6 +31,22 @@ var end_reason: String = ""
 ## Souls paid out for the last run that ended (0 while a run is live).
 var last_souls_award: int = 0
 var last_error: String = ""
+## Debug-only save profile: Souls, owned vault options, and the summed stats
+## posted by every post-raid screen. Boot stays clean (there is no start screen);
+## the profile is written silently and restored only by the debug LOAD button.
+var lifetime_stats: Dictionary = {}
+var save_path: String = "user://souls_debug.json"
+var last_save_error: String = ""
+
+## Debug save shape. The summed stats are exactly the four RESULTS ticker rows
+## (§13) plus the raid count, so the drawer echoes what the post-raid screen showed.
+const SAVE_SCHEMA_VERSION: int = 1
+## The four RESULTS ticker rows are summed from each RaidSim summary; `raids`
+## is incremented once per completed raid, including the run-ending one.
+const RESULTS_STAT_KEYS: Array[String] = ["downed", "theft", "bounty", "escaped"]
+const SAVE_STAT_KEYS: Array[String] = [
+	"raids", "downed", "theft", "bounty", "escaped"
+]
 
 ## Sentinel for [method new_run]: roll a fresh seed instead of replaying one.
 const AUTO_SEED: int = -1
@@ -47,6 +63,7 @@ var _last_generated_seed: int = -1
 
 func _ready() -> void:
 	soul_vault = SoulVault.new(DataDB.get_soul_unlocks())
+	lifetime_stats = _empty_lifetime_stats()
 	new_run()
 
 
@@ -218,7 +235,151 @@ func buy_soul_unlock(unlock_id: String) -> bool:
 		last_error = "%s could not be unlocked." % def.display_name
 		return false
 	run.souls -= def.cost
+	save_profile()
 	return true
+
+
+## Debug save: writes Souls, owned vault options, and the lifetime stat sum to a
+## JSON file. An empty [member save_path] disables IO for headless tools, which
+## run hundreds of raids without wanting a profile on disk.
+func save_profile() -> bool:
+	last_save_error = ""
+	if save_path.is_empty():
+		return false
+	if run == null or soul_vault == null:
+		last_save_error = "No run is active."
+		last_error = last_save_error
+		return false
+	var payload: Dictionary = {
+		"version": SAVE_SCHEMA_VERSION,
+		"souls": maxi(0, run.souls),
+		"vault": soul_vault.purchased_ids(),
+		"stats": _validated_stats(lifetime_stats),
+	}
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.WRITE)
+	if file == null:
+		last_save_error = "Could not write %s (error %d)." % [
+			save_path, FileAccess.get_open_error()
+		]
+		last_error = last_save_error
+		return false
+	file.store_string(JSON.stringify(payload, "  ") + "\n")
+	file.close()
+	return true
+
+
+## Debug load: replaces the in-memory Souls total, vault options, and stat sum.
+## Unknown vault ids and bad stat values are dropped rather than trusted. There
+## is deliberately no boot-time load — the debug button is the only load path.
+func load_profile() -> bool:
+	last_save_error = ""
+	if save_path.is_empty() or not FileAccess.file_exists(save_path):
+		last_save_error = "No save file to load."
+		last_error = last_save_error
+		return false
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.READ)
+	if file == null:
+		last_save_error = "Could not read %s (error %d)." % [
+			save_path, FileAccess.get_open_error()
+		]
+		last_error = last_save_error
+		return false
+	var text: String = file.get_as_text()
+	file.close()
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		last_save_error = "The save file is not a JSON object."
+		last_error = last_save_error
+		return false
+	var payload: Dictionary = parsed
+	var version: Variant = payload.get("version", -1)
+	if (
+		(typeof(version) != TYPE_INT and typeof(version) != TYPE_FLOAT)
+		or int(version) != SAVE_SCHEMA_VERSION
+	):
+		last_save_error = "The save file version is not supported."
+		last_error = last_save_error
+		return false
+	if run == null or soul_vault == null:
+		last_save_error = "The run is not ready to load a save."
+		last_error = last_save_error
+		return false
+	var vault_ids: Variant = payload.get("vault", [])
+	if typeof(vault_ids) != TYPE_ARRAY:
+		vault_ids = []
+	run.souls = _non_negative_int(payload.get("souls", 0))
+	lifetime_stats = _validated_stats(payload.get("stats", {}))
+	soul_vault.restore_purchased(vault_ids)
+	return true
+
+
+## Debug clear: deletes the profile file and resets the in-memory debug state so
+## the button has a visible effect without reloading the scene.
+func clear_profile() -> bool:
+	last_save_error = ""
+	if not save_path.is_empty() and FileAccess.file_exists(save_path):
+		var error: int = DirAccess.remove_absolute(
+			ProjectSettings.globalize_path(save_path)
+		)
+		if error != OK:
+			last_save_error = "Could not delete %s (error %d)." % [save_path, error]
+			last_error = last_save_error
+			return false
+	lifetime_stats = _empty_lifetime_stats()
+	if run != null:
+		run.souls = 0
+	if soul_vault != null:
+		soul_vault.restore_purchased([])
+	return true
+
+
+func has_saved_profile() -> bool:
+	return not save_path.is_empty() and FileAccess.file_exists(save_path)
+
+
+## Read-only view for the HUD drawer. Never exposes the live dictionaries.
+func saved_profile_summary() -> Dictionary:
+	return {
+		"has_save": has_saved_profile(),
+		"souls": 0 if run == null else run.souls,
+		"stats": _validated_stats(lifetime_stats),
+	}
+
+
+func _empty_lifetime_stats() -> Dictionary:
+	var stats: Dictionary = {}
+	for key in SAVE_STAT_KEYS:
+		stats[key] = 0
+	return stats
+
+
+func _validated_stats(raw: Variant) -> Dictionary:
+	var stats: Dictionary = _empty_lifetime_stats()
+	if typeof(raw) != TYPE_DICTIONARY:
+		return stats
+	for key in SAVE_STAT_KEYS:
+		stats[key] = _non_negative_int((raw as Dictionary).get(key, 0))
+	return stats
+
+
+## Saves and hand-edited files both pass through here, so a string or negative
+## stat cannot poison the lifetime sum (or make `int()` complain about a cast).
+func _non_negative_int(value: Variant) -> int:
+	if typeof(value) == TYPE_FLOAT:
+		return maxi(0, int(roundf(float(value))))
+	if typeof(value) != TYPE_INT:
+		return 0
+	return maxi(0, int(value))
+
+
+## One completed raid contributes one `raids` tick plus the four RESULTS numbers.
+## Called for both RESULTS and the run-ending raid, so a final loss/win still
+## counts in the saved lifetime sum.
+func _record_raid_summary(summary: Dictionary) -> void:
+	lifetime_stats["raids"] = int(lifetime_stats.get("raids", 0)) + 1
+	for key in RESULTS_STAT_KEYS:
+		var amount: int = _non_negative_int(summary.get(key, 0))
+		lifetime_stats[key] = int(lifetime_stats.get(key, 0)) + amount
 
 
 ## Leaves BUILD for a raid. The party comes from [WaveSpawner] for the run's
@@ -372,15 +533,18 @@ func _on_raid_finished(summary: Dictionary) -> void:
 		return
 	last_raid_summary = summary.duplicate(true)
 	run.heroes_killed += int(last_raid_summary.get("downed", 0))
+	_record_raid_summary(last_raid_summary)
 	var reason: String = _run_end_reason(last_raid_summary)
 	if reason != "":
 		end_reason = reason
 		last_souls_award = _award_souls(reason)
 		_set_phase(Phase.RUN_END)
+		save_profile()
 		EventBus.raid_ended.emit(last_raid_summary)
 		EventBus.run_ended.emit(reason, last_raid_summary)
 		return
 	_set_phase(Phase.RESULTS)
+	save_profile()
 	EventBus.raid_ended.emit(last_raid_summary)
 
 

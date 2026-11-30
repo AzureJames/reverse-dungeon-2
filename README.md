@@ -88,8 +88,8 @@ Code layout: `scripts/autoload/` (globals), `scripts/model/` (state/data),
 
 M9 shipped: the combat module framework plus always-on base `armor`/`pierce`
 fields (`armor_pierce` ships on by default and only layers percent-point
-overrides onto raid instances; per-run flags can override). The roster has 15
-monsters and six hero archetypes, including Turtle Knight from L12+ with 65%
+overrides onto raid instances; per-run flags can override). The roster has 16
+monsters (Blue Dragon is Souls-gated direct stock) and six hero archetypes, including Turtle Knight from L12+ with 65%
 armor; the first L12 BUILD return teaches armor penetration with a one-shot card.
 Any completed regular L20 raid wins, so VICTORY always offers NEW RUN and
 ENDLESS MODE. The other §16.2 modules remain unshipped; Souls row/cost tuning and

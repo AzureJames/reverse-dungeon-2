@@ -1223,6 +1223,8 @@ func _monster_color(def_id: String) -> Color:
 			return Color(0.9, 0.72, 0.25, 1.0)
 		"dragon_whelp":
 			return Color(0.95, 0.5, 0.22, 1.0)
+		"blue_dragon":
+			return Color(0.36, 0.6, 0.98, 1.0)
 		"shaman":
 			return Color(0.35, 0.9, 0.68, 1.0)
 		"imp":

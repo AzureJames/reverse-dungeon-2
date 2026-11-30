@@ -82,6 +82,15 @@ func _run() -> void:
 	_check(roles.has("healer"), "roster covers healer")
 	_check(data.get_monster_def("dragon_whelp").egg_only, "dragon whelp is egg-only")
 	_check(data.get_monster_def("mimic").draws_heroes, "the mimic carries an innate lure")
+	_check(
+		not data.get_monster_def("blue_dragon").egg_only,
+		"the blue dragon is direct stock"
+	)
+	_check(MonsterArt.has_art("blue_dragon"), "the blue dragon has sprite art")
+	_check(
+		hud.monster_egg_buttons["blue_dragon"].disabled,
+		"the blue dragon has no Buy Egg row"
+	)
 
 	_check(state.phase == state.Phase.BUILD, "the scene starts in build")
 	# Generous fixture funding keeps placement checks independent of price tuning.
@@ -168,7 +177,9 @@ func _run() -> void:
 		RhythmUltimateScript.CIRCLE_PEAK_START * float(circle_length)
 	)
 	for _index in peak_tick:
-		state.raid.step()
+		# The live game freezes the raid while the ULT owns screen centre; match
+		# that here so combat cannot end the raid mid-minigame.
+		state.raid.step_ultimate_only()
 	controller._handle_click()
 	_check(state.raid.ultimate.is_previewing(), "the circle tap opens the preview")
 	_check(
@@ -177,13 +188,13 @@ func _run() -> void:
 	)
 	# A tap during the parked preview never resolves the bar.
 	for _index in RhythmUltimateScript.PREVIEW_TICKS - 1:
-		state.raid.step()
+		state.raid.step_ultimate_only()
 	controller._handle_click()
 	_check(state.raid.last_ultimate.is_empty(), "a preview tap does not resolve the bar")
 	_check(state.raid.input_log.size() == 2, "the activation and circle tap are logged")
-	state.raid.step()
+	state.raid.step_ultimate_only()
 	for _index in RhythmUltimateScript.METER_CENTER_TICKS:
-		state.raid.step()
+		state.raid.step_ultimate_only()
 	controller._handle_click()
 	_check(state.raid.ultimate.hits >= 1, "the bar tap resolves")
 	_check(int(state.raid.last_ultimate.get("damage", 0)) > 0, "the ultimate deals damage")

@@ -33,6 +33,8 @@ signal new_run_pressed()
 signal endless_pressed()
 signal debug_jump_pressed()
 signal debug_endless_pressed()
+signal debug_save_load_pressed()
+signal debug_save_clear_pressed()
 
 const UI_FONT = preload("res://MedievalSharp-Regular.ttf")
 ## The imported MedievalSharp face already renders at 2x oversampling; the HUD's
@@ -108,6 +110,7 @@ const MONSTER_ICON_FILES: Dictionary = {
 	"golem": "I_Rock05.png",
 	"mimic": "I_Chest01.png",
 	"dragon_whelp": "S_Fire05.png",
+	"blue_dragon": "S_Ice05.png",
 	"shaman": "W_Staff03.png",
 	"imp": "S_Shadow12.png",
 	"magician": "W_Book01.png",
@@ -189,7 +192,9 @@ const RUN_END_BUTTON_GAP_X: float = 12.0
 ## line box gives a 31px minimum height at that floor, so the nominal bound is 32.
 const DEBUG_BUTTON_WIDTH: float = 78.0
 const DEBUG_ENDLESS_BUTTON_WIDTH: float = 116.0
+const DEBUG_SAVE_BUTTON_WIDTH: float = 56.0
 const DEBUG_BUTTON_HEIGHT: float = 32.0
+const DEBUG_BUTTON_ROW_GAP: float = 4.0
 
 ## Tab switch wipe: a thin gold band sweeps across the sidebar while the new tab
 ## fades up. The tab swap itself is already done; this is presentation-only.
@@ -269,6 +274,8 @@ var new_run_button: Button
 var endless_button: Button
 var debug_button: Button
 var debug_endless_button: Button
+var debug_save_load_button: Button
+var debug_save_clear_button: Button
 
 ## RESULTS beat widgets: a four-stat ticker panel, the LEVEL slam banner, and a
 ## run-end Souls award card. Built once, hidden until the controller feeds them.
@@ -327,6 +334,7 @@ var soul_status_label: Label
 var seed_card_label: Label
 var last_run_label: Label
 var seed_copy_button: Button
+var saved_totals_label: Label
 var unlock_layer_button: Button
 
 var _selected_kind: String = SELECT_NONE
@@ -601,6 +609,31 @@ func set_soul_vault(
 			outcome = "LOSS"
 		last_run_label.text = "LAST RUN · %s · +%d Souls" % [outcome, maxi(last_award, 0)]
 	_refresh_soul_cards()
+
+
+## Mirrors the controller's read-only view of the debug profile. The HUD never
+## reads the file itself and never auto-loads; LOAD/CLEAR are controller signals.
+func set_saved_profile(profile: Dictionary) -> void:
+	if saved_totals_label == null:
+		return
+	var stats: Variant = profile.get("stats", {})
+	if typeof(stats) != TYPE_DICTIONARY:
+		stats = {}
+	var values: Dictionary = stats
+	var on_disk: String = "ON DISK" if bool(profile.get("has_save", false)) else "NO FILE"
+	saved_totals_label.text = (
+		"SAVED · %d SOULS · %d RAIDS\n"
+		+ "DOWN %d · THEFT %dg · BOUNTY %dg\n"
+		+ "BREACHES %d · %s"
+	) % [
+		maxi(0, int(profile.get("souls", 0))),
+		maxi(0, int(values.get("raids", 0))),
+		maxi(0, int(values.get("downed", 0))),
+		maxi(0, int(values.get("theft", 0))),
+		maxi(0, int(values.get("bounty", 0))),
+		maxi(0, int(values.get("escaped", 0))),
+		on_disk,
+	]
 
 
 ## Presentation-only confirmation for the seed COPY button. The controller calls
@@ -1421,8 +1454,8 @@ func _build_phase_chip() -> void:
 
 ## Always-available dev shortcuts under the phase chip. They never live in the
 ## store tabs and emit signals for the controller; the HUD itself does not touch
-## the run. One jumps to the L20 final wave, the other straight into endless L21
-## so endless rules can be tested without beating the boss first.
+## the run. The first row jumps to L20 or endless L21; the second row loads or
+## clears the debug Souls/profile file without adding a start screen.
 func _build_debug_buttons() -> void:
 	debug_button = _make_debug_button(
 		"DBG L20", "Debug: jump to level 20 with 6000g",
@@ -1431,20 +1464,42 @@ func _build_debug_buttons() -> void:
 	debug_button.pressed.connect(func() -> void: debug_jump_pressed.emit())
 	debug_endless_button = _make_debug_button(
 		"DBG ENDLESS", "Debug: jump straight to endless level 21 with 6000g",
-		14.0 + DEBUG_BUTTON_WIDTH + 4.0, DEBUG_ENDLESS_BUTTON_WIDTH,
-		"DebugEndlessButton"
+		14.0 + DEBUG_BUTTON_WIDTH + DEBUG_BUTTON_ROW_GAP,
+		DEBUG_ENDLESS_BUTTON_WIDTH, "DebugEndlessButton"
 	)
 	debug_endless_button.pressed.connect(func() -> void: debug_endless_pressed.emit())
+
+	var save_y: float = 112.0 + DEBUG_BUTTON_HEIGHT + DEBUG_BUTTON_ROW_GAP
+	debug_save_load_button = _make_debug_button(
+		"LOAD", "Debug: load Souls, vault, and summed post-raid stats from disk",
+		14.0, DEBUG_SAVE_BUTTON_WIDTH, "DebugSaveLoadButton", save_y
+	)
+	debug_save_load_button.pressed.connect(
+		func() -> void: debug_save_load_pressed.emit()
+	)
+	debug_save_clear_button = _make_debug_button(
+		"CLEAR", "Debug: delete the save file and reset the in-memory profile",
+		14.0 + DEBUG_SAVE_BUTTON_WIDTH + DEBUG_BUTTON_ROW_GAP,
+		DEBUG_SAVE_BUTTON_WIDTH, "DebugSaveClearButton", save_y
+	)
+	debug_save_clear_button.pressed.connect(
+		func() -> void: debug_save_clear_pressed.emit()
+	)
 
 
 ## Shared compact styling for the dev buttons. The store button style has roomy
 ## padding; this keeps the same visual language at the 12px visible-text floor.
 func _make_debug_button(
-	text: String, tooltip: String, x: float, width: float, node_name: String
+	text: String,
+	tooltip: String,
+	x: float,
+	width: float,
+	node_name: String,
+	y: float = 112.0
 ) -> Button:
 	var button := _make_button(text, false)
 	button.name = node_name
-	button.position = Vector2(x, 112.0)
+	button.position = Vector2(x, y)
 	button.custom_minimum_size = Vector2(width, DEBUG_BUTTON_HEIGHT)
 	button.size = Vector2(width, DEBUG_BUTTON_HEIGHT)
 	button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
@@ -2061,6 +2116,27 @@ func _build_soul_rows() -> void:
 	run_card.add_child(seed_copy_button)
 	seed_copy_button.position = Vector2(166.0, 18.0)
 
+	## Debug-only readout: the profile is written silently after each post-raid
+	## stat sum / Souls award, but only the LOAD button restores it. The card
+	## stays inside UNLOCKS so the normal stock tabs keep their three-tab shape.
+	var saved_card := Panel.new()
+	saved_card.name = "SavedTotalsCard"
+	saved_card.custom_minimum_size = Vector2(0.0, 74.0)
+	saved_card.mouse_filter = Control.MOUSE_FILTER_PASS
+	saved_card.add_theme_stylebox_override("panel", _style(CARD_FILL, SOULS, 2))
+	saved_card.tooltip_text = (
+		"Debug profile: Souls + lifetime sum of the four RESULTS stats. "
+		+ "LOAD restores it; CLEAR deletes it."
+	)
+	soul_list.add_child(saved_card)
+	saved_totals_label = _small_label_at(
+		"SAVED PROFILE · 0 SOULS · 0 RAIDS\n"
+		+ "DOWN 0 · THEFT 0g · BOUNTY 0g\nBREACHES 0 · NO AUTO LOAD",
+		"SavedTotalsLabel", 8.0, 6.0, 226.0, 62.0,
+		MIN_TEXT_SIZE, MUTED, _get_body_font()
+	)
+	saved_card.add_child(saved_totals_label)
+
 	var unlock_header := _section_label("UNLOCKS")
 	unlock_header.name = "SoulUnlockHeader"
 	soul_list.add_child(unlock_header)
@@ -2283,8 +2359,8 @@ func _build_monster_rows(card_list: VBoxContainer) -> void:
 func _lock_tooltip() -> String:
 	return (
 		"Place the one %dg lock + key: PLACE LOCK on a built corridor, then "
-		+ "PLACE KEY in an open room on the entrance side. The key is a free "
-		+ "marker; wizards may pick the door and everyone else backtracks."
+		+ "PLACE KEY in an open room on the entrance side. Wizards may pick the "
+		+ "door and everyone else backtracks."
 	) % DataDB.get_cost("lock_and_key")
 
 
@@ -2292,7 +2368,6 @@ func _lock_detail_text() -> String:
 	return (
 		"PLACE LOCK · CLICK A BUILT CORRIDOR\n"
 		+ "PLACE KEY · CLICK AN OPEN ROOM\n"
-		+ "FREE MARKER · NO MONSTER/TRAP SLOT\n"
 		+ "WIZARDS MAY PICK · BOSSES NEVER"
 	)
 

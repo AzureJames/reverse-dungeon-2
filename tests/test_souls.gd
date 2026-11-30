@@ -53,6 +53,11 @@ func _test_data(data: Node) -> void:
 		elif def.kind == SoulUnlockDef.KIND_TRAP:
 			ref_def = data.get_trap_def(def.ref_id)
 		_check(ref_def != null, "%s has a real store row" % unlock_id)
+	_check(
+		data.get_monster_def("blue_dragon") != null
+			and not data.get_monster_def("blue_dragon").egg_only,
+		"the Blue Dragon is a direct-stock monster"
+	)
 	_check(data.get_soul_unlock("missing_unlock") == null, "an unknown unlock id is null")
 
 
@@ -93,6 +98,15 @@ func _test_vault(data: Node) -> void:
 	_check(not vault.unlock("unlock_boulder"), "the same unlock cannot be bought twice")
 	_check(vault.is_content_unlocked("trap", "boulder"), "the unlocked trap joins direct stock")
 	_check(not vault.is_content_unlocked("monster", "wraith"), "other locks stay closed")
+	_check(
+		not vault.is_content_unlocked("monster", "blue_dragon"),
+		"Blue Dragon starts Souls-locked"
+	)
+	_check(vault.unlock("unlock_blue_dragon"), "the Blue Dragon unlock can be bought")
+	_check(
+		vault.is_content_unlocked("monster", "blue_dragon"),
+		"the Blue Dragon joins direct stock"
+	)
 	_check(not vault.unlock("missing_unlock"), "unknown unlocks are refused")
 
 

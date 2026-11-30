@@ -16,12 +16,12 @@ const MAX_LEVEL: int = 20
 const ONBOARDING_LAST_LEVEL: int = 3
 const SCALE_PER_LEVEL: float = 0.08
 ## Additional HP/ATK multipliers layered on the level scalar after a human
-## playtest. L10 shares the L6-10 step (flagged for confirmation §17).
+## playtest. L10 shares L6-9's early step (flagged for confirmation §17); from
+## L11 the multiplier ramps smoothly by 4% per level instead of jumping to a
+## 50%/75% late wall. L20 lands at ×1.50.
 const TIER_EARLY_LAST_LEVEL: int = 10
-const TIER_MID_LAST_LEVEL: int = 19
 const TIER_EARLY_MULTIPLIER: float = 1.10
-const TIER_MID_MULTIPLIER: float = 1.50
-const TIER_FINAL_MULTIPLIER: float = 1.75
+const TIER_RAMP_PER_LEVEL: float = 0.04
 ## Endless waves keep the L20 statline as their baseline, then compound by 10%
 ## per level above 20. Rewards never use this multiplier (§10, §11).
 const ENDLESS_SCALE_PER_LEVEL: float = 1.10
@@ -215,18 +215,19 @@ static func scale_for(p_level: int) -> float:
 	return base_scale * tier_multiplier_for(clamped_level)
 
 
-## Extra HP/ATK multiplier layered on the base level scalar. The playtest gaps
-## were 10% at L6-9, 50% at L11-19, and 75% at L20; L10 shares the early tier
-## because it is the boss step between them (flagged for confirmation §17).
+## Extra HP/ATK multiplier layered on the base level scalar. L1-5 stay at 1.0,
+## L6-10 take the +10% step, then L11-20 ramp by 4% per level up to ×1.50. This
+## replaces the old 1.10 / 1.50 / 1.75 step wall (flagged §17: the ramp replaces
+## those bands, but the L10 grouping and boss-after-table application remain).
 static func tier_multiplier_for(p_level: int) -> float:
 	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
 	if clamped_level <= 5:
 		return 1.0
 	if clamped_level <= TIER_EARLY_LAST_LEVEL:
 		return TIER_EARLY_MULTIPLIER
-	if clamped_level <= TIER_MID_LAST_LEVEL:
-		return TIER_MID_MULTIPLIER
-	return TIER_FINAL_MULTIPLIER
+	return TIER_EARLY_MULTIPLIER + TIER_RAMP_PER_LEVEL * float(
+		clamped_level - TIER_EARLY_LAST_LEVEL
+	)
 
 
 ## HP/ATK trim applied on top of the level scalar for the early game. Levels

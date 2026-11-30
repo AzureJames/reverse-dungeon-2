@@ -125,7 +125,10 @@ func _draw() -> void:
 		draw_rect(rect, Color(0.0, 0.0, 0.0, 0.55), false, 1.0)
 		if graph.is_key_room(room_id):
 			draw_rect(rect, Color(KEY_COLOR, 0.55), false, 1.5)
-			_draw_key_marker(rect, _time)
+			# Hide the floating key once a hero has grabbed it for this raid;
+			# reset_lock() restores it at the next BUILD.
+			if not graph.key_taken:
+				_draw_key_marker(rect, _time)
 		if room_id == hovered_room:
 			_draw_room_hover_rim(rect, room, _time)
 		_draw_room_labels(rect, room)
@@ -475,7 +478,8 @@ func corridor_price_text() -> String:
 
 ## Room-name/status copy is a BUILD affordance. During a RAID, both lines are
 ## dropped ("Room 2", "open", content labels, "· key") so combat reads against
-## the tile art; the key glyph and lock gate still draw. RESULTS restores them.
+## the tile art; the key glyph hides once a hero grabs the key, and the lock gate
+## still draws. RESULTS restores them.
 func room_label_texts(room: RoomState, phase: int) -> PackedStringArray:
 	if phase == GameState.Phase.RAID:
 		return PackedStringArray()
@@ -530,7 +534,7 @@ func key_room_tooltip(room_id: int) -> String:
 	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
 		return ""
 	if GameState.graph.is_key_room(room_id):
-		return "KEY ROOM\nFREE MARKER · NO SLOT"
+		return "LOCK FOR CORRIDOR"
 	if armed_lock_edge == DungeonGraph.INVALID_EDGE or GameState.build == null:
 		return ""
 	var error: String = GameState.build.can_buy_lock(
@@ -538,7 +542,7 @@ func key_room_tooltip(room_id: int) -> String:
 	)
 	if not error.is_empty():
 		return ""
-	return "PLACE KEY HERE\nFREE MARKER · NO SLOT"
+	return "PLACE KEY IN ROOM"
 
 
 ## BUILD hover copy for both halves of the LOCK + KEY flow and for the placed

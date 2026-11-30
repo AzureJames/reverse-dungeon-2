@@ -38,6 +38,7 @@ const MONSTER_STYLES: Dictionary = {
 	"golem": "quake",
 	"mimic": "snap",
 	"dragon_whelp": "flame",
+	"blue_dragon": "frost",
 	"shaman": "arcane",
 	"imp": "ember",
 	"goblin_chief": "cleave",
@@ -99,6 +100,10 @@ const STYLES: Dictionary = {
 	"ember": {
 		"name": "Ember Bolt", "shape": "bolt",
 		"tint": Color(1.0, 0.46, 0.3, 1.0), "spark": "·", "sparks": 7, "rings": 1,
+	},
+	"frost": {
+		"name": "Frost Breath", "shape": "wave",
+		"tint": Color(0.42, 0.72, 1.0, 1.0), "spark": "*", "sparks": 12, "rings": 2,
 	},
 }
 

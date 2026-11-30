@@ -8,6 +8,7 @@ const SIGNALS: Array[String] = [
 	"reserve_pressed", "lock_pressed", "soul_unlock_pressed",
 	"seed_copy_pressed", "action_pressed", "new_run_pressed", "endless_pressed",
 	"debug_jump_pressed", "debug_endless_pressed",
+	"debug_save_load_pressed", "debug_save_clear_pressed",
 ]
 
 const SETTERS: Array[String] = [
@@ -19,7 +20,7 @@ const SETTERS: Array[String] = [
 	"set_hoard", "set_souls", "set_phase", "set_status", "set_hover_status", "set_help",
 	"show_results", "set_results_confirmed", "show_tutorial", "dismiss_tutorial",
 	"is_tutorial_visible", "pulse_hoard", "pulse_egg_status",
-	"hoard_screen_position", "reserve_card_screen_position",
+	"set_saved_profile", "hoard_screen_position", "reserve_card_screen_position",
 ]
 
 const NODE_FIELDS: Array[String] = [
@@ -28,7 +29,8 @@ const NODE_FIELDS: Array[String] = [
 	"trap_buttons", "item_buttons", "lock_button", "lock_detail_label", "reserve_buttons",
 	"tab_buttons", "unlock_layer_button", "soul_list", "seed_card_label",
 	"seed_copy_button", "action_button", "egg_status_label", "debug_button",
-	"debug_endless_button", "results_prompt_label",
+	"debug_endless_button", "debug_save_load_button", "debug_save_clear_button",
+	"saved_totals_label", "results_prompt_label",
 ]
 
 

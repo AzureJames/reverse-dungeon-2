@@ -143,7 +143,8 @@ rest are queued.
   colours from the room's unlocked flag and `_time`; no room rule reads it.
 - [x] **Raid room-label cleanup** — the "Room N" name and its `open` / `available`
   / content / `· key` status line are dropped during RAID, then restored on the
-  same board at RESULTS. The key glyph and lock gate stay; the pure
+  same board at RESULTS. The key glyph hides once a hero grabs the key for that
+  raid (and returns at the next BUILD); the lock gate stays; the pure
   `BuildOverlay.room_label_texts()` helper drives both lines.
 - [x] **Placement stamp** — a bought or reserve-deployed monster lands with a
   flat -> tall -> settle vertical squash and a short expanding dust ring. `unit_view.gd`

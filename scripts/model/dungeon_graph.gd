@@ -37,10 +37,12 @@ var corridors: Array[Vector2i] = []
 ## The one lock/key pair for the run (§4.1). [member lock_edge] is the corridor
 ## carrying the locked door; [member key_room_id] is the room where the key
 ## waits. The lock is closed at the start of every raid and stays open for the
-## rest of that raid once picked or keyed.
+## rest of that raid once picked or keyed. [member key_taken] flips true when a
+## hero physically grabs the key, so the Key Room marker can hide for that raid.
 var lock_edge: Vector2i = INVALID_EDGE
 var key_room_id: int = -1
 var lock_open: bool = false
+var key_taken: bool = false
 
 
 func _init() -> void:
@@ -174,18 +176,21 @@ func set_lock(room_a: int, room_b: int, p_key_room_id: int) -> bool:
 	lock_edge = _edge(room_a, room_b)
 	key_room_id = p_key_room_id
 	lock_open = false
+	key_taken = false
 	return true
 
 
 ## Re-locks the door for a new raid (§4.1); the key room stays designated.
 func reset_lock() -> void:
 	lock_open = false
+	key_taken = false
 
 
 func clear_lock() -> void:
 	lock_edge = INVALID_EDGE
 	key_room_id = -1
 	lock_open = false
+	key_taken = false
 
 
 ## The wall gap between two adjacent rooms, in tiles. Used for corridor

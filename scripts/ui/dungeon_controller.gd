@@ -164,6 +164,8 @@ func _ready() -> void:
 	hud.endless_pressed.connect(_continue_endless)
 	hud.debug_jump_pressed.connect(_debug_jump_to_final)
 	hud.debug_endless_pressed.connect(_debug_enter_endless)
+	hud.debug_save_load_pressed.connect(_debug_load_save)
+	hud.debug_save_clear_pressed.connect(_debug_clear_save)
 	# No stock card is selected at startup; only an explicit Buy button, tab,
 	# or 1/2/3 hotkey arms a placement.
 	clear_stock_selection()
@@ -618,7 +620,7 @@ func _stage_lock(edge: Vector2i, built: bool) -> void:
 	pending_lock_edge = edge
 	overlay.armed_lock_edge = edge
 	overlay.queue_redraw()
-	_set_status("Now click an open room on the entrance side for the key — free marker, no slot.")
+	_set_status("Now click an open room on the entrance side for the key.")
 
 
 ## Second half of the lock flow: buy the staged corridor + the clicked Key Room.
@@ -1244,6 +1246,34 @@ func _debug_enter_endless() -> void:
 	)
 
 
+## Debug-only profile restore. There is deliberately no boot-time load and no
+## start screen: the LOAD button is the sole path back from user://souls_debug.json.
+## Souls/vault changes are meta-only; _refresh() repaints every HUD readout.
+func _debug_load_save() -> void:
+	if not GameState.load_profile():
+		_set_status(GameState.last_save_error)
+		return
+	_debug_clear_selection()
+	_refresh()
+	var stats: Dictionary = GameState.lifetime_stats
+	_set_status(
+		"Debug save loaded — %d Souls · %d raids." % [
+			GameState.run.souls, int(stats.get("raids", 0))
+		]
+	)
+
+
+## Debug clear deletes the file and resets the in-memory profile so the button
+## has a visible effect without reloading the scene (flagged debug behavior).
+func _debug_clear_save() -> void:
+	if not GameState.clear_profile():
+		_set_status(GameState.last_save_error)
+		return
+	_debug_clear_selection()
+	_refresh()
+	_set_status("Debug save cleared — Souls, vault, and stats reset.")
+
+
 func _debug_reset_transient_state() -> void:
 	_sim_accumulator = 0.0
 	_clear_ult_presentation()
@@ -1363,6 +1393,7 @@ func _refresh() -> void:
 		GameState.end_reason,
 		GameState.last_souls_award
 	)
+	hud.set_saved_profile(GameState.saved_profile_summary())
 	hud.set_phase(
 		GameState.phase, GameState.run.level, GameState.end_reason == "win"
 	)
@@ -1415,13 +1446,13 @@ func _help_text() -> String: #usually unnecc.
 				)
 				if not key_error.is_empty():
 					return key_error
-				return "PLACE KEY — free marker; heroes backtrack to it"
+				return "PLACE KEY, heroes backtrack to it"
 		if hovered_room >= 0 and GameState.graph != null:
 			var room: RoomState = GameState.graph.get_room(hovered_room)
 			var help_parts: Array[String] = []
 			if GameState.graph.is_key_room(hovered_room):
 				help_parts.append(
-					"Key Room — free marker, no slot; heroes backtrack here when the door stays shut"
+					"Key Room, heroes backtrack here when the door stays shut"
 				)
 			if room != null and not room.eggs.is_empty():
 				help_parts.append(

@@ -32,6 +32,14 @@
 	  "name": "Mimic",
 	  "cost": 18,
 	  "subtitle": "trap-chest lure · mid-cost bruiser"
+	},
+	{
+	  "id": "unlock_blue_dragon",
+	  "kind": "monster",
+	  "ref_id": "blue_dragon",
+	  "name": "Blue Dragon",
+	  "cost": 21,
+	  "subtitle": "Ultraboss"
 	}
   ]
 }

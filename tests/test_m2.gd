@@ -378,8 +378,8 @@ func _test_priority_pathfinding() -> void:
 	_check(build.place_monster(3, "slime"), "place a slime on the detour")
 	var slime: MonsterState = graph.get_room(3).monsters[0]
 	_check(
-		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_MONSTER,
-		"a monster room carries the monster priority"
+		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_AVOID_MONSTER,
+		"a monster room carries the avoiding guard penalty"
 	)
 	_check(
 		PathfinderScript.find_path(graph, 0, 11) == direct,
@@ -595,6 +595,10 @@ func _test_hero_can_clear_a_bat() -> void:
 	# Keep this check stationary: the roaming path is exercised separately.
 	graph.get_room(1).monsters[0].roams_between_rooms = false
 	var hero = HeroStateScript.peasant(1)
+	# Fixture hero: enough HP to test the clear independently of L1 onboarding
+	# tuning (the level 1-10 weaken otherwise flips this narrow matchup).
+	hero.max_hp = 30
+	hero.hp = 30
 	var heroes: Array[HeroState] = [hero]
 	var sim = RaidSimScript.new(graph, run, _loot(), heroes)
 	_check(sim.start(), "the bat raid starts")

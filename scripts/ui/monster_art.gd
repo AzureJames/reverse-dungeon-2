@@ -31,6 +31,16 @@ const SPRITES: Dictionary = {
 		"draw_size": Vector2(51.0, 46.0),
 		"offset": Vector2(0.0, -1.0),
 	},
+	"blue_dragon": {
+		"texture": "res://isometric-parts-02/flying_dragon-1.1/PNG/144x128/flying_twin_headed_dragon-blue.png",
+		"frame_size": Vector2(144.0, 128.0),
+		"columns": 3,
+		# Same 3x4 atlas as the whelp: row 2, cells 6-8, south-facing flap.
+		"frames": [6, 7, 8],
+		"fps": 8.0,
+		"draw_size": Vector2(58.0, 52.0),
+		"offset": Vector2(0.0, -2.0),
+	},
 }
 
 ## Empty by default: heroes keep their geometric tokens until a row is added.

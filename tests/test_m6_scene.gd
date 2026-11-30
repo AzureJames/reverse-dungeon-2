@@ -115,7 +115,7 @@ func _run() -> void:
 	_check(state.run.gold == gold_before, "staging the lock costs nothing")
 	_check(_status_changed(status_label, status_before), "the HUD asks for the key room")
 	_check(
-		"PLACE KEY HERE" in overlay.key_room_tooltip(1),
+		"PLACE KEY IN ROOM" in overlay.key_room_tooltip(1),
 		"a staged key room gets a board tooltip like the Buy Egg warning"
 	)
 	status_before = status_label.text
@@ -172,7 +172,7 @@ func _run() -> void:
 		"hovering the placed Key Room explains the free marker"
 	)
 	_check(
-		"KEY ROOM" in overlay.key_room_tooltip(state.graph.key_room_id),
+		"LOCK FOR CORRIDOR" in overlay.key_room_tooltip(state.graph.key_room_id),
 		"the placed Key Room draws a board tooltip"
 	)
 	_check(

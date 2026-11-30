@@ -472,6 +472,7 @@ func _retrieve_key(hero: HeroState) -> void:
 		return
 	hero.fetching_key = false
 	graph.lock_open = true
+	graph.key_taken = true
 	keys_fetched_total += 1
 	key_retrieved.emit(hero.id, hero.room_id)
 	_resume_advance(hero)

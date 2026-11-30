@@ -325,6 +325,7 @@ func _test_peasant_backtracks() -> void:
 	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
 	_check(sim.start(), "the lock raid starts")
 	_check(not graph.lock_open, "the door starts closed")
+	_check(not graph.key_taken, "the key marker starts visible each raid")
 	var saw_fetch: bool = false
 	var saw_key: bool = false
 	var key_room_at_retrieval: int = -1
@@ -352,9 +353,13 @@ func _test_peasant_backtracks() -> void:
 	_check(peasant.lock_attempts == 0, "non-wizards do not roll the pick")
 	_check(sim.keys_fetched_total == 1, "one key opens the door for the raid")
 	_check(graph.lock_open, "the door stays open after the key run")
+	_check(graph.key_taken, "the grabbed key hides the Key Room marker")
 	_check(sim.summary().get("keys_fetched", 0) == 1, "the summary reports the key run")
 	_check(sim.summary().get("lock_picks", 0) == 0, "the summary reports no pick")
 	_check(sim.summary().get("escaped", 0) == 1, "the peasant loots after the key run")
+	graph.reset_lock()
+	_check(not graph.key_taken, "the next build restores the key marker")
+	_check(not graph.lock_open, "reset also re-locks the door")
 
 
 ## Regression: when one hero grabs the key, an ally already backtracking must

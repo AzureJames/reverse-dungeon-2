@@ -85,6 +85,18 @@ func _test_seek_vs_avoid() -> void:
 	)
 	_check(
 		PathfinderScript.find_path(
+			graph, 0, 11, DungeonGraph.INVALID_EDGE, HeroState.STRATEGY_RANDOM
+		) == DETOUR,
+		"a baseline/random hero walks through the guard instead of detouring"
+	)
+	_check(
+		PathfinderScript.priority_for(
+			graph.get_room(3), HeroState.STRATEGY_RANDOM
+		) == PathfinderScript.PRIORITY_MONSTER,
+		"non-avoiding heroes use the mild guard priority"
+	)
+	_check(
+		PathfinderScript.find_path(
 			graph, 0, 11, DungeonGraph.INVALID_EDGE, HeroStateScript.STRATEGY_SEEK
 		) == DETOUR,
 		"a seeking fighter detours through the guard room, then heads for loot"
@@ -107,8 +119,8 @@ func _test_seek_vs_avoid() -> void:
 	)
 	_check(
 		PathfinderScript.priority_for(graph.get_room(3))
-			== PathfinderScript.PRIORITY_MONSTER,
-		"the plain graph query still reports the monster penalty"
+			== PathfinderScript.PRIORITY_AVOID_MONSTER,
+		"the plain graph query still reports the avoiding guard penalty"
 	)
 
 
