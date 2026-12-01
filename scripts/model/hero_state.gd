@@ -24,7 +24,7 @@ const TIER_EARLY_MULTIPLIER: float = 1.10
 const TIER_RAMP_PER_LEVEL: float = 0.04
 ## Endless waves keep the L20 statline as their baseline, then compound by 10%
 ## per level above 20. Rewards never use this multiplier (§10, §11).
-const ENDLESS_SCALE_PER_LEVEL: float = 1.10
+const ENDLESS_SCALE_PER_LEVEL: float = 1.11
 ## Levels 1-10 field 10% weaker enemies (HP and ATK) as a separate difficulty
 ## trim on top of the level scalar. Turtle Knight is exempt (and only appears at
 ## L12+ anyway). Flagged tuning.

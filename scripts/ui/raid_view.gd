@@ -531,7 +531,7 @@ func _draw_boss_entries(raid: RaidSim) -> void:
 		plate.a = RaidFx.boss_nameplate_alpha(elapsed)
 		if plate.a <= 0.0:
 			continue
-		var text: String = "BOSS · %s" % hero.display_name
+		var text: String = "%s" % hero.display_name
 		var size: int = UI_TEXT.clamp_size(
 			int(round(float(BOSS_NAME_SIZE) * RaidFx.boss_nameplate_scale(elapsed)))
 		)
@@ -627,7 +627,7 @@ func _draw_ultimate_button(
 	var button := Rect2(
 		Vector2(
 			room_rect.get_center().x - BUTTON_WIDTH * 0.5,
-			room_rect.end.y - BUTTON_HEIGHT - 6.0
+			room_rect.end.y - BUTTON_HEIGHT + 11.0
 		),
 		Vector2(BUTTON_WIDTH, BUTTON_HEIGHT)
 	)
