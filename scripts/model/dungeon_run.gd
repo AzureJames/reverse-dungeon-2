@@ -14,6 +14,10 @@ var run_seed: int = 0
 var level: int = 1
 ## True after the L20 victory screen's ENDLESS MODE button continues the run.
 var endless: bool = false
+## True once the run's first ULT has been activated. That opening rep gets the
+## flagged practice assist (slower circle, wider good band); later ults are
+## normal. Persisted with the run so a resume never grants a second rep.
+var ult_assist_used: bool = false
 var gold: int = 0
 ## Meta-currency total carried across session runs by GameState.new_run().
 var souls: int = 0

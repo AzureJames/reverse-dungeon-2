@@ -49,7 +49,11 @@ rest are queued.
   room path.
 - [x] **EQUIP hint** — an armed item hover pops a matching forged EQUIP button
   beside the exact monster token, greyed when the buy would be refused.
-- [x] **Corridor gap shimmer** — dashed animated highlight on purchasable gaps.
+- [x] **Corridor gap shimmer** — every legal purchase gap gets a soft tinted fill,
+  a stronger pulsing dashed seam (gold for an unlock, blue for an open-to-open
+  shortcut), and a dark **+15g** plate, so the gap reads as a click target before
+  the tutorial hint appears. Hover brightens the seam; `build_overlay.gd` drives
+  it from `_time` and no corridor rule reads it.
 - [x] **Ultimate circle VFX** — the ring appears and **holds still for 0.5 s**
   (taps ignored) so its **band colours** read before the fill: early **red** →
   steady **yellow** → strong **lime** → **bright green through 100%** on the
@@ -73,6 +77,16 @@ rest are queued.
   moving bars. `RaidView` reads
   `RhythmUltimate.circle_progress()` / `is_circle_leading()` /
   `is_circle_hint_visible()` / `preview_progress()`; the sim never reads the view.
+- [x] **ULT impact particles** — `VfxLayer.spawn_ultimate()` now throws a short
+  world-space burst at the charged room alongside the style arc and vignette.
+  Monster-style glyphs alternate with the band colour: bright green + gold for
+  perfect, yellow for good, off-white for baseline, muted grey for a miss (which
+  emits none). Counts come from the pure `UltimateFx.particle_recipe()`: the
+  style's spark count × band multiplier, then **+6 perfect / +2 good**, **+4**
+  for ATK ≥ 13 (flagged upper-quartile roster cut), and another **+6** for ATK
+  ≥ 40 (flagged dragon tier), capped at 28. Particles use deterministic
+  `FxMath` envelopes and set an `ultimate_particle` meta tag for headless
+  checks; no combat, economy, or build rule reads them.
 - [x] **Egg hatch/shatter burst** — shell fragments + sparkle on hatch, dark dust
   on destruction.
 - [x] **Trap trigger VFX** — `VfxLayer.spawn_trap_effect()` draws rising spikes
@@ -102,7 +116,7 @@ rest are queued.
   (and freezes all but the ULT clock during the ring/bar). No build or economy
   rule reads it.
 - [x] **Tab switch wipe** — a thin gold band sweeps across the sidebar while the
-  incoming visible list fades up (Monsters/Traps/Items only; the separate UNLOCKS
+  incoming visible list fades up (Monsters/Traps/Items/Eggs; the separate UNLOCKS
   drawer is not a tab). `hud.gd` swaps the stock at once and owns the 0.18 s
   sweep; rapid switches restore every list to full alpha first. No gold, phase,
   or stock rule reads it.
@@ -133,6 +147,10 @@ rest are queued.
 - [x] **Incubation pip tick** — egg count pulse when a raid completes incubation.
 - [x] **Souls count-up** — Souls total rolls upward on win/loss instead of snapping.
 - [x] **Seed copy flash** — COPY button flashes and the card briefly reads `COPIED`.
+- [x] **Resume status line** — a boot that restores the real run save shows
+  `Run resumed — level N · Ng · seed S` in the status strip (and restores the
+  RUN_END award card when the save ended the run) instead of the welcome tutorial.
+  Presentation-only; the save/load rules live in `GameState`.
 - [x] **Live Hoard danger state** — plate edge turns red/pulses when `gold <= 20g`.
   (Same effect already covered by the checked Hoard plate pulse above.)
 

@@ -88,23 +88,30 @@ func _run() -> void:
 	)
 	_check(MonsterArt.has_art("blue_dragon"), "the blue dragon has sprite art")
 	_check(
-		hud.monster_egg_buttons["blue_dragon"].disabled,
-		"the blue dragon has no Buy Egg row"
+		not hud.monster_egg_buttons.has("blue_dragon"),
+		"the blue dragon has no Buy Egg card"
 	)
 
 	_check(state.phase == state.Phase.BUILD, "the scene starts in build")
 	# Generous fixture funding keeps placement checks independent of price tuning.
 	var placement_budget: int = 9999
 	state.run.gold = placement_budget
-	_check(hud.tab_buttons.size() == 3, "the sidebar has three stock tabs")
+	_check(hud.tab_buttons.size() == 4, "the sidebar has four stock tabs")
 	_check(
 		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
 		"there is no Souls tab"
 	)
-	_check(not hud.tab_buttons.has("eggs"), "there is no EGGS tab")
-	_check(hud.monster_buttons.size() == defs.size(), "the sidebar lists the full roster")
-	_check(hud.monster_rows.size() == defs.size(), "the sidebar has one row per monster")
+	_check(hud.tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered")
+	_check(hud.tab_buttons.has("eggs"), "the EGGS tab id is eggs")
+	var direct_stock: int = 0
 	for def_id in defs:
+		if not defs[def_id].egg_only:
+			direct_stock += 1
+	_check(hud.monster_buttons.size() == direct_stock, "the Monsters tab lists direct stock")
+	_check(hud.monster_rows.size() == direct_stock, "the Monsters tab has one row per direct monster")
+	for def_id in defs:
+		if defs[def_id].egg_only:
+			continue
 		_check(hud.monster_buttons.has(def_id), "the build UI has a %s Buy Monster button" % def_id)
 		_check(hud.monster_rows.has(def_id), "the build UI has a %s row" % def_id)
 	_check(hud.monster_rows["slime"].is_visible_in_tree(), "the monster rows are visible in build")
@@ -112,12 +119,15 @@ func _run() -> void:
 		hud.monster_buttons["slime"].is_visible_in_tree(),
 		"the Buy Monster buttons are visible in build"
 	)
-	var whelp_card: Button = hud.monster_buttons["dragon_whelp"]
-	_check(whelp_card.disabled, "the egg-only row's Buy Monster button is disabled")
+	_check(
+		not hud.monster_buttons.has("dragon_whelp")
+			and not hud.monster_rows.has("dragon_whelp"),
+		"the egg-only dragon whelp leaves the Monsters tab"
+	)
 	_check(
 		hud.monster_egg_buttons.has("dragon_whelp")
 			and hud.monster_egg_buttons["dragon_whelp"] != null,
-		"the egg-only row keeps a Buy Egg button"
+		"the egg-only dragon whelp keeps a Buy Egg card on the EGGS tab"
 	)
 	controller._select_monster("slime")
 	controller._select_monster("dragon_whelp")
@@ -168,10 +178,26 @@ func _run() -> void:
 	controller._handle_click()
 	_check(state.raid.ultimate.active_room() == 1, "a click opens the ultimate")
 	_check(state.raid.ultimate.is_circling(), "the ultimate starts with a circle")
+	_check(state.run.ult_assist_used, "the first ULT spends the run's practice rep")
+	_check(state.raid.ultimate.is_assist_room(1), "the opening ULT is the practice rep")
+	_check(
+		status_label.text.contains("PRACTICE ULT"),
+		"the status strip labels the practice rep"
+	)
 	# A lead-in tap is ignored so the ring can be read before it fills.
 	controller._handle_click()
 	_check(state.raid.ultimate.is_circling(), "the lead-in tap leaves the ring running")
 	var circle_length: int = state.raid.ultimate.circle_ticks(1)
+	# The base roll spans 20-30 ticks and the practice rep scales it by 1.5, so
+	# the shortest assisted circle (30) still reaches the longest normal one.
+	var assist_min: int = ceili(
+		float(RhythmUltimateScript.CIRCLE_MIN_TICKS)
+		* RhythmUltimateScript.ASSIST_CIRCLE_SCALE
+	)
+	_check(
+		circle_length >= assist_min,
+		"the practice circle fills at least as slowly as a normal circle"
+	)
 	var lead: int = RhythmUltimateScript.CIRCLE_LEAD_TICKS
 	var peak_tick: int = lead + ceili(
 		RhythmUltimateScript.CIRCLE_PEAK_START * float(circle_length)
@@ -199,6 +225,18 @@ func _run() -> void:
 	_check(state.raid.ultimate.hits >= 1, "the bar tap resolves")
 	_check(int(state.raid.last_ultimate.get("damage", 0)) > 0, "the ultimate deals damage")
 	_check(state.raid.input_log.size() == 3, "activation, circle tap and bar tap are logged")
+	# The controller snapshots the charging skeleton's style/ATK for particles.
+	var ult_band: String = str(state.raid.last_ultimate.get("band", ""))
+	var ult_particles: Array = []
+	var vfx_layer: Node = scene.get_node_or_null("VfxLayer")
+	if vfx_layer != null:
+		for child in vfx_layer.get_children():
+			if child.has_meta("ultimate_particle"):
+				ult_particles.append(child)
+	_check(
+		ult_particles.size() == UltimateFx.particle_count("bone", ult_band, 7),
+		"controller feeds the charged skeleton's style and ATK to ULT particles"
+	)
 
 	guard = 0
 	while state.phase == state.Phase.RAID and guard < 4000:

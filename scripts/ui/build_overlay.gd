@@ -12,9 +12,13 @@ const UI_TEXT := preload("res://scripts/ui/ui_text.gd")
 const ROOM_LABEL_SIZE: int = UI_TEXT.MIN_SIZE
 const STATE_LABEL_SIZE: int = UI_TEXT.MIN_SIZE
 const CORRIDOR_COLOR: Color = Color(0.86, 0.66, 0.32, 0.14)
-const OFFER_UNLOCK_COLOR: Color = Color(0.86, 0.66, 0.32, 0.38)
-const OFFER_SHORTCUT_COLOR: Color = Color(0.48, 0.76, 1.0, 0.34)
+const OFFER_UNLOCK_COLOR: Color = Color(0.98, 0.76, 0.34, 0.72)
+const OFFER_SHORTCUT_COLOR: Color = Color(0.52, 0.82, 1.0, 0.62)
 const OFFER_HOVER_COLOR: Color = Color(1.0, 0.94, 0.62, 0.98)
+## Legal gaps also get a soft tinted fill, so they read as clickable slots before
+## the player hovers or sees the tutorial hint.
+const OFFER_UNLOCK_FILL: Color = Color(0.98, 0.76, 0.34, 0.16)
+const OFFER_SHORTCUT_FILL: Color = Color(0.52, 0.82, 1.0, 0.12)
 ## Every legal purchase gap carries its own price plate, so the cost sits on the
 ## gap instead of repeating inside each sealed room's state line.
 const OFFER_LABEL_SIZE: int = UI_TEXT.MIN_SIZE
@@ -391,7 +395,7 @@ func _draw_key_marker(rect: Rect2, time: float) -> void:
 ## Faint marks in every legal purchase gap. Gold buys an unlock (one endpoint
 ## sealed); blue is an open-to-open routing shortcut. The hovered gap is bright.
 func _draw_corridor_offers(graph: DungeonGraph) -> void:
-	var pulse: float = 0.65 + 0.35 * (0.5 + 0.5 * sin(_time * 5.0))
+	var pulse: float = 0.55 + 0.45 * (0.5 + 0.5 * sin(_time * 4.0))
 	for room_id in graph.room_ids():
 		for neighbor_id in graph.neighbors(room_id):
 			if neighbor_id < room_id:
@@ -402,16 +406,30 @@ func _draw_corridor_offers(graph: DungeonGraph) -> void:
 				graph.get_room(room_id).unlocked and graph.get_room(neighbor_id).unlocked
 			)
 			var color: Color = OFFER_SHORTCUT_COLOR if both_open else OFFER_UNLOCK_COLOR
-			var width: float = 5.0
-			var dash: float = 6.0
+			var fill: Color = OFFER_SHORTCUT_FILL if both_open else OFFER_UNLOCK_FILL
+			var width: float = 6.0
+			var dash: float = 5.0
 			var hovered: bool = Vector2i(room_id, neighbor_id) == hovered_edge
 			if hovered:
 				color = OFFER_HOVER_COLOR
-				width = 7.0
-				dash = 4.0
+				width = 8.0
+				dash = 3.0
 			color.a *= pulse
+			fill.a *= pulse
+			_draw_gap_offer_fill(graph, room_id, neighbor_id, fill)
 			_draw_gap_segment(graph, room_id, neighbor_id, color, width, dash)
 			_draw_gap_price_label(graph, room_id, neighbor_id, color, hovered)
+
+
+## Soft tint inside a legal purchase gap. Drawn under the dashes so the gap reads
+## as a slot the player can click, not just a line of faint marks.
+func _draw_gap_offer_fill(
+	graph: DungeonGraph, room_a: int, room_b: int, color: Color
+) -> void:
+	var gap: Rect2 = graph.edge_rect_px(room_a, room_b)
+	if gap.size == Vector2.ZERO:
+		return
+	draw_rect(gap.grow(-1.0), color, true)
 
 
 func _draw_gap_segment(
@@ -436,7 +454,7 @@ func _draw_gap_segment(
 
 
 ## The corridor price sits directly on every legal gap: a tiny dark plate keeps
-## "15g" readable over the shimmer, the room fill, and the corridor dashes.
+## "+15g" readable over the shimmer, the room fill, and the corridor dashes.
 func _draw_gap_price_label(
 	graph: DungeonGraph, room_a: int, room_b: int, offer_color: Color, hovered: bool
 ) -> void:
@@ -455,7 +473,7 @@ func _draw_gap_price_label(
 	)
 	draw_rect(plate, OFFER_LABEL_FILL, true)
 	var edge := Color(
-		offer_color.r, offer_color.g, offer_color.b, 0.85 if hovered else 0.45
+		offer_color.r, offer_color.g, offer_color.b, 0.95 if hovered else 0.70
 	)
 	draw_rect(plate, edge, false, 1.0)
 	var baseline := Vector2(
@@ -471,9 +489,10 @@ func _draw_gap_price_label(
 
 
 ## Shared price copy for the gap plates; pure read so a headless check can assert
-## the label without inspecting Canvas draw calls.
+## the label without inspecting Canvas draw calls. The leading "+" marks the gap
+## as a purchase before the player has read the tutorial.
 func corridor_price_text() -> String:
-	return "%dg" % DataDB.get_cost("corridor")
+	return "+%dg" % DataDB.get_cost("corridor")
 
 
 ## Room-name/status copy is a BUILD affordance. During a RAID, both lines are

@@ -52,6 +52,10 @@ var loot: LootSystem
 var heroes: Array[HeroState] = []
 var ultimate: RhythmUltimate = null
 var traps: TrapSystem = null
+## True when this raid should offer the run's one practice ULT (slower circle,
+## wider good band). GameState sets it from `DungeonRun.ult_assist_used`;
+## direct constructions default off so tests keep the shipped windows.
+var ult_assist: bool = false
 ## Damage hook plus per-run opt-in module overrides. Default construction keeps
 ## base armor/pierce active without any tuned module data.
 var modules: CombatModules = null
@@ -90,12 +94,14 @@ func _init(
 	p_loot: LootSystem,
 	p_heroes: Array[HeroState],
 	p_modules: Variant = null,
-	p_module_data: Dictionary = {}
+	p_module_data: Dictionary = {},
+	p_ult_assist: bool = false
 ) -> void:
 	graph = p_graph
 	run = p_run
 	loot = p_loot
 	heroes = p_heroes
+	ult_assist = p_ult_assist
 	if p_modules is CombatModules:
 		modules = p_modules
 	elif p_modules is Dictionary:
@@ -157,7 +163,7 @@ func start() -> bool:
 	# the immutable base defs.
 	if modules != null:
 		modules.attach_to_raid(graph, heroes)
-	ultimate = RhythmUltimate.new(graph, _ult_rng)
+	ultimate = RhythmUltimate.new(graph, _ult_rng, ult_assist)
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
 	# Per-archetype routes (§10): peasants/wizards take a seeded random route,
@@ -279,6 +285,10 @@ func activate_ultimate(room_id: int) -> bool:
 		return false
 	if not ultimate.activate(room_id, tick):
 		return false
+	if ultimate.assist_used and run != null:
+		# The run's practice rep is spent; a later raid (or a resume) must not
+		# hand out a second one.
+		run.ult_assist_used = true
 	input_log.append({
 		"type": "activate",
 		"tick": tick,

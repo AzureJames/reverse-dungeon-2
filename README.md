@@ -92,7 +92,9 @@ overrides onto raid instances; per-run flags can override). The roster has 16
 monsters (Blue Dragon is Souls-gated direct stock) and six hero archetypes, including Turtle Knight from L12+ with 65%
 armor; the first L12 BUILD return teaches armor penetration with a one-shot card.
 Any completed regular L20 raid wins, so VICTORY always offers NEW RUN and
-ENDLESS MODE. The other §16.2 modules remain unshipped; Souls row/cost tuning and
+ENDLESS MODE. Runs auto-save the board, gold, and Souls between BUILD levels to
+`user://run_save.json` and auto-resume on the next boot (headless tools skip
+both). The other §16.2 modules remain unshipped; Souls row/cost tuning and
 remaining juice are flagged. Design decisions are locked in `PLAN.md` §15 unless
 explicitly reopened. Presentation work must stay presentation-only — no sim or
 build rule may read it.

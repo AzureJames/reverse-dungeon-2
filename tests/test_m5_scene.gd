@@ -1,10 +1,10 @@
 extends SceneTree
 
-## Headless M5 scene check: the Monsters tab carries Buy Monster/Buy Egg rows,
-## the egg status and the reserve (no EGGS tab or offer card); eggs share the
-## four monster slots, survive RESULTS and hatch straight into BUILD; a living
-## egg can be smashed by heroes with no hatch or credit; a lost run keeps its
-## eggs until R starts a fresh run.
+## Headless M5 scene check: the EGGS tab carries the egg description, the egg
+## status, the reserve, and Buy Egg cards (no Buy Monster control); the Monsters
+## tab lists direct stock only. Eggs share the four monster slots, survive
+## RESULTS and hatch straight into BUILD; a living egg can be smashed by heroes
+## with no hatch or credit; a lost run keeps its eggs until R starts a fresh run.
 ## Run: godot --headless --path . --script res://tests/test_m5_scene.gd
 
 const HeroStateScript = preload("res://scripts/model/hero_state.gd")
@@ -46,6 +46,7 @@ func _run() -> void:
 		return
 	var egg_status_label: Label = hud.egg_status_label
 	var reserve_list: VBoxContainer = hud.reserve_list
+	var egg_list: VBoxContainer = hud.egg_list
 	var monster_list: VBoxContainer = hud.monster_rows["slime"].get_parent()
 	var trap_list: VBoxContainer = hud.trap_list
 	var items_list: VBoxContainer = hud.items_list
@@ -53,45 +54,52 @@ func _run() -> void:
 	var unlock_button: Button = hud.unlock_layer_button
 	_check(hud.status_label != null, "the HUD status strip exists")
 	_check(hud.reserve_header != null and hud.monsters_header != null, "the hatched section widgets exist")
-	_check(egg_status_label != null, "the Monsters tab has an incubation line")
-	_check(reserve_list != null, "the Monsters tab has a reserve list")
-	_check(reserve_list != null and reserve_list.get_parent() == monster_list, "the reserve lives on the Monsters tab")
-	var status_empty: String = egg_status_label.text if egg_status_label != null else ""
+	_check(egg_status_label != null, "the EGGS tab has an incubation line")
+	_check(reserve_list != null, "the EGGS tab has a reserve list")
+	_check(reserve_list != null and reserve_list.get_parent() == egg_list, "the reserve lives on the EGGS tab")
 	_check(
-		not TestHelpers.has_property(hud, "egg_list") and not TestHelpers.has_property(hud, "egg_offer_card"),
-		"there is no EGGS tab offer machinery"
+		hud.egg_description_label != null
+			and hud.egg_description_label.text.contains("hatch"),
+		"the EGGS tab leads with a description of what eggs are"
 	)
+	_check(
+		not TestHelpers.has_property(hud, "egg_offer_card"),
+		"there is no deterministic egg offer card"
+	)
+	var status_empty: String = egg_status_label.text if egg_status_label != null else ""
 	if egg_status_label == null or reserve_list == null:
 		dungeon.queue_free()
 		_finish()
 		return
 
 	var tab_buttons: Dictionary = hud.tab_buttons
-	_check(tab_buttons.size() == 3, "the sidebar has exactly three stock tabs")
+	_check(tab_buttons.size() == 4, "the sidebar has exactly four stock tabs")
 	_check(tab_buttons.has(hud.TAB_MONSTERS), "the Monsters tab is registered")
 	_check(tab_buttons.has(hud.TAB_TRAPS), "the Traps tab is registered")
 	_check(tab_buttons.has(hud.TAB_ITEMS), "the Items tab is registered")
 	_check(not tab_buttons.has("souls"), "there is no Souls tab")
 	_check(unlock_button != null, "the UNLOCKS layer is a separate button")
-	_check(not tab_buttons.has("eggs"), "there is no EGGS tab")
+	_check(tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered")
 	_check(
-		not hud.get_script().get_script_constant_map().has("TAB_EGGS"),
-		"the TAB_EGGS constant is gone"
+		hud.get_script().get_script_constant_map().has("TAB_EGGS"),
+		"the TAB_EGGS constant exists"
 	)
 	var monsters_tab: Button = tab_buttons.get(hud.TAB_MONSTERS)
 	var traps_tab: Button = tab_buttons.get(hud.TAB_TRAPS)
 	var items_tab: Button = tab_buttons.get(hud.TAB_ITEMS)
+	var eggs_tab: Button = tab_buttons.get(hud.TAB_EGGS)
 	_check(not hud.is_soul_layer_open(), "the UNLOCKS layer starts closed")
 	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the layer starts hidden")
 	_check(monster_list.is_visible_in_tree(), "monsters are the default tab")
 	_check(not trap_list.is_visible_in_tree(), "traps start hidden")
 	_check(not items_list.is_visible_in_tree(), "items start hidden")
+	_check(not egg_list.is_visible_in_tree(), "eggs start hidden")
 
 	var egg_buttons: Dictionary = hud.monster_egg_buttons
 	var slime_egg_button: Button = egg_buttons["slime"]
-	_check(slime_egg_button != null, "each monster row has a Buy Egg button")
+	_check(slime_egg_button != null, "each monster has a Buy Egg card")
 	_check(not slime_egg_button.disabled, "cheap eggs are buyable at level 1")
-	_check(hud.monster_buttons["dragon_whelp"].disabled, "Dragon Whelp has no direct Buy Monster")
+	_check(not hud.monster_buttons.has("dragon_whelp"), "Dragon Whelp has no direct Buy Monster")
 	_check(not egg_buttons["dragon_whelp"].disabled, "the whelp egg opens at level 1")
 	var deep_monster_id: String = "golem"
 	var deep_egg_min_level: int = data.get_egg_def("%s_egg" % deep_monster_id).min_level
@@ -124,6 +132,11 @@ func _run() -> void:
 		items_tab.pressed.emit()
 		_check(items_list.is_visible_in_tree(), "the items tab opens")
 		_check(not trap_list.is_visible_in_tree(), "the traps list hides")
+	if eggs_tab != null:
+		eggs_tab.pressed.emit()
+		_check(egg_list.is_visible_in_tree(), "the EGGS tab opens")
+		_check(not items_list.is_visible_in_tree(), "the items list hides")
+		_check(not hud.is_soul_layer_open(), "a stock tab closes the layer")
 	if unlock_button != null:
 		unlock_button.pressed.emit()
 		_check(hud.is_soul_layer_open(), "the UNLOCKS button opens the layer")
@@ -210,7 +223,8 @@ func _run() -> void:
 	var status_hatched: String = egg_status_label.text
 	_check(status_hatched != status_four_eggs, "the incubation line reflects the reserve")
 	_check(hud.reserve_buttons.size() == 4, "the reserve lists four deployable cards")
-	_check(monster_list.is_visible_in_tree(), "the board returns on the monsters tab")
+	_check(egg_list.is_visible_in_tree(), "a hatch returns on the EGGS tab")
+	_check(not monster_list.is_visible_in_tree(), "the monster roster stays behind the EGGS tab")
 	_check(not TestHelpers.has_property(state.build, "egg_offer"), "no offer card is refreshed")
 
 	# Deploy one hatched monster for free by clicking its reserve card, then a room.
@@ -305,7 +319,7 @@ func _down_heroes(raid) -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M5 scene checks passed (three stock tabs, Buy Egg rows, slot sharing, hatch in BUILD, smashed eggs, loss keeps eggs).")
+		print("M5 scene checks passed (four stock tabs, EGGS tab, slot sharing, hatch in BUILD, smashed eggs, loss keeps eggs).")
 		quit(0)
 	else:
 		push_error("M5 scene checks failed: %d" % _failures)

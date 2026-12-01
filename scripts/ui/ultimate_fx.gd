@@ -113,21 +113,38 @@ const STYLES: Dictionary = {
 const BANDS: Dictionary = {
 	"perfect": {
 		"strength": 1.0, "vignette": Color(1.0, 0.84, 0.32, 1.0),
+		"particle": Color(0.10, 1.0, 0.35, 1.0),
 		"freeze_frames": 2, "sparks": 1.5, "arc": true,
 	},
 	"good": {
 		"strength": 0.7, "vignette": Color(0.96, 0.86, 0.58, 1.0),
+		"particle": Color(1.0, 0.90, 0.12, 1.0),
 		"freeze_frames": 0, "sparks": 1.0, "arc": true,
 	},
 	"baseline": {
 		"strength": 0.45, "vignette": Color(0.86, 0.86, 0.82, 1.0),
+		"particle": Color(0.92, 0.92, 0.86, 1.0),
 		"freeze_frames": 0, "sparks": 0.7, "arc": true,
 	},
 	"miss": {
 		"strength": 0.0, "vignette": Color(0.55, 0.56, 0.6, 1.0),
+		"particle": Color(0.55, 0.56, 0.6, 1.0),
 		"freeze_frames": 0, "sparks": 0.0, "arc": false,
 	},
 }
+
+## ULT impact particles are presentation-only. Counts start from the style's
+## spark recipe, then add a timing-band bonus and an ATK bonus. High ATK means
+## the upper quartile of the 16-row roster (>=13); dragon-tier means >=40.
+## Both thresholds and the flat bonuses are flagged first-pass tuning. The cap
+## stays well below VfxLayer.MAX_LABELS so a busy raid remains bounded.
+const PARTICLE_PERFECT_BONUS: int = 6
+const PARTICLE_GOOD_BONUS: int = 2
+const PARTICLE_HIGH_ATK_BONUS: int = 4
+const PARTICLE_DRAGON_ATK_BONUS: int = 6
+const HIGH_ATK_THRESHOLD: int = 13
+const DRAGON_ATK_THRESHOLD: int = 40
+const MAX_PARTICLE_COUNT: int = 28
 
 const VIGNETTE_BAND_THICKNESS: float = 64.0
 const VIGNETTE_ALPHA: float = 0.7
@@ -164,6 +181,67 @@ static func style(style_id: String) -> Dictionary:
 
 static func band_profile(band: String) -> Dictionary:
 	return BANDS[band] if BANDS.has(band) else BANDS["miss"]
+
+
+## Particle count for one ULT impact. A miss emits no particles; every other
+## band starts from the monster style's spark count, then rewards a tight bar
+## tap and a hard-hitting carrier. Pure data so headless checks can compare
+## perfect/good/baseline and low/high ATK without instantiating the VFX layer.
+static func particle_count(style_id: String, band: String, attack: int = 0) -> int:
+	var profile: Dictionary = band_profile(band)
+	if not bool(profile["arc"]):
+		return 0
+	var recipe: Dictionary = style(style_id)
+	var count: int = int(
+		roundf(float(recipe["sparks"]) * float(profile["sparks"]))
+	)
+	match band:
+		RhythmUltimate.BAND_PERFECT:
+			count += PARTICLE_PERFECT_BONUS
+		RhythmUltimate.BAND_GOOD:
+			count += PARTICLE_GOOD_BONUS
+	if attack >= DRAGON_ATK_THRESHOLD:
+		count += PARTICLE_DRAGON_ATK_BONUS
+	elif attack >= HIGH_ATK_THRESHOLD:
+		count += PARTICLE_HIGH_ATK_BONUS
+	return clampi(count, 0, MAX_PARTICLE_COUNT)
+
+
+## Style tint + band palette for spawned particles. Alternating colours keep the
+## monster's signature arc readable while the band colour still says how well
+## the player tapped; perfect adds the gold vignette tint as a third highlight.
+static func particle_colors(style_id: String, band: String) -> Array[Color]:
+	var profile: Dictionary = band_profile(band)
+	var colors: Array[Color] = [
+		Color(profile["particle"]),
+		Color(style(style_id)["tint"]),
+	]
+	if band == RhythmUltimate.BAND_PERFECT:
+		colors.append(profile["vignette"])
+	return colors
+
+
+## Glyphs for the spawned burst: the style's own spark leads, with a few shared
+## accents so high-count bursts do not read as one repeated character.
+static func particle_glyphs(style_id: String) -> Array[String]:
+	return [str(style(style_id)["spark"]), "*", "+", "·"]
+
+
+## Complete pure recipe consumed by VfxLayer.spawn_ultimate(). Radius and life
+## lengthen with band strength so a perfect hit reaches further and lingers.
+static func particle_recipe(
+	style_id: String, band: String, attack: int = 0
+) -> Dictionary:
+	var strength: float = float(band_profile(band)["strength"])
+	return {
+		"count": particle_count(style_id, band, attack),
+		"glyphs": particle_glyphs(style_id),
+		"colors": particle_colors(style_id, band),
+		"font_size": 12,
+		"min_dist": 10.0,
+		"max_dist": 18.0 + 16.0 * strength,
+		"lifetime": 0.42 + 0.28 * strength,
+	}
 
 
 ## One shared verdict line for the HUD strip and the floating world label. The

@@ -47,6 +47,7 @@ func _initialize() -> void:
 	_test_slime_split()
 	_test_perfect_ultimate()
 	_test_single_ult()
+	_test_first_ult_assist()
 	_test_ultimate_lapse_and_determinism()
 	if _failures == 0:
 		print("M2 logic checks passed (monsters, regen, caps, trap bursts, priority routing, combat, roaming bats, slime split, circle x bar and bar-only ultimates).")
@@ -994,6 +995,89 @@ func _test_single_ult() -> void:
 		_check(str(row.get("type", "")) != "circle", "a weak ult never logs a circle row")
 	_check(hero.state == HeroStateScript.State.DOWNED, "the weak ult can still kill")
 	_check(sim.ultimate.hits == 1 and sim.ultimate.misses == 0, "the bar is a normal hit")
+
+
+## The first activation of a run is a flagged practice rep: a slower circle and
+## a wider good band. The second room keeps the normal windows, so the assist
+## never leaks past the opening attempt.
+func _test_first_ult_assist() -> void:
+	var graph = DungeonGraphScript.new()
+	var run = DungeonRunScript.new(0, 120)
+	var build = BuildSystemScript.new(graph, run, _costs, _defs())
+	_check(build.place_monster(1, "skeleton"), "assist test places a skeleton")
+	_check(build.place_monster(2, "skeleton"), "assist test places a second skeleton")
+	var rng_a: RandomNumberGenerator = RandomNumberGenerator.new()
+	var rng_b: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_a.seed = 9090
+	rng_b.seed = 9090
+	var assist = RhythmUltimateScript.new(graph, rng_a, true)
+	var plain = RhythmUltimateScript.new(graph, rng_b, false)
+	_check(assist.has_pending_assist(), "a fresh run still has its practice rep")
+	_check(not plain.has_pending_assist(), "direct constructions keep the assist off")
+	_check(assist.charge(1, 0), "the assist room charges")
+	_check(plain.charge(1, 0), "the plain room charges")
+	_check(assist.activate(1, 0), "the assist activation opens the circle")
+	_check(plain.activate(1, 0), "the plain activation opens the circle")
+	_check(assist.assist_used, "the first activation spends the practice rep")
+	_check(assist.is_assist_room(1), "the practice rep is tied to that room")
+	_check(not assist.has_pending_assist(), "the rep is not offered twice")
+	_check(
+		assist.circle_ticks(1) > RhythmUltimateScript.CIRCLE_MAX_TICKS,
+		"the practice circle fills slower than a normal one"
+	)
+	_check(
+		assist.circle_ticks(1)
+			<= ceili(
+				float(RhythmUltimateScript.CIRCLE_MAX_TICKS)
+					* RhythmUltimateScript.ASSIST_CIRCLE_SCALE
+			),
+		"the practice circle stays within the assisted bound"
+	)
+	var skeleton_def: MonsterDef = _defs()["skeleton"]
+	var normal_good: int = RhythmUltimateScript.good_half_ticks(skeleton_def.cost)
+	var assisted_good: int = int(assist.room_info(1).get("good_half", 0))
+	_check(
+		assisted_good == normal_good + RhythmUltimateScript.ASSIST_GOOD_BONUS_TICKS,
+		"the practice bar widens the good half by the flagged bonus"
+	)
+	_check(
+		assisted_good > int(plain.room_info(1).get("good_half", 0)),
+		"the practice bar is wider than a normal bar"
+	)
+	# A tap just outside the normal good half still pays GOOD on the practice
+	# rep; the same tap would fall to baseline on the normal window.
+	var edge_distance: int = mini(normal_good + 1, assisted_good)
+	var lead: int = RhythmUltimateScript.CIRCLE_LEAD_TICKS
+	var circle_tap: Dictionary = assist.tap(lead)
+	_check(str(circle_tap.get("type", "")) == "circle", "the practice circle taps")
+	assist.advance(lead + RhythmUltimateScript.PREVIEW_TICKS)
+	_check(
+		assist.state_for(1) == RhythmUltimateScript.RoomState.METER,
+		"the practice rep reaches the bar"
+	)
+	var bar_tick: int = (
+		lead + RhythmUltimateScript.PREVIEW_TICKS
+		+ RhythmUltimateScript.METER_CENTER_TICKS + edge_distance
+	)
+	var assisted_tap: Dictionary = assist.tap(bar_tick)
+	_check(
+		str(assisted_tap.get("band", "")) == RhythmUltimateScript.BAND_GOOD,
+		"the practice rep pays GOOD just outside the normal good band"
+	)
+	_check(edge_distance > normal_good, "the tap really is outside the normal band")
+	# The second room is a normal ULT: normal circle bounds and normal windows.
+	_check(assist.charge(2, bar_tick), "the second room charges")
+	_check(assist.activate(2, bar_tick), "the second room activates normally")
+	_check(not assist.is_assist_room(2), "only the first rep gets the assist")
+	_check(
+		assist.circle_ticks(2) >= RhythmUltimateScript.CIRCLE_MIN_TICKS
+			and assist.circle_ticks(2) <= RhythmUltimateScript.CIRCLE_MAX_TICKS,
+		"later circles use the normal tick bounds"
+	)
+	_check(
+		int(assist.room_info(2).get("good_half", 0)) == normal_good,
+		"later bars keep the normal good half"
+	)
 
 
 func _test_ultimate_lapse_and_determinism() -> void:

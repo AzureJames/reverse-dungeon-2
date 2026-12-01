@@ -62,9 +62,13 @@ func _run() -> void:
 	var data = root.get_node_or_null("DataDB")
 	_check(data != null, "DataDB autoload exists")
 	if data != null:
+		var direct_stock: int = 0
+		for def_id in data.get_monster_defs():
+			if not data.get_monster_defs()[def_id].egg_only:
+				direct_stock += 1
 		_check(
-			hud.monster_buttons.size() == data.get_monster_defs().size(),
-			"the sidebar lists the full roster"
+			hud.monster_buttons.size() == direct_stock,
+			"the Monsters tab lists every direct-stock monster"
 		)
 
 	controller.hovered_room = -1

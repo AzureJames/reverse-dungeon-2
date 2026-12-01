@@ -4,7 +4,7 @@ extends SceneTree
 ## fragile damageable eggs, slot sharing with guards, incubation counted in
 ## completed raids, the free reserve, and the no-hatch-on-loss / no-hatch-on-
 ## destruction rules wired through GameState. There is no deterministic offer
-## machine: every monster row carries its own Buy Egg button.
+## machine: every egg row carries its own Buy Egg card on the EGGS tab.
 ## Run: godot --headless --path . --script res://tests/test_m5.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")

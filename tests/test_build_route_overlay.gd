@@ -53,6 +53,18 @@ func _run() -> void:
 		"label queries never change phase or board state"
 	)
 
+	# Legal gaps advertise their price with a leading "+" so the slot reads as a
+	# purchase; the helper is a pure read and never changes gold or phase.
+	var price_text: String = overlay.corridor_price_text()
+	_check(
+		price_text.begins_with("+") and price_text.ends_with("g"),
+		"purchasable gaps show a +price label"
+	)
+	_check(
+		state.run.gold == gold_before and state.phase == phase_before,
+		"reading the gap price changes no gold or phase"
+	)
+
 	# The Hoard path is the corridor-sale guard's protected route on the board.
 	var hoard_route: Array[int] = overlay.validation_route(
 		state.graph, DungeonGraph.HOARD_ID

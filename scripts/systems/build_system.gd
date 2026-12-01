@@ -603,6 +603,21 @@ func return_roamers() -> void:
 			monster.roam_pause_ticks = 0
 
 
+## Instance counters for the run save: placed monsters and eggs keep unique ids
+## across a resume, so a reloaded board never collides with new placements.
+func next_monster_id() -> int:
+	return _next_monster_id
+
+
+func next_egg_id() -> int:
+	return _next_egg_id
+
+
+func restore_instance_counters(monster_next: int, egg_next: int) -> void:
+	_next_monster_id = maxi(1, monster_next)
+	_next_egg_id = maxi(1, egg_next)
+
+
 func _cost(cost_id: String, report_data_errors: bool = true) -> int:
 	if not costs.has(cost_id):
 		if report_data_errors:

@@ -27,6 +27,7 @@ const NODE_FIELDS: Array[String] = [
 	"gold_label", "souls_label", "status_label", "help_label", "phase_label",
 	"monster_rows", "monster_buttons", "monster_egg_buttons", "monster_egg_details",
 	"trap_buttons", "item_buttons", "lock_button", "lock_detail_label", "reserve_buttons",
+	"egg_list", "egg_description_label",
 	"tab_buttons", "unlock_layer_button", "soul_list", "seed_card_label",
 	"seed_copy_button", "action_button", "egg_status_label", "debug_button",
 	"debug_endless_button", "debug_save_load_button", "debug_save_clear_button",
@@ -48,7 +49,8 @@ func _run() -> void:
 	for field_name in NODE_FIELDS:
 		_check(hud.get(field_name) != null, "HUD keeps node field %s" % field_name)
 
-	_check(hud.tab_buttons.size() == 3, "the sidebar registers exactly three stock tabs")
+	_check(hud.tab_buttons.size() == 4, "the sidebar registers four stock tabs")
+	_check(hud.tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered beside UNLOCKS")
 	_check(
 		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
 		"the retired Souls tab constant is gone"
@@ -105,7 +107,13 @@ func _run() -> void:
 		hud.status_label.text == "normal feed",
 		"leaving the monster restores the normal console feed"
 	)
-	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover, console hover).")
+	var slime_stats: Label = hud.monster_descriptions.get("slime", null)
+	var stat_text: String = "" if slime_stats == null else slime_stats.text
+	_check(slime_stats != null, "the slime row keeps its stat footer")
+	_check(stat_text.contains("ATK SPD:"), "the footer spells out ATK SPD")
+	_check(stat_text.contains("HP REGEN:"), "the footer spells out HP REGEN")
+	_check(not stat_text.contains("ROF:"), "the old ROF abbreviation is gone")
+	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover, console hover, stat labels).")
 
 
 func _check_selection(

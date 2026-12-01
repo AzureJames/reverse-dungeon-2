@@ -40,7 +40,7 @@
 	  "name": "Skeleton",
 	  "role": "fighter",
 	  "hp": 50,
-	  "attack": 7,
+	  "attack": 8,
 	  "speed": "med",
 	  "attack_interval": 0.7,
 	  "trait": "Revives once if room not cleared",
@@ -48,7 +48,7 @@
 	  "armor": 0,
 	  "pierce": false,
 	  "regen": 1.0,
-	  "single_ult": false,
+	  "single_ult": true,
 	  "desc": "Standard monster."
 	},
 	{
@@ -88,7 +88,7 @@
 	  "name": "Spider",
 	  "role": "controller",
 	  "hp": 30,
-	  "attack": 5,
+	  "attack": 6,
 	  "speed": "med",
 	  "attack_interval": 1.0,
 	  "trait": "Webs a hero: slow in this room",
@@ -96,7 +96,7 @@
 	  "armor": 0,
 	  "pierce": false,
 	  "regen": 1.5,
-	  "single_ult": false,
+	  "single_ult": true,
 	  "desc": "Can slow heroes."
 	},
 	{

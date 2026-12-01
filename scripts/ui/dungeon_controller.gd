@@ -34,7 +34,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"pick_first": [
 		"PICK A MONSTER FIRST",
-		"Buy Monster/Buy Egg. Then click an open room to place it."
+		"Buy Monster, or open the EGGS tab for Buy Egg. Then click an open room to place it."
 	],
 	"corridor_gaps": [
 		"CONNECTING ROOMS",
@@ -66,7 +66,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"ultimate_window": [
 		"ULTIMATES",
-		"Most monsters have a two phase ult attack. Press space when the circle is almost full, but not completely. For the bar section, press space in the middle target zone."
+		"Most monsters have a two phase ult attack: tap when the circle is almost full, then tap the middle of the bar. Your first ULT each run has a wider window."
 	],
 	"low_hoard": [
 		"THE HOARD IS YOUR HEALTH",
@@ -111,10 +111,12 @@ var _board_reveal_elapsed: float = 0.0
 ## confirmation, so a headless step can drive the wait and fade independently.
 var _fade_motes_started: bool = false
 ## Presentation-only ULT hitstop and style snapshot. The charging monster's
-## style is captured when the window opens so a later down cannot swap the
-## effect mid-resolution; the freeze just skips sim steps for a couple of frames.
+## style and ATK are captured when the window opens so a later down cannot swap
+## the effect mid-resolution; the freeze just skips sim steps for a couple of
+## frames. ATK only sizes the particle burst; no rule reads these snapshots.
 var _ult_freeze_frames: int = 0
 var _ult_style_by_room: Dictionary = {}
+var _ult_attack_by_room: Dictionary = {}
 
 
 func _ready() -> void:
@@ -171,8 +173,22 @@ func _ready() -> void:
 	clear_stock_selection()
 	_reset_results_exit()
 	_refresh()
-	_set_status("Place monsters/traps, build room connections")
-	_show_tutorial("welcome")
+	if GameState.resumed_from_save:
+		# A boot that restored the run save skips the first-run tutorial and says
+		# where the player left off. RUN_END restores its award card too.
+		if GameState.phase == GameState.Phase.RUN_END:
+			if GameState.last_souls_award > 0 or GameState.end_reason == "win":
+				hud.show_souls_award(
+					GameState.last_souls_award, GameState.end_reason == "win"
+				)
+			_set_status("Saved run loaded — the run is over.")
+		else:
+			_set_status("Run resumed — level %d · %dg · seed %d." % [
+				GameState.run.level, GameState.run.gold, GameState.run.run_seed
+			])
+	else:
+		_set_status("Place monsters/traps, build room connections")
+		_show_tutorial("welcome")
 
 
 func _process(delta: float) -> void:
@@ -231,11 +247,12 @@ func _consume_ult_freeze() -> bool:
 	return true
 
 
-## Drops any pending hitstop and captured styles on a phase/run boundary, so a
-## held frame or stale style can never leak into the next raid.
+## Drops any pending hitstop and captured styles/ATKs on a phase/run boundary,
+## so a held frame or stale snapshot can never leak into the next raid.
 func _clear_ult_presentation() -> void:
 	_ult_freeze_frames = 0
 	_ult_style_by_room.clear()
+	_ult_attack_by_room.clear()
 	# A phase/run boundary can strand the pause if no resolution event arrives.
 	if hud != null:
 		hud.set_tutorials_paused(false)
@@ -804,7 +821,8 @@ func _reset_results_exit() -> void:
 
 
 ## RESULTS -> BUILD in place: cleanup runs behind the black fade, the map stays
-## loaded, and the sidebar returns with Buy Monster/Buy Egg rows for the next wave.
+## loaded, and the sidebar returns with Buy Monster cards and the EGGS tab for the
+## next wave (it opens on EGGS when the raid hatched something).
 func _finish_results() -> void:
 	if not GameState.finish_results():
 		_reset_results_exit()
@@ -822,7 +840,12 @@ func _finish_results() -> void:
 			if room_id >= 0:
 				vfx_layer.spawn_egg_hatch(GameState.graph.room_center_px(room_id))
 	clear_stock_selection()
-	hud.select_tab(HUD.TAB_MONSTERS)
+	# A raid that hatched eggs opens the EGGS tab so the HATCHED MONSTERS! reserve
+	# is the first thing the player sees; otherwise the build board returns to
+	# the monster roster as before.
+	hud.select_tab(
+		HUD.TAB_EGGS if not GameState.last_hatched.is_empty() else HUD.TAB_MONSTERS
+	)
 	_set_status("Wave %d — place guards or eggs, then START NEXT WAVE." % GameState.run.level)
 	# Turtle Knights enter the draw at L12, so teach the armor counter as soon as
 	# the next BUILD board is armed. The HUD keys this one-shot by "armor".
@@ -1032,7 +1055,12 @@ func _activate_ultimate(room_id: int) -> void:
 		# hint so its 0.35 s inter-card gap cannot drop a banner over the text.
 		if hud != null:
 			hud.set_tutorials_paused(true)
-		if raid.ultimate.uses_circle(room_id):
+		if raid.ultimate.is_assist_room(room_id):
+			if raid.ultimate.uses_circle(room_id):
+				_set_status("PRACTICE ULT — wide timing window.")
+			else:
+				_set_status("PRACTICE WEAK ULT — wide bar window.")
+		elif raid.ultimate.uses_circle(room_id):
 			_set_status("ULT circle — tap near the peak for x2.5.")
 		else:
 			_set_status("WEAK ULT — no circle, just the bar.")
@@ -1114,8 +1142,9 @@ func _select_item(item_id: String) -> void:
 	])
 
 
-## Arms one monster's Buy Egg row. The selection is repeatable, so a player can
-## buy several eggs of the same kind while the price and level allow it.
+## Arms one monster's Buy Egg card on the EGGS tab. The selection is repeatable,
+## so a player can buy several eggs of the same kind while the price and level
+## allow it.
 func _select_egg(egg_id: String) -> void:
 	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
@@ -1743,17 +1772,39 @@ func _defender_world_position(unit_id: int, room_id: int, kind: String) -> Vecto
 
 
 func _on_ultimate_ready(room_id: int) -> void:
-	# Snapshot the charging room's monster style now, so a down between charge
-	# and resolution cannot change the effect's look. Purely presentational.
-	if GameState.graph != null:
-		_ult_style_by_room[room_id] = UltimateFx.style_id_for_room(
-			GameState.graph.get_room(room_id)
+	# Snapshot the charging monster's style and ATK now, so a down between charge
+	# and resolution cannot change the effect's look or particle count. The ULT
+	# monster is the room's highest-ATK carrier, so its style matches the colour
+	# and its ATK sizes the burst; the room fallback covers headless oddities.
+	# Purely presentational.
+	var monster: MonsterState = null
+	if GameState.raid != null and GameState.raid.ultimate != null:
+		var info: Dictionary = GameState.raid.ultimate.room_info(room_id)
+		monster = info.get("monster", null) as MonsterState
+	if monster != null:
+		_ult_style_by_room[room_id] = UltimateFx.style_id_for_monster(monster)
+		_ult_attack_by_room[room_id] = monster.attack
+	else:
+		_ult_style_by_room[room_id] = (
+			UltimateFx.style_id_for_room(GameState.graph.get_room(room_id))
+			if GameState.graph != null else UltimateFx.DEFAULT_STYLE_ID
 		)
+		_ult_attack_by_room[room_id] = 0
 	var ult_kind: String = "WEAK ULT ready" if (
 		GameState.raid != null
 		and GameState.raid.ultimate != null
 		and not GameState.raid.ultimate.uses_circle(room_id)
 	) else "ULT ready"
+	if (
+		GameState.raid != null
+		and GameState.raid.ultimate != null
+		and GameState.raid.ultimate.has_pending_assist()
+	):
+		ult_kind = (
+			"PRACTICE WEAK ULT ready"
+			if not GameState.raid.ultimate.uses_circle(room_id)
+			else "PRACTICE ULT ready"
+		)
 	_set_status("%s — %s!" % [ult_kind, _room_name(room_id)])
 	_show_tutorial("ultimate_window")
 
@@ -1788,8 +1839,10 @@ func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 		var style_id: String = str(
 			_ult_style_by_room.get(room_id, UltimateFx.DEFAULT_STYLE_ID)
 		)
-		vfx_layer.spawn_ultimate(center, style_id, band)
+		var attack: int = int(_ult_attack_by_room.get(room_id, 0))
+		vfx_layer.spawn_ultimate(center, style_id, band, attack)
 	_ult_style_by_room.erase(room_id)
+	_ult_attack_by_room.erase(room_id)
 	_ult_freeze_frames = UltimateFx.freeze_frames(band)
 	var room_name: String = _room_name(room_id)
 	var verdict: String = UltimateFx.verdict_text(band, circle_mult)

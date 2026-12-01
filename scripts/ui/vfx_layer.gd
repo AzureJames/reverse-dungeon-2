@@ -238,12 +238,15 @@ func spawn_verdict(band: String, circle_multiplier: float = 1.0) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
-## Spawns the ULT hit flourish: a monster-styled sweeping arc at the room plus a
-## band-tinted screen vignette (gold perfect, muted gray miss). `style_id` is the
-## monster style captured when the window charged; the sim has already applied
-## damage and recorded the band before this is called, so nothing here is read
-## by combat, economy, or build rules.
-func spawn_ultimate(world_position: Vector2, style_id: String, band: String) -> void:
+## Spawns the ULT hit flourish: a monster-styled sweeping arc at the room, a
+## band-tinted screen vignette (gold perfect, muted gray miss), and short-lived
+## world-space particles. `style_id` is the monster style captured when the window
+## charged and `attack` is that carrier's ATK; both only feed presentation data.
+## The sim has already applied damage and recorded the band before this is
+## called, so nothing here is read by combat, economy, or build rules.
+func spawn_ultimate(
+	world_position: Vector2, style_id: String, band: String, attack: int = 0
+) -> void:
 	var recipe: Dictionary = UltimateFx.resolve(null, band, style_id)
 	if bool(recipe.get("arc", false)):
 		var burst := UltimateBurstFx.new()
@@ -258,6 +261,22 @@ func spawn_ultimate(world_position: Vector2, style_id: String, band: String) -> 
 		tween.chain().tween_callback(func() -> void:
 			if is_instance_valid(burst):
 				burst.queue_free()
+		)
+	var particles: Dictionary = UltimateFx.particle_recipe(style_id, band, attack)
+	if int(particles["count"]) > 0:
+		var glyphs: Array[String] = particles["glyphs"]
+		var colors: Array[Color] = particles["colors"]
+		_spawn_burst(
+			world_position,
+			int(particles["count"]),
+			glyphs,
+			colors,
+			int(particles["font_size"]),
+			float(particles["min_dist"]),
+			float(particles["max_dist"]),
+			float(particles["lifetime"]),
+			abs(hash("%s|%s|%d" % [style_id, band, attack])),
+			"ultimate_particle"
 		)
 	spawn_ultimate_vignette(band)
 
@@ -802,16 +821,40 @@ func _spawn_burst(
 	font_size: int,
 	min_dist: float,
 	max_dist: float,
-	lifetime: float
+	lifetime: float,
+	seed_index: int = -1,
+	meta_key: String = ""
 ) -> void:
 	for i in count:
 		var glyph: String = str(glyphs[i % glyphs.size()]) if not glyphs.is_empty() else "*"
 		var color: Color = colors[i % colors.size()] if not colors.is_empty() else DAMAGE_COLOR
 		var label: Label = _make_label(glyph, color, font_size)
-		var angle: float = TAU * float(i) / float(maxi(count, 1)) + randf_range(-0.25, 0.25)
-		var dist: float = randf_range(min_dist, max_dist)
+		var angle: float
+		var dist: float
+		var jitter: Vector2
+		if seed_index >= 0:
+			# Deterministic presentation: ULT particles replay with the same
+			# shape for the same style/band/ATK, while older bursts keep the
+			# global RNG path untouched.
+			var sample: int = seed_index + i
+			angle = (
+				FxMath.particle_angle(sample)
+				+ (FxMath.particle_seed(sample + 31) - 0.5) * 0.5
+			)
+			dist = lerpf(min_dist, max_dist, FxMath.particle_seed(sample + 61))
+			jitter = Vector2(
+				(FxMath.particle_seed(sample + 91) - 0.5) * 6.0,
+				(FxMath.particle_seed(sample + 121) - 0.5) * 6.0
+			)
+		else:
+			angle = TAU * float(i) / float(maxi(count, 1)) + randf_range(-0.25, 0.25)
+			dist = randf_range(min_dist, max_dist)
+			jitter = Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
 		var offset := Vector2(cos(angle), sin(angle)) * dist
-		label.position = world_position + Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
+		label.position = world_position + jitter
+		if not meta_key.is_empty():
+			label.set_meta(meta_key, true)
+			label.set_meta(meta_key + "_color", color)
 		label.scale = Vector2(0.7, 0.7)
 		_add_label(label)
 

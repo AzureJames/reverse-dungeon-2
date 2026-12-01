@@ -14,9 +14,12 @@ extends RefCounted
 ## sweep, where a second tap picks perfect / good / baseline. The two
 ## multipliers multiply: ATK x 3 x circle x bar. Weak-ult monsters
 ## (Slime/Bat/Goblin) skip the circle entirely and go straight to the bar, which
-## every monster gets. A missed circle never spends the room — the bar still
-## runs — but a lapsed ready window or sweep is a miss. Timing is in 30 Hz ticks
-## so the whole system stays deterministic and headless-testable.
+## every monster gets. The **first activation of each run** is a flagged practice
+## rep: its circle fills 50% slower and its good band is four ticks wider, so a
+## new player gets one readable two-phase attempt before normal windows resume.
+## A missed circle never spends the room — the bar still runs — but a lapsed
+## ready window or sweep is a miss. Timing is in 30 Hz ticks so the whole system
+## stays deterministic and headless-testable.
 
 enum RoomState { DORMANT, READY, CIRCLE, PREVIEW, METER, SPENT }
 
@@ -90,21 +93,40 @@ const GOOD_WINDOW_MS: Dictionary = {
 	"mid": 250,
 	"elite": 150,
 }
+## First-ULT-of-the-run assist (flagged tuning, §17): the opening rep gets a
+## circle that fills 50% slower and a good band four ticks wider, so a new
+## player can read both phases. Only the first activation per run is affected;
+## later ults keep the normal windows and payouts. The bar view reads the
+## widened `good_half`, so the drawn orange band always matches the payout.
+const ASSIST_CIRCLE_SCALE: float = 1.5
+const ASSIST_GOOD_BONUS_TICKS: int = 4
 
 ## room_id -> {room, monster, single_ult, state, ready_tick, meter_tick,
-## circle_ticks, circle_band, circle_mult, perfect_half, good_half}
+## circle_ticks, circle_band, circle_mult, perfect_half, good_half, assist}
 var _entries: Dictionary = {}
 var _meter_room: int = -1
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+## First-ULT-of-the-run assist. Direct constructions default off so headless
+## tests keep the shipped windows; `RaidSim` enables it from
+## `DungeonRun.ult_assist_used` for the live game.
+var assist_enabled: bool = false
+var assist_used: bool = false
+var assist_room: int = -1
 
 var hits: int = 0
 var perfects: int = 0
 var misses: int = 0
 
 
-func _init(graph: DungeonGraph, rng: RandomNumberGenerator = null) -> void:
+func _init(
+	graph: DungeonGraph,
+	rng: RandomNumberGenerator = null,
+	first_ult_assist: bool = false
+) -> void:
 	if rng != null:
 		_rng = rng
+	assist_enabled = first_ult_assist
 	if graph == null:
 		return
 	for room_id in graph.room_ids():
@@ -197,6 +219,16 @@ func uses_circle(room_id: int) -> bool:
 	return not bool((_entries[room_id] as Dictionary).get("single_ult", false))
 
 
+## True while this run's one practice rep is still available.
+func has_pending_assist() -> bool:
+	return assist_enabled and not assist_used
+
+
+## True for the room whose activation spent the practice rep.
+func is_assist_room(room_id: int) -> bool:
+	return assist_used and assist_room == room_id
+
+
 ## True while the circle is on screen, including its opening lead-in hold.
 func is_circling() -> bool:
 	if _meter_room == -1:
@@ -264,11 +296,22 @@ func activate(room_id: int, now: int) -> bool:
 		return false
 	var entry: Dictionary = _entries[room_id]
 	var has_circle: bool = uses_circle(room_id)
+	var assist_here: bool = has_pending_assist()
 	entry["state"] = RoomState.CIRCLE if has_circle else RoomState.PREVIEW
 	entry["meter_tick"] = now
-	entry["circle_ticks"] = _next_circle_ticks() if has_circle else 0
+	entry["circle_ticks"] = _next_circle_ticks(assist_here) if has_circle else 0
 	entry["circle_band"] = CIRCLE_EARLY
 	entry["circle_mult"] = 1.0
+	if assist_here:
+		# Spend the run's practice rep at activation, not on the tap: the rep is
+		# the readable first attempt even if the player never lands the beat.
+		assist_used = true
+		assist_room = room_id
+		entry["assist"] = true
+		entry["good_half"] = mini(
+			METER_CENTER_TICKS,
+			int(entry["good_half"]) + ASSIST_GOOD_BONUS_TICKS
+		)
 	_meter_room = room_id
 	return true
 
@@ -472,11 +515,20 @@ static func good_half_ticks(cost: int) -> int:
 
 
 ## One seeded randf() roll per activation: CIRCLE_MIN..CIRCLE_MAX ticks
-## (0.67-1 s). The floor keeps the 95%-<100% peak band reachable.
-func _next_circle_ticks() -> int:
+## (0.67-1 s). The floor keeps the 95%-<100% peak band reachable. The practice
+## rep scales the rolled length, not the RNG range, so the same seed still
+## replays the same opening circle (just slower).
+func _next_circle_ticks(assist: bool = false) -> int:
 	var roll: float = _rng.randf()
 	var span: int = CIRCLE_MAX_TICKS - CIRCLE_MIN_TICKS + 1
-	return clampi(CIRCLE_MIN_TICKS + floori(roll * float(span)), CIRCLE_MIN_TICKS, CIRCLE_MAX_TICKS)
+	var ticks: int = clampi(
+		CIRCLE_MIN_TICKS + floori(roll * float(span)),
+		CIRCLE_MIN_TICKS,
+		CIRCLE_MAX_TICKS
+	)
+	if assist:
+		ticks = ceili(float(ticks) * ASSIST_CIRCLE_SCALE)
+	return ticks
 
 
 func _resolution(room_id: int, band: String, damage: int, now: int) -> Dictionary:

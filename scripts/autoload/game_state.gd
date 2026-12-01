@@ -37,10 +37,19 @@ var last_error: String = ""
 var lifetime_stats: Dictionary = {}
 var save_path: String = "user://souls_debug.json"
 var last_save_error: String = ""
+## Real run save: auto-written between BUILD levels and on RESULTS/RUN_END, and
+## auto-loaded on boot so a part-time player can quit and come back to the same
+## board. Kept separate from the debug profile above.
+var run_save_path: String = "user://run_save.json"
+var last_run_save_error: String = ""
+## True for the boot that restored [member run] from [member run_save_path].
+var resumed_from_save: bool = false
 
 ## Debug save shape. The summed stats are exactly the four RESULTS ticker rows
 ## (§13) plus the raid count, so the drawer echoes what the post-raid screen showed.
 const SAVE_SCHEMA_VERSION: int = 1
+## Run-save shape. Independent of the debug profile version above.
+const RUN_SAVE_SCHEMA_VERSION: int = 1
 ## The four RESULTS ticker rows are summed from each RaidSim summary; `raids`
 ## is incremented once per completed raid, including the run-ending one.
 const RESULTS_STAT_KEYS: Array[String] = ["downed", "theft", "bounty", "escaped"]
@@ -64,7 +73,13 @@ var _last_generated_seed: int = -1
 func _ready() -> void:
 	soul_vault = SoulVault.new(DataDB.get_soul_unlocks())
 	lifetime_stats = _empty_lifetime_stats()
-	new_run()
+	resumed_from_save = false
+	# Headless tests/tools stay deterministic: they never auto-resume from a
+	# player's run save. Explicit save_run()/load_run() still work for checks.
+	if _auto_resume_allowed() and try_resume_run():
+		resumed_from_save = true
+	else:
+		new_run()
 
 
 ## Starts a fresh run on the fixed 12-room board. Replaces the previous one.
@@ -76,6 +91,7 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	if seed_value == AUTO_SEED:
 		seed_value = _generate_run_seed()
 	var carried_souls: int = 0 if run == null else run.souls
+	resumed_from_save = false
 	run = DungeonRun.new(seed_value, _start_gold())
 	run.souls = carried_souls
 	combat_modules = CombatModules.new(module_flags, true, _combat_module_data())
@@ -102,8 +118,11 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
 	facts.connect_build(build)
 	build.monster_placed.connect(_on_monster_placed)
 	build.reserve_placed.connect(_on_reserve_placed)
+	build.purchase_made.connect(_on_build_changed)
+	build.purchase_refunded.connect(_on_build_changed)
 	_set_phase(Phase.BUILD)
 	EventBus.hoard_changed.emit(run.gold)
+	_autosave_run()
 
 
 ## Continues the level-20 victory as opt-in endless mode. The board, Hoard,
@@ -131,6 +150,7 @@ func continue_endless() -> bool:
 	if not restored_rooms.is_empty():
 		EventBus.monsters_restored.emit(restored_rooms)
 	EventBus.hoard_changed.emit(run.gold)
+	_autosave_run()
 	return true
 
 
@@ -174,6 +194,7 @@ func _debug_jump(endless: bool, level: int) -> bool:
 	if not restored_rooms.is_empty():
 		EventBus.monsters_restored.emit(restored_rooms)
 	EventBus.hoard_changed.emit(run.gold)
+	_autosave_run()
 	return true
 
 
@@ -189,6 +210,7 @@ func set_combat_module(module_id: String, enabled: bool) -> bool:
 	if not combat_modules.set_enabled(module_id, enabled):
 		last_error = combat_modules.last_error
 		return false
+	_autosave_run()
 	return true
 
 
@@ -236,6 +258,7 @@ func buy_soul_unlock(unlock_id: String) -> bool:
 		return false
 	run.souls -= def.cost
 	save_profile()
+	_autosave_run()
 	return true
 
 
@@ -346,6 +369,371 @@ func saved_profile_summary() -> Dictionary:
 	}
 
 
+## Boot resume is for the real game only. Headless tests/tools always start a
+## fresh seeded run unless they call load_run() explicitly.
+func _auto_resume_allowed() -> bool:
+	return not run_save_path.is_empty() and DisplayServer.get_name() != "headless"
+
+
+## Boot helper: resumes the saved run when a readable save exists.
+func try_resume_run() -> bool:
+	last_run_save_error = ""
+	if run_save_path.is_empty() or not FileAccess.file_exists(run_save_path):
+		return false
+	return load_run()
+
+
+## Writes the whole live run: seed/level/gold/Souls, board contents, corridors,
+## lock, reserve, vault, module flags, and lifetime stats. Called automatically
+## between BUILD levels (and on RESULTS/RUN_END), so quitting returns to the same
+## board. An empty [member run_save_path] disables IO for tests and tools.
+func save_run() -> bool:
+	last_run_save_error = ""
+	if run_save_path.is_empty():
+		last_run_save_error = "No run save path is set."
+		return false
+	if run == null or graph == null or build == null:
+		last_run_save_error = "No run is active."
+		return false
+	var payload: Dictionary = _run_save_payload()
+	var file: FileAccess = FileAccess.open(run_save_path, FileAccess.WRITE)
+	if file == null:
+		last_run_save_error = "Could not write %s (error %d)." % [
+			run_save_path, FileAccess.get_open_error()
+		]
+		last_error = last_run_save_error
+		return false
+	file.store_string(JSON.stringify(payload, "  ") + "\n")
+	file.close()
+	return true
+
+
+## Restores a saved run. Every room/monster/egg/trap row is validated before the
+## live run is replaced, so a malformed save leaves the current board untouched.
+## A save taken on RESULTS finishes its between-raid cleanup and resumes on the
+## next BUILD; a RUN_END save restores the victory/loss screen.
+func load_run() -> bool:
+	last_run_save_error = ""
+	if run_save_path.is_empty() or not FileAccess.file_exists(run_save_path):
+		last_run_save_error = "No run save to load."
+		return false
+	var file: FileAccess = FileAccess.open(run_save_path, FileAccess.READ)
+	if file == null:
+		last_run_save_error = "Could not read %s (error %d)." % [
+			run_save_path, FileAccess.get_open_error()
+		]
+		last_error = last_run_save_error
+		return false
+	var text: String = file.get_as_text()
+	file.close()
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		last_run_save_error = "The run save is not a JSON object."
+		last_error = last_run_save_error
+		return false
+	var payload: Dictionary = parsed
+	var version: Variant = payload.get("version", -1)
+	if (
+		(typeof(version) != TYPE_INT and typeof(version) != TYPE_FLOAT)
+		or int(version) != RUN_SAVE_SCHEMA_VERSION
+	):
+		last_run_save_error = "The run save version is not supported."
+		last_error = last_run_save_error
+		return false
+	var seed_value: int = _non_negative_int(payload.get("seed", 0))
+	if seed_value <= 0:
+		last_run_save_error = "The run save has no seed."
+		last_error = last_run_save_error
+		return false
+	var saved_phase: int = _non_negative_int(payload.get("phase", Phase.BUILD))
+	var loaded_run := DungeonRun.new(
+		seed_value, _non_negative_int(payload.get("gold", 0))
+	)
+	loaded_run.level = maxi(1, _non_negative_int(payload.get("level", 1)))
+	loaded_run.endless = bool(payload.get("endless", false))
+	loaded_run.ult_assist_used = bool(payload.get("ult_assist_used", false))
+	loaded_run.souls = _non_negative_int(payload.get("souls", 0))
+	loaded_run.heroes_killed = _non_negative_int(payload.get("heroes_killed", 0))
+	loaded_run.monsters_spawned = _non_negative_int(
+		payload.get("monsters_spawned", 0)
+	)
+	var loaded_stats: Dictionary = _validated_stats(
+		payload.get("lifetime_stats", {})
+	)
+	var loaded_vault := SoulVault.new(DataDB.get_soul_unlocks())
+	var vault_ids: Variant = payload.get("vault", [])
+	if typeof(vault_ids) == TYPE_ARRAY:
+		loaded_vault.restore_purchased(vault_ids)
+	var saved_modules: Dictionary = {}
+	var raw_modules: Variant = payload.get("modules", {})
+	if typeof(raw_modules) == TYPE_DICTIONARY:
+		saved_modules = raw_modules
+	var loaded_modules := CombatModules.new(
+		saved_modules, true, _combat_module_data()
+	)
+	var loaded_graph := DungeonGraph.new()
+	# The saved corridor set is authoritative; drop the free starting L first so
+	# a sold starting link stays sold across a resume.
+	loaded_graph.corridors.clear()
+	var saved_corridors: Variant = payload.get("corridors", [])
+	if typeof(saved_corridors) == TYPE_ARRAY:
+		for raw_edge in saved_corridors:
+			if typeof(raw_edge) != TYPE_ARRAY or (raw_edge as Array).size() < 2:
+				continue
+			var edge: Array = raw_edge
+			var room_a: int = int(edge[0])
+			var room_b: int = int(edge[1])
+			if loaded_graph.are_adjacent(room_a, room_b):
+				loaded_graph.add_corridor(room_a, room_b)
+	var loaded_build := BuildSystem.new(
+		loaded_graph,
+		loaded_run,
+		DataDB.get_costs(),
+		DataDB.get_monster_defs(),
+		DataDB.get_trap_defs(),
+		DataDB.get_item_defs(),
+		DataDB.get_egg_defs(),
+		loaded_vault
+	)
+	var saved_rooms: Variant = payload.get("rooms", [])
+	if typeof(saved_rooms) == TYPE_ARRAY:
+		for raw_room in saved_rooms:
+			if typeof(raw_room) != TYPE_DICTIONARY:
+				continue
+			var room_entry: Dictionary = raw_room
+			var room_id: int = int(room_entry.get("id", -1))
+			var room: RoomState = loaded_graph.get_room(room_id)
+			if room == null:
+				last_run_save_error = "The run save names an unknown room."
+				last_error = last_run_save_error
+				return false
+			room.unlocked = bool(room_entry.get("unlocked", room.unlocked))
+			var trap_id: String = str(room_entry.get("trap", ""))
+			if not trap_id.is_empty():
+				var trap_def: TrapDef = DataDB.get_trap_def(trap_id)
+				if trap_def == null:
+					last_run_save_error = "The run save names an unknown trap."
+					last_error = last_run_save_error
+					return false
+				room.trap = TrapState.new(trap_def, room.id)
+			var raw_monsters: Variant = room_entry.get("monsters", [])
+			if typeof(raw_monsters) == TYPE_ARRAY:
+				for raw_monster in raw_monsters:
+					var monster: MonsterState = _monster_from_save(raw_monster, room.id)
+					if monster == null:
+						last_run_save_error = (
+							"The run save names an unknown monster or item."
+						)
+						last_error = last_run_save_error
+						return false
+					monster.position_px = loaded_graph.room_center_px(room.id)
+					room.monsters.append(monster)
+			var raw_eggs: Variant = room_entry.get("eggs", [])
+			if typeof(raw_eggs) == TYPE_ARRAY:
+				for raw_egg in raw_eggs:
+					var egg: EggState = _egg_from_save(raw_egg, room.id)
+					if egg == null:
+						last_run_save_error = "The run save names an unknown egg."
+						last_error = last_run_save_error
+						return false
+					room.eggs.append(egg)
+	var raw_reserve: Variant = payload.get("reserve", [])
+	if typeof(raw_reserve) == TYPE_ARRAY:
+		for raw_monster in raw_reserve:
+			var reserve_monster: MonsterState = _monster_from_save(raw_monster, -1)
+			if reserve_monster == null:
+				last_run_save_error = (
+					"The run save names an unknown reserve monster or item."
+				)
+				last_error = last_run_save_error
+				return false
+			reserve_monster.position_px = Vector2.ZERO
+			loaded_build.reserve.append(reserve_monster)
+	loaded_build.restore_instance_counters(
+		_non_negative_int(payload.get("next_monster_id", 1)),
+		_non_negative_int(payload.get("next_egg_id", 1))
+	)
+	var raw_lock: Variant = payload.get("lock", {})
+	if typeof(raw_lock) == TYPE_DICTIONARY and not (raw_lock as Dictionary).is_empty():
+		var lock_entry: Dictionary = raw_lock
+		var lock_a: int = int(lock_entry.get("a", -1))
+		var lock_b: int = int(lock_entry.get("b", -1))
+		var key_room: int = int(lock_entry.get("key_room", -1))
+		if loaded_graph.are_adjacent(lock_a, lock_b) and key_room >= 0:
+			loaded_graph.set_lock(lock_a, lock_b, key_room)
+	# Commit only after every row validated.
+	run = loaded_run
+	graph = loaded_graph
+	build = loaded_build
+	combat_modules = loaded_modules
+	soul_vault = loaded_vault
+	lifetime_stats = loaded_stats
+	end_reason = str(payload.get("end_reason", ""))
+	last_souls_award = _non_negative_int(payload.get("last_souls_award", 0))
+	raid = null
+	last_raid_summary = {}
+	last_split_rooms.clear()
+	last_hatched.clear()
+	last_error = ""
+	facts = FactRelay.new()
+	facts.connect_run(run)
+	facts.connect_build(build)
+	build.monster_placed.connect(_on_monster_placed)
+	build.reserve_placed.connect(_on_reserve_placed)
+	build.purchase_made.connect(_on_build_changed)
+	build.purchase_refunded.connect(_on_build_changed)
+	if saved_phase == Phase.RESULTS:
+		# The quit interrupted RESULTS -> BUILD, so finish the same between-raid
+		# cleanup and level advance before showing the board.
+		_prepare_next_build()
+		run.advance_level()
+		_set_phase(Phase.BUILD)
+	elif saved_phase == Phase.RUN_END:
+		_set_phase(Phase.RUN_END)
+	else:
+		_set_phase(Phase.BUILD)
+	EventBus.hoard_changed.emit(run.gold)
+	resumed_from_save = true
+	_autosave_run()
+	return true
+
+
+## Silent write hook: only the real game writes the player's run save. Empty
+## paths and headless tools are skipped; explicit save_run() still works.
+func _autosave_run() -> void:
+	if run_save_path.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	if run == null or graph == null or build == null:
+		return
+	save_run()
+
+
+## Called by BuildSystem after every successful buy/refund so a BUILD purchase
+## survives an immediate quit.
+func _on_build_changed(_kind: String, _room_id: int, _amount: int) -> void:
+	_autosave_run()
+
+
+func _run_save_payload() -> Dictionary:
+	var corridors: Array = []
+	for edge in graph.corridors:
+		corridors.append([edge.x, edge.y])
+	var rooms: Array = []
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		var monsters: Array = []
+		for monster in room.monsters:
+			monsters.append(_monster_save_entry(monster))
+		var eggs: Array = []
+		for egg in room.eggs:
+			eggs.append(_egg_save_entry(egg))
+		rooms.append({
+			"id": room.id,
+			"unlocked": room.unlocked,
+			"monsters": monsters,
+			"eggs": eggs,
+			"trap": "" if room.trap == null else room.trap.def_id,
+		})
+	var reserve: Array = []
+	for monster in build.reserve:
+		reserve.append(_monster_save_entry(monster))
+	var lock: Dictionary = {}
+	if graph.has_lock():
+		lock = {
+			"a": graph.lock_edge.x,
+			"b": graph.lock_edge.y,
+			"key_room": graph.key_room_id,
+		}
+	return {
+		"version": RUN_SAVE_SCHEMA_VERSION,
+		"phase": phase,
+		"seed": run.run_seed,
+		"level": run.level,
+		"endless": run.endless,
+		"gold": maxi(0, run.gold),
+		"souls": maxi(0, run.souls),
+		"ult_assist_used": run.ult_assist_used,
+		"heroes_killed": run.heroes_killed,
+		"monsters_spawned": run.monsters_spawned,
+		"end_reason": end_reason,
+		"last_souls_award": last_souls_award,
+		"lifetime_stats": _validated_stats(lifetime_stats),
+		"vault": soul_vault.purchased_ids() if soul_vault != null else [],
+		"modules": combat_modules.snapshot() if combat_modules != null else {},
+		"next_monster_id": build.next_monster_id(),
+		"next_egg_id": build.next_egg_id(),
+		"corridors": corridors,
+		"rooms": rooms,
+		"reserve": reserve,
+		"lock": lock,
+	}
+
+
+func _monster_save_entry(monster: MonsterState) -> Dictionary:
+	return {
+		"id": monster.instance_id,
+		"def": monster.def_id,
+		"item": monster.item_id,
+		"home": monster.home_room_id,
+		"state": monster.state,
+		"hp": monster.hp,
+		"roam_target": monster.roam_target_room,
+		"roam_last": monster.roam_last_room,
+	}
+
+
+func _egg_save_entry(egg: EggState) -> Dictionary:
+	var def_id: String = "" if egg.def == null else egg.def.id
+	return {
+		"id": egg.instance_id,
+		"def": def_id,
+		"raids_left": egg.raids_left,
+		"hp": egg.hp,
+	}
+
+
+func _monster_from_save(raw: Variant, fallback_room_id: int) -> MonsterState:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return null
+	var entry: Dictionary = raw
+	var def: MonsterDef = DataDB.get_monster_def(str(entry.get("def", "")))
+	var instance_id: int = int(entry.get("id", 0))
+	if def == null or instance_id <= 0:
+		return null
+	var room_id: int = int(entry.get("room", fallback_room_id))
+	var monster := MonsterState.new(def, room_id, instance_id)
+	var item_id: String = str(entry.get("item", ""))
+	if not item_id.is_empty():
+		var item_def: ItemDef = DataDB.get_item_def(item_id)
+		if item_def == null or not monster.equip_item(item_def):
+			return null
+	monster.home_room_id = int(entry.get("home", room_id))
+	monster.state = MonsterState.State.ALIVE
+	monster.hp = monster.max_hp
+	if int(entry.get("state", MonsterState.State.ALIVE)) == MonsterState.State.DOWNED:
+		monster.state = MonsterState.State.DOWNED
+		monster.hp = clampi(int(entry.get("hp", 0)), 0, monster.max_hp)
+	monster.roam_target_room = int(entry.get("roam_target", -1))
+	monster.roam_last_room = int(entry.get("roam_last", -1))
+	return monster
+
+
+func _egg_from_save(raw: Variant, fallback_room_id: int) -> EggState:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return null
+	var entry: Dictionary = raw
+	var def: EggDef = DataDB.get_egg_def(str(entry.get("def", "")))
+	var instance_id: int = int(entry.get("id", 0))
+	if def == null or instance_id <= 0:
+		return null
+	var egg := EggState.new(def, fallback_room_id, instance_id)
+	egg.raids_left = maxi(0, int(entry.get("raids_left", def.incubation_raids)))
+	egg.hp = clampi(int(entry.get("hp", egg.max_hp)), 0, egg.max_hp)
+	return egg
+
+
 func _empty_lifetime_stats() -> Dictionary:
 	var stats: Dictionary = {}
 	for key in SAVE_STAT_KEYS:
@@ -424,7 +812,7 @@ func start_raid() -> bool:
 			theft_per_level, bounty_per_level,
 			bounty_reduced_from_level, late_bounty_per_level
 		),
-		heroes, combat_modules
+		heroes, combat_modules, {}, not run.ult_assist_used
 	)
 	raid.raid_finished.connect(_on_raid_finished)
 	facts.connect_raid(raid)
@@ -459,6 +847,7 @@ func finish_results() -> bool:
 	if not restored_rooms.is_empty():
 		# VFX-only: the HP restore already happened above; views draw a sweep.
 		EventBus.monsters_restored.emit(restored_rooms)
+	_autosave_run()
 	return true
 
 
@@ -526,6 +915,8 @@ func _on_monster_placed(_room_id: int, _def_id: String) -> void:
 func _on_reserve_placed(_monster_id: int, _room_id: int) -> void:
 	if run != null:
 		run.monsters_spawned += 1
+	# Free deploy mutates the board but emits no purchase signal, so save here too.
+	_autosave_run()
 
 
 func _on_raid_finished(summary: Dictionary) -> void:
@@ -540,11 +931,15 @@ func _on_raid_finished(summary: Dictionary) -> void:
 		last_souls_award = _award_souls(reason)
 		_set_phase(Phase.RUN_END)
 		save_profile()
+		_autosave_run()
 		EventBus.raid_ended.emit(last_raid_summary)
 		EventBus.run_ended.emit(reason, last_raid_summary)
 		return
 	_set_phase(Phase.RESULTS)
 	save_profile()
+	# A RESULTS save is normalized by load_run() into the next BUILD, so quitting
+	# on the recap still keeps the completed raid.
+	_autosave_run()
 	EventBus.raid_ended.emit(last_raid_summary)
 
 
