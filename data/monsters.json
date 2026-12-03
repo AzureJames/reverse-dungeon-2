@@ -123,13 +123,14 @@
 	  "attack": 13,
 	  "speed": "fast",
 	  "attack_interval": 0.7,
-	  "trait": "Phases: 50% dodge",
+	  "trait": "Phases: 50% dodge; ranged",
 	  "cost": 380,
 	  "armor": 0,
 	  "pierce": true,
+	  "ranged": true,
 	  "regen": 1.0,
 	  "single_ult": false,
-	  "desc": "PIERCE High damage ghost."
+	  "desc": "PIERCE High damage ranged ghost."
 	},
 	{
 	  "id": "golem",

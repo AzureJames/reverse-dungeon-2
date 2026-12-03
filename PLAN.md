@@ -190,7 +190,7 @@ one healer (same rule for heroes, §10).
 | m5 | Goblin Chief| harasser    | 110 | 22  | fast  | 0.7 | 1.5 | Powerful, fast fighter                  | 400 |
 | m6 | Spider      | controller  | 30  |  6  | med   | 1.0 | 1.5 | Webs hero: slow in this room            | 67 |
 | m7 | Zombie      | tank        | 80  |  5  | slow  | 1.2 | 4.5 | Grapples: hero can't retreat            | 165 |
-| m8 | Seer        | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge (evasive, high damage)| 380 |
+| m8 | Seer        | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge; ranged (evasive, high damage)| 380 |
 | m9 | Golem       | tank        | 255 | 14  | slow  | 1.2 | 2.5 | Blocks the room's exit until killed     | 600 |
 | m10| Mimic       | trap        | 85  |  9  | med   | 1.0 | 1.5 | Disguises as a **trap chest**; innate hero **lure** (§8, §10) | 190 |
 | m11| Dragon whelp| artillery   | 580 | 47  | med   | 1.5 | 5.0 | Room-scale burn, unlocks via egg only   | 2000* |
@@ -706,13 +706,13 @@ trap-room trap.
 - **Combat (M2):** heroes act **before** monsters each tick. A fighting hero
   targets the **lowest-HP living defender** (monster or egg) in its room (ties →
   lowest placement id); monsters hit the **lowest-HP hero** in their room.
-  Melee attackers — every monster except **Imp/Magician** and every hero except
-  the **Wizard** — must close to within **32px (two tiles)** of the target and
-  spend a tick stepping toward it until in range; ranged attackers (**Imp**,
-  **Magician**, **Wizard**) hit any target in the same room, even before general
-  combat begins: a ranged attacker opens fire as soon as the two tokens share the
-  room, including while a hero is still walking from the doorway to the room
-  centre (the hero's `room_id` updates only at the centre). Each
+  Melee attackers — every monster except **Imp/Magician/Seer** and every hero
+  except the **Wizard** — must close to within **32px (two tiles)** of the target
+  and spend a tick stepping toward it until in range; ranged attackers (**Imp**,
+  **Magician**, **Seer**, **Wizard**) hit any target in the same room, even
+  before general combat begins: a ranged attacker opens fire as soon as the two
+  tokens share the room, including while a hero is still walking from the doorway
+  to the room centre (the hero's `room_id` updates only at the centre). Each
   ranged hit emits the VFX-only
   `ranged_attacked` fact for its projectile cue; the sim never reads it.
   Monsters are stationary guards **except roamers — Bats and Ghosts** (§5); a
@@ -1637,8 +1637,8 @@ return teaches the counter with the one-shot `ARMOR` card.
   Skullsplitter also carry base trap pierce. The 11 non-piercing monster rows
   gained **+1 ATK**. Base tables are never rewritten and the other §16.2 modules
   stay off/unshipped.
-- **Ranged vs melee:** ranged attackers — **Imp**, **Magician**, and the
-  **Wizard** — hit any target in the same room, even before general combat
+- **Ranged vs melee:** ranged attackers — **Imp**, **Magician**, **Seer**, and
+  the **Wizard** — hit any target in the same room, even before general combat
   begins: a ranged attacker fires as soon as the two tokens share the room,
   including while a hero is still walking from the doorway to the room centre
   (the hero's `room_id` updates only at the centre). Every other attacker is melee
@@ -2015,7 +2015,7 @@ monsters:
   base_combat_fields: "armor is an integer percent 0-100 (all current monsters 0); pierce is a bool keyword (true on goblin_chief/seer/dragon_whelp/blue_dragon/ghost, false on the other 11); both always apply through damage_calc, with a 1-damage floor after rounding"
   attack_tuning: "the M9 armor tuning gave the 11 non-piercing monster rows +1 ATK; later playtest tuning sets the current table (skeleton 8, spider 6, zombie 5), while the five piercing rows keep their ATK"
   single_ult_ids: [slime, bat, goblin, skeleton, spider]   # weak ult: bar only; all other rows default false = circle x bar
-  ranged_ids: [imp, magician]   # hit anywhere in the room; every other monster is melee (32px)
+  ranged_ids: [imp, magician, seer]   # hit anywhere in the room; every other monster is melee (32px)
   slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->BUILD, before every monster is restored to full HP; downed slimes never split"
   shaman_rule: "with a living non-shaman monster in its room, the shaman spends its attack tick healing every such ally for its ATK (capped at max HP) instead of attacking; excludes itself and other shamans; alone it attacks normally; mirrors the cleric"
   upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
@@ -2038,7 +2038,7 @@ eggs:
 combat:
   order: "heroes before monsters"
   targeting: "lowest HP (monsters or eggs), then lowest instance id; target_kind disambiguates"
-  range: "melee attackers (everyone except imp/magician/wizard) must close to within 32px and step toward the target until in range; ranged attackers hit anywhere in the room"
+  range: "melee attackers (everyone except imp/magician/seer/wizard) must close to within 32px and step toward the target until in range; ranged attackers hit anywhere in the room"
   shot_fact: "each ranged hit emits a VFX-only ranged_attacked(attacker_kind, attacker_id, room_id, target_kind, target_id, style_id) fact for the projectile cue; the sim never reads it"
   monsters_stationary: "all except roamers (bat, ghost)"
   roaming: "random corridor-linked unlocked room per pause; untargetable in flight; holds a hop while a hero walks an incident corridor and aborts an in-flight hop if a hero enters that corridor, then fights in its room; lair return at RESULTS->BUILD before split/restore; RNG seed = run_seed"
@@ -2177,7 +2177,7 @@ decisions:
   - "hero late-game retune (flagged, harness retune): keep base x(1+0.08*(L-3)); multiply HP/ATK by tier x1.10 at L6-10, then +0.04 per level from L11 to x1.50 at L20 (was x1.50 at L11-19 and x1.75 at L20); bosses take the tier after table multipliers; L10 shares the early tier"
   - "levels 1-10 field 10% weaker enemies: a separate flat x0.90 HP/ATK trim on top of the scalar and boss multipliers; L11+ unaffected; Turtle Knight exempt"
   - "kill bounty 10g x hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft 6g x hero level (playtest retune from 5g); breach = spawned wave"
-  - "ranged vs melee: Imp, Magician, and the Wizard are ranged and hit any target in the same room, even before general combat begins (a ranged hero fires from the tick its token crosses the target room's doorway while still walking to its centre); every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
+  - "ranged vs melee: Imp, Magician, Seer, and the Wizard are ranged and hit any target in the same room, even before general combat begins (a ranged hero fires from the tick its token crosses the target room's doorway while still walking to its centre); every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
   - "fast-forward is presentation-only: an always-visible 1x/2.5x button under the phase chip scales the raid's wall-clock playback while every step stays the same fixed 1/30 s tick; the rhythm ULT minigame stays at 1x so bands and taps keep their timing; the button is independent of the F1 dev rows and no build, economy, or combat rule reads it"
   - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g (flagged reconciliation; bank-first opening is slime + slime, with the L2-L3 skeleton + slime clear line pending a balance pass)"

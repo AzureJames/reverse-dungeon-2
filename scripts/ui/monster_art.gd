@@ -75,6 +75,26 @@ const SPRITES: Dictionary = {
 		"draw_size": Vector2(24.0, 24.0),
 		"offset": Vector2(0.0, 0.0),
 	},
+	"zombie": {
+		"texture": "res://art/threeformsPJ2.png",
+		"frame_size": Vector2(106.0, 106.0),
+		"columns": 3,
+		# Row 0: seven-frame wing flap.
+		"frames": [0],
+		"fps": 2.0,
+		"draw_size": Vector2(32.0, 32.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"goblin_chief": {
+		"texture": "res://art/male_wolfbrown_normal_wolf_all.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 9,
+		# Row 0: seven-frame wing flap.
+		"frames": [9,10,11],
+		"fps": 2.0,
+		"draw_size": Vector2(64.0, 64.0),
+		"offset": Vector2(0.0, 0.0),
+	},
 	"shaman": {
 		"texture": "res://art/adt_minotaur_shaman.png",
 		"frame_size": Vector2(128.0, 128.0),
@@ -142,7 +162,7 @@ const SPRITES: Dictionary = {
 		# Row 0: seven-frame walk loop used as the golem's idle stance.
 		"frames": [0, 1, 2, 3, 4, 5, 6],
 		"fps": 7.0,
-		"draw_size": Vector2(64.0, 64.0),
+		"draw_size": Vector2(48.0, 48.0),
 		"offset": Vector2(0.0, 0.0),
 	},
 	"imp": {
@@ -152,7 +172,7 @@ const SPRITES: Dictionary = {
 		# Row 0: four-frame walk loop used as the imp's idle stance.
 		"frames": [0, 1, 2, 3],
 		"fps": 8.0,
-		"draw_size": Vector2(64.0, 64.0),
+		"draw_size": Vector2(48.0, 48.0),
 		"offset": Vector2(0.0, -2.0),
 	},
 }

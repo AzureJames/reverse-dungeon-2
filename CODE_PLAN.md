@@ -72,8 +72,8 @@ never rewrite the base tables; all other §16.2 modules stay off/unshipped. The
 tuning pass gives Fighter/Dwarf 25 hero armor, base pierce to Spike Pit /
 Skullsplitter, and +1 ATK to the 11 non-piercing monsters; the L12 BUILD return
 teaches the counter with a one-shot `ARMOR` card. Souls row/cost tuning and
-juice remain flagged. Combat now splits **ranged** (Imp, Magician, Wizard hit
-any target in their room, including doorway shots fired while walking to the
+juice remain flagged. Combat now splits **ranged** (Imp, Magician, Seer, Wizard
+hit any target in their room, including doorway shots fired while walking to the
 room centre before the room-centre fight begins) from **melee** (everyone else
 closes to within `RaidSim.MELEE_RANGE_PX` = 32px, stepping toward the target
 until in range),
@@ -164,7 +164,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── TileMapLayer (TileMapLayer)    ← floors (existing art; never hand-edited)
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
 ├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (room name/status labels hidden during RAID; Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
-├── UnitView (Node2D, z_index=3)      ← monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite — Dragon Whelp uses the red flying-dragon flap and the `art/` sheets loop idle rows for Slime, Bat, Skeleton, Ghost, Seer, Golem, and Imp; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
+├── UnitView (Node2D, z_index=3)      ← monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite — Dragon Whelp uses the red flying-dragon flap and the `art/` sheets loop idle rows for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, and Goblin; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
 ├── RaidView (Node2D, z_index=4)      ← monster_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the same capped registry, hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
 ├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, ranged projectile trails, hero spawn portals, loot teleport afterimages, monster regen +N pulses, full-HP restore sweeps, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID, easing to a just-fits full-board zoom when two heroes are ~400px apart; tiny event-driven offset shake
@@ -594,8 +594,8 @@ M0 shapes (later fields join with their systems):
 - `MonsterDef` / `MonsterState` (M2): the immutable roster row and the placed
   instance (`instance_id`, `def_id`, `hp`, `room_id`, `attack_cooldown_ticks`,
   `state`, `splits_when_alone`, `single_ult`, `draws_heroes`, `ranged`).
-  `ranged` is true on **Imp** and **Magician** only (`data/monsters.json`), so
-  those rows hit any target in their room (including before the room-centre
+  `ranged` is true on **Imp**, **Magician**, and **Seer** (`data/monsters.json`),
+  so those rows hit any target in their room (including before the room-centre
   fight begins) while every other row is melee. A
   raid-start pass stamps each settled non-roamer's `position_px` from the shared
   `CombatLayout` token row so melee range checks and `UnitView` draw the same
@@ -647,8 +647,9 @@ M0 shapes (later fields join with their systems):
   room and `_apply_shaman_heal()` gives each its ATK in HP instead of attacking;
   `monster_healed` reports only HP actually restored. Melee attacks require the
   attacker to be within `MELEE_RANGE_PX` (**32px**) of its target and spend a
-  tick stepping toward it until in range; **Imp**, **Magician**, and the
-  **Wizard** are ranged and hit any target in their room, including before the
+  tick stepping toward it until in range; **Imp**, **Magician**, **Seer**, and
+  the **Wizard** are ranged and hit any target in their room, including before
+  the
   room-centre fight begins: a ranged attacker fires as soon as the two tokens
   share the room, including while a hero is still advancing from the doorway to
   its centre, emitting the
@@ -1160,7 +1161,7 @@ validation, and manual inspection rather than frozen in tests.
 | Trap permanence / Silent Maw (shipped) | `tests/test_m2.gd` (no uses counters, cooldown/re-arm), `tests/test_sell_scene.gd` (refund authority), `tests/test_store_scene.gd` (permanent cards), `tests/test_silent_maw.gd` (two-per-dungeon cap, undetectable, max-HP burst, cooldown/re-arm), `tests/test_souls.gd` / `tests/test_souls_scene.gd` (vault-gated trap) |
 | Item equip flow (shipped) | `tests/test_item_equip_scene.gd` (both click orders buy + equip on the exact monster, one-item limit, armed repeat, room-click fallback, selection cleared by phase/new run) |
 | Sim holds (shipped) | `tests/test_sim_hold.gd` (visible tutorial freezes the whole raid; ULT hold advances only its own clock; `RaidSim.step()` unchanged) |
-| Ranged/melee (shipped) | `tests/test_ranged_melee.gd` (Imp/Magician/Wizard hit across the room, including doorway shots fired while walking to the room centre before the room entry/FIGHT; melee attackers outside `MELEE_RANGE_PX` step toward the target and spend no pre-FIGHT attack; shared `CombatLayout` positions; ranged emits `ranged_attacked` with style id, melee emits none) + `tests/test_signal_contract.gd` (`ranged_attacked` arity/relay) + updated cleric/shaman/m9 fixtures that pin actors into melee range |
+| Ranged/melee (shipped) | `tests/test_ranged_melee.gd` (Imp/Magician/Seer/Wizard hit across the room, including doorway shots fired while walking to the room centre before the room entry/FIGHT; melee attackers outside `MELEE_RANGE_PX` step toward the target and spend no pre-FIGHT attack; shared `CombatLayout` positions; ranged emits `ranged_attacked` with style id, melee emits none) + `tests/test_signal_contract.gd` (`ranged_attacked` arity/relay) + updated cleric/shaman/m9 fixtures that pin actors into melee range |
 | Fast-forward (shipped) | `tests/test_raid_speed.gd` (always-visible 1x/2.5x toggle, signal/setter wiring, tick multiplier with float slack, ULT exemption, no sim-rule reads) + `tests/test_hud_contract.gd` (`speed_pressed` / `set_speed_multiplier` / `speed_button`) |
 | Tutorial copy (shipped) | `tests/test_tutorial_scene.gd` (L11→L12 BUILD return shows the one-shot `ARMOR` card with exact copy, dismisses, and does not retrigger) |
 | Fullscreen (shipped) | `tests/test_fullscreen_scene.gd` (F11 / Alt+Enter / numpad Enter recognition, physical-key fallback, release/echo ignored, windowed↔fullscreen mode math, controller wiring) |
@@ -1220,7 +1221,7 @@ enough — no command list to update. One-offs still call Godot directly:
 | 8 | ✅ Balance harness shipped; Souls row/cost tuning and juice remain flagged | `balance_harness`, `test_balance_harness`, `run_scoring` |
 | 9 | ✅ Base percent armor/pierce fields + combat modules: framework + `armor_pierce` shipped on by default (`tests/test_m9.gd`, `tests/test_tutorial_scene.gd`); override values confirmed, other §16.2 modules remain unshipped | `combat_modules`, `data/combat/armor_pierce.json`, `data_db`, `game_state`, `raid_sim`, `trap_system`, `monster_def`/`monster_state`, `hero_state`, `trap_state`, `dungeon_controller` |
 | 9+ | ✅ Opt-in endless mode from VICTORY: L21+ six-hero seeded waves, compounding ×1.11 HP/ATK, L20-capped rewards (`tests/test_endless_mode*.gd`); not Rebirth/prestige | `dungeon_run`, `hero_state`, `wave_spawner`, `game_state`, `raid_sim`, `hud`, `dungeon_controller` |
-| 9++ | ✅ Ranged/melee split (Imp/Magician/Wizard ranged, including doorway shots fired while walking to the room centre before entry/FIGHT; everyone else melee at 32px) with shared `CombatLayout` and `ranged_attacked` projectile VFX (`tests/test_ranged_melee.gd`), plus the always-visible 1x/2.5x fast-forward toggle (`tests/test_raid_speed.gd`) | `raid_sim`, `combat_layout`, `hero_state`, `monster_def`/`monster_state`, `data/monsters.json`, `event_bus`, `fact_relay`, `dungeon_controller`, `hud`, `raid_fx`, `vfx_layer` |
+| 9++ | ✅ Ranged/melee split (Imp/Magician/Seer/Wizard ranged, including doorway shots fired while walking to the room centre before entry/FIGHT; everyone else melee at 32px) with shared `CombatLayout` and `ranged_attacked` projectile VFX (`tests/test_ranged_melee.gd`), plus the always-visible 1x/2.5x fast-forward toggle (`tests/test_raid_speed.gd`) | `raid_sim`, `combat_layout`, `hero_state`, `monster_def`/`monster_state`, `data/monsters.json`, `event_bus`, `fact_relay`, `dungeon_controller`, `hud`, `raid_fx`, `vfx_layer` |
 
 ---
 

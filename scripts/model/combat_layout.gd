@@ -9,9 +9,10 @@ extends RefCounted
 ## world points; no rule reads the draw calls.
 
 const TOKEN_GAP: float = 18.0
-## Settled monsters and eggs sit below the hero formation (the hero anchor row is
-## the room centre), keeping the two token rows readable.
-const TOKEN_OFFSET_Y: float = 36.0
+## Settled monsters and eggs sit slightly south of the hero formation (the hero
+## anchor row is the room centre). 16px keeps taller sprite frames centred in the
+## room while still reading as a separate defender row.
+const TOKEN_OFFSET_Y: float = 16.0
 
 
 ## Centre-to-centre spacing for settled monsters and eggs.

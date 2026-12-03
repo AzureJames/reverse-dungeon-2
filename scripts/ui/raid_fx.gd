@@ -54,6 +54,9 @@ const RANGED_STYLES: Dictionary = {
 	"magician": {
 		"color": Color(0.78, 0.5, 1.0, 1.0), "trail": 5, "size": 2.2,
 	},
+	"seer": {
+		"color": Color(0.7, 0.55, 1.0, 1.0), "trail": 5, "size": 2.3,
+	},
 }
 const DEFAULT_RANGED_STYLE: String = "h3"
 const RANGED_LIFETIME: float = 0.24

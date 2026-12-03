@@ -41,8 +41,9 @@ https://opengameart.org/node/83655
 **Monster idle sheets** — the monster PNGs in `art/`, registered in
 `scripts/ui/monster_art.gd` and drawn as animated idle tokens by `UnitView`:
 `slime.png`, `bat.png`, `Skele_War.png`, `green-ghost.png`, `seer.png`,
-`golem-walk.png`, and `red-imp/walk - vanilla.png`. Source notes supplied with
-the pack:
+`golem-walk.png`, `red-imp/walk - vanilla.png`, `spider11.png`,
+`adt_minotaur_shaman.png`, `chest_mimic.png`, and `goblin.png`. Source notes
+supplied with the pack:
 
 - **“[LPC] Monsters”** by Charles Sanchez (CharlesGabriel), bagzie, and
   bluecarrot16. License: **CC-BY-SA 3.0+ or GPL 3.0+**. Also lists the bat
@@ -59,15 +60,20 @@ the pack:
 - **Skeleton** (`Skele_War.png`) — Wolfgang Wozniak.
 - **Golem** (`golem-walk.png`) — Stephen “Redshrike” Challener (graphic artist)
   and William.Thompsonj (contributor).
+- **Shaman** (`adt_minotaur_shaman.png`) — based on “Minotaur”
+  (https://opengameart.org/content/minotaur); the exact license line is not
+  recorded locally and is **flagged**.
+- **Mimic** (`chest_mimic.png`) — Stephen Challener (Redshrike).
+zombie Stephen Challener (Redshrike), hosted by OpenGameArt.org
+
+- **Spider** (`spider11.png`) — Stephen “Redshrike” Challener (graphic artist)
+  and William.Thompsonj (contributor).
+- **Goblin** (`goblin.png`) — the supplied notes leave the goblin line blank;
+  provenance and license are **flagged** for confirmation.
 - **Unmatched source notes** — “Monster Sprites” by Kemono
-  (https://opengameart.org/content/monster-sprites), a hyena credit for Baŝto
-  and contributors, and a blank goblin line. No hyena or goblin sheet is wired;
-  the exact Kemono file match is **flagged**.
-
-shaman Based on http://opengameart.org/content/minotaur
-
-mimic  Stephen Challener (Redshrike).
-spider  Stephen "Redshrike" Challener as graphic artist and William.Thompsonj as contributor
+  (https://opengameart.org/content/monster-sprites) and a hyena credit for Baŝto
+  and contributors. No hyena sheet is wired; the exact Kemono file match is
+  **flagged**.
 
 **Font** — `MedievalSharp-Regular.ttf` by Robert E. Leuschke, **free for
 personal and commercial use**. Used by the HUD, unit and raid views, and VFX,
