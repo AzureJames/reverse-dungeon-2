@@ -225,10 +225,10 @@ instances (§16.2) but never rewrites this table.
 exceptions.
 
 **Ranged vs melee:** **Imp** and **Magician** are ranged and hit any target
-anywhere in their room; every other monster is melee and must close to within
-**32px (two tiles)** of its target, spending a tick to step toward it until in
-range. The hero side mirrors this: the **Wizard** is ranged, every other
-archetype is melee (§10).
+anywhere in their room, including before the room-centre fight begins; every
+other monster is melee and must close to within **32px (two tiles)** of its
+target, spending a tick to step toward it until in range. The hero side mirrors
+this: the **Wizard** is ranged, every other archetype is melee (§10).
 
 `Regen/s` is passive self-heal **during a raid**: a living monster regains that
 many HP each second, capped at max HP. Fractions carry between seconds (**0.5
@@ -637,8 +637,8 @@ trap-room trap.
   re-arm fees.
 
   Both are room-defining (one trap room beats a stack of mid monsters when timed).
-  `stealth+` is capped at **1 per dungeon** (§16.1) — `BuildSystem` refuses a
-  second undetectable trap and the card reads "one per dungeon"; Skullsplitter
+  `stealth+` is capped at **2 per dungeon** (§16.1) — `BuildSystem` refuses a
+  third undetectable trap and the card reads "2 per dungeon"; Skullsplitter
   is uncapped.
   These anchor the "Kill Floor" strategy (§11.2) and cover two anti-hero
   identities: beat detection (sneaky) and delete-one-target (brute). Cheap
@@ -709,9 +709,12 @@ trap-room trap.
   Melee attackers — every monster except **Imp/Magician** and every hero except
   the **Wizard** — must close to within **32px (two tiles)** of the target and
   spend a tick stepping toward it until in range; ranged attackers (**Imp**,
-  **Magician**, **Wizard**) hit anywhere in the same room. Each ranged hit emits
-  the VFX-only `ranged_attacked` fact for its projectile cue; the sim never reads
-  it.
+  **Magician**, **Wizard**) hit any target in the same room, even before general
+  combat begins: a ranged attacker opens fire as soon as the two tokens share the
+  room, including while a hero is still walking from the doorway to the room
+  centre (the hero's `room_id` updates only at the centre). Each
+  ranged hit emits the VFX-only
+  `ranged_attacked` fact for its projectile cue; the sim never reads it.
   Monsters are stationary guards **except roamers — Bats and Ghosts** (§5); a
   roamer in flight cannot be targeted, and a landed roamer engages heroes in its
   new room. A roamer that would meet a hero in a corridor holds or aborts the
@@ -1635,8 +1638,12 @@ return teaches the counter with the one-shot `ARMOR` card.
   gained **+1 ATK**. Base tables are never rewritten and the other §16.2 modules
   stay off/unshipped.
 - **Ranged vs melee:** ranged attackers — **Imp**, **Magician**, and the
-  **Wizard** — hit any target anywhere in the same room. Every other attacker is
-  melee and must close to within **32px (two tiles)** of its target, spending a
+  **Wizard** — hit any target in the same room, even before general combat
+  begins: a ranged attacker fires as soon as the two tokens share the room,
+  including while a hero is still walking from the doorway to the room centre
+  (the hero's `room_id` updates only at the centre). Every other attacker is melee
+  and must close to
+  within **32px (two tiles)** of its target, spending a
   tick to step toward it until in range. The one `RaidSim.MELEE_RANGE_PX`
   constant and the shared `CombatLayout` token row keep sim range checks and
   `UnitView` draw positions on the same points. Each ranged hit emits the
@@ -1750,7 +1757,7 @@ fees. No disarming.
    250g). Keep them room-defining: one trap room must beat a stack of mid
    monsters when timed.
 2. **`stealth+` is the strongest flag in the game.** Shared detection (§9) makes
-   it the only trap a dwarf cannot answer. Cap enforced: **max 1 stealth+ trap
+   it the only trap a dwarf cannot answer. Cap enforced: **max 2 stealth+ traps
    per dungeon**.
 3. **Masterworks stay single-target.** The whole-room role is the cheap
    **choke vent (t2) → gas vent (t4)** price ladder, so new premiums add
@@ -2046,7 +2053,7 @@ traps:
   masterworks:
     silent_maw: {flag: "stealth+", price: 320, effect: "50% max HP, single hero"}
     skullsplitter: {flag: double, price: 250, effect: "2x base trap hit, single hero"}
-  stealth_plus_cap: 1
+  stealth_plus_cap: 2
   base_pierce: [spike_pit, skullsplitter]   # ignore hero armor even with every module off
   disarming: false
   detection_reset: "raid end: clear shared reveal before RESULTS/RUN_END; cooldown/vent reset at next start"
@@ -2170,7 +2177,7 @@ decisions:
   - "hero late-game retune (flagged, harness retune): keep base x(1+0.08*(L-3)); multiply HP/ATK by tier x1.10 at L6-10, then +0.04 per level from L11 to x1.50 at L20 (was x1.50 at L11-19 and x1.75 at L20); bosses take the tier after table multipliers; L10 shares the early tier"
   - "levels 1-10 field 10% weaker enemies: a separate flat x0.90 HP/ATK trim on top of the scalar and boss multipliers; L11+ unaffected; Turtle Knight exempt"
   - "kill bounty 10g x hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft 6g x hero level (playtest retune from 5g); breach = spawned wave"
-  - "ranged vs melee: Imp, Magician, and the Wizard are ranged and hit any target anywhere in the same room; every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
+  - "ranged vs melee: Imp, Magician, and the Wizard are ranged and hit any target in the same room, even before general combat begins (a ranged hero fires from the tick its token crosses the target room's doorway while still walking to its centre); every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
   - "fast-forward is presentation-only: an always-visible 1x/2.5x button under the phase chip scales the raid's wall-clock playback while every step stays the same fixed 1/30 s tick; the rhythm ULT minigame stays at 1x so bands and taps keep their timing; the button is independent of the F1 dev rows and no build, economy, or combat rule reads it"
   - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g (flagged reconciliation; bank-first opening is slime + slime, with the L2-L3 skeleton + slime clear line pending a balance pass)"

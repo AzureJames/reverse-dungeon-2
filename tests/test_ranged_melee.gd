@@ -58,10 +58,16 @@ class Capture:
 func _run() -> void:
 	_test_range_helper()
 	_test_ranged_hero_fires_without_closing()
+	_test_ranged_hero_fires_before_fight()
+	_test_ranged_hero_fires_entering_room()
+	_test_melee_hero_waits_before_fight()
+	_test_melee_hero_does_not_fire_entering_room()
 	_test_melee_hero_closes_then_attacks()
 	_test_ranged_monster_fires_without_closing()
+	_test_ranged_monster_fires_at_approaching_hero()
+	_test_melee_monster_waits_for_approaching_hero()
 	_test_vfx_shot()
-	_finish("Ranged / melee checks passed (range gate, approach, shot facts).")
+	_finish("Ranged / melee checks passed (range gate, approach, pre-fight shots, shot facts).")
 
 
 func _test_range_helper() -> void:
@@ -128,6 +134,163 @@ func _test_ranged_hero_fires_without_closing() -> void:
 		capture.unit_damage.size() == 1
 			and str(capture.unit_damage[0]["source"]) == "hero",
 		"the damage fact is unchanged by the ranged path"
+	)
+
+
+func _test_ranged_hero_fires_before_fight() -> void:
+	var fixture: Dictionary = _fixture(DUMMY, HeroStateScript.WIZARD)
+	var hero: HeroState = fixture.hero
+	var monster: MonsterState = fixture.monster
+	var sim = fixture.sim
+	var capture: Capture = fixture.capture
+	var start_hp: int = monster.hp
+	var start_position: Vector2 = hero.position_px
+
+	hero.state = HeroStateScript.State.ADVANCE
+	var route: Array[int] = [1, 5]
+	hero.route = route
+	hero.route_index = 0
+	hero.attack_cooldown_ticks = 0
+
+	sim.call("_step_hero", hero)
+
+	_check(
+		hero.state == HeroStateScript.State.ADVANCE,
+		"a ranged hero keeps its travel state before the room-centre fight starts"
+	)
+	_check(
+		monster.hp == start_hp - hero.attack,
+		"the ranged hero lands a same-room shot before general combat"
+	)
+	_check(
+		capture.shots.size() == 1 and capture.hero_attacks.size() == 1,
+		"the pre-combat shot emits the normal ranged and archetype facts"
+	)
+	_check(
+		not hero.position_px.is_equal_approx(start_position),
+		"the ranged hero keeps advancing after the pre-combat shot"
+	)
+
+
+func _test_ranged_hero_fires_entering_room() -> void:
+	var fixture: Dictionary = _fixture(DUMMY, HeroStateScript.WIZARD)
+	var hero: HeroState = fixture.hero
+	var monster: MonsterState = fixture.monster
+	var graph = fixture.graph
+	var room: RoomState = fixture.room
+	var sim = fixture.sim
+	var capture: Capture = fixture.capture
+	var centre: Vector2 = graph.room_center_px(room.id)
+	var start_hp: int = monster.hp
+
+	# The live path: the token has crossed the target room's doorway but the sim
+	# still calls the previous room home until the centre arrival.
+	hero.room_id = 0
+	hero.position_px = graph.room_rect_px(room.id).position + Vector2(4.0, 48.0)
+	hero.state = HeroStateScript.State.ADVANCE
+	var route: Array[int] = [0, 1]
+	hero.route = route
+	hero.route_index = 0
+	hero.attack_cooldown_ticks = 0
+
+	sim.call("_step_hero", hero)
+
+	_check(
+		hero.state == HeroStateScript.State.ADVANCE and hero.room_id == 0,
+		"the doorway shot lands before the room-centre engagement"
+	)
+	_check(
+		hero.position_px.distance_to(centre) > 1.0,
+		"the ranged hero is still short of the room centre"
+	)
+	_check(
+		monster.hp == start_hp - hero.attack,
+		"the ranged hero shoots across the room while walking in"
+	)
+	_check(
+		capture.shots.size() == 1
+			and int(capture.shots[0]["room_id"]) == room.id,
+		"the doorway shot names the room being entered"
+	)
+
+
+func _test_melee_hero_does_not_fire_entering_room() -> void:
+	var fixture: Dictionary = _fixture(DUMMY, HeroStateScript.PEASANT)
+	var hero: HeroState = fixture.hero
+	var monster: MonsterState = fixture.monster
+	var graph = fixture.graph
+	var room: RoomState = fixture.room
+	var sim = fixture.sim
+	var capture: Capture = fixture.capture
+	var start_hp: int = monster.hp
+	var start_position: Vector2
+
+	hero.room_id = 0
+	hero.position_px = graph.room_rect_px(room.id).position + Vector2(4.0, 48.0)
+	start_position = hero.position_px
+	hero.state = HeroStateScript.State.ADVANCE
+	var route: Array[int] = [0, 1]
+	hero.route = route
+	hero.route_index = 0
+	hero.attack_cooldown_ticks = 0
+
+	sim.call("_step_hero", hero)
+
+	_check(
+		monster.hp == start_hp and capture.shots.is_empty(),
+		"a melee hero never shoots while walking in"
+	)
+	_check(
+		not hero.position_px.is_equal_approx(start_position),
+		"the melee hero keeps walking toward the centre"
+	)
+
+
+func _test_melee_hero_waits_before_fight() -> void:
+	var fixture: Dictionary = _fixture(DUMMY, HeroStateScript.PEASANT)
+	var hero: HeroState = fixture.hero
+	var monster: MonsterState = fixture.monster
+	var room: RoomState = fixture.room
+	var graph = fixture.graph
+	var sim = fixture.sim
+	var capture: Capture = fixture.capture
+	var start_hp: int = monster.hp
+	var start_position: Vector2 = hero.position_px
+
+	hero.state = HeroStateScript.State.ADVANCE
+	var route: Array[int] = [1, 5]
+	hero.route = route
+	hero.route_index = 0
+	hero.attack_cooldown_ticks = 0
+
+	sim.call("_step_hero", hero)
+
+	_check(
+		hero.state == HeroStateScript.State.ADVANCE,
+		"a melee hero does not start combat away from the room centre"
+	)
+	_check(
+		monster.hp == start_hp,
+		"a melee hero lands no pre-combat hit"
+	)
+	_check(
+		capture.shots.is_empty() and capture.hero_attacks.is_empty(),
+		"the melee approach emits neither a shot nor an attack fact"
+	)
+	_check(
+		not hero.position_px.is_equal_approx(start_position),
+		"the melee hero keeps walking toward the next room"
+	)
+
+	hero.position_px = graph.room_center_px(room.id)
+	sim.call("_step_hero", hero)
+	_check(
+		hero.state == HeroStateScript.State.FIGHT,
+		"the melee hero engages once it reaches the room centre"
+	)
+	_check(
+		monster.hp == start_hp,
+		"engaging at the centre does not land an out-of-range melee hit"
 	)
 
 
@@ -214,6 +377,54 @@ func _test_ranged_monster_fires_without_closing() -> void:
 				and int(shot["target_id"]) == hero.id,
 			"the shot names the hero target"
 		)
+
+
+func _test_ranged_monster_fires_at_approaching_hero() -> void:
+	var fixture: Dictionary = _fixture(ARCHER, HeroStateScript.PEASANT)
+	var hero: HeroState = fixture.hero
+	var monster: MonsterState = fixture.monster
+	var graph = fixture.graph
+	var room: RoomState = fixture.room
+	var sim = fixture.sim
+	var capture: Capture = fixture.capture
+	var start_hp: int = hero.hp
+
+	# The hero has crossed the enemy room's doorway but is still walking to its
+	# centre, so `room_id` is the previous room.
+	hero.room_id = 0
+	hero.position_px = graph.room_rect_px(room.id).position + Vector2(4.0, 48.0)
+	sim.call("_step_monster", monster, room)
+
+	_check(
+		hero.hp == start_hp - monster.attack,
+		"a ranged monster shoots an approaching hero inside its room"
+	)
+	_check(
+		capture.shots.size() == 1
+			and int(capture.shots[0]["room_id"]) == room.id,
+		"the monster's doorway shot names its own room"
+	)
+
+
+func _test_melee_monster_waits_for_approaching_hero() -> void:
+	var fixture: Dictionary = _fixture(DUMMY, HeroStateScript.PEASANT)
+	var hero: HeroState = fixture.hero
+	var monster: MonsterState = fixture.monster
+	var graph = fixture.graph
+	var room: RoomState = fixture.room
+	var sim = fixture.sim
+	var capture: Capture = fixture.capture
+	var start_position: Vector2 = monster.position_px
+
+	hero.room_id = 0
+	hero.position_px = graph.room_rect_px(room.id).position + Vector2(4.0, 48.0)
+	sim.call("_step_monster", monster, room)
+
+	_check(
+		monster.position_px.is_equal_approx(start_position),
+		"a melee guard ignores a hero before the room-centre entry"
+	)
+	_check(capture.shots.is_empty(), "a melee guard emits no doorway shot")
 
 
 func _test_vfx_shot() -> void:

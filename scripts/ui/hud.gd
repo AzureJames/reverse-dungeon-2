@@ -2165,7 +2165,7 @@ func _build_trap_rows() -> void:
 		var role_text: String = "room" if def.is_room_target() else "single"
 		var subtitle: String = "%s · permanent" % role_text
 		if def.undetectable:
-			subtitle += " · one per dungeon"
+			subtitle += " · %d per dungeon" % RoomValidator.STEALTH_TRAP_CAP
 		var card: Button = _make_stock_card(
 			trap_id, def.display_name, "%dg" % price, subtitle + "\n" + def.trait_text, def.trait_text
 		)

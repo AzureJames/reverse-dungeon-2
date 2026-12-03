@@ -20,6 +20,8 @@ const CONTENT_EGG: String = "egg"
 ## Monster slots per room. Raised from 2 by directive; traps still take the
 ## room's only trap slot, so the XOR rule is unchanged.
 const MONSTER_CAP: int = 4
+## Undetectable (`stealth+`) traps per dungeon. Raised from 1 to 2 by directive.
+const STEALTH_TRAP_CAP: int = 2
 
 
 ## Empty string when the corridor across the [param room_a]-[param room_b] gap
@@ -273,17 +275,20 @@ static func content_error(graph: DungeonGraph, room_id: int, content: String) ->
 
 
 ## Empty string when another undetectable (`stealth+`) trap may be placed. The
-## premium flag is capped at one per dungeon (§9, §16.1 PLAN.md); every other
-## trap row stays uncapped. Ordinary traps return an empty string immediately.
+## premium flag is capped per dungeon (§9, §16.1 PLAN.md); every other trap row
+## stays uncapped. Ordinary traps return an empty string immediately.
 static func stealth_trap_error(graph: DungeonGraph, def: TrapDef) -> String:
 	if graph == null or def == null or not def.undetectable:
 		return ""
+	var stealth_traps: int = 0
 	for room_id in graph.room_ids():
 		var room: RoomState = graph.get_room(room_id)
 		if room == null or room.trap == null or room.trap.def == null:
 			continue
 		if room.trap.def.undetectable:
-			return "Only one undetectable trap can guard the dungeon."
+			stealth_traps += 1
+	if stealth_traps >= STEALTH_TRAP_CAP:
+		return "Only %d undetectable traps can guard the dungeon." % STEALTH_TRAP_CAP
 	return ""
 
 
@@ -410,5 +415,7 @@ static func _append_content_errors(graph: DungeonGraph, errors: PackedStringArra
 			if seen_eggs.has(egg.instance_id):
 				errors.append("Duplicate egg instance %d." % egg.instance_id)
 			seen_eggs[egg.instance_id] = true
-	if stealth_traps > 1:
-		errors.append("Dungeon holds %d undetectable traps (cap 1)." % stealth_traps)
+	if stealth_traps > STEALTH_TRAP_CAP:
+		errors.append("Dungeon holds %d undetectable traps (cap %d)." % [
+			stealth_traps, STEALTH_TRAP_CAP
+		])

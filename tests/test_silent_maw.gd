@@ -2,7 +2,7 @@ extends TestBase
 
 ## Silent Maw acceptance check: the masterwork buys, places, and sells against
 ## its data price, cannot be revealed (even by a guaranteed-detect dwarf), bursts
-## for a share of max HP, re-arms each raid, and is limited to one per dungeon
+## for a share of max HP, re-arms each raid, and is limited to two per dungeon
 ## as §9/§16.1 require.
 ## Run: godot --headless --path . --script res://tests/test_silent_maw.gd
 
@@ -45,8 +45,8 @@ func _run() -> void:
 		card.pressed.emit()
 		_check(hud._selected_trap_id == "silent_maw", "the card selects the trap for placement")
 
-	# --- Purchase and unique cap --------------------------------------------
-	state.run.earn(500)
+	# --- Purchase and cap ---------------------------------------------------
+	state.run.earn(1200)
 	var gold_before: int = state.run.gold
 	var trap_price: int = data.get_trap_price("silent_maw")
 	_check(state.build.place_trap(1, "silent_maw"), "Silent Maw can be bought and placed")
@@ -61,20 +61,28 @@ func _run() -> void:
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "one Silent Maw is a legal board")
 
 	gold_before = state.run.gold
-	var refusal: String = state.build.can_place_trap(2, "silent_maw")
-	_check(not refusal.is_empty(), "a second Silent Maw is refused")
-	_check(not state.build.place_trap(2, "silent_maw"), "the second purchase fails")
+	var second_refusal: String = state.build.can_place_trap(2, "silent_maw")
+	_check(second_refusal.is_empty(), "a second Silent Maw is allowed")
+	_check(state.build.place_trap(2, "silent_maw"), "the second purchase succeeds")
+	_check(state.run.gold == gold_before - trap_price, "the second placement charges its data price once")
+	_check(state.graph.get_room(2).trap != null, "room 2 holds the second trap")
+	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "two Silent Maws are a legal board")
+
+	gold_before = state.run.gold
+	var refusal: String = state.build.can_place_trap(5, "silent_maw")
+	_check(not refusal.is_empty(), "a third Silent Maw is refused")
+	_check(not state.build.place_trap(5, "silent_maw"), "the third purchase fails")
 	_check(state.run.gold == gold_before, "the refused purchase spends nothing")
-	_check(state.graph.get_room(2).trap == null, "the refused purchase leaves room 2 empty")
-	var ordinary: String = state.build.can_place_trap(2, "spike_pit")
+	_check(state.graph.get_room(5).trap == null, "the refused purchase leaves room 5 empty")
+	var ordinary: String = state.build.can_place_trap(5, "spike_pit")
 	_check(ordinary.is_empty(), "the cap does not block ordinary traps")
 
-	# Force a second stealth+ trap past the purchase gate and check the board
+	# Force a third stealth+ trap past the purchase gate and check the board
 	# invariant catches it too.
-	state.graph.get_room(2).trap = TrapStateScript.new(def, 2)
+	state.graph.get_room(5).trap = TrapStateScript.new(def, 5)
 	var errors: PackedStringArray = RoomValidatorScript.board_errors(state.graph)
-	_check(not errors.is_empty(), "two stealth+ traps trip the board check")
-	state.graph.get_room(2).trap = null
+	_check(not errors.is_empty(), "three stealth+ traps trip the board check")
+	state.graph.get_room(5).trap = null
 
 	# --- Raid behaviour ------------------------------------------------------
 	var hero = HeroStateScript.archetype(HeroStateScript.DWARF, 1)
@@ -106,4 +114,4 @@ func _run() -> void:
 		"the re-armed trap bursts again"
 	)
 
-	_finish("Silent Maw checks passed (buy/place, unique cap, undetectable max-HP burst, cooldown, raid reset).")
+	_finish("Silent Maw checks passed (buy/place, cap of two, undetectable max-HP burst, cooldown, raid reset).")

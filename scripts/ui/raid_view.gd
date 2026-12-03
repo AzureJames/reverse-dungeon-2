@@ -497,7 +497,12 @@ func _draw_target_reticle(raid: RaidSim) -> void:
 	if _unit_view == null:
 		return
 	for hero in raid.heroes:
-		if hero == null or hero.state != HeroState.State.FIGHT:
+		var fighting: bool = hero != null and hero.state == HeroState.State.FIGHT
+		var ranged_shot: bool = (
+			hero != null and hero.ranged and hero.is_active()
+			and hero.state != HeroState.State.FIGHT
+		)
+		if not fighting and not ranged_shot:
 			continue
 		if hero.target_kind == HeroState.TargetKind.NONE or hero.target_unit_id <= 0:
 			continue

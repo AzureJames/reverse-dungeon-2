@@ -34,7 +34,7 @@ closed UNLOCKS drawer (no Souls tab); the Monsters tab carries Buy Monster rows,
 the EGGS tab carries Buy Egg cards (with the incubation line and hatched
 reserve), plus the live Hoard, the next level, and a START NEXT WAVE button. M4 adds
 the six-trap stock (Skullsplitter's `double` is a 2x single-hero burst; Silent
-Maw is undetectable and capped at one per dungeon), the seven-item shop (four
+Maw is undetectable and capped at two per dungeon), the seven-item shop (four
 base + three master stat copies), local trap avoidance, and bait-weighted
 routing. M5 adds
 `data/eggs.json` as one depth-gated per-monster pool with a Buy Egg card per
@@ -73,8 +73,10 @@ tuning pass gives Fighter/Dwarf 25 hero armor, base pierce to Spike Pit /
 Skullsplitter, and +1 ATK to the 11 non-piercing monsters; the L12 BUILD return
 teaches the counter with a one-shot `ARMOR` card. Souls row/cost tuning and
 juice remain flagged. Combat now splits **ranged** (Imp, Magician, Wizard hit
-anywhere in their room) from **melee** (everyone else closes to within
-`RaidSim.MELEE_RANGE_PX` = 32px, stepping toward the target until in range),
+any target in their room, including doorway shots fired while walking to the
+room centre before the room-centre fight begins) from **melee** (everyone else
+closes to within `RaidSim.MELEE_RANGE_PX` = 32px, stepping toward the target
+until in range),
 sharing one `CombatLayout` token row with `UnitView`; each ranged hit emits the
 VFX-only `ranged_attacked` fact for a projectile cue. Raids also carry an
 always-visible **1x / 2.5x** fast-forward toggle that scales wall-clock playback
@@ -593,7 +595,8 @@ M0 shapes (later fields join with their systems):
   instance (`instance_id`, `def_id`, `hp`, `room_id`, `attack_cooldown_ticks`,
   `state`, `splits_when_alone`, `single_ult`, `draws_heroes`, `ranged`).
   `ranged` is true on **Imp** and **Magician** only (`data/monsters.json`), so
-  those rows hit anywhere in their room while every other row is melee. A
+  those rows hit any target in their room (including before the room-centre
+  fight begins) while every other row is melee. A
   raid-start pass stamps each settled non-roamer's `position_px` from the shared
   `CombatLayout` token row so melee range checks and `UnitView` draw the same
   bodies. `data/monsters.json`
@@ -645,8 +648,11 @@ M0 shapes (later fields join with their systems):
   `monster_healed` reports only HP actually restored. Melee attacks require the
   attacker to be within `MELEE_RANGE_PX` (**32px**) of its target and spend a
   tick stepping toward it until in range; **Imp**, **Magician**, and the
-  **Wizard** are ranged and hit anywhere in the room, emitting the VFX-only
-  `ranged_attacked` fact with their style id. The lock counters and
+  **Wizard** are ranged and hit any target in their room, including before the
+  room-centre fight begins: a ranged attacker fires as soon as the two tokens
+  share the room, including while a hero is still advancing from the doorway to
+  its centre, emitting the
+  VFX-only `ranged_attacked` fact with their style id. The lock counters and
   block/pick/key signals join in M6; the pick RNG is seeded from `run_seed`.
   `summary()` reports `eggs_destroyed`, `monster_heal`, and `hero_heal`, and
   `GameState` forwards `egg_destroyed` to `EventBus`.
@@ -1150,10 +1156,10 @@ validation, and manual inspection rather than frozen in tests.
 | Souls UI (shipped) | `tests/test_hud_contract.gd` (drawer API, four tabs, egg tab/list nodes), `tests/test_souls_scene.gd` and `tests/test_store_scene.gd` (gated rows stay in their normal tab, first click spends Souls, second click arms gold), `tests/test_m5_scene.gd` (Buy Egg never Souls-gated) |
 | Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only SELL affordance on monster/trap/corridor hover, pinning, 50%-base refunds via `BuildSystem` with signal identity, disabled cut-edge/locked door, item loss, eggs refused, RAID no-mutation) |
 | EQUIP hint (shipped) | `tests/test_equip_hint_scene.gd` (armed item + hovered monster shows a hint that buys/equips the exact token; held item refuses; phase/other-stock scoped; hint itself reads no rules) |
-| Trap permanence / Silent Maw (shipped) | `tests/test_m2.gd` (no uses counters, cooldown/re-arm), `tests/test_sell_scene.gd` (refund authority), `tests/test_store_scene.gd` (permanent cards), `tests/test_silent_maw.gd` (one-per-dungeon, undetectable, max-HP burst, cooldown/re-arm), `tests/test_souls.gd` / `tests/test_souls_scene.gd` (vault-gated trap) |
+| Trap permanence / Silent Maw (shipped) | `tests/test_m2.gd` (no uses counters, cooldown/re-arm), `tests/test_sell_scene.gd` (refund authority), `tests/test_store_scene.gd` (permanent cards), `tests/test_silent_maw.gd` (two-per-dungeon cap, undetectable, max-HP burst, cooldown/re-arm), `tests/test_souls.gd` / `tests/test_souls_scene.gd` (vault-gated trap) |
 | Item equip flow (shipped) | `tests/test_item_equip_scene.gd` (both click orders buy + equip on the exact monster, one-item limit, armed repeat, room-click fallback, selection cleared by phase/new run) |
 | Sim holds (shipped) | `tests/test_sim_hold.gd` (visible tutorial freezes the whole raid; ULT hold advances only its own clock; `RaidSim.step()` unchanged) |
-| Ranged/melee (shipped) | `tests/test_ranged_melee.gd` (Imp/Magician/Wizard hit across the room; melee attackers outside `MELEE_RANGE_PX` step toward the target and spend no attack; shared `CombatLayout` positions; ranged emits `ranged_attacked` with style id, melee emits none) + `tests/test_signal_contract.gd` (`ranged_attacked` arity/relay) + updated cleric/shaman/m9 fixtures that pin actors into melee range |
+| Ranged/melee (shipped) | `tests/test_ranged_melee.gd` (Imp/Magician/Wizard hit across the room, including doorway shots fired while walking to the room centre before the room entry/FIGHT; melee attackers outside `MELEE_RANGE_PX` step toward the target and spend no pre-FIGHT attack; shared `CombatLayout` positions; ranged emits `ranged_attacked` with style id, melee emits none) + `tests/test_signal_contract.gd` (`ranged_attacked` arity/relay) + updated cleric/shaman/m9 fixtures that pin actors into melee range |
 | Fast-forward (shipped) | `tests/test_raid_speed.gd` (always-visible 1x/2.5x toggle, signal/setter wiring, tick multiplier with float slack, ULT exemption, no sim-rule reads) + `tests/test_hud_contract.gd` (`speed_pressed` / `set_speed_multiplier` / `speed_button`) |
 | Tutorial copy (shipped) | `tests/test_tutorial_scene.gd` (L11→L12 BUILD return shows the one-shot `ARMOR` card with exact copy, dismisses, and does not retrigger) |
 | Fullscreen (shipped) | `tests/test_fullscreen_scene.gd` (F11 / Alt+Enter / numpad Enter recognition, physical-key fallback, release/echo ignored, windowed↔fullscreen mode math, controller wiring) |
@@ -1213,7 +1219,7 @@ enough — no command list to update. One-offs still call Godot directly:
 | 8 | ✅ Balance harness shipped; Souls row/cost tuning and juice remain flagged | `balance_harness`, `test_balance_harness`, `run_scoring` |
 | 9 | ✅ Base percent armor/pierce fields + combat modules: framework + `armor_pierce` shipped on by default (`tests/test_m9.gd`, `tests/test_tutorial_scene.gd`); override values confirmed, other §16.2 modules remain unshipped | `combat_modules`, `data/combat/armor_pierce.json`, `data_db`, `game_state`, `raid_sim`, `trap_system`, `monster_def`/`monster_state`, `hero_state`, `trap_state`, `dungeon_controller` |
 | 9+ | ✅ Opt-in endless mode from VICTORY: L21+ six-hero seeded waves, compounding ×1.11 HP/ATK, L20-capped rewards (`tests/test_endless_mode*.gd`); not Rebirth/prestige | `dungeon_run`, `hero_state`, `wave_spawner`, `game_state`, `raid_sim`, `hud`, `dungeon_controller` |
-| 9++ | ✅ Ranged/melee split (Imp/Magician/Wizard ranged; everyone else melee at 32px) with shared `CombatLayout` and `ranged_attacked` projectile VFX (`tests/test_ranged_melee.gd`), plus the always-visible 1x/2.5x fast-forward toggle (`tests/test_raid_speed.gd`) | `raid_sim`, `combat_layout`, `hero_state`, `monster_def`/`monster_state`, `data/monsters.json`, `event_bus`, `fact_relay`, `dungeon_controller`, `hud`, `raid_fx`, `vfx_layer` |
+| 9++ | ✅ Ranged/melee split (Imp/Magician/Wizard ranged, including doorway shots fired while walking to the room centre before entry/FIGHT; everyone else melee at 32px) with shared `CombatLayout` and `ranged_attacked` projectile VFX (`tests/test_ranged_melee.gd`), plus the always-visible 1x/2.5x fast-forward toggle (`tests/test_raid_speed.gd`) | `raid_sim`, `combat_layout`, `hero_state`, `monster_def`/`monster_state`, `data/monsters.json`, `event_bus`, `fact_relay`, `dungeon_controller`, `hud`, `raid_fx`, `vfx_layer` |
 
 ---
 

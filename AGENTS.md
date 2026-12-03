@@ -30,7 +30,7 @@ stays visible until a click/Space, then fades for **2 s** and returns to the
 no Souls tab) — there is no store phase,
 Continue/Back button, or scene switch. M4 adds the
 six-trap stock (Skullsplitter's `double` is a 2× single-hero burst; Silent Maw
-is undetectable, 50%-max-HP, capped at one per dungeon), the
+is undetectable, 50%-max-HP, capped at two per dungeon), the
 seven-item shop (four base + three master stat copies at 3× base swing / 25% above the old 2× price),
 local trap avoidance, and bait-weighted routing. M5 adds
 **eggs**: a depth-gated per-monster pool (`data/eggs.json`) with a **Buy Egg**
@@ -558,12 +558,15 @@ living artifact and follow these rules:
   attacks normally. Every placed monster restores to full HP next build phase,
   downed or wounded.
   **Ranged vs melee:** **Imp**, **Magician**, and the **Wizard** are ranged and
-  hit any target anywhere in the same room; every other attacker is melee and
-  must close to within **32px (two tiles)** of its target, spending a tick to
-  step toward it until in range. `RaidSim.MELEE_RANGE_PX` and the shared
-  `CombatLayout` token row keep sim range checks and `UnitView` draw positions
-  on the same points. Each ranged hit emits the VFX-only `ranged_attacked` fact
-  (`VfxLayer.spawn_ranged_shot()` projectile cue); the sim never reads it.
+  hit any target anywhere in the same room (even before general combat begins: a
+  ranged attacker fires as soon as the two tokens share the room, including while
+  a hero is still walking from the doorway to the room centre), emitting the
+  VFX-only `ranged_attacked`
+  fact (`VfxLayer.spawn_ranged_shot()` projectile cue); the sim never reads it.
+  Every other attacker is melee and must close to within **32px (two tiles)** of
+  its target, spending a tick to step toward it until in range. `RaidSim.MELEE_RANGE_PX`
+  and the shared `CombatLayout` token row keep sim range checks and `UnitView`
+  draw positions on the same points.
   Eggs do not change A* priority or charge the ultimate (flagged assumption).
 - **Monster regen:** a living monster heals its roster `regen` **HP/s** once per
   second during a raid, capped at max HP. Fractions carry (**0.5 HP/s = 1 HP

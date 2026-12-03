@@ -406,17 +406,18 @@ func _step_hero(hero: HeroState) -> void:
 	# starts once they are settled at the room centre.
 	var current_room: RoomState = graph.get_room(hero.room_id)
 	if current_room != null:
-		if (
-			current_room.has_living_defenders()
-			and _is_at_room_center(hero, current_room)
-		):
-			_engage(hero)
-			return
+		if current_room.has_living_defenders():
+			if hero.ranged:
+				_try_ranged_hero_attack(hero)
+			if current_room.has_living_defenders() and _is_at_room_center(hero, current_room):
+				_engage(hero)
+				return
 		# The key is picked up only after the hero deliberately backtracks here.
 		if (
 			hero.state == HeroState.State.FETCH_KEY
 			and hero.room_id == graph.key_room_id
 			and _is_at_room_center(hero, current_room)
+			and not current_room.has_living_defenders()
 		):
 			_retrieve_key(hero)
 			return
@@ -436,6 +437,17 @@ func _step_hero(hero: HeroState) -> void:
 	var step_px: float = hero.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
 	hero.position_px = hero.position_px.move_toward(target, step_px)
 	if hero.position_px.distance_to(target) > ARRIVAL_EPSILON:
+		# A ranged hero shares the room geometrically as soon as its token crosses
+		# the doorway, so it opens fire while still walking to the room centre.
+		# Melee heroes wait for the room-centre engagement below.
+		if hero.ranged and hero.room_id != target_id:
+			var next_room: RoomState = graph.get_room(target_id)
+			if (
+				next_room != null
+				and next_room.has_living_defenders()
+				and graph.room_rect_px(target_id).has_point(hero.position_px)
+			):
+				_try_ranged_hero_attack(hero, next_room)
 		return
 	hero.position_px = target
 	hero.route_index += 1
@@ -541,16 +553,19 @@ func _on_room_entered(hero: HeroState) -> void:
 	if room.trap != null and room.trap.revealed:
 		hero.position_px = _room_goal_px(room.id)
 	if room.has_living_defenders():
-		_engage(hero)
-		# Eggs are fragile incubating defenders, not ultimate carriers: only a living guard
-		# charges the rhythm window (§10).
-		if (
-			ultimate != null
-			and room.has_living_monsters()
-			and ultimate.charge(hero.room_id, tick)
-		):
-			ultimate_ready.emit(hero.room_id)
-		return
+		if hero.ranged:
+			_try_ranged_hero_attack(hero)
+		if room.has_living_defenders():
+			_engage(hero)
+			# Eggs are fragile incubating defenders, not ultimate carriers: only a living guard
+			# charges the rhythm window (§10).
+			if (
+				ultimate != null
+				and room.has_living_monsters()
+				and ultimate.charge(hero.room_id, tick)
+			):
+				ultimate_ready.emit(hero.room_id)
+			return
 	if hero.state == HeroState.State.FETCH_KEY and hero.room_id == graph.key_room_id:
 		_retrieve_key(hero)
 		return
@@ -613,41 +628,7 @@ func _fight(hero: HeroState) -> void:
 		if target == null or not room.has_living_defenders():
 			_post_fight_state(hero)
 		return
-	hero_attacked.emit(hero.id, room.id, hero.def_id, hero.is_boss)
-	if hero.ranged:
-		var ranged_target_kind: String = "egg" if target is EggState else "monster"
-		ranged_attacked.emit(
-			"hero", hero.id, room.id, ranged_target_kind,
-			int(target.instance_id), hero.def_id
-		)
-	var damage: int = hero.attack if modules == null else modules.damage_calc(
-		hero.attack, hero, target, "hero_attack"
-	)
-	if target is EggState:
-		var egg: EggState = target
-		if egg.is_alive() and damage > 0:
-			unit_damaged.emit(egg.instance_id, room.id, damage, "hero")
-		if not egg.take_damage(damage):
-			return
-		# A destroyed egg leaves the room at once, so the four-slot cap and trap
-		# XOR stay legal before the next build validation. No bounty, no kills,
-		# no hatch, and no monster-fielded credit.
-		room.eggs.erase(egg)
-		eggs_destroyed_total += 1
-		hero.target_unit_id = 0
-		hero.target_kind = HeroState.TargetKind.NONE
-		egg_destroyed.emit(egg.instance_id, room.id)
-	else:
-		var monster: MonsterState = target
-		if monster.is_alive() and damage > 0:
-			unit_damaged.emit(monster.instance_id, room.id, damage, "hero")
-		if not monster.take_damage(damage):
-			return
-		monsters_downed_total += 1
-		hero.kills += 1
-		hero.target_unit_id = 0
-		hero.target_kind = HeroState.TargetKind.NONE
-		unit_downed.emit(monster.instance_id, monster.room_id)
+	_perform_hero_attack(hero, room, target)
 	if not room.has_living_defenders():
 		_post_fight_state(hero)
 
@@ -705,6 +686,65 @@ func _target_is_valid(target: Variant) -> bool:
 		var monster: MonsterState = target
 		return monster.is_alive() and not monster.is_roaming()
 	return false
+
+
+## Ranged heroes fire while moving through a room: same-room, no FIGHT state.
+## The shared cooldown and [method _perform_hero_attack] keep this identical to
+## the in-combat path apart from the room-centre engagement gate. [param room]
+## lets the doorway approach fire into the room being entered before the sim
+## moves the hero's `room_id` there; it defaults to the hero's current room.
+func _try_ranged_hero_attack(hero: HeroState, room: RoomState = null) -> void:
+	if not hero.ranged or not hero.is_active() or hero.state == HeroState.State.FIGHT:
+		return
+	if room == null:
+		room = graph.get_room(hero.room_id)
+	if room == null or not room.has_living_defenders():
+		return
+	var target: Variant = _target_for_hero(room, hero)
+	if target == null:
+		return
+	hero.attack_cooldown_ticks -= 1
+	if hero.attack_cooldown_ticks > 0:
+		return
+	hero.attack_cooldown_ticks = _interval_ticks(hero.attack_interval_s)
+	_perform_hero_attack(hero, room, target)
+	if not room.has_living_defenders():
+		_post_fight_state(hero)
+
+
+func _perform_hero_attack(hero: HeroState, room: RoomState, target: Variant) -> void:
+	hero_attacked.emit(hero.id, room.id, hero.def_id, hero.is_boss)
+	if hero.ranged:
+		var ranged_target_kind: String = "egg" if target is EggState else "monster"
+		ranged_attacked.emit(
+			"hero", hero.id, room.id, ranged_target_kind,
+			int(target.instance_id), hero.def_id
+		)
+	var damage: int = hero.attack if modules == null else modules.damage_calc(
+		hero.attack, hero, target, "hero_attack"
+	)
+	if target is EggState:
+		var egg: EggState = target
+		if egg.is_alive() and damage > 0:
+			unit_damaged.emit(egg.instance_id, room.id, damage, "hero")
+		if not egg.take_damage(damage):
+			return
+		room.eggs.erase(egg)
+		eggs_destroyed_total += 1
+		hero.target_unit_id = 0
+		hero.target_kind = HeroState.TargetKind.NONE
+		egg_destroyed.emit(egg.instance_id, room.id)
+	else:
+		var monster: MonsterState = target
+		if monster.is_alive() and damage > 0:
+			unit_damaged.emit(monster.instance_id, room.id, damage, "hero")
+		if not monster.take_damage(damage):
+			return
+		monsters_downed_total += 1
+		hero.kills += 1
+		hero.target_unit_id = 0
+		hero.target_kind = HeroState.TargetKind.NONE
+		unit_downed.emit(monster.instance_id, monster.room_id)
 
 
 ## After combat, a key-fetcher resumes the backtrack instead of walking to the
@@ -877,6 +917,11 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 	if monster.is_roaming():
 		return
 	var target: HeroState = _hero_target_for_room(room.id)
+	# A ranged guard also sees an approaching hero whose token has crossed this
+	# room's doorway but whose `room_id` is still the previous room until the
+	# room-centre arrival. Melee guards keep waiting for that arrival.
+	if target == null and monster.ranged:
+		target = _hero_inside_room_bounds(room.id)
 	if target == null:
 		monster.attack_cooldown_ticks = 0
 		return
@@ -1075,6 +1120,23 @@ func _hero_target_for_room(room_id: int) -> HeroState:
 	var best: HeroState = null
 	for hero in heroes:
 		if hero.room_id != room_id or not hero.is_active():
+			continue
+		if best == null or hero.hp < best.hp:
+			best = hero
+		elif hero.hp == best.hp and hero.id < best.id:
+			best = hero
+	return best
+
+
+## Ranged-only pre-entry targeting: the lowest-HP active hero physically inside
+## the room's rectangle, even before its `room_id` updates at the room centre.
+func _hero_inside_room_bounds(room_id: int) -> HeroState:
+	var rect: Rect2 = graph.room_rect_px(room_id)
+	var best: HeroState = null
+	for hero in heroes:
+		if not hero.is_active() or hero.room_id == room_id:
+			continue
+		if not rect.has_point(hero.position_px):
 			continue
 		if best == null or hero.hp < best.hp:
 			best = hero
