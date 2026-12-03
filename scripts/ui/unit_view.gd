@@ -6,12 +6,13 @@ extends Node2D
 ## (grey) until the next build phase restores them.
 
 const TOKEN_RADIUS: float = 6.0
-## Half the settled defender centre spacing. 18px per side gives 36px between
-## bodies, so two 16px HP bars keep 20px of clear air between them.
-const TOKEN_GAP: float = 18.0
+## Settled defender row geometry is owned by CombatLayout so the raid sim's melee
+## points and this draw pass never diverge. 18px per side leaves 36px between
+## bodies, so two 16px HP bars keep clear air between them.
+const TOKEN_GAP: float = CombatLayout.TOKEN_GAP
 ## Settled monsters, eggs, and traps sit below the hero formation; roaming bats
 ## stay near the corridor centre because they interpolate between room centres.
-const TOKEN_OFFSET_Y: float = 36.0
+const TOKEN_OFFSET_Y: float = CombatLayout.TOKEN_OFFSET_Y
 const ROAM_OFFSET_Y: float = 8.0
 const OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.95)
 const DOWNED_COLOR: Color = Color(0.42, 0.44, 0.48, 0.9)
@@ -295,14 +296,15 @@ func _draw() -> void:
 ## Centre-to-centre spacing for settled monsters and eggs. One helper keeps the
 ## draw pass and the spacing checks from drifting apart.
 static func defender_center_spacing() -> float:
-	return TOKEN_GAP * 2.0
+	return CombatLayout.defender_center_spacing()
 
 
 ## One shared layout pass for drawing and hit-testing. A bat in flight uses its
-## interpolated point; settled monsters and eggs use the room's token row.
+## interpolated point; settled monsters and eggs use the shared token row. During
+## a raid a settled guard is drawn at its live sim point, so a melee step toward
+## a hero is visible and every VFX anchor stays on the body.
 func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	var settled: Array[MonsterState] = []
 	for monster in room.monsters:
 		if monster == null:
 			continue
@@ -315,24 +317,21 @@ func _room_slot_infos(graph: DungeonGraph, room: RoomState) -> Array[Dictionary]
 				"slot": monster,
 				"position": flight_position + Vector2(0.0, ROAM_OFFSET_Y),
 			})
-		else:
-			settled.append(monster)
-	var slots: Array = []
-	for monster in settled:
-		slots.append(monster)
-	for egg in room.eggs:
-		if egg != null:
-			slots.append(egg)
+	var slots: Array[Dictionary] = CombatLayout.settled_slots(room)
 	var count: int = slots.size()
-	var center: Vector2 = graph.room_center_px(room.id) + Vector2(0.0, TOKEN_OFFSET_Y)
+	var use_sim_position: bool = GameState.phase == GameState.Phase.RAID
 	for index in count:
-		var x_offset: float = 0.0
-		if count > 1:
-			x_offset = (float(index) - float(count - 1) * 0.5) * defender_center_spacing()
-		var position: Vector2 = center + Vector2(x_offset, 0.0)
-		var slot: Variant = slots[index]
+		var entry: Dictionary = slots[index]
+		var position: Vector2 = CombatLayout.slot_position(graph, room.id, index, count)
+		var slot: Variant = entry["slot"]
+		if (
+			use_sim_position and slot is MonsterState
+			and not (slot as MonsterState).roams_between_rooms
+			and (slot as MonsterState).position_px != Vector2.ZERO
+		):
+			position = (slot as MonsterState).position_px
 		result.append({
-			"kind": "monster" if slot is MonsterState else "egg",
+			"kind": str(entry["kind"]),
 			"slot": slot,
 			"position": position,
 		})

@@ -174,9 +174,14 @@ func _fixture(ally_def_id: String) -> Dictionary:
 	var capture := Capture.new()
 	sim.hero_healed.connect(capture.heal)
 	sim.hero_attacked.connect(capture.attack)
+	# The guard stands on its token row; pin the melee cleric beside it so the
+	# direct _fight() calls exercise attacks instead of the approach tick.
+	var guard_position: Vector2 = graph.get_room(1).monsters[0].position_px
+	if guard_position == Vector2.ZERO:
+		guard_position = graph.room_center_px(1)
 	for hero in heroes:
 		hero.room_id = 1
-		hero.position_px = graph.room_center_px(1)
+		hero.position_px = guard_position
 		hero.state = HeroStateScript.State.FIGHT
 		hero.attack_cooldown_ticks = 0
 		hero.hp = hero.max_hp

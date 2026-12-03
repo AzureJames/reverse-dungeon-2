@@ -29,6 +29,7 @@ const EXPECTED_ARITIES: Dictionary = {
 	"hero_damaged": 4,
 	"hero_healed": 3,
 	"hero_attacked": 4,
+	"ranged_attacked": 6,
 	"monster_regenerated": 3,
 	"monsters_restored": 1,
 	"bounty_paid": 3,
@@ -54,6 +55,12 @@ class Capture:
 
 	func four(a: Variant, b: Variant, c: Variant, d: Variant, signal_name: String) -> void:
 		events.append({"signal": signal_name, "args": [a, b, c, d]})
+
+	func six(
+		a: Variant, b: Variant, c: Variant, d: Variant, e: Variant, f: Variant,
+		signal_name: String
+	) -> void:
+		events.append({"signal": signal_name, "args": [a, b, c, d, e, f]})
 
 
 func _run() -> void:
@@ -107,6 +114,7 @@ func _connect_all(bus: Node, capture: Capture) -> void:
 		2: Callable(capture, "two"),
 		3: Callable(capture, "three"),
 		4: Callable(capture, "four"),
+		6: Callable(capture, "six"),
 	}
 	for signal_name in EXPECTED_ARITIES.keys():
 		var arity: int = int(EXPECTED_ARITIES[signal_name])

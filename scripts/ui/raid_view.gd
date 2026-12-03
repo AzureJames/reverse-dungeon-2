@@ -585,11 +585,30 @@ func _draw_traps(raid: RaidSim) -> void:
 	)
 
 
-## Viewport-centre anchor for the whole ULT minigame. It is recomputed on every
-## redraw, so the ring/bar/verdict stay centred while the RAID camera follows
-## heroes. The shared helper keeps this identical to the VFX result stamps.
-func ult_center_local() -> Vector2:
-	return VfxLayer.center_local(self)
+## World-space x of the monster that owns a charged room's ultimate. The token
+## row from UnitView is the authoritative x, so the box hangs over the body the
+## player is actually watching fire; a missing carrier or a bare headless view
+## falls back to the room-centre x. Presentation-only; the sim never reads it.
+func _ult_carrier_x(room_id: int) -> float:
+	if room_id < 0 or GameState.graph == null:
+		return NAN
+	if GameState.raid != null and GameState.raid.ultimate != null:
+		var info: Dictionary = GameState.raid.ultimate.room_info(room_id)
+		var monster: MonsterState = info.get("monster", null) as MonsterState
+		if monster != null and _unit_view != null:
+			var token: Vector2 = _unit_view.defender_position(monster.instance_id, "monster")
+			if token != Vector2.ZERO:
+				return token.x
+	return GameState.graph.room_center_px(room_id).x
+
+
+## ULT minigame anchor. The y stays the visible viewport centre; the x sits over
+## the monster that owns the active room's ultimate, so the ring/bar do not hide
+## the carrier in the middle of the screen. It is recomputed on every redraw, so
+## the RAID camera pan/shake never leaves it behind. The VFX result stamps share
+## this x through [method VfxLayer.center_local]. Presentation-only.
+func ult_center_local(room_id: int = -1) -> Vector2:
+	return VfxLayer.center_local(self, _ult_carrier_x(room_id))
 
 
 func _draw_ultimate(raid: RaidSim) -> void:
@@ -601,7 +620,7 @@ func _draw_ultimate(raid: RaidSim) -> void:
 		var active_room: int = raid.ultimate.active_room()
 		if active_room >= 0:
 			if raid.ultimate.is_circling():
-				_draw_circle(raid.ultimate, raid.tick)
+				_draw_circle(active_room, raid.ultimate, raid.tick)
 			else:
 				_draw_timing_meter(active_room, raid.ultimate, raid.tick)
 
@@ -722,8 +741,8 @@ func _draw_button_label(button: Rect2, glow: Color, has_circle: bool = true) -> 
 ## tinted in advance, every part of the ring stays opaque, and the better bands
 ## thicken/bulge toward the enlarged peak target. The bar stays hidden until the
 ## ring is tapped or fills, matching the sim's phase hand-off.
-func _draw_circle(ultimate: RhythmUltimate, now: int) -> void:
-	var center: Vector2 = ult_center_local()
+func _draw_circle(room_id: int, ultimate: RhythmUltimate, now: int) -> void:
+	var center: Vector2 = ult_center_local(room_id)
 	var progress: float = ultimate.circle_progress(now)
 	var band: String = RhythmUltimate.circle_band_for(progress)
 	var glow: Color = circle_band_color(band)
@@ -902,7 +921,7 @@ func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> voi
 	var info: Dictionary = ultimate.room_info(room_id)
 	if info.is_empty():
 		return
-	var center: Vector2 = ult_center_local() + Vector2(0.0, -44.0)
+	var center: Vector2 = ult_center_local(room_id) + Vector2(0.0, -44.0)
 	var left: float = center.x - METER_WIDTH * 0.5
 	var top: float = center.y - METER_HEIGHT * 0.5
 	var ticks_to_px: float = METER_WIDTH / float(RhythmUltimate.METER_TICKS)

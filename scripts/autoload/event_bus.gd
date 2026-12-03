@@ -31,7 +31,18 @@ signal hero_healed(hero_id: int, room_id: int, amount: int)
 ## monster's passive regen tick gets a green +N, and restored rooms get a sweep.
 ## None of them changes sim state.
 signal hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool)
+## VFX-only: an in-room ranged shot. The controller resolves both token anchors
+## and draws a projectile; the sim never reads the effect.
+signal ranged_attacked(
+	attacker_kind: String,
+	attacker_id: int,
+	room_id: int,
+	target_kind: String,
+	target_id: int,
+	style_id: String
+)
 signal monster_regenerated(unit_id: int, room_id: int, amount: int)
+signal monster_healed(unit_id: int, room_id: int, amount: int)
 signal monsters_restored(room_ids: Array)
 signal bounty_paid(amount: int, room_id: int, hero_id: int)
 signal theft_taken(amount: int, room_id: int, hero_id: int)

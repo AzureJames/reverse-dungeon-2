@@ -81,18 +81,31 @@ var _fade_mote_layers: Array[Node] = []
 var _board_reveal_fx: BoardRevealFx = null
 
 
-## Shared viewport-centre anchor for the ULT minigame and its result stamps.
-## Converting the visible midpoint through the CanvasItem's canvas transform
-## keeps overlays pinned to the screen while the RAID camera follows heroes or
-## shakes, without either view copying camera maths. Presentation-only.
-static func center_local(canvas_item: CanvasItem) -> Vector2:
+## Shared anchor for the ULT minigame and its result stamps. The y is the visible
+## viewport midpoint, so overlays stay pinned to the screen while the RAID camera
+## follows heroes or shakes. An optional [param world_x] replaces the x with a
+## world-space anchor (the carrier's token), keeping every stamp lined up under
+## the ring and bar that hang over that same monster. Converting the visible
+## midpoint through the CanvasItem's canvas transform keeps the camera maths in
+## one place. Presentation-only.
+static func center_local(canvas_item: CanvasItem, world_x: float = NAN) -> Vector2:
 	if canvas_item == null or not is_instance_valid(canvas_item):
 		return Vector2.ZERO
 	var viewport: Viewport = canvas_item.get_viewport()
 	if viewport == null:
 		return Vector2.ZERO
 	var screen_center: Vector2 = viewport.get_visible_rect().get_center()
-	return canvas_item.get_global_transform_with_canvas().affine_inverse() * screen_center
+	var anchor: Vector2 = (
+		canvas_item.get_global_transform_with_canvas().affine_inverse() * screen_center
+	)
+	if not is_nan(world_x):
+		# The overlay canvases sit unrotated at the world origin; the inverse
+		# global transform keeps the x correct if either node is ever offset.
+		var local_origin: Vector2 = (
+			canvas_item.get_global_transform().affine_inverse() * Vector2(world_x, 0.0)
+		)
+		anchor.x = local_origin.x
+	return anchor
 
 
 ## Top-left offset that centres a short verdict string on the screen anchor.
@@ -146,23 +159,27 @@ static func circle_result_color(band: String) -> Color:
 	return UltimateFx.circle_color(band)
 
 
-## Keeps a result stamp pinned to the viewport centre while its tween rises.
-## Recomputing the anchor every frame means a RAID camera pan or shake cannot
-## leave the stamp behind. Presentation-only.
+## Keeps a result stamp pinned to the ULT anchor while its tween rises. The y
+## recomputes from the viewport each frame so a RAID camera pan or shake cannot
+## leave the stamp behind, and the x follows the same carrier token as the ring
+## and bar. Presentation-only.
 func _place_screen_label(
-	label: Label, offset: Vector2, rise: float, progress: float
+	label: Label, offset: Vector2, rise: float, progress: float,
+	world_x: float = NAN
 ) -> void:
 	if not is_instance_valid(label):
 		return
 	label.position = (
-		center_local(self) + offset + Vector2(0.0, -rise * clampf(progress, 0.0, 1.0))
+		center_local(self, world_x) + offset
+		+ Vector2(0.0, -rise * clampf(progress, 0.0, 1.0))
 	)
 
 
-## Screen-centre result for the first (circle) tap, held through the parked
-## preview and briefly into the bar sweep. The later bar verdict is a separate
-## stamp, so the two multipliers read independently. Presentation-only.
-func spawn_circle_result(band: String) -> void:
+## Result stamp for the first (circle) tap, held through the parked preview and
+## briefly into the bar sweep and anchored over the carrier token. The later bar
+## verdict is a separate stamp, so the two multipliers read independently.
+## Presentation-only.
+func spawn_circle_result(band: String, world_x: float = NAN) -> void:
 	var label: Label = _make_label(
 		circle_result_text(band), circle_result_color(band), CIRCLE_RESULT_SIZE
 	)
@@ -170,7 +187,7 @@ func spawn_circle_result(band: String) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.size = Vector2(CIRCLE_RESULT_WIDTH, 24.0)
-	label.position = center_local(self) + CIRCLE_RESULT_OFFSET
+	label.position = center_local(self, world_x) + CIRCLE_RESULT_OFFSET
 	label.scale = Vector2(0.82, 0.82)
 	_add_label(label)
 
@@ -181,7 +198,7 @@ func spawn_circle_result(band: String) -> void:
 	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_method(
 		func(progress: float) -> void: _place_screen_label(
-			label, CIRCLE_RESULT_OFFSET, CIRCLE_RESULT_RISE, progress
+			label, CIRCLE_RESULT_OFFSET, CIRCLE_RESULT_RISE, progress, world_x
 		),
 		0.0, 1.0, CIRCLE_RESULT_LIFETIME
 	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -191,11 +208,13 @@ func spawn_circle_result(band: String) -> void:
 	tween.chain().tween_callback(label.queue_free)
 
 
-## Spawns the one big verdict stamp at the viewport centre when the rhythm
+## Spawns the one big verdict stamp over the ULT carrier token when the rhythm
 ## ultimate resolves. Its medieval copy already carries the whole ULT multiplier
 ## (base x circle x bar), so no second small caption is drawn. Presentation-only:
 ## the sim has already applied damage and recorded the band.
-func spawn_verdict(band: String, circle_multiplier: float = 1.0) -> void:
+func spawn_verdict(
+	band: String, circle_multiplier: float = 1.0, world_x: float = NAN
+) -> void:
 	var color: Color = DAMAGE_COLOR
 	var font_size: int = 18
 	match band:
@@ -216,7 +235,7 @@ func spawn_verdict(band: String, circle_multiplier: float = 1.0) -> void:
 	var text: String = UltimateFx.verdict_text(band, circle_multiplier)
 	var label: Label = _make_label(text, color, font_size)
 	var offset: Vector2 = verdict_offset(text, font_size)
-	label.position = center_local(self) + offset
+	label.position = center_local(self, world_x) + offset
 	label.scale = Vector2(0.7, 0.7)
 	_add_label(label)
 
@@ -228,7 +247,7 @@ func spawn_verdict(band: String, circle_multiplier: float = 1.0) -> void:
 	tween.tween_property(label, "scale", Vector2(1.0, 1.0), 0.18).set_delay(0.12)
 	tween.tween_method(
 		func(progress: float) -> void: _place_screen_label(
-			label, offset, VERDICT_RISE, progress
+			label, offset, VERDICT_RISE, progress, world_x
 		),
 		0.0, 1.0, 0.85
 	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -472,6 +491,16 @@ func spawn_attack_arc(
 	_advance_with_lifetime(fx, RaidFx.ATTACK_LIFETIME)
 
 
+## One ranged projectile from an attacker token to its target. The style id is
+## the attacker's def id, so the wizard orb and the imp/magician bolts share the
+## same draw path. The sim has already applied the hit.
+func spawn_ranged_shot(from: Vector2, to: Vector2, style_id: String) -> void:
+	var fx := RangedShotFx.new()
+	fx.setup(from, to, style_id)
+	_add_effect(fx)
+	_advance_with_lifetime(fx, RaidFx.RANGED_LIFETIME)
+
+
 ## Hero dissolves into pixels + a small coin spray; monster puffs into dust.
 func spawn_death_puff(world_position: Vector2, kind: String) -> void:
 	var hero: bool = kind == "hero"
@@ -590,6 +619,9 @@ func effect_count(kind: String = "all", style: String = "") -> int:
 				total += 1
 			"attack_arc":
 				if child is AttackArcFx:
+					total += 1
+			"ranged_shot":
+				if child is RangedShotFx:
 					total += 1
 			"no_hatch":
 				if child is NoHatchFx:
@@ -952,6 +984,50 @@ class AttackArcFx extends Node2D:
 		for index in mini(int(style["sparks"]), 5):
 			var spark: Vector2 = points[(index * 3) % points.size()]
 			draw_circle(spark, 1.4, tint)
+
+
+## One ranged projectile. The head and trail come from the pure RaidFx helpers;
+## this node only turns those points into draw calls.
+class RangedShotFx extends Node2D:
+	var from: Vector2 = Vector2.ZERO
+	var to: Vector2 = Vector2.ZERO
+	var style_id: String = ""
+	var progress: float = 0.0
+
+
+	func setup(p_from: Vector2, p_to: Vector2, p_style_id: String) -> void:
+		from = p_from
+		to = p_to
+		style_id = p_style_id
+
+
+	func set_progress(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+
+	func _draw() -> void:
+		var style: Dictionary = RaidFx.ranged_style(style_id)
+		var tint: Color = RaidFx.ranged_color(style_id)
+		tint.a = RaidFx.ranged_alpha(progress)
+		if tint.a <= 0.0:
+			return
+		var head: Vector2 = RaidFx.ranged_head(from, to, progress)
+		var trail: PackedVector2Array = RaidFx.ranged_trail(
+			from, to, progress, int(style["trail"])
+		)
+		for index in trail.size():
+			var fade: Color = tint
+			fade.a *= 1.0 - float(index + 1) / float(trail.size() + 1)
+			draw_circle(trail[index], float(style["size"]) * (1.0 - 0.16 * float(index)), fade)
+		draw_circle(head, float(style["size"]) + 0.8, tint)
+		# A short crossing spark at impact reads as the hit landing.
+		var impact_alpha: float = RaidFx.ranged_impact_alpha(progress)
+		if impact_alpha > 0.0:
+			var impact: Color = tint
+			impact.a = impact_alpha
+			var radius: float = RaidFx.ranged_impact_radius(progress)
+			draw_arc(to, radius, 0.0, TAU, 18, impact, 1.4, true)
 
 
 ## Decorative coin specks on a hero down; no economy state is read.

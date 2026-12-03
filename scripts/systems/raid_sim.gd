@@ -27,7 +27,20 @@ signal hero_healed(hero_id: int, room_id: int, amount: int)
 ## Presentation-only facts: emitted for landed hero attacks and each monster's
 ## passive regen tick; neither is read by the sim or affects its rules.
 signal hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool)
+## VFX-only: a ranged attacker fired at a target. The controller resolves both
+## anchors from the live views and draws a projectile; no sim rule reads it.
+signal ranged_attacked(
+	attacker_kind: String,
+	attacker_id: int,
+	room_id: int,
+	target_kind: String,
+	target_id: int,
+	style_id: String
+)
 signal monster_regenerated(unit_id: int, room_id: int, amount: int)
+## A shaman's flat heal replaces its attack when a non-shaman monster ally shares
+## the room (the monster-side mirror of the cleric's heal).
+signal monster_healed(unit_id: int, room_id: int, amount: int)
 signal bounty_paid(amount: int, room_id: int, hero_id: int)
 signal theft_taken(amount: int, room_id: int, hero_id: int)
 signal lock_blocked(hero_id: int, room_id: int)
@@ -45,6 +58,9 @@ const ROAM_PAUSE_TICKS: int = 30
 ## Revealed traps are stepped around locally; this offset keeps heroes off the
 ## trap centre without changing the room route.
 const TRAP_DODGE_OFFSET: Vector2 = Vector2(0.0, 14.0)
+## Melee attackers must be within this many pixels of their target; ranged
+## attackers can hit any living target in the same room.
+const MELEE_RANGE_PX: float = 32.0
 
 var graph: DungeonGraph
 var run: DungeonRun
@@ -67,6 +83,7 @@ var kills: int = 0
 var monsters_downed_total: int = 0
 var eggs_destroyed_total: int = 0
 var monster_regen_total: int = 0
+var monster_heal_total: int = 0
 var hero_heal_total: int = 0
 var spawned_total: int = 0
 var lock_blocks_total: int = 0
@@ -141,6 +158,7 @@ func start() -> bool:
 	monsters_downed_total = 0
 	eggs_destroyed_total = 0
 	monster_regen_total = 0
+	monster_heal_total = 0
 	hero_heal_total = 0
 	lock_blocks_total = 0
 	lock_picks_total = 0
@@ -211,6 +229,9 @@ func start() -> bool:
 				monster.roam_last_room = -1
 				monster.roam_pause_ticks = 0
 				monster.position_px = graph.room_center_px(monster.room_id)
+		# Settled guards start on the shared token row, so melee range is measured
+		# from the body the view actually draws. Roamer types keep their centre.
+		CombatLayout.stamp_settled_positions(graph, room)
 	return true
 
 
@@ -264,6 +285,7 @@ func summary() -> Dictionary:
 		"monsters_downed": monsters_downed_total,
 		"eggs_destroyed": eggs_destroyed_total,
 		"monster_regen": monster_regen_total,
+		"monster_heal": monster_heal_total,
 		"hero_heal": hero_heal_total,
 		"ultimates": 0 if ultimate == null else ultimate.hits,
 		"perfects": 0 if ultimate == null else ultimate.perfects,
@@ -570,6 +592,18 @@ func _fight(hero: HeroState) -> void:
 		if target == null:
 			_post_fight_state(hero)
 			return
+		if not _is_in_attack_range(
+			hero.ranged, hero.position_px, _target_combat_pos(target, room)
+		):
+			# Melee attackers close in; ranged attackers never take this branch.
+			hero.attack_cooldown_ticks = maxi(hero.attack_cooldown_ticks, 1)
+			var step_px: float = (
+				hero.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
+			)
+			hero.position_px = hero.position_px.move_toward(
+				_target_combat_pos(target, room), step_px
+			)
+			return
 	hero.attack_cooldown_ticks -= 1
 	if hero.attack_cooldown_ticks > 0:
 		return
@@ -580,6 +614,12 @@ func _fight(hero: HeroState) -> void:
 			_post_fight_state(hero)
 		return
 	hero_attacked.emit(hero.id, room.id, hero.def_id, hero.is_boss)
+	if hero.ranged:
+		var ranged_target_kind: String = "egg" if target is EggState else "monster"
+		ranged_attacked.emit(
+			"hero", hero.id, room.id, ranged_target_kind,
+			int(target.instance_id), hero.def_id
+		)
 	var damage: int = hero.attack if modules == null else modules.damage_calc(
 		hero.attack, hero, target, "hero_attack"
 	)
@@ -840,10 +880,35 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 	if target == null:
 		monster.attack_cooldown_ticks = 0
 		return
+	# A shaman with a non-shaman monster ally in this room spends its attack tick
+	# healing instead (the monster-side mirror of the cleric's swap).
+	var heal_targets: Array[MonsterState] = []
+	if monster.is_shaman():
+		heal_targets = shaman_heal_targets(monster, room)
+	if heal_targets.is_empty() and not _is_in_attack_range(
+		monster.ranged, monster.position_px, target.position_px
+	):
+		# Melee guards step toward the hero; ranged guards never take this branch.
+		monster.attack_cooldown_ticks = maxi(monster.attack_cooldown_ticks, 1)
+		var step_px: float = (
+			monster.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
+		)
+		monster.position_px = monster.position_px.move_toward(
+			target.position_px, step_px
+		)
+		return
 	monster.attack_cooldown_ticks -= 1
 	if monster.attack_cooldown_ticks > 0:
 		return
 	monster.attack_cooldown_ticks = _interval_ticks(monster.attack_interval_s)
+	if not heal_targets.is_empty():
+		_apply_shaman_heal(room, monster, heal_targets)
+		return
+	if monster.ranged:
+		ranged_attacked.emit(
+			"monster", monster.instance_id, room.id, "hero", target.id,
+			monster.def_id
+		)
 	var damage: int = monster.attack if modules == null else modules.damage_calc(
 		monster.attack, monster, target, "monster_attack"
 	)
@@ -851,6 +916,32 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 	hero_damaged.emit(target.id, room.id, damage, "monster")
 	if target_downed:
 		_down_hero(target)
+
+
+## Every living non-shaman monster in the shaman's room. Excludes the shaman
+## itself, so two shamans never heal each other, and excludes in-flight roamers.
+func shaman_heal_targets(shaman: MonsterState, room: RoomState) -> Array[MonsterState]:
+	var targets: Array[MonsterState] = []
+	if shaman == null or not shaman.is_shaman() or not shaman.is_alive() or room == null:
+		return targets
+	for ally in room.living_monsters():
+		if ally == null or ally == shaman or ally.is_shaman():
+			continue
+		targets.append(ally)
+	return targets
+
+
+## Flat ATK heal per ally, capped by [method MonsterState.apply_heal]. The actual
+## restored HP is what the summary and the VFX-only fact report.
+func _apply_shaman_heal(
+	room: RoomState, shaman: MonsterState, targets: Array[MonsterState]
+) -> void:
+	for ally in targets:
+		var amount: int = ally.apply_heal(shaman.attack)
+		if amount <= 0:
+			continue
+		monster_heal_total += amount
+		monster_healed.emit(ally.instance_id, room.id, amount)
 
 
 ## A downed hero pays its tapered bounty into the Hoard (§6, L8+ flagged).
@@ -910,6 +1001,25 @@ func _loot(hero: HeroState) -> void:
 		theft_taken.emit(stolen, hero.room_id, hero.id)
 	hero.state = HeroState.State.EXIT
 	escaped_total += 1
+
+
+func _is_in_attack_range(attacker_ranged: bool, attacker_pos: Vector2, target_pos: Vector2) -> bool:
+	if attacker_ranged:
+		return true
+	return attacker_pos.distance_to(target_pos) <= MELEE_RANGE_PX
+
+
+func _target_combat_pos(target: Variant, room: RoomState) -> Vector2:
+	if target is MonsterState:
+		var monster: MonsterState = target as MonsterState
+		if monster.position_px != Vector2.ZERO:
+			return monster.position_px
+		return CombatLayout.defender_position(graph, room, monster)
+	if target is EggState:
+		return CombatLayout.defender_position(graph, room, target)
+	if target is HeroState:
+		return (target as HeroState).position_px
+	return graph.room_center_px(room.id)
 
 
 func _monster_by_id(room: RoomState, unit_id: int) -> MonsterState:

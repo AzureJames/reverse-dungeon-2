@@ -183,21 +183,21 @@ one healer (same rule for heroes, §10).
 
 | ID | Name        | Role        | HP  | ATK | Speed | Atk Spd (s) | Regen/s | Trait                                   | Cost |
 |----|-------------|-------------|-----|-----|-------|-------------|---------|-----------------------------------------|------|
-| m1 | Slime       | growth      | 25  |  4  | slow  | 1.2 | 1.0 | If it survives a level (day) alone in its room, splits into 2 | 26 |
+| m1 | Slime       | growth      | 25  |  4  | slow  | 1.2 | 1.0 | If it survives a level (day) alone in its room, splits into 2 | 25 |
 | m2 | Bat         | harasser    | 20  |  5  | fast  | 0.7 | 1.0 | Flies a random path through unlocked rooms | 35 |
-| m3 | Skeleton    | fighter     | 50  |  7  | med   | 0.7 | 1.0 | Revives once if room not cleared        | 93 |
+| m3 | Skeleton    | fighter     | 50  |  8  | med   | 0.7 | 1.0 | Revives once if room not cleared        | 90 |
 | m4 | Goblin      | harasser    | 15  |  3  | fast  | 0.7 | 0   | Fast, low-ATK harasser                  | 10 |
 | m5 | Goblin Chief| harasser    | 110 | 22  | fast  | 0.7 | 1.5 | Powerful, fast fighter                  | 400 |
-| m6 | Spider      | controller  | 30  |  5  | med   | 1.0 | 1.5 | Webs hero: slow in this room            | 67 |
-| m7 | Zombie      | tank        | 80  |  6  | slow  | 1.2 | 3.5 | Grapples: hero can't retreat            | 168 |
-| m8 | Wraith      | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge (evasive, high damage)| 384 |
+| m6 | Spider      | controller  | 30  |  6  | med   | 1.0 | 1.5 | Webs hero: slow in this room            | 67 |
+| m7 | Zombie      | tank        | 80  |  5  | slow  | 1.2 | 4.5 | Grapples: hero can't retreat            | 165 |
+| m8 | Wraith      | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge (evasive, high damage)| 380 |
 | m9 | Golem       | tank        | 255 | 14  | slow  | 1.2 | 2.5 | Blocks the room's exit until killed     | 600 |
 | m10| Mimic       | trap        | 85  |  9  | med   | 1.0 | 1.5 | Disguises as a **trap chest**; innate hero **lure** (§8, §10) | 190 |
 | m11| Dragon whelp| artillery   | 580 | 47  | med   | 1.5 | 5.0 | Room-scale burn, unlocks via egg only   | 2000* |
-| m12| Shaman      | healer      | 100 |  5  | med   | 1.2 | 1.5 | Heals all monsters in its room 3 HP/s   | 268 |
+| m12| Shaman      | healer      | 100 |  5  | med   | 1.2 | 1.5 | With a non-shaman monster in its room, heals every such ally for its ATK instead of attacking; alone/with only shamans it attacks | 265 |
 | m13| Imp         | glass cannon| 60  | 16  | fast  | 1.0 | 1.5 | Ranged; hits from the back row          | 300 |
-| m14| Magician    | wizard       | 45  |  7  | med   | 0.9 | 0.5 | Ranged; hits from the back row          | 122 |
-| m15| Ghost       | harasser    | 55  |  7  | med   | 1.0 | 3.5 | Grapples: hero can't retreat; roams     | 200 |
+| m14| Magician    | wizard       | 45  |  7  | med   | 0.9 | 0.5 | Ranged; hits from the back row          | 120 |
+| m15| Ghost       | harasser    | 60  |  7  | med   | 1.0 | 3.5 | Grapples: hero can't retreat; roams     | 200 |
 | m16| Blue Dragon | artillery   | 1500| 201 | med   | 2.0 | 9.0 | Room-scale burn; Souls-gated direct stock | 2500 |
 
 \* Dragon whelp is **egg-only**: its 2000g is the value used for egg pricing
@@ -211,8 +211,9 @@ row priced above the egg-only whelp.
 Every monster row also stores **base `armor` and `pierce` fields** in
 `data/monsters.json`: all 16 rows have `armor: 0`, and **Goblin Chief, Wraith,
 Dragon Whelp, Blue Dragon, and Ghost** carry base `pierce: true` (the other
-eleven are `false`). The 11 non-piercing rows gained **+1 ATK** as part of the
-Fighter/Dwarf armor tuning; the five piercing rows keep their ATK. `armor` is an integer
+eleven are `false`). The M9 armor tuning gave the 11 non-piercing rows
+**+1 ATK**; later playtest tuning sets the current values in the table above
+(Skeleton 8, Spider 6, Zombie 5), while the five piercing rows keep their ATK. `armor` is an integer
 **percent** reduction (0–100, Turtle Knight uses 65 on the hero side) and
 `pierce` ignores armor; both always apply through the one `damage_calc` hook. The
 `armor_pierce` module is **on by default** and may override them on raid
@@ -223,15 +224,25 @@ instances (§16.2) but never rewrites this table.
 1.0 s), Dragon whelp (med 1.5 s), and Blue Dragon (med 2.0 s)** are the current
 exceptions.
 
+**Ranged vs melee:** **Imp** and **Magician** are ranged and hit any target
+anywhere in their room; every other monster is melee and must close to within
+**32px (two tiles)** of its target, spending a tick to step toward it until in
+range. The hero side mirrors this: the **Wizard** is ranged, every other
+archetype is melee (§10).
+
 `Regen/s` is passive self-heal **during a raid**: a living monster regains that
 many HP each second, capped at max HP. Fractions carry between seconds (**0.5
 HP/s = 1 HP every 2 s**); a downed monster never regenerates. **Every monster
 returns to full HP during the next BUILD** — downed or merely wounded — so no
-wound carries between raids. This is separate from the Shaman's 3 HP/s room heal.
+wound carries between raids. This is separate from the Shaman's flat room heal:
+with a non-shaman monster in its room, the Shaman spends its attack tick healing
+**every such ally for its ATK** (capped at max HP), mirroring the Cleric; alone
+or with only other Shamans it attacks normally.
 
-`single_ult` is the per-row **weak-ult flag** (default false): **Slime, Bat, and
-Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
-**bar only**; every other monster fires the full **circle × bar** (§10).
+`single_ult` is the per-row **weak-ult flag** (default false): **Slime, Bat,
+Goblin, Skeleton, and Spider** are `true` and their descriptions end with **Weak
+ult.** They fire the **bar only**; every other monster fires the full **circle ×
+bar** (§10).
 
 - **Room cap:** ≤4 monsters/room. Four slots let cheap bodies stack as chaff and
   item carriers, so a room's power budget is **gold, not slots** — the price
@@ -244,7 +255,7 @@ Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
   instead of letting the 12-room cap cap your wallet.
 - **Cheap tier must trade (L1–3):** the onboarding window (§6.2) must be
   winnable with a pair of cheap monsters — L1's cheapest clears are
-  **slime + slime (52g)** and **slime + bat (61g)**. A *single* cheap body loses
+  **slime + slime (50g)** and **slime + bat (60g)**. A *single* cheap body loses
   to a pair of peasants by design: the second body is the purchase.
 - Monsters are **stationary guards** that engage when a hero enters their room.
   **Bats and Ghosts are the exceptions:** they lair in a room but **fly a random
@@ -312,11 +323,11 @@ Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
   A hero's level is fixed when the wave spawns, and that level is what its
   kill bounty and stat scaling (§10 scalar) are based on. (DECIDED §15)
 - **Theft (formulaic):** every hero that reaches the Hoard steals
-  **`5g × hero level`** from the pile. That is the *only* gold heroes touch —
+  **`6g × hero level`** from the pile. That is the *only* gold heroes touch —
   there is no carry-slot cap, no percent-of-hoard cap. A level-1 peasant takes
-  5g; a level-20 hero takes 100g. The Hoard's pile is the whole prize. *(Retuned
-  from 7g by the balance harness: at 7g the L20 break-even kill rate was 51%,
-  above what a plain defense could reach; 5g drops it to ~43%. Flagged §17.)*
+  6g; a level-20 hero takes 120g. The Hoard's pile is the whole prize. *(Retuned
+  from 7g to 6g; the harness measured 7g at a 51% L20 break-even kill rate, above
+  what a plain defense could reach. Flagged §17.)*
 - **Lose curve:**
   - **Levels 1–2 (safe):** theft only. The **breach** rule isn't lethal yet; only
 	an emptied Hoard (the health bar) can end the run, and 2–3 peasants can't
@@ -349,8 +360,8 @@ Goblin** are `true` and their descriptions end with **Weak ult.** They fire the
 - **Refunds:** during BUILD, hovering or clicking a placed monster, trap, **or
   built corridor** pops a forged **SELL 50%** button like the raid ULT button;
   clicking it refunds **50% of the base purchase price, rounded down to whole
-  gold with a 1g floor** (monster 26g → 13g, 93g → 46g; trap 25g → 12g, 89g → 44g,
-  73g → 36g; corridor 15g → 7g). Clicking the token, glyph, or gap itself
+  gold with a 1g floor** (monster 25g → 12g, 90g → 45g; trap 25g → 12g, 90g → 45g;
+  75g → 37g; corridor 15g → 7g). Clicking the token, glyph, or gap itself
   **pins** the button so it stays reachable. Corridor sales are disabled when the
   link is the one locked door or the only board path to the Hoard or Key Room.
   Equipped items are lost with the body, eggs are not sellable, and a trap sale
@@ -380,7 +391,7 @@ Single source of truth for prices. Numbers are targets, not final.
 
 **Sell refund:** a placed monster returns 50% of its roster price, a placed trap
 returns 50% of its base price, and a built corridor returns 50% of its 15g price,
-each rounded down with a 1g floor (Slime 26g → 13g, Skeleton 93g → 46g; Spike pit
+each rounded down with a 1g floor (Slime 25g → 12g, Skeleton 90g → 45g; Spike pit
 25g → 12g, Choke vent 35g → 17g, Boulder 90g → 45g, Gas vent 75g → 37g; corridor
 15g → 7g). This is a
 BUILD-only hover/click affordance; items are lost, eggs cannot be sold, and a
@@ -409,33 +420,33 @@ luck. The window's job is to *bank* for L4–L5, not to force spending.
 
 | Level | Party | Party HP / DPS | Cheapest clear (one room) | Clear cost | Pays out | Bank at level start |
 |-------|-------|----------------|---------------------------|-----------|----------|---------------------|
-| 1 | 2 peasants | 40 / 3.3 | slime + slime (52g) or slime + bat (61g) | **52g** | 20g | ~68g |
-| 2 | 3 peasants | 60 / 5.0 | skeleton + slime (the L1 room holds) | **119g** | 60g | ~88g |
-| 3 | **dwarf + peasant** | 85 / 6.7 | skeleton + slime (+ a second room is comfortable) | **119g** | 60g | ~148g |
+| 1 | 2 peasants | 40 / 3.3 | slime + slime (50g) or slime + bat (60g) | **50g** | 20g | ~70g |
+| 2 | 3 peasants | 60 / 5.0 | skeleton + slime (the L1 room holds) | **115g** | 60g | ~90g |
+| 3 | **dwarf + peasant** | 85 / 6.7 | skeleton + slime (+ a second room is comfortable) | **115g** | 60g | ~150g |
 
 Bank column = the bank-first line under the shipped 120g start: opening slime +
-slime (52g), then the wave is held each level; skeleton + slime (119g) fits in
+slime (50g), then the wave is held each level; skeleton + slime (115g) fits in
 the starting pile but is still flagged for a clear-line balance pass. The
 starting top-row/right-column L is
 free. ("Clear cost" = gold of the cheapest 2-monster room that **holds** the
 wave — no majority breach, no trap, no ultimate; survivors may be wounded.
-The L3 minimum line lets the dwarf limp through for 21g, which is why the
-~148g bank matters: it stocks the second room that stops him. *Flagged:* the
+The L3 minimum line lets the dwarf limp through for 18g, which is why the
+~150g bank matters: it stocks the second room that stops him. *Flagged:* the
 L2–L3 skeleton + slime clear line is carried over from the old ladder and needs
 a balance pass under the 120g opening and rescaled prices.)
 
 **Budget rules (the window's invariants):**
 
-- **L1 has no wrong first buy:** the two cheapest pairs — 2 slimes (52g) and
-  slime + bat (61g) — both clear it. A single 26g slime does not, and a lone
+- **L1 has no wrong first buy:** the two cheapest pairs — 2 slimes (50g) and
+  slime + bat (60g) — both clear it. A single 25g slime does not, and a lone
   10g goblin does not either: cheap is not free, and one body is not a wall
   (§5).
 - **One growth step per level from L2 on:** the rescaled ladder puts the next
   body above a single 60g payout — a **67g Spider** is the first step up from
-  the 26–35g cheap tier, so one payout plus change buys it; a 15g corridor can
-  come from the same budget when a second room is needed (flagged). L1's 26g
-  buys one cheap body; start gold is 120g, so slime + slime (52g) is the
-  bank-first opening while skeleton + slime (119g) is affordable but still
+  the 25–35g cheap tier, so one payout plus change buys it; a 15g corridor can
+  come from the same budget when a second room is needed (flagged). L1's 25g
+  buys one cheap body; start gold is 120g, so slime + slime (50g) is the
+  bank-first opening while skeleton + slime (115g) is affordable but still
   flagged for a clear-line balance pass.
 - **No trap requirement:** every L1–3 wave clears with monsters alone. The L3
   dwarf's 75% `detect` makes a trap-first opening a wasted 25–90g — the
@@ -444,14 +455,14 @@ a balance pass under the 120g opening and rescaled prices.)
   never a tax; a passive-defense clear must always exist.
 - **Banking is the point:** the cheapest opening holds L1 outright; the L2–L3
   skeleton + slime hold line is flagged for a balance pass, but banking its
-  payouts still leaves a competent player ~**208g** at L4. That is the budget
+  payouts still leaves a competent player ~**210g** at L4. That is the budget
   answer to "can you build by the L5 boss?" — yes, if L1–3 are banked.
 
 **Why these numbers** (targets, not sacred — §15 holds the rules): the shipped
-**120g start** leaves ~68g after the cheapest two-body opening (flagged
+**120g start** leaves ~70g after the cheapest two-body opening (flagged
 reconciliation from the old 95g line);
-slime **25 HP** and bat **20 HP** keep the two cheapest pairs (52g / 61g) able to
-trade with a peasant pair without making either a wall; skeleton **93g** is the
+slime **25 HP** and bat **20 HP** keep the two cheapest pairs (50g / 60g) able to
+trade with a peasant pair without making either a wall; skeleton **90g** is the
 first real body rather than the only correct buy; and L1–3 skip the hero
 level scalar (§10) so the window teaches the graph, not the math. Breach
 majority counts the wave **as spawned** (§6, §10), so killing heroes can never
@@ -469,7 +480,7 @@ instead. Three levers do that:
 1. **A widened monster ladder.** Prices run **10g → 2500g** (250×, §5), so late
    bounties buy a *bigger body*, not another slime. Elite bodies (Blue Dragon
    2500g Souls-gated, Dragon Whelp 2000g via egg, Golem 600g, Goblin Chief 400g,
-   Wraith 384g, Imp 300g, Shaman 268g, Mimic 190g) are the second half of the
+   Wraith 380g, Imp 300g, Shaman 265g, Mimic 190g) are the second half of the
    run's shopping. The cheapest row stays 10g, the middle is retuned, and the
    ceiling is the 2500g Souls-gated Blue Dragon.
 2. **Repeatable items.** Items cost **20–113g per copy** with **no purchase cap**
@@ -523,7 +534,7 @@ buying**, which is what a capped board otherwise takes away.
 	draws the same warning on the board and echoes it in the help strip, so the
 	slot you are filling reads as a fragile egg, not a refundable monster.
   - **Price = 50% of the hatch monster's roster cost**, rounded to the nearest
-	gold with a **1g floor** (`economy.egg_price_percent`): a 26g Slime egg is 13g,
+	gold with a **1g floor** (`economy.egg_price_percent`): a 25g Slime egg is 13g,
 	a 2000g Dragon Whelp egg is 1000g. Souls never gate Buy Egg.
 - Hatched monsters are auto-stocked into a **reserve**. Click a reserve card, then
   an open room, to deploy one **for free** (same ≤4 cap and trap XOR as a bought
@@ -695,6 +706,12 @@ trap-room trap.
 - **Combat (M2):** heroes act **before** monsters each tick. A fighting hero
   targets the **lowest-HP living defender** (monster or egg) in its room (ties →
   lowest placement id); monsters hit the **lowest-HP hero** in their room.
+  Melee attackers — every monster except **Imp/Magician** and every hero except
+  the **Wizard** — must close to within **32px (two tiles)** of the target and
+  spend a tick stepping toward it until in range; ranged attackers (**Imp**,
+  **Magician**, **Wizard**) hit anywhere in the same room. Each ranged hit emits
+  the VFX-only `ranged_attacked` fact for its projectile cue; the sim never reads
+  it.
   Monsters are stationary guards **except roamers — Bats and Ghosts** (§5); a
   roamer in flight cannot be targeted, and a landed roamer engages heroes in its
   new room. A roamer that would meet a hero in a corridor holds or aborts the
@@ -801,8 +818,8 @@ Knight is exempt** (it only appears from L12 anyway). Rounded with the usual
 `maxi(1, roundi(...))` floor. Flagged tuning (§17).
 
 **Endless stat scaling (settled opt-in).** The L20 statline is the endless
-baseline: L21 pays **×1.10**, L22 **×1.21**, L23 **×1.331**, compounding by
-**×1.10 each level above 20**. Only **HP and ATK** scale; speed, attack speed,
+baseline: L21 pays **×1.11**, L22 **×1.2321**, L23 **×1.367631**, compounding by
+**×1.11 each level above 20**. Only **HP and ATK** scale; speed, attack speed,
 and `detect` stay fixed. The same multiplier applies to every archetype in the
 wave, and `hero.level` keeps climbing for display while every reward reads the
 capped L20 rate. This is not Rebirth: no second currency, no reset, no flat
@@ -819,17 +836,17 @@ level in §6.2.
 
 | Levels | Party total | Composition sketch          | Theft/hero | Notes |
 |--------|-------------|------------------------------|-----------|-------|
-| 1–2    | 2 / 3       | Peasants only                | 7–14g     | run safe — theft only; L2 is the first payday (60g) |
-| 3      | 2           | **Dwarf + Peasant**          | 21g       | dwarf **guaranteed** (the one-time trap hint); lost only if **both** breach |
-| 4      | 3           | + Fighter                    | 28g       | fighters start appearing; L4 onward use seeded rarity draws |
-| **5**  | 3           | Peasant Boss (3× HP, **2× ATK**) + 2 fighters | 35g | boss must **out-threaten the L3 dwarf**, not undercut it (§6.2) |
-| 6–9    | 3 / 4 / 5   | + Cleric, Wizard             | 42–63g    | cleric flat ATK heal instead of attacking when sharing a room with non-clerics; wizard joins L6 (AoE + lock-pick) |
-| **10** | 5           | Wizard Boss + 4 escorts      | 70g       | boss: 2× HP, 2× ATK, AoE caster |
-| 11–14  | 5 / 6       | full weighted roster         | 77–98g    | **Turtle Knight joins at L12** with 65% armor (flagged weight) |
-| **15** | 6           | Dwarf Boss + 5 escorts       | 105g      | boss: 4× HP |
-| 16–19  | 6 / 7       | elite variants               | 112–133g  | elite detect buffs |
-| **20** | 7           | Fighter Final Boss + 6       | 140g      | 4.5× ATK, 4.5× HP (1.5× the old final multipliers, flagged). any completed raid wins → run complete |
-| **21+** | 6          | endless seeded non-boss draw | 140g capped | opt-in from VICTORY; ×1.10 compounding HP/ATK per level; no bosses or elites; L20 rewards |
+| 1–2    | 2 / 3       | Peasants only                | 6–12g     | run safe — theft only; L2 is the first payday (60g bounty) |
+| 3      | 2           | **Dwarf + Peasant**          | 18g       | dwarf **guaranteed** (the one-time trap hint); lost only if **both** breach |
+| 4      | 3           | + Fighter                    | 24g       | fighters start appearing; L4 onward use seeded rarity draws |
+| **5**  | 3           | Peasant Boss (3× HP, **2× ATK**) + 2 fighters | 30g | boss must **out-threaten the L3 dwarf**, not undercut it (§6.2) |
+| 6–9    | 3 / 4 / 5   | + Cleric, Wizard             | 36–54g    | cleric flat ATK heal instead of attacking when sharing a room with non-clerics; wizard joins L6 (AoE + lock-pick) |
+| **10** | 5           | Wizard Boss + 4 escorts      | 60g       | boss: 2× HP, 2× ATK, AoE caster |
+| 11–14  | 5 / 6       | full weighted roster         | 66–84g    | **Turtle Knight joins at L12** with 65% armor (flagged weight) |
+| **15** | 6           | Dwarf Boss + 5 escorts       | 90g       | boss: 4× HP |
+| 16–19  | 6 / 7       | elite variants               | 96–114g   | elite detect buffs |
+| **20** | 7           | Fighter Final Boss + 6       | 120g      | 4.5× ATK, 4.5× HP (1.5× the old final multipliers, flagged). any completed raid wins → run complete |
+| **21+** | 6          | endless seeded non-boss draw | 120g capped | opt-in from VICTORY; ×1.11 compounding HP/ATK per level; no bosses or elites; L20 rewards |
 
 **Implemented (wave slice):** `HeroState` carries all six archetypes — the five
 original rows plus **Turtle Knight (`h6`)** from L12 — the base `+8%`-per-level
@@ -855,7 +872,7 @@ non-negative seed still replays deterministically. The breach rule is
 shelved**: bosses keep their archetype abilities and still never unlock doors.
 **Endless mode is in:** the victory screen's **ENDLESS MODE** button continues
 the same board and Hoard at L21 with six seeded non-boss heroes; every endless
-level compounds the L20 HP/ATK statline by ×1.10 and all rewards stay at their
+level compounds the L20 HP/ATK statline by ×1.11 and all rewards stay at their
 L20 values (§11.1).
 
 - **Breach rule (levels 3+):** if **most of the party** breaches and escapes,
@@ -896,8 +913,8 @@ tap during the sweep to pick the bar band. The two multipliers **multiply**. Act
 while the signal flashes.
 
 **Single vs double ult (per-monster flag):** every monster row carries
-`single_ult` (default **false** = **double ult**: circle × bar). **Slime, Bat, and
-Goblin** are `true` (**single ult / weak ult**): activation opens the **bar
+`single_ult` (default **false** = **double ult**: circle × bar). **Slime, Bat,
+Goblin, Skeleton, and Spider** are `true` (**single ult / weak ult**): activation opens the **bar
 preview directly** with no circle roll, no circle multiplier (bar damage uses
 x1), and no circle log event. **Every monster still gets the bar.** Their roster
 descriptions end with **Weak ult.** and the ready button reads **WEAK ULT** so
@@ -988,12 +1005,13 @@ above. The table's values are the normal windows every later ULT uses.
   three thresholds marked; the live arc stays **opaque at every progress** and
   **thickens/bulges** toward an oversized green peak target bracket, followed by
   a **~5px dark-outlined maroon too-late cap past 100%**, with the current
-  multiplier named beneath it. The **ring and bar draw at the viewport centre**
-  and follow the RAID camera, not the charged room. The first tap also stamps
-  its own outlined **band label** (e.g. **PERFECT! x2.5** or **TOO LATE**) just
-  above that centre for about **1 s**, so the circle multiplier reads
-  independently before the bar verdict; the final verdict stamps at the same
-  screen-centre anchor with the **total multiplier** (base × circle × bar) in the
+  multiplier named beneath it. The **ring and bar keep their y at the viewport
+  centre** and follow the RAID camera, while their **x sits over the monster
+  that owns the ultimate** so the box hangs on the body firing it. The first tap
+  also stamps its own outlined **band label** (e.g. **PERFECT! x2.5** or
+  **TOO LATE**) just above that anchor for about **1 s**, so the circle
+  multiplier reads independently before the bar verdict; the final verdict
+  stamps at the same carrier anchor with the **total multiplier** (base × circle × bar) in the
   one large medieval line — no separate small multiplier caption. On resolution
   the charged room also throws short-lived **style-glyph impact particles** in
   the band palette (perfect **bright green + gold**, good **yellow**, baseline
@@ -1047,7 +1065,8 @@ above. The table's values are the normal windows every later ULT uses.
   (`downed`, `theft`, `bounty`, `escaped`) plus a `raids` count for every completed
   raid, including the run-ending one. Souls spends and raid endings write it
   silently; boot never loads it, and the drawer echoes the totals. Two dev buttons
-  under the phase chip, **LOAD** and **CLEAR**, are the only restore/reset paths —
+  under the phase chip (the dev rows stay hidden until **F1** reveals them),
+  **LOAD** and **CLEAR**, are the only restore/reset paths —
   no start screen. Bad versions, non-object files, unknown vault ids, and invalid
   stat values fail closed. CLEAR deleting the file *and* zeroing the live totals
   is a flagged debug interpretation.
@@ -1076,7 +1095,7 @@ above. The table's values are the normal windows every later ULT uses.
 - **Endless continuation (opt-in):** the VICTORY screen offers **ENDLESS MODE**
   beside **NEW RUN**. ENDLESS keeps the same board, Hoard, Souls, vault, seed,
   and defenders, runs the normal between-raid cleanup, and jumps to **level 21**
-  with six seeded non-boss heroes. HP/ATK compound **×1.10 per endless level**;
+  with six seeded non-boss heroes. HP/ATK compound **×1.11 per endless level**;
   bounty, theft, and any eventual loss Souls stay at their **L20** values. No
   extra Souls are paid for entering endless — the L20 win already paid 21. An
   empty Hoard still ends the run at any endless level, and bosses never appear.
@@ -1266,13 +1285,18 @@ identity in the game is the dungeon.
   eligible room draws **PLACE KEY IN ROOM**. Once placed,
   hovering the lock or Key Room echoes the pick/backtrack rule in the help strip
   and on the board.
-  The action button reads **START NEXT WAVE**. Two
-  tiny always-visible dev buttons sit under the phase chip: **DBG L20** jumps the
+  The action button reads **START NEXT WAVE**. An always-visible **1x / 2.5x**
+  fast-forward button sits directly under the phase chip, independent of the F1
+  dev rows; it scales playback pacing only (the sim still runs fixed 30 Hz
+  ticks) and the ULT minigame stays at 1x. Four
+  dev buttons sit below it behind an **F1** toggle (hidden by
+  default so normal play reads as the game): **DBG L20** jumps the
   current run straight to level 20 with **6000g**, clearing endless and restoring
   the normal boss/win rules, while **DBG ENDLESS** skips the boss and jumps the
   same run straight to endless L21 with the same **6000g** stipend. Both preserve
   the board, seed, Souls, and vault, clear run-end/live-raid state back to BUILD,
-  and pay no extra Souls. They are dev shortcuts, not economy rules. At RUN_END the HUD adds
+  and pay no extra Souls. The second row holds **LOAD** / **CLEAR** for the debug
+  profile. They are dev shortcuts, not economy rules. At RUN_END the HUD adds
   **NEW RUN** on either outcome and **ENDLESS MODE** only on VICTORY, beside the
   Souls award card; the controller feeds it state and reacts to its signals. UI
   is rectangles and short copy, not a long control-sentence bar.
@@ -1324,7 +1348,7 @@ the top-row/right-column L open, `BuildSystem` purchases specific 15g corridor
 gaps (unlocking a sealed endpoint, or adding an open-to-open shortcut) and can
 sell them back, and
 `dungeon.tscn` renders buys via `BuildOverlay` + HUD. M1
-adds `Pathfinder` (deterministic A*), `LootSystem` (`5g × level`), and `RaidSim`
+adds `Pathfinder` (deterministic A*), `LootSystem` (`6g × level`), and `RaidSim`
 (30 Hz, Entrance → Hoard → loot → teleport out), played back through
 `RaidView` and Space-to-raid controls. The A* now applies the §10 priority
 weights per room: monsters repel, empty/trap rooms are baseline, and a baited
@@ -1358,7 +1382,7 @@ lair, a perfect skeleton ultimate lands for 41, and results wait/fade directly
 into a level-2 build with the same four-stock-tab sidebar plus UNLOCKS drawer
 (closed by default). M3 adds the Hoard
 economy: a downed hero pays the tapered bounty (`10g × level` through L7, then
-+`5g × level` from L8, flagged) into the same pile as theft (`5g × hero level`),
++`5g × level` from L8, flagged) into the same pile as theft (`6g × hero level`),
 and an empty Hoard ends the run at any level. The
 level-3+ **strict majority of the spawned wave** breach loss is currently
 **disabled by directive** (the rule stays commented; levels 1–2 were always
@@ -1466,7 +1490,7 @@ return teaches the counter with the one-shot `ARMOR` card.
   good band gains **4 ticks** (clamped), with the perfect window and payouts
   unchanged; the rep is spent at activation and persists in the run save.
   **Weak ult** rows
-  (`single_ult`: **Slime / Bat / Goblin**) skip the circle and fire the **bar
+  (`single_ult`: **Slime / Bat / Goblin / Skeleton / Spider**) skip the circle and fire the **bar
   only**; every other row fires the full **circle × bar**. Impact particles are
   presentation-only: style glyphs in band colours, with more particles for
   perfect and high-ATK carriers (**ATK ≥ 13** upper-quartile, **≥ 40** dragon-tier;
@@ -1516,7 +1540,7 @@ return teaches the counter with the one-shot `ARMOR` card.
   **wave as spawned**, not against survivors — killing heroes never tightens
   the fail state, and exactly 50% is not a majority (so a 2-hero wave loses
   only if both breach).
-- **Theft:** a looting hero steals `5g × hero level` from the Hoard. No carry
+- **Theft:** a looting hero steals `6g × hero level` from the Hoard. No carry
   cap, no percent cap — the pile is the only thing touched.
 - **No mid-raid leveling:** heroes do not level up during a raid; their level is
   fixed at spawn and drives bounty + scaling.
@@ -1528,7 +1552,7 @@ return teaches the counter with the one-shot `ARMOR` card.
 - **Run end:** 20 levels; **bosses at levels 5 / 10 / 15 / 20**; **any completed
   regular level-20 raid wins** (boss downed or escaped) and the win outranks an
   empty Hoard. The VICTORY screen may opt into **endless mode**, continuing the
-  same run at L21 with six seeded non-boss heroes whose HP/ATK compound ×1.10
+  same run at L21 with six seeded non-boss heroes whose HP/ATK compound ×1.11
   per level above 20; bounty, theft, and Souls stay at their L20 values, and
   no extra win award is paid. It is a difficulty continuation, not **Rebirth /
   prestige** — a finished run awards **Souls**, which unlock **options**
@@ -1537,7 +1561,7 @@ return teaches the counter with the one-shot `ARMOR` card.
   a fresh run keeps its base options and is never weaker for lack of grinding.
 - **Monsters do not level:** no XP, no veteran pips. A maxed room upgrades by
   **selling a monster for 50% of its roster price (rounded down, 1g floor:
-  26g → 13g, 93g → 46g) and buying a bigger body** — the roster is the ladder.
+  25g → 12g, 90g → 45g) and buying a bigger body** — the roster is the ladder.
   The BUILD-only affordance appears on hover/click of a placed monster; clicking
   the token pins the forged **SELL** button so it stays reachable. Traps use the
   same affordance and refund 50% of their base price. Items are lost and eggs
@@ -1610,6 +1634,19 @@ return teaches the counter with the one-shot `ARMOR` card.
   Skullsplitter also carry base trap pierce. The 11 non-piercing monster rows
   gained **+1 ATK**. Base tables are never rewritten and the other §16.2 modules
   stay off/unshipped.
+- **Ranged vs melee:** ranged attackers — **Imp**, **Magician**, and the
+  **Wizard** — hit any target anywhere in the same room. Every other attacker is
+  melee and must close to within **32px (two tiles)** of its target, spending a
+  tick to step toward it until in range. The one `RaidSim.MELEE_RANGE_PX`
+  constant and the shared `CombatLayout` token row keep sim range checks and
+  `UnitView` draw positions on the same points. Each ranged hit emits the
+  VFX-only `ranged_attacked` fact that spawns a projectile trail; the sim never
+  reads the VFX.
+- **Fast-forward is presentation-only:** an always-visible **1x / 2.5x** button
+  under the phase chip scales the raid's wall-clock playback while every step
+  remains the same deterministic **1/30 s** tick; the rhythm ULT minigame stays
+  at **1x** so its bands and taps keep their timing. The button is independent
+  of the **F1** dev rows and no build, economy, or combat rule reads it.
 - **One real scene, one build board:** the Dungeon scene is the only scene; the
   right-hand sidebar registers exactly **Monsters / Traps / Items / Eggs** stock
   tabs (the three primary tabs on the top row, EGGS beside the UNLOCKS button
@@ -1650,7 +1687,11 @@ return teaches the counter with the one-shot `ARMOR` card.
   cheapest path, traps cannot be disarmed, ULT waits for the bar centre, and a
   low Hoard ends the run at 0g. The **L12 BUILD return** adds a one-shot card
   titled `ARMOR` with the copy “Turtle Knights are heavily armored, make sure
-  you have something with armor penetration...” (trailing ellipsis kept). Cards
+  you have something with armor penetration...” (trailing ellipsis kept), and
+  the **first egg hatch** of a run adds a one-shot card titled
+  `HATCHED MONSTERS!` pointing at the reserve at the top of the EGGS tab
+  (“Your new monster is waiting at the top of the EGGS tab. Click its card,
+  then an open room, to deploy it free.”). Cards
   hold for **7 s**; a hint triggered while
   one is live **queues behind it** (0.35 s gap) instead of replacing the copy
   mid-read, and a board click or Space **advances** the current card early
@@ -1788,7 +1829,7 @@ a 30 s sim.
 
 **Balance warnings**
 - Armor + healer in a full 4-slot room can become unkillable; cap armor stacking and
-  keep heals short/flat (Shaman 3 HP/s already).
+  keep heals short/flat (a flat ATK heal is already short).
 - Elements multiply the balance surface (4 tags × 17+ units). Keep resistances
   coarse and data-driven; don't do immunity charts.
 - Any CC needs a **resistance stat** on heroes/monsters before it ships, or the
@@ -1801,9 +1842,9 @@ a 30 s sim.
 
 ## 17. Open Questions
 
-- Balance: the theft constant is now **`5g × hero level`** (restored from the
-  7g experiment). The harness (§13) measured 7g at a **51% L20 break-even kill
-  rate**, above what a plain defense reached; 5g drops that to **~43%**. With
+- Balance: the theft constant is now **`6g × hero level`** (playtest retune from
+  5g; the harness measured 7g at a **51% L20 break-even kill rate**, above what a
+  plain defense reached). With
   the pathing and tier retunes, the six plain policies win **43/120** GOOD-ULT
   runs (was 1/20) and the balanced policy with no ULT wins **4/20**. The new
   `bait_and_key` ceiling wins **20/20** with GOOD ULT and **19/20** with no ULT,
@@ -1816,7 +1857,7 @@ a 30 s sim.
   L20**, replacing the old ×1.50 / ×1.75 steps that made L11 a cliff and L20 a
   wall. Confirm the ramp, the L10 grouping, and the boss-after-table application.
 - Bounty taper: the L8 cut (`10g × level` → `5g × level`, L20 = 135g) is kept;
-  with theft at 5g the L20 swing from kill-vs-escape is 235g, so a plain defense
+  with theft at 6g the L20 swing from kill-vs-escape is 255g, so a plain defense
   can break even without the key-path double-trap loop. Confirm with playtests.
 - Debug profile scope: no save button was requested, so raid endings and Souls
   spends write the profile silently and only **LOAD**/**CLEAR** are exposed.
@@ -1845,7 +1886,7 @@ a 30 s sim.
   ~6–10k board plus premium traps without the player sitting on idle gold late?
   If not, widen the elite tail further rather than raise bounties.
 - **Free starting L vs. start gold:** the top row + right column are now free,
-  so the §6.2 bank-first opening is slime + slime (52g) and L1 banks ~68g under
+  so the §6.2 bank-first opening is slime + slime (50g) and L1 banks ~70g under
   the shipped 120g start; the carried-over skeleton + slime L2–L3 clear line is
   flagged. Validate 120g against the 110–125g range in the harness before
   touching monster prices again.
@@ -1854,7 +1895,7 @@ a 30 s sim.
   gold sink and an attachment risk that needs an explicit reopen.
 - **Post-win difficulty (settled):** opt-in **endless mode** replaces the open
   question. The VICTORY button continues at L21 with six seeded non-boss heroes
-  and compounding ×1.10 HP/ATK per level; rewards stay capped at L20. Rebirth is
+  and compounding ×1.11 HP/ATK per level; rewards stay capped at L20. Rebirth is
   still cut, so this adds no Souls power or second progression axis.
 
 ---
@@ -1887,12 +1928,12 @@ phases: [build, raid, results]
 economy:
   single_pool: "hoard == player gold"
   hero_leveling: false
-  theft: "5g * hero level per looting hero (retuned from 7g by the balance harness)"
+  theft: "6g * hero level per looting hero (playtest retune from 5g; the 7g harness run was above the plain-defense line)"
   breach_denominator: spawned_wave
-  kill_bounty: "10g * hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft stays 5g * hero level"
+  kill_bounty: "10g * hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft stays 6g * hero level"
   loss_check: "at raid end; any completed regular L20 raid wins first (boss downed or escaped, outranks empty Hoard); otherwise hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 only when re-enabled (50% is not a majority)"
   loot_recovery: none
-  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 26g->13g, 93g->46g; trap 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
+  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 25g->12g, 90g->45g; trap 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
   diegetic_store: false
   costs:
   start_gold: 120
@@ -1961,15 +2002,17 @@ monsters:
   regen: "passive HP/s during raids; fractional carries; capped at max HP; downed monsters do not regen"
   room_cap: 4          # monsters per room; traps still take the room's only trap slot
   price_range: [10, 2500]   # 250x ladder; top is the Souls-gated Blue Dragon
-  prices: {slime: 26, bat: 35, skeleton: 93, goblin: 10, goblin_chief: 400, spider: 67, zombie: 168, wraith: 384, golem: 600, mimic: 190, dragon_whelp: 2000, blue_dragon: 2500, shaman: 268, imp: 300, magician: 122, ghost: 200}
+  prices: {slime: 25, bat: 35, skeleton: 90, goblin: 10, goblin_chief: 400, spider: 67, zombie: 165, wraith: 380, golem: 600, mimic: 190, dragon_whelp: 2000, blue_dragon: 2500, shaman: 265, imp: 300, magician: 120, ghost: 200}
   roster: [slime, bat, skeleton, goblin, goblin_chief, spider, zombie, wraith, golem, mimic, dragon_whelp, blue_dragon, shaman, imp, magician, ghost]
   roles: {tank: [golem, zombie], fighter: [skeleton], harasser: [bat, goblin, goblin_chief, ghost], glass_cannon: [wraith, imp], healer: [shaman], wizard: [magician], artillery: [dragon_whelp, blue_dragon]}
   base_combat_fields: "armor is an integer percent 0-100 (all current monsters 0); pierce is a bool keyword (true on goblin_chief/wraith/dragon_whelp/blue_dragon/ghost, false on the other 11); both always apply through damage_calc, with a 1-damage floor after rounding"
-  attack_tuning: "the 11 non-piercing monster rows each gain +1 ATK; the five piercing rows keep their ATK"
-  single_ult_ids: [slime, bat, goblin]   # weak ult: bar only; all other rows default false = circle x bar
+  attack_tuning: "the M9 armor tuning gave the 11 non-piercing monster rows +1 ATK; later playtest tuning sets the current table (skeleton 8, spider 6, zombie 5), while the five piercing rows keep their ATK"
+  single_ult_ids: [slime, bat, goblin, skeleton, spider]   # weak ult: bar only; all other rows default false = circle x bar
+  ranged_ids: [imp, magician]   # hit anywhere in the room; every other monster is melee (32px)
   slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->BUILD, before every monster is restored to full HP; downed slimes never split"
+  shaman_rule: "with a living non-shaman monster in its room, the shaman spends its attack tick healing every such ally for its ATK (capped at max HP) instead of attacking; excludes itself and other shamans; alone it attacks normally; mirrors the cleric"
   upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
-  sell_refund: "max(1, floor(base_cost * 0.5)); monsters 26g->13g, 93g->46g; traps 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; equipped items lost; eggs refused"
+  sell_refund: "max(1, floor(base_cost * 0.5)); monsters 25g->12g, 90g->45g; traps 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; equipped items lost; eggs refused"
   sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; corridor button greys out when the sale would cut the only Hoard or Key Room route or the locked door; clears in RAID/RESULTS"
 
 eggs:
@@ -1988,6 +2031,8 @@ eggs:
 combat:
   order: "heroes before monsters"
   targeting: "lowest HP (monsters or eggs), then lowest instance id; target_kind disambiguates"
+  range: "melee attackers (everyone except imp/magician/wizard) must close to within 32px and step toward the target until in range; ranged attackers hit anywhere in the room"
+  shot_fact: "each ranged hit emits a VFX-only ranged_attacked(attacker_kind, attacker_id, room_id, target_kind, target_id, style_id) fact for the projectile cue; the sim never reads it"
   monsters_stationary: "all except roamers (bat, ghost)"
   roaming: "random corridor-linked unlocked room per pause; untargetable in flight; holds a hop while a hero walks an incident corridor and aborts an in-flight hop if a hero enters that corridor, then fights in its room; lair return at RESULTS->BUILD before split/restore; RNG seed = run_seed"
   damage_hook: "one damage_calc applies base armor percent (0-100) with pierce bypass and a 1-damage floor; armor_pierce ships on and only overrides raid instances"
@@ -1999,8 +2044,8 @@ traps:
   whole_room_less_each: [t2_choke_vent, t4_gas_vent]
   hits: {t1: 25, t2: "6/s x3s", t3: 45, t4: "10/s x3s"}
   masterworks:
-	silent_maw: {flag: "stealth+", price: 320, effect: "50% max HP, single hero"}
-	skullsplitter: {flag: double, price: 250, effect: "2x base trap hit, single hero"}
+    silent_maw: {flag: "stealth+", price: 320, effect: "50% max HP, single hero"}
+    skullsplitter: {flag: double, price: 250, effect: "2x base trap hit, single hero"}
   stealth_plus_cap: 1
   base_pierce: [spike_pit, skullsplitter]   # ignore hero armor even with every module off
   disarming: false
@@ -2010,17 +2055,18 @@ traps:
 heroes:
   roster: [peasant, fighter, wizard, cleric, dwarf, turtle_knight]
   level_up_mid_raid: false
-  level_scaling: "x1.0 at L1-3; x(1+0.08*(L-3)) from L4, times tier x1.10 at L6-10 then +0.04 per level from L11 to x1.50 at L20 (retuned from the old x1.50/x1.75 steps, flagged); L1-10 heroes also take a flat x0.90 HP/ATK trim (Turtle Knight exempt); endless multiplies L20 HP/ATK by 1.10^(level-20)"
+  level_scaling: "x1.0 at L1-3; x(1+0.08*(L-3)) from L4, times tier x1.10 at L6-10 then +0.04 per level from L11 to x1.50 at L20 (retuned from the old x1.50/x1.75 steps, flagged); L1-10 heroes also take a flat x0.90 HP/ATK trim (Turtle Knight exempt); endless multiplies L20 HP/ATK by 1.11^(level-20)"
   waves: "L1 2 peasants; L2 3 peasants; L3 dwarf+peasant; L4 3 incl fighter; L5 peasant boss+2 fighters; L6-20 seeded rarity draws (run_seed+level) sized by the party table; Turtle Knight (10 weight, flagged) eligible only at L12+; L16-19 seeded elite variants (+10 detect, 25% of non-boss)"
   elite_variants: "L16-19: 25% of non-boss draws, +10 percentage points detect, Elite name prefix (flagged)"
   turtle_knight: "h6 tank from L12; 80 HP / 5 ATK / 1.0s / 2.4 speed / 5% detect (flagged statline); 65 percent base armor (locked); avoid path"
-  endless: "opt-in from VICTORY at L21; six seeded non-boss heroes per level from the same rarity table; no bosses or elites; HP/ATK compound x1.10 per level above 20; bounty/theft/Souls stay at L20 values"
+  endless: "opt-in from VICTORY at L21; six seeded non-boss heroes per level from the same rarity table; no bosses or elites; HP/ATK compound x1.11 per level above 20; bounty/theft/Souls stay at L20 values"
   boss_scaling: "replace level scalar with table multipliers (L5 3x HP/2x ATK; L10 wizard 2x/2x; L15 4x HP; L20 fighter final 4.5x/4.5x, 1.5x the old final multipliers), then apply the hero tier multiplier (flagged)"
   detection: "non-dwarf 1-10% (Turtle Knight 5%), dwarf 75%; shared party knowledge; local avoidance"
   path_priorities: {monster: 0.0, avoid_monster: -0.4, nothing: -0.1, trap: -0.1, baited_monster: 0.2, seek_monster: 1.0}
   path_rule: "enter-room cost = 1 - priority; living baited monster (item or innate Mimic lure) overrides monster; lower total wins; ties lowest room id; route chosen at raid start"
   mimic_lure: "the Mimic draws heroes to its room without an item at the same +0.2 as hero bait (strength flagged); the lure ends when it is downed"
   path_strategies: {peasant: random, fighter: seek, wizard: random, cleric: follow, dwarf: avoid, turtle_knight: avoid}
+  ranged_ids: [wizard]   # hits anywhere in the room; every other hero is melee (32px)
   module_armor: {fighter: 25, cleric: 2, dwarf: 25}   # armor_pierce raid-instance overrides
   seek_priority: 1.0   # monster room entry is free for fighters; Hoard is still the goal
   random_detour_rooms: 4   # wizard random walk cap beyond the shortest route
@@ -2042,12 +2088,12 @@ rhythm_ultimate:
   circle_drawn_spans: {early: "0-50%", steady: "50-75%", strong: "75-95%", peak: "95-100%", late: "100%-cap"}
   circle_too_late_cap: "view-only dark-outlined maroon cap starts at 100% and runs ~5px past it; green pays x2.5 up to the boundary and maroon never does"
   late_circle: "no bonus but the bar still runs; not a miss"
-  ult_types: "single_ult rows (slime, bat, goblin) skip the circle and log no circle event; every monster gets the bar at x1 circle"
+  ult_types: "single_ult rows (slime, bat, goblin, skeleton, spider) skip the circle and log no circle event; every monster gets the bar at x1 circle"
   first_ult_assist: "flagged practice rep: the first activation of each run fills its circle 50% slower (20-30 -> 30-45 ticks) and adds 4 ticks to the good half (clamped to the bar); perfect window and payouts unchanged; spent at activation; stored on DungeonRun.ult_assist_used and saved/resumed; direct RhythmUltimate/RaidSim constructions default off, only GameState-started raids inherit it"
   circle_vfx: "fully opaque band-coloured track, fill, backing and marks; arc thickens/bulges in better bands; oversized peak target bracket; ~5px dark-outlined maroon too-late cap past 100%; CIRCLE / TAP / SPACE prompt + band name as opaque text with hard 2px black font shadows, no backing rectangle; current multiplier labelled; tutorial hints pause until the resolution verdict"
-  ult_anchor: "ring, timing bar, circle result stamp and final verdict all anchor to the viewport centre via the shared CanvasItem screen-centre helper and re-anchor as the RAID camera follows/shakes; the flashing ULT button stays on the charged room as the click target"
-  circle_result_stamp: "circle tap stamps its own outlined band label (e.g. PERFECT! x2.5 / TOO LATE) just above screen centre for ~1s, independent of the later bar verdict; presentation-only"
-  final_verdict_stamp: "one large MedievalSharp stamp at the viewport centre on sweep resolution carries the whole ULT multiplier (base x circle x bar, e.g. PERFECT! 13.13x); no second small multiplier caption is drawn"
+  ult_anchor: "ring, timing bar, circle result stamp and final verdict keep their y at the viewport centre via the shared CanvasItem screen-centre helper (re-anchoring as the RAID camera follows/shakes) while their x tracks the ultimate carrier's token, so the box hangs over the monster firing; the flashing ULT button stays on the charged room as the click target"
+  circle_result_stamp: "circle tap stamps its own outlined band label (e.g. PERFECT! x2.5 / TOO LATE) just above the carrier anchor for ~1s, independent of the later bar verdict; presentation-only"
+  final_verdict_stamp: "one large MedievalSharp stamp at the carrier anchor (viewport-centre y, carrier token x) on sweep resolution carries the whole ULT multiplier (base x circle x bar, e.g. PERFECT! 13.13x); no second small multiplier caption is drawn"
   impact_particles: "on resolution only: world-space monster-style glyphs alternating with band colour (perfect bright green + gold, good yellow, baseline off-white, miss grey with no burst); count = style sparks x band spark multiplier + 6 perfect / 2 good, plus 4 for ATK >=13 (flagged upper-quartile cut) and 6 for ATK >=40 (flagged dragon tier), capped 28; pure presentation, sim never reads it"
   preview_s: 0.6      # bar visible, marker parked at the start; taps ignored
   sweep_s: 1          # one real sweep; perfect centre at 0.5 s; a lapse is a miss
@@ -2068,7 +2114,7 @@ board:
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs on the top row plus a fourth EGGS tab beside the UNLOCKS button on the row below (14px chips Ac_Medal04/I_Crystal03/S_Buff12 for Monsters/Traps/Items, the bundled egg.png sprite for Eggs) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, Monsters tab is the cheapest-first direct-stock roster with a Buy Monster button right of each title, the EGGS tab leads with an egg description then the incubation line, HATCHED MONSTERS! header + reserve list + BUY EGGS divider appear only with hatched monsters, then Buy Egg cards cheapest-first with no Buy Monster control, a 32px nearest-filtered CC0 icon left of each monster stat/description footer (ATK/HP/SPD then ATK SPD/HP REGEN), no visible 1/2/3 badges, Dragon Whelp egg-only so it appears only on the EGGS tab, Blue Dragon direct-stock Souls-locked, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, two tiny always-visible dev buttons under the phase chip (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs on the top row plus a fourth EGGS tab beside the UNLOCKS button on the row below (14px chips Ac_Medal04/I_Crystal03/S_Buff12 for Monsters/Traps/Items, the bundled egg.png sprite for Eggs) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, Monsters tab is the cheapest-first direct-stock roster with a Buy Monster button right of each title, the EGGS tab leads with an egg description then the incubation line, HATCHED MONSTERS! header + reserve list + BUY EGGS divider appear only with hatched monsters, then Buy Egg cards cheapest-first with no Buy Monster control, a 32px nearest-filtered CC0 icon left of each monster stat/description footer (ATK/HP/SPD then ATK SPD/HP REGEN), no visible 1/2/3 badges, Dragon Whelp egg-only so it appears only on the EGGS tab, Blue Dragon direct-stock Souls-locked, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, an always-visible 1x/2.5x fast-forward button under the phase chip (independent of F1; playback pacing only, the ULT minigame stays 1x), two tiny dev buttons under the phase chip, hidden until F1 reveals the dev rows (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls; a second row adds LOAD/CLEAR for the debug profile), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
@@ -2080,7 +2126,8 @@ architecture:
   persistence: "real run save at user://run_save.json auto-resumes seed/level/endless/gold/Souls/lifetime stats/vault/module flags/corridors/unlocked rooms/lock/monsters/eggs/traps/reserve/instance counters/spent practice-ULT flag on boot; written on BUILD entry, after BUILD purchases and Souls spends, and on RESULTS/RUN_END; a RESULTS save finishes between-raid cleanup + level advance on load, a RUN_END save restores the end screen; headless tools skip auto save/load; separate debug-only user://souls_debug.json still saves Souls/vault plus lifetime RESULTS stat sums for the HUD LOAD/CLEAR buttons; no start screen"
   hero_budget_cap: 12
   tick_rate_hz: 30
-  sim_holds: "controller._process owns the fixed-step drive; HUD.is_tutorial_visible() freezes the whole raid; RaidSim.is_ultimate_active()/step_ultimate_only() keeps only the ULT clock and taps live during circle/preview/bar; RaidSim.step() stays pure for headless tests and the balance harness"
+  fast_forward: "always-visible 1x/2.5x HUD button under the phase chip, independent of the F1 dev rows; scales wall-clock playback only and keeps the same fixed 30 Hz ticks; the ULT minigame stays 1x"
+  sim_holds: "controller._process owns the fixed-step drive and scales the wall clock by the fast-forward multiplier without changing the tick; HUD.is_tutorial_visible() freezes the whole raid; RaidSim.is_ultimate_active()/step_ultimate_only() keeps only the ULT clock and taps live during circle/preview/bar at 1x; RaidSim.step() stays pure for headless tests and the balance harness"
 
 future_modules:   # M8+ framework; armor_pierce ships on, the rest stay off
   contract: "data/combat/<id>.json + combat.modules.<id> flag + one sim hook"
@@ -2117,19 +2164,21 @@ decisions:
   - "hero path priorities: monster 0.0, avoid-monster -0.4, nothing -0.1, trap -0.1, baited monster +0.2, seek monster +1.0; guards are mildly attractive for baseline heroes so plain monster builds engage; living bait overrides the guard; ties lowest room id"
   - "roamer corridor collisions: a settled Bat or Ghost holds its hop while a hero walks an incident corridor, and an in-flight roamer aborts back to its room if a hero enters that corridor; the fight resolves in the room, and any mid-corridor hero counts as a risk (flagged) so the roamer does not chase"
   - "mimic lure (strength flagged): the Mimic draws heroes to its room innately — no item slot — using the same +0.2 A* weight as hero bait, and stops luring when downed"
-  - "no Rebirth; opt-in endless continues the same run from VICTORY at L21 with six seeded non-boss heroes and compounding x1.10 HP/ATK per level; all rewards stay at L20 values and no extra Souls are paid; Souls unlock options only, the session-wide vault gates direct stock rows (rows/costs flagged), and never sells flat power or Buy Egg; seed card shares the run seed"
+  - "no Rebirth; opt-in endless continues the same run from VICTORY at L21 with six seeded non-boss heroes and compounding x1.11 HP/ATK per level; all rewards stay at L20 values and no extra Souls are paid; Souls unlock options only, the session-wide vault gates direct stock rows (rows/costs flagged), and never sells flat power or Buy Egg; seed card shares the run seed"
   - "any completed regular L20 raid wins (boss downed or escaped) and that win outranks an empty Hoard; the VICTORY screen always offers NEW RUN and ENDLESS MODE; Souls award on win or loss, carry across session runs, and show in the HUD (flat 21 on win, level - 1 on loss capped at L20 in endless; L1 loss pays 0)"
   - "hero names reused by same-class heroes; no rivals"
   - "hero late-game retune (flagged, harness retune): keep base x(1+0.08*(L-3)); multiply HP/ATK by tier x1.10 at L6-10, then +0.04 per level from L11 to x1.50 at L20 (was x1.50 at L11-19 and x1.75 at L20); bosses take the tier after table multipliers; L10 shares the early tier"
   - "levels 1-10 field 10% weaker enemies: a separate flat x0.90 HP/ATK trim on top of the scalar and boss multipliers; L11+ unaffected; Turtle Knight exempt"
-  - "kill bounty 10g x hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft 5g x hero level (retuned from 7g); breach = spawned wave"
+  - "kill bounty 10g x hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft 6g x hero level (playtest retune from 5g); breach = spawned wave"
+  - "ranged vs melee: Imp, Magician, and the Wizard are ranged and hit any target anywhere in the same room; every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
+  - "fast-forward is presentation-only: an always-visible 1x/2.5x button under the phase chip scales the raid's wall-clock playback while every step stays the same fixed 1/30 s tick; the rhythm ULT minigame stays at 1x so bands and taps keep their timing; the button is independent of the F1 dev rows and no build, economy, or combat rule reads it"
   - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g (flagged reconciliation; bank-first opening is slime + slime, with the L2-L3 skeleton + slime clear line pending a balance pass)"
   - "base armor/pierce: armor is an integer percent 0-100 with a 1-damage floor after rounding; pierce ignores armor; both live on monster/hero rows and always apply through damage_calc, even with every module off"
   - "Turtle Knight: hero h6 enters the seeded rarity draw at L12+ with 10 weight (flagged), avoid pathing, 65 percent base armor, and a flagged 80 HP / 5 ATK / 1.0s / 2.4 speed / 5% detect statline"
   - "combat modules: armor_pierce is the only shipped M9 module and is on by default (per-run flags can override); confirmed override rows live in data/combat/armor_pierce.json; base tables are never rewritten and disabling a module restores base fields; other §16.2 modules stay off/unshipped"
   - "armor tuning: armor_pierce layers Fighter 25 / Cleric 2 / Dwarf 25 hero armor and pierce on Wizard, Golem, Spike Pit, and Skullsplitter; Spike Pit and Skullsplitter also carry base trap pierce; the 11 non-piercing monsters each gain +1 ATK while the four piercing rows keep their ATK"
-  - "waves: 20-level table; RESULTS->BUILD advances level; bosses at 5/10/15/20 replace the level scalar; L10 wizard / L15 dwarf / L20 fighter final, with the final boss at 4.5x HP / 4.5x ATK (1.5x the old final multipliers, flagged); Turtle Knight is eligible from L12 only; endless from L21 uses six seeded non-boss heroes, no bosses or elites, and x1.10 compounding HP/ATK per level with L20-capped rewards"
+  - "waves: 20-level table; RESULTS->BUILD advances level; bosses at 5/10/15/20 replace the level scalar; L10 wizard / L15 dwarf / L20 fighter final, with the final boss at 4.5x HP / 4.5x ATK (1.5x the old final multipliers, flagged); Turtle Knight is eligible from L12 only; endless from L21 uses six seeded non-boss heroes, no bosses or elites, and x1.11 compounding HP/ATK per level with L20-capped rewards"
   - "boss room-breaking shelved: bosses keep archetype abilities + stat multipliers only; no room destruction, lock-picking, or door unlocking"
   - "results exit: stay visible until click/Space with CLICK TO CONTINUE prompt -> 2s fade -> same BUILD board/sidebar returns and fades in with the next wave armed; no store phase, continue, or back button on RESULTS; ENDLESS MODE appears only on the RUN_END VICTORY screen and returns to BUILD at L21"
   - "between-raid cleanup on RESULTS->BUILD: roamer return, slime split, surviving-egg hatch, full-HP monster restore, level advance; endless continuation reuses the same cleanup before jumping to L21"
@@ -2137,13 +2186,13 @@ decisions:
   - "souls UI has no Souls tab: gated stock rows stay in their normal Monsters/Traps tab, show purple N SOULS, and take Souls on the first click for a permanent session unlock; the flagged interpretation is that the second click arms the normal gold purchase and the following room/monster click spends gold through BuildSystem; the UNLOCKS drawer holds vault cards, an UNLOCKS header, and the seed/outcome card without touching run state"
   - "store row layout: direct-stock monster title on the left with Buy Monster to its right; the EGGS tab carries the Buy Egg cards with no Buy Monster sibling; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
   - "no initial stock selection: sidebar and controller start with no selected stock card; room clicks stay inert until an explicit Buy button, hotkey, or stock pick, and resets clear both sides"
-  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard), plus an L12 BUILD ARMOR card teaching armor penetration with copy 'Turtle Knights are heavily armored, make sure you have something with armor penetration...'; 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; the HUD owns copy/fade and reports visibility, and a visible card freezes the raid sim"
+  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard), plus an L12 BUILD ARMOR card teaching armor penetration with copy 'Turtle Knights are heavily armored, make sure you have something with armor penetration...' and a first-hatch HATCHED MONSTERS! card pointing at the reserve at the top of the EGGS tab; 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; the HUD owns copy/fade and reports visibility, and a visible card freezes the raid sim"
   - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"
   - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
   - "rhythm ultimate: activation first holds the colour-coded ring still for 0.5 s (taps ignored), then a seeded 20-30 tick randf circle (x1-x2.5; red/yellow/lime/bright-green through 100% then a view-only maroon cap, TAP / SPACE cue at halfway, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle, with the chaff perfect sweet spot halved to 200 ms; the hardcoded preview drops from 1 s to 0.6 s and the marker parks at the start for that hold before its one sweep; the 4 s ready window and 1 s sweep stay unchanged"
-  - "single/double ult: per-monster single_ult flag defaults false (circle x bar); Slime/Bat/Goblin are true and fire the bar only with no circle roll, while every monster still gets the same bar bands; their descriptions end with 'Weak ult.' and the ready button reads WEAK ULT"
+  - "single/double ult: per-monster single_ult flag defaults false (circle x bar); Slime/Bat/Goblin/Skeleton/Spider are true and fire the bar only with no circle roll, while every monster still gets the same bar bands; their descriptions end with 'Weak ult.' and the ready button reads WEAK ULT"
   - "first ULT practice rep: the first activation of each run is a flagged teaching attempt with a 50%-slower circle (30-45 ticks) and a +4-tick good band (clamped to the bar); the perfect window and every payout multiplier stay unchanged, the rep is spent at activation, and it round-trips through DungeonRun.ult_assist_used in the run save; direct RhythmUltimate/RaidSim constructions keep the shipped windows and only GameState-started raids inherit the rep"
-  - "ULT readability (presentation only): circle track/fill/marks and both labels are fully opaque; labels use hard 2px black font shadows and no backing rectangle; green runs to the exact late boundary and the ~5px dark-outlined maroon cap starts at 100%, so a ring never looks green while the label says TOO LATE; the ring/bar and both result stamps anchor to the viewport centre and follow the RAID camera, while the flashing ULT button stays on the charged room; the circle tap gets its own outlined band-label stamp (e.g. PERFECT! x2.5 / TOO LATE) just above centre for ~1s so it reads independently before the bar verdict; the final bar verdict folds the total multiplier into its one large medieval line with no separate small caption; centre-screen tutorials pause while the ring/bar is live and resume after the resolution verdict; band math and payouts are unchanged, and the ULT hold freezes other sim work while keeping its own clock live"
+  - "ULT readability (presentation only): circle track/fill/marks and both labels are fully opaque; labels use hard 2px black font shadows and no backing rectangle; green runs to the exact late boundary and the ~5px dark-outlined maroon cap starts at 100%, so a ring never looks green while the label says TOO LATE; the ring/bar and both result stamps keep their y at the viewport centre (following the RAID camera) while their x tracks the ultimate carrier's token, so the box hangs over the monster firing, while the flashing ULT button stays on the charged room; the circle tap gets its own outlined band-label stamp (e.g. PERFECT! x2.5 / TOO LATE) just above the carrier anchor for ~1s so it reads independently before the bar verdict; the final bar verdict folds the total multiplier into its one large medieval line with no separate small caption; centre-screen tutorials pause while the ring/bar is live and resume after the resolution verdict; band math and payouts are unchanged, and the ULT hold freezes other sim work while keeping its own clock live"
   - "ULT impact particles (presentation only, flagged tuning): resolution spawns world-space style-tinted glyphs alternating with band colours (perfect bright green + gold, good yellow, baseline off-white, miss grey with no burst); count starts from style sparks x band spark multiplier and adds +6 perfect / +2 good plus +4 for ATK >=13 (upper-quartile cut) and +6 for ATK >=40 (dragon tier), capped at 28; a miss emits none; no sim or economy rule reads the recipe"
   - "text crispness (presentation only): every visible UI label and button is at least 12px (the monster-row body size); MedievalSharp and the HUD body SystemFont rasterize glyphs at 2x oversampling so that copy stays readable at the existing layout sizes; hidden metadata labels are exempt; no MSDF, no sim or layout rules"
   - "sim holds: a visible tutorial card freezes the whole raid sim (movement, damage, regen, traps, loot, ready clock); the rhythm ULT freezes everything except its own clock and taps while the ring/preview/bar is live; pure RaidSim.step() is unchanged for headless tests and the balance harness"

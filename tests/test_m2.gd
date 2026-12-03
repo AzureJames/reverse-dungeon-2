@@ -935,7 +935,7 @@ func _test_perfect_ultimate() -> void:
 	_check(int(sim.summary().get("theft", -1)) == 0, "the ultimate prevents the theft")
 
 
-## Weak-ult monsters (Slime/Bat/Goblin in the live roster) skip the circle but
+## Weak-ult monsters (Slime/Bat/Goblin/Skeleton/Spider in the live roster) skip the circle but
 ## keep the same bar preview, bands, and damage as every other defender.
 func _test_single_ult() -> void:
 	var graph = DungeonGraphScript.new()

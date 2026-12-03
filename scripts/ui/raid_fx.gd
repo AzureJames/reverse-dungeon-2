@@ -41,6 +41,24 @@ const RETICLE_GAP: float = 2.6
 const RETICLE_ARM: float = 3.4
 const ATTACK_LIFETIME: float = 0.22
 const ATTACK_REACH: float = 14.0
+## Ranged projectile styles, keyed by the attacker's def id. A ranged hero or
+## monster fires one short flight with a bright head and a fading trail; the
+## impact ring blooms at the end. Purely presentational.
+const RANGED_STYLES: Dictionary = {
+	"h3": {
+		"color": Color(0.62, 0.72, 1.0, 1.0), "trail": 4, "size": 2.4,
+	},
+	"imp": {
+		"color": Color(1.0, 0.48, 0.22, 1.0), "trail": 3, "size": 2.0,
+	},
+	"magician": {
+		"color": Color(0.78, 0.5, 1.0, 1.0), "trail": 5, "size": 2.2,
+	},
+}
+const DEFAULT_RANGED_STYLE: String = "h3"
+const RANGED_LIFETIME: float = 0.24
+const RANGED_TRAIL_STEP: float = 0.055
+const RANGED_IMPACT_RADIUS: float = 11.0
 const BOSS_ENTRANCE_SECONDS: float = 0.65
 const BOSS_AURA_MIN: float = 0.22
 const BOSS_AURA_RANGE: float = 0.30
@@ -158,6 +176,50 @@ static func attack_points(
 		_:
 			points.append(from)
 	return points
+
+
+## Resolves one ranged style row. Unknown ids fall back to the wizard orb so a
+## new ranged monster without art still fires something readable.
+static func ranged_style(style_id: String) -> Dictionary:
+	return RANGED_STYLES.get(style_id, RANGED_STYLES[DEFAULT_RANGED_STYLE])
+
+
+static func ranged_color(style_id: String) -> Color:
+	return ranged_style(style_id)["color"]
+
+
+static func ranged_head(from: Vector2, to: Vector2, progress: float) -> Vector2:
+	return from.lerp(to, clampf(progress, 0.0, 1.0))
+
+
+## `count` trailing motes behind the head, evenly spaced back along the flight.
+static func ranged_trail(
+	from: Vector2, to: Vector2, progress: float, count: int
+) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var clamped: float = clampf(progress, 0.0, 1.0)
+	for index in maxi(count, 0):
+		var behind: float = clamped - RANGED_TRAIL_STEP * float(index + 1)
+		points.append(from.lerp(to, clampf(behind, 0.0, 1.0)))
+	return points
+
+
+## Fades in over the launch and out as the shot lands, so the trail never pops.
+static func ranged_alpha(progress: float) -> float:
+	var p: float = clampf(progress, 0.0, 1.0)
+	if p < 0.1:
+		return p / 0.1
+	return 1.0 - smoothstep(0.75, 1.0, p)
+
+
+## The impact ring only exists in the last stretch of the flight.
+static func ranged_impact_radius(progress: float) -> float:
+	var late: float = clampf((progress - 0.72) / 0.28, 0.0, 1.0)
+	return RANGED_IMPACT_RADIUS * (1.0 - pow(1.0 - late, 2.0))
+
+
+static func ranged_impact_alpha(progress: float) -> float:
+	return FxMath.fade_alpha((clampf(progress, 0.0, 1.0) - 0.72) / 0.28)
 
 
 static func boss_aura_alpha(time: float) -> float:

@@ -4,7 +4,8 @@ extends Node2D
 ## buy specific room-to-room corridor gaps or place monsters/eggs in BUILD; the
 ## START NEXT WAVE button (or Space) launches the raid immediately. Space during
 ## a raid activates/taps the rhythm ultimate and R starts a fresh run. F11 or
-## Alt+Enter toggles fullscreen from any phase. RESULTS holds until a click/Space,
+## Alt+Enter toggles fullscreen from any phase, and F1 reveals/hides the dev
+## rows. RESULTS holds until a click/Space,
 ## fades to black for two seconds, then returns to the same BUILD board with the
 ## sidebar and the next wave armed — there is no store phase, Continue button, or
 ## Back to Dungeon step. The overlays draw state, the HUD owns on-screen copy, and
@@ -14,9 +15,16 @@ const DisplayModeScript = preload("res://scripts/ui/display_mode.gd")
 
 const NEW_RUN_KEY: int = KEY_R
 const RAID_KEY: int = KEY_SPACE
+## Dev rows stay hidden during normal play; F1 is the only reveal path.
+const DEBUG_TOGGLE_KEY: int = KEY_F1
 const SIM_STEP_SECONDS: float = 1.0 / float(RaidSim.TICKS_PER_SECOND)
 const MAX_STEPS_PER_FRAME: int = 8
 const MAX_FRAME_DELTA: float = 0.25
+## Fast-forward only changes playback pacing, never a rule: the same fixed 30 Hz
+## ticks run, just more of them per real second. The rhythm ULT stays at 1x so
+## its circle/bar windows remain playable.
+const RAID_SPEED_NORMAL: float = 1.0
+const RAID_SPEED_FAST: float = 2.5
 const RESULTS_FADE_SECONDS: float = 2.0
 ## Fade back in after the results fade reaches black and the build board returns.
 const BOARD_REVEAL_SECONDS: float = 0.4
@@ -47,6 +55,10 @@ const TUTORIALS: Dictionary = {
 	"egg_gamble": [
 		"EGGS ARE FRAGILE",
 		"They incubate for 1–2 raids, but heroes can smash them first."
+	],
+	"egg_hatched": [
+		"HATCHED MONSTERS!",
+		"Your new monster is waiting at the top of the EGGS tab. Click its card, then an open room, to deploy it free."
 	],
 	"lock_key": [
 		"LOCK + KEY NEEDS A BUILT CORRIDOR",
@@ -99,6 +111,8 @@ var selection: BuildSelection = BuildSelection.new()
 ## buys + equips it; an armed item makes the next monster click do the same.
 var selected_placed_monster: int = -1
 var _sim_accumulator: float = 0.0
+## 1x or 2.5x raid playback, toggled by the always-visible fast-forward button.
+var raid_speed: float = RAID_SPEED_NORMAL
 var _results_exiting: bool = false
 ## The results panel waits for an explicit click/Space before the black fade
 ## starts; the flag clears on confirmation so extra clicks cannot restart it.
@@ -146,7 +160,9 @@ func _ready() -> void:
 	EventBus.hero_damaged.connect(_on_hero_damaged)
 	EventBus.hero_healed.connect(_on_hero_healed)
 	EventBus.hero_attacked.connect(_on_hero_attacked)
+	EventBus.ranged_attacked.connect(_on_ranged_attacked)
 	EventBus.monster_regenerated.connect(_on_monster_regenerated)
+	EventBus.monster_healed.connect(_on_monster_healed)
 	EventBus.monsters_restored.connect(_on_monsters_restored)
 	EventBus.bounty_paid.connect(_on_bounty_paid)
 	EventBus.theft_taken.connect(_on_theft_taken)
@@ -164,6 +180,7 @@ func _ready() -> void:
 	hud.action_pressed.connect(_handle_space)
 	hud.new_run_pressed.connect(_start_new_run)
 	hud.endless_pressed.connect(_continue_endless)
+	hud.speed_pressed.connect(_toggle_raid_speed)
 	hud.debug_jump_pressed.connect(_debug_jump_to_final)
 	hud.debug_endless_pressed.connect(_debug_enter_endless)
 	hud.debug_save_load_pressed.connect(_debug_load_save)
@@ -171,6 +188,7 @@ func _ready() -> void:
 	# No stock card is selected at startup; only an explicit Buy button, tab,
 	# or 1/2/3 hotkey arms a placement.
 	clear_stock_selection()
+	hud.set_speed_multiplier(raid_speed)
 	_reset_results_exit()
 	_refresh()
 	if GameState.resumed_from_save:
@@ -214,9 +232,15 @@ func _process(delta: float) -> void:
 		_sim_accumulator = 0.0
 		holds_sim = true
 	if not holds_sim:
-		_sim_accumulator += minf(delta, MAX_FRAME_DELTA)
+		# Fast-forward scales the wall clock only; every tick is still the same
+		# deterministic 1/30 s sim step. The rhythm minigame stays at 1x.
+		var speed: float = RAID_SPEED_NORMAL
+		if not raid.is_ultimate_active():
+			speed = raid_speed
+		_sim_accumulator += minf(delta, MAX_FRAME_DELTA) * speed
 		var steps: int = 0
-		while _sim_accumulator >= SIM_STEP_SECONDS and steps < MAX_STEPS_PER_FRAME:
+		var max_steps: int = int(ceil(float(MAX_STEPS_PER_FRAME) * speed))
+		while _sim_accumulator >= SIM_STEP_SECONDS and steps < max_steps:
 			if raid.is_finished() or GameState.phase != GameState.Phase.RAID:
 				break
 			if hud != null and hud.is_tutorial_visible():
@@ -228,6 +252,10 @@ func _process(delta: float) -> void:
 			# clock (and taps) live, but freeze movement and every other damage
 			# source while the ring/preview/bar is on screen.
 			if raid.is_ultimate_active():
+				# If fast-forward was on when the ULT opened, drop the rest of
+				# the accelerated frame so its windows keep real-time length.
+				if speed > RAID_SPEED_NORMAL:
+					_sim_accumulator = 0.0
 				raid.step_ultimate_only()
 			else:
 				raid.step()
@@ -258,11 +286,39 @@ func _clear_ult_presentation() -> void:
 		hud.set_tutorials_paused(false)
 
 
-## Window controls are global, so they run before the GUI consumes the key.
+## Window controls and the dev-row toggle are global, so they run before the GUI
+## consumes the key.
 func _input(event: InputEvent) -> void:
 	if DisplayModeScript.is_fullscreen_shortcut(event):
 		get_viewport().set_input_as_handled()
 		_toggle_fullscreen()
+		return
+	if event is InputEventKey:
+		var key_event: InputEventKey = event
+		if key_event.pressed and not key_event.echo and key_event.keycode == DEBUG_TOGGLE_KEY:
+			get_viewport().set_input_as_handled()
+			_toggle_debug_buttons()
+
+
+func _toggle_debug_buttons() -> void:
+	if hud == null:
+		return
+	var showing: bool = hud.toggle_debug_visible()
+	if showing:
+		hud.set_status("Dev buttons shown — F1 hides them.")
+	else:
+		hud.set_status("Dev buttons hidden — F1 shows them.")
+
+
+## The always-visible fast-forward control flips raid playback between 1x and
+## 2.5x. It never touches a rule: the same fixed 30 Hz ticks just run more often.
+func _toggle_raid_speed() -> void:
+	raid_speed = (
+		RAID_SPEED_FAST if raid_speed <= RAID_SPEED_NORMAL else RAID_SPEED_NORMAL
+	)
+	if hud != null:
+		hud.set_speed_multiplier(raid_speed)
+	_set_status("Raid speed %s." % ("2.5x" if raid_speed > RAID_SPEED_NORMAL else "1x"))
 
 
 func _toggle_fullscreen() -> void:
@@ -855,6 +911,9 @@ func _finish_results() -> void:
 	# Presentation only: pulse the incubation line when this raid hatched eggs.
 	if not GameState.last_hatched.is_empty():
 		hud.pulse_egg_status()
+		# The hatched reserve sits at the top of the EGGS tab, which just opened.
+		# Teach that once per run so a first hatch never looks lost.
+		_show_tutorial("egg_hatched")
 
 
 ## Clears every stock selection and the build ghost. Used on startup, new runs,
@@ -1751,6 +1810,32 @@ func _on_hero_attacked(
 	vfx_layer.spawn_attack_arc(from, to, def_id, is_boss)
 
 
+## A ranged attacker's shot: one projectile from the attacker token to the
+## defender/hero token it hit. The sim already applied the damage; this is pure
+## feedback and never changes range, cooldowns, or targeting.
+func _on_ranged_attacked(
+	attacker_kind: String,
+	attacker_id: int,
+	room_id: int,
+	target_kind: String,
+	target_id: int,
+	style_id: String
+) -> void:
+	if vfx_layer == null:
+		return
+	var from: Vector2
+	if attacker_kind == "hero":
+		from = _hero_world_position(attacker_id, room_id)
+	else:
+		from = _defender_world_position(attacker_id, room_id, "monster")
+	var to: Vector2
+	if target_kind == "hero":
+		to = _hero_world_position(target_id, room_id)
+	else:
+		to = _defender_world_position(target_id, room_id, target_kind)
+	vfx_layer.spawn_ranged_shot(from, to, style_id)
+
+
 ## Defender anchor for a hero's current target, falling back to the room centre.
 ## Uses UnitView's token layout so the arc lands on the body the reticle brackets.
 func _hero_target_position(hero_id: int, room_id: int) -> Vector2:
@@ -1809,16 +1894,33 @@ func _on_ultimate_ready(room_id: int) -> void:
 	_show_tutorial("ultimate_window")
 
 
+## World-space x of the monster that owns `room_id`'s ultimate, so the circle and
+## verdict stamps line up with the ring and bar hung over that token. The carrier
+## reference survives a downed monster, and a missing graph falls back to NaN (the
+## VfxLayer keeps the plain viewport anchor). Presentation-only.
+func _ult_carrier_x(room_id: int) -> float:
+	if GameState.raid != null and GameState.raid.ultimate != null:
+		var info: Dictionary = GameState.raid.ultimate.room_info(room_id)
+		var monster: MonsterState = info.get("monster", null) as MonsterState
+		if monster != null and unit_view != null:
+			var token: Vector2 = unit_view.defender_position(monster.instance_id, "monster")
+			if token != Vector2.ZERO:
+				return token.x
+	if GameState.graph != null:
+		return GameState.graph.room_center_px(room_id).x
+	return NAN
+
+
 func _on_ultimate_circle_resolved(
 	room_id: int, circle_band: String, _circle_multiplier: float
 ) -> void:
 	if raid_view != null:
 		raid_view.queue_redraw()
-	# The first tap is a result in its own right: stamp the circle multiplier at
-	# the viewport centre so it stays readable while the bar preview starts. The
+	# The first tap is a result in its own right: stamp the circle multiplier over
+	# the carrier token so it stays readable while the bar preview starts. The
 	# later bar verdict is a separate stamp and never replaces it.
 	if vfx_layer != null:
-		vfx_layer.spawn_circle_result(circle_band)
+		vfx_layer.spawn_circle_result(circle_band, _ult_carrier_x(room_id))
 	if circle_band == RhythmUltimate.CIRCLE_LATE:
 		_set_status("Too late on the circle — x1. Watch the bar.")
 	else:
@@ -1826,15 +1928,15 @@ func _on_ultimate_circle_resolved(
 
 
 func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
-	# The verdict stamp lands on the same screen-centre anchor after the ring and
-	# bar, so any hint that waited through the ULT can resume on its normal gap.
+	# The verdict stamp lands on the same carrier anchor after the ring and bar,
+	# so any hint that waited through the ULT can resume on its normal gap.
 	if hud != null:
 		hud.set_tutorials_paused(false)
 	var circle_mult: float = 1.0
 	if GameState.raid != null:
 		circle_mult = float(GameState.raid.last_ultimate.get("circle_mult", 1.0))
 	if vfx_layer != null and GameState.graph != null:
-		vfx_layer.spawn_verdict(band, circle_mult)
+		vfx_layer.spawn_verdict(band, circle_mult, _ult_carrier_x(room_id))
 		var center: Vector2 = GameState.graph.room_center_px(room_id)
 		var style_id: String = str(
 			_ult_style_by_room.get(room_id, UltimateFx.DEFAULT_STYLE_ID)
@@ -1957,6 +2059,14 @@ func _on_wave_spawned(_count: int) -> void:
 
 ## Passive regen is already applied by the sim; this only shows a green +N.
 func _on_monster_regenerated(unit_id: int, room_id: int, amount: int) -> void:
+	if vfx_layer == null:
+		return
+	vfx_layer.spawn_regen(_defender_world_position(unit_id, room_id, "monster"), amount)
+
+
+## Shaman heals are already applied by the sim; like regen, this only shows a
+## green +N on the healed monster.
+func _on_monster_healed(unit_id: int, room_id: int, amount: int) -> void:
 	if vfx_layer == null:
 		return
 	vfx_layer.spawn_regen(_defender_world_position(unit_id, room_id, "monster"), amount)

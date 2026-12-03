@@ -139,9 +139,9 @@ func _run() -> void:
 	_check(state.graph.get_room(1).monsters.size() == 1, "a click places a slime")
 	_check(state.run.gold < placement_budget, "the placement spends gold")
 	var gold_after_first: int = state.run.gold
-	hud.monster_buttons["skeleton"].pressed.emit()
+	hud.monster_buttons["zombie"].pressed.emit()
 	controller._handle_click()
-	_check(state.graph.get_room(1).monsters.size() == 2, "a second click places a skeleton")
+	_check(state.graph.get_room(1).monsters.size() == 2, "a second click places a zombie")
 	_check(state.run.gold < gold_after_first, "the second placement spends gold")
 	var gold_after_second: int = state.run.gold
 
@@ -172,7 +172,7 @@ func _run() -> void:
 		state.raid.step()
 		guard += 1
 	_check(guard < 1000, "the first hero reaches the guarded room")
-	_check(state.raid.ultimate.ready_room() == 1, "the room's skeleton is charged")
+	_check(state.raid.ultimate.ready_room() == 1, "the room's zombie is charged")
 
 	controller.hovered_room = 1
 	controller._handle_click()
@@ -183,6 +183,15 @@ func _run() -> void:
 	_check(
 		status_label.text.contains("PRACTICE ULT"),
 		"the status strip labels the practice rep"
+	)
+	# The ring/bar hang over the monster that owns the ultimate, not the middle of
+	# the screen: the x is the carrier token's x, which is the same anchor the
+	# circle/verdict stamps use.
+	var carrier: MonsterState = state.raid.ultimate.room_info(1)["monster"]
+	var carrier_x: float = unit_view.defender_position(carrier.instance_id, "monster").x
+	_check(
+		is_equal_approx(raid_view.ult_center_local(1).x, carrier_x),
+		"the ULT ring follows the charging monster's x"
 	)
 	# A lead-in tap is ignored so the ring can be read before it fills.
 	controller._handle_click()
@@ -225,7 +234,7 @@ func _run() -> void:
 	_check(state.raid.ultimate.hits >= 1, "the bar tap resolves")
 	_check(int(state.raid.last_ultimate.get("damage", 0)) > 0, "the ultimate deals damage")
 	_check(state.raid.input_log.size() == 3, "activation, circle tap and bar tap are logged")
-	# The controller snapshots the charging skeleton's style/ATK for particles.
+	# The controller snapshots the charging zombie's style/ATK for particles.
 	var ult_band: String = str(state.raid.last_ultimate.get("band", ""))
 	var ult_particles: Array = []
 	var vfx_layer: Node = scene.get_node_or_null("VfxLayer")
@@ -234,8 +243,8 @@ func _run() -> void:
 			if child.has_meta("ultimate_particle"):
 				ult_particles.append(child)
 	_check(
-		ult_particles.size() == UltimateFx.particle_count("bone", ult_band, 7),
-		"controller feeds the charged skeleton's style and ATK to ULT particles"
+		ult_particles.size() == UltimateFx.particle_count("cleave", ult_band, 5),
+		"controller feeds the charged zombie's style and ATK to ULT particles"
 	)
 
 	guard = 0

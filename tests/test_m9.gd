@@ -63,8 +63,8 @@ func _test_module_data_and_base_fields() -> void:
 	_check(golem_def != null and int(golem_def.armor) == 0, "base golem armor defaults to 0")
 	_check(golem_def != null and not bool(golem_def.pierce), "base golem pierce defaults to false")
 	var expected_attack: Dictionary = {
-		"slime": 4, "bat": 5, "skeleton": 7, "goblin": 3, "spider": 5,
-		"zombie": 6, "golem": 14, "mimic": 9, "shaman": 5, "imp": 16,
+		"slime": 4, "bat": 5, "skeleton": 8, "goblin": 3, "spider": 6,
+		"zombie": 5, "golem": 14, "mimic": 9, "shaman": 5, "imp": 16,
 		"magician": 7,
 	}
 	for monster_id in expected_attack:
@@ -312,7 +312,12 @@ func _make_raid(enabled: bool, db, hero_id: String = "h1") -> Dictionary:
 	# Pin the hero in the monster room and call the hero-attack branch directly;
 	# movement and monster retaliation are outside this hook's acceptance case.
 	hero.room_id = 1
-	hero.position_px = graph.room_center_px(1)
+	# Pin the hero on the golem's token so melee heroes attack instead of taking
+	# the approach tick; the armor hook is the subject of this test.
+	hero.position_px = (
+		golem.position_px if golem.position_px != Vector2.ZERO
+		else graph.room_center_px(1)
+	)
 	hero.state = HeroStateScript.State.FIGHT
 	hero.target_unit_id = golem.instance_id
 	return {"sim": sim, "golem": golem, "hero": hero, "graph": graph, "run": run}

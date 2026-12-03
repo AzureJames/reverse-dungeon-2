@@ -22,7 +22,7 @@ const SCALE_PER_LEVEL: float = 0.08
 const TIER_EARLY_LAST_LEVEL: int = 10
 const TIER_EARLY_MULTIPLIER: float = 1.10
 const TIER_RAMP_PER_LEVEL: float = 0.04
-## Endless waves keep the L20 statline as their baseline, then compound by 10%
+## Endless waves keep the L20 statline as their baseline, then compound by 11%
 ## per level above 20. Rewards never use this multiplier (§10, §11).
 const ENDLESS_SCALE_PER_LEVEL: float = 1.11
 ## Levels 1-10 field 10% weaker enemies (HP and ATK) as a separate difficulty
@@ -64,7 +64,7 @@ const ARCHETYPES: Dictionary = {
 	"h3": {
 		"name": "Wizard", "role": "glass_cannon", "hp": 18, "attack": 10,
 		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.10,
-		"path": STRATEGY_RANDOM,
+		"path": STRATEGY_RANDOM, "ranged": true,
 	},
 	"h4": {
 		"name": "Cleric", "role": "healer", "hp": 30, "attack": 5,
@@ -109,6 +109,8 @@ var armor: int = 0
 var pierce: bool = false
 var base_armor: int = 0
 var base_pierce: bool = false
+## Ranged attackers can hit anywhere in the same room; melee need to be close.
+var ranged: bool = false
 
 ## Routing strategy copied from the archetype row at spawn (§10).
 var path_strategy: String = STRATEGY_AVOID
@@ -177,6 +179,7 @@ static func archetype(
 	hero.pierce = bool(stats.get("pierce", false))
 	hero.base_armor = hero.armor
 	hero.base_pierce = hero.pierce
+	hero.ranged = bool(stats.get("ranged", false))
 	return hero
 
 
@@ -241,7 +244,7 @@ static func early_weaken_for(p_level: int) -> float:
 
 
 ## Compounding HP/ATK multiplier for endless levels. L20 is the 1.0 baseline;
-## L21 pays 1.10, L22 1.21, and so on. Regular levels are unaffected.
+## L21 pays 1.11, L22 1.2321, and so on. Regular levels are unaffected.
 static func endless_scale_for(p_level: int) -> float:
 	if p_level <= MAX_LEVEL:
 		return 1.0

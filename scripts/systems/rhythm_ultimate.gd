@@ -13,7 +13,7 @@ extends RefCounted
 ## 0.6 s preview where the bar marker stays parked at the start, then the 1 s
 ## sweep, where a second tap picks perfect / good / baseline. The two
 ## multipliers multiply: ATK x 3 x circle x bar. Weak-ult monsters
-## (Slime/Bat/Goblin) skip the circle entirely and go straight to the bar, which
+## (Slime/Bat/Goblin/Skeleton/Spider) skip the circle entirely and go straight to the bar, which
 ## every monster gets. The **first activation of each run** is a flagged practice
 ## rep: its circle fills 50% slower and its good band is four ticks wider, so a
 ## new player gets one readable two-phase attempt before normal windows resume.

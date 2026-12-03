@@ -37,11 +37,13 @@ var room_id: int = -1
 var regen: float = 1.0
 var regen_milli_per_second: int = 0
 var regen_milli_accumulator: int = 0
-## Weak ult (Slime/Bat/Goblin): bar only, no circle phase (§10 PLAN.md).
+## Weak ult (Slime/Bat/Goblin/Skeleton/Spider): bar only, no circle phase (§10 PLAN.md).
 var single_ult: bool = false
 ## Innate lure from the roster row (Mimic). Uses the same routing weight as the
 ## hero-bait item and needs no equipment; lives only as long as this monster does.
 var draws_heroes: bool = false
+## Ranged attackers strike anywhere in their room; melee attackers must be close.
+var ranged: bool = false
 ## Base combat fields (§16.2): armor is a 0-100 percent reduction and `pierce`
 ## ignores it. Both copy from [MonsterDef] and always apply; the `base_*` copies
 ## let an optional module override restore them between raids.
@@ -93,10 +95,27 @@ func _init(def: MonsterDef, p_room_id: int, p_instance_id: int) -> void:
 	regen_milli_per_second = roundi(regen * 1000.0)
 	single_ult = def.single_ult
 	draws_heroes = def.draws_heroes
+	ranged = def.ranged
 
 
 func is_alive() -> bool:
 	return state == State.ALIVE and hp > 0
+
+
+## Shaman swap a regular attack for a flat room heal when a non-shaman monster
+## ally shares their room (§5). Mirrors the cleric's hero-side rule.
+func is_shaman() -> bool:
+	return def_id == "shaman"
+
+
+## Applies healing and returns the HP actually restored, capped at max HP.
+## Downed monsters never heal; this mirrors [method take_damage]'s guard.
+func apply_heal(amount: int) -> int:
+	if not is_alive() or amount <= 0:
+		return 0
+	var before: int = hp
+	hp = mini(max_hp, hp + amount)
+	return hp - before
 
 
 ## BUILD sell value (§5): 50% of the roster price, rounded down, 1g floor.
@@ -182,3 +201,6 @@ func restore() -> void:
 	roam_target_room = -1
 	roam_last_room = -1
 	roam_pause_ticks = 0
+	# BUILD draws the normal token row; the sim stamps combat points at the next
+	# raid start. Clearing here keeps a stepped defender from lingering off-slot.
+	position_px = Vector2.ZERO

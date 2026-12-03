@@ -15,11 +15,11 @@ rest are queued.
   from the hero toward the Hoard plate. `VfxLayer.spawn_coin()` is fed by
   `bounty_paid` / `theft_taken` and anchored by `HUD.hoard_screen_position()`.
 - [x] **Ultimate verdict stamp** — one large medieval `PERFECT! 13.13x` /
-  `GOOD` / `HIT` / `MISS` stamp pops at the **viewport centre** **only on sweep
-  resolution** (`VfxLayer.spawn_verdict()`, driven by `ultimate_resolved`;
-  ready/circle events paint no result). The total multiplier versus a normal
-  attack comes from `UltimateFx.verdict_text()` and lives in that same large
-  stamp and the HUD — no separate small multiplier caption.
+  `GOOD` / `HIT` / `MISS` stamp pops over the **ultimate carrier's token**
+  **only on sweep resolution** (`VfxLayer.spawn_verdict()`, driven by
+  `ultimate_resolved`; ready/circle events paint no result). The total multiplier
+  versus a normal attack comes from `UltimateFx.verdict_text()` and lives in that
+  same large stamp and the HUD — no separate small multiplier caption.
 - [x] **Crisp oversampled text** — every visible UI label and button uses at
   least **12px** (the monster-row body size), including board and ULT copy. The
   project `MedievalSharp` face and the HUD serif body `SystemFont` rasterize
@@ -67,9 +67,10 @@ rest are queued.
   **halfway**. The bar's **GET READY / TAP/SPACE** prompt now uses that same
   button font, opaque fill and hard 2px glyph shadow instead of the old small
   fallback-font caption. The ring, bar, and both result stamps use the shared
-  `VfxLayer.center_local()` anchor, so they sit at the **viewport centre** and
-  follow the RAID camera. The circle tap now spawns its own outlined **band label**
-  (e.g. **`PERFECT! x2.5`** or **`TOO LATE`**) just above that centre for ~1 s,
+  `VfxLayer.center_local()` anchor to keep their y at the **viewport centre**
+  (following the RAID camera) while their x sits over the **ultimate carrier's
+  token**. The circle tap now spawns its own outlined **band label**
+  (e.g. **`PERFECT! x2.5`** or **`TOO LATE`**) just above that anchor for ~1 s,
   in the matching ring colour, so the
   first multiplier reads independently before the later `PERFECT!` verdict;
   both stamps stay. The bar marker then **parks at the start** for the 0.6 s
@@ -146,6 +147,11 @@ rest are queued.
   appears (after the same 0.5 s delay); disappears cleanly when empty.
 - [x] **Incubation pip tick** — egg count pulse when a raid completes incubation.
 - [x] **Souls count-up** — Souls total rolls upward on win/loss instead of snapping.
+- [x] **Fast-forward toggle** — an always-visible **1x / 2.5x** chevron button
+  sits under the phase chip, independent of the F1 dev rows. `HUD.speed_pressed`
+  and `set_speed_multiplier()` drive the controller's wall-clock step scaling;
+  every step is still the same fixed 30 Hz tick and the ULT minigame stays at
+  1x. No build, economy, or combat rule reads it.
 - [x] **Seed copy flash** — COPY button flashes and the card briefly reads `COPIED`.
 - [x] **Resume status line** — a boot that restores the real run save shows
   `Run resumed — level N · Ng · seed S` in the status strip (and restores the
@@ -232,6 +238,13 @@ rest are queued.
 - [x] **Elite outline** — L16–19 elites wear a thin gold rim with one slow ember
   in `RaidView._draw_hero()`, tracked from read-only `hero.elite` on
   `wave_spawned`. `RaidFx.ELITE_RIM_COLOR` / ember math drive the loop.
+- [x] **Ranged projectile trail** — every ranged hit (Wizard orb, Imp/Magician
+  bolt) fires one short flight with a bright head and fading trail, then an
+  impact ring. `RaidSim`'s VFX-only `ranged_attacked` fact is relayed through
+  `GameState` to the controller, which calls `VfxLayer.spawn_ranged_shot()`;
+  `RaidFx.RANGED_STYLES` keys colour/trail/size per attacker id and the pure
+  `ranged_head()` / `ranged_trail()` / impact helpers own the geometry. Melee
+  attackers draw no shot; the sim never reads the cue.
 - [x] **Death puff + coin burst** — hero specks + decorative coin spray, monster
   dust. `VfxLayer.spawn_death_puff()` is fed by `hero_downed` / `unit_downed`;
   coins are visual only — bounty/theft were already settled by their own signals.
@@ -282,7 +295,8 @@ rest are queued.
   band-coloured ring still for 0.5 s, then fills it at constant opacity while
   the width/bulge grows into the peak bracket, and switches the opaque label
   with its 2px font shadow (no plate) to TAP / SPACE at halfway.
-- [x] **Weak-ult readability** — Slime/Bat/Goblin (`single_ult`) skip the circle:
+- [x] **Weak-ult readability** — Slime/Bat/Goblin/Skeleton/Spider (`single_ult`)
+  skip the circle:
   the ready button reads `WEAK ULT`, activation opens the bar preview directly,
   and the status/tutorial copy says no ring is coming. The bar stays identical.
 - [x] **Parked preview hold** with a distinct perfect-centre marker. Covered by

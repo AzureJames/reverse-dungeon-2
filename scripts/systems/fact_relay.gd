@@ -40,7 +40,9 @@ func connect_raid(raid: RaidSim) -> void:
 	raid.hero_damaged.connect(_on_hero_damaged)
 	raid.hero_healed.connect(_on_hero_healed)
 	raid.hero_attacked.connect(_on_hero_attacked)
+	raid.ranged_attacked.connect(_on_ranged_attacked)
 	raid.monster_regenerated.connect(_on_monster_regenerated)
+	raid.monster_healed.connect(_on_monster_healed)
 	raid.bounty_paid.connect(_on_bounty_paid)
 	raid.theft_taken.connect(_on_theft_taken)
 	raid.lock_blocked.connect(_on_lock_blocked)
@@ -128,8 +130,25 @@ func _on_hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool
 	EventBus.hero_attacked.emit(hero_id, room_id, def_id, is_boss)
 
 
+func _on_ranged_attacked(
+	attacker_kind: String,
+	attacker_id: int,
+	room_id: int,
+	target_kind: String,
+	target_id: int,
+	style_id: String
+) -> void:
+	EventBus.ranged_attacked.emit(
+		attacker_kind, attacker_id, room_id, target_kind, target_id, style_id
+	)
+
+
 func _on_monster_regenerated(unit_id: int, room_id: int, amount: int) -> void:
 	EventBus.monster_regenerated.emit(unit_id, room_id, amount)
+
+
+func _on_monster_healed(unit_id: int, room_id: int, amount: int) -> void:
+	EventBus.monster_healed.emit(unit_id, room_id, amount)
 
 
 func _on_unit_damaged(unit_id: int, room_id: int, damage: int, source: String) -> void:

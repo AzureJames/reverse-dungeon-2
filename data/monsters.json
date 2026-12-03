@@ -49,7 +49,7 @@
 	  "pierce": false,
 	  "regen": 1.0,
 	  "single_ult": true,
-	  "desc": "Standard monster."
+	  "desc": "Standard monster. Weak ult."
 	},
 	{
 	  "id": "goblin",
@@ -97,7 +97,7 @@
 	  "pierce": false,
 	  "regen": 1.5,
 	  "single_ult": true,
-	  "desc": "Can slow heroes."
+	  "desc": "Can slow heroes. Weak ult."
 	},
 	{
 	  "id": "zombie",
@@ -189,13 +189,13 @@
 	  "attack": 5,
 	  "speed": "med",
 	  "attack_interval": 1.2,
-	  "trait": "Heals all monsters in its room 3 HP/s",
+	  "trait": "Heals other monsters in its room instead of attacking",
 	  "cost": 265,
 	  "armor": 0,
 	  "pierce": false,
 	  "regen": 1.5,
 	  "single_ult": false,
-	  "desc": "Heals fellow monsters."
+	  "desc": "Heals fellow monsters instead of attacking."
 	},
 	{
 	  "id": "imp",
@@ -211,6 +211,7 @@
 	  "pierce": false,
 	  "regen": 1.5,
 	  "single_ult": false,
+	  "ranged": true,
 	  "desc": "Ranged spellcaster."
 	},
 	{
@@ -227,6 +228,7 @@
 	  "pierce": false,
 	  "regen": 0.5,
 	  "single_ult": false,
+	  "ranged": true,
 	  "desc": "Ranged spellcaster."
 	},
 	{

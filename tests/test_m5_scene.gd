@@ -190,11 +190,16 @@ func _run() -> void:
 	_check(state.graph.get_room(0).eggs.is_empty(), "the entrance cannot hold an egg")
 
 	# Surviving eggs wait through RESULTS and hatch when the fade lands in BUILD.
+	# Clear any queued hint so the hatch card is the next one presented.
+	hud.reset_tutorials()
 	controller.hovered_room = 1
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "Space starts the egg raid")
 	_check(state.raid != null and state.raid.heroes.size() == 2, "the L1 wave has two peasants")
+	# The wave-start HEROES card would otherwise still own screen centre and the
+	# hatch card would queue behind it; clear it so the hatch card is next.
+	hud.dismiss_tutorial()
 	if state.raid == null:
 		dungeon.queue_free()
 		_finish()
@@ -226,6 +231,19 @@ func _run() -> void:
 	_check(egg_list.is_visible_in_tree(), "a hatch returns on the EGGS tab")
 	_check(not monster_list.is_visible_in_tree(), "the monster roster stays behind the EGGS tab")
 	_check(not TestHelpers.has_property(state.build, "egg_offer"), "no offer card is refreshed")
+	# A hatch announces where the reserve lives: the EGGS tab is already open and
+	# a one-shot tutorial card points at its top section.
+	_check(hud.is_tutorial_visible(), "a hatch shows the find-your-monster tutorial")
+	_check(
+		hud.tutorial_title.text == "HATCHED MONSTERS!",
+		"the hatch tutorial is titled HATCHED MONSTERS!"
+	)
+	_check(
+		hud.tutorial_body.text.contains("top of the EGGS tab"),
+		"the hatch tutorial points at the top of the EGGS tab"
+	)
+	hud.dismiss_tutorial()
+	_check(not hud.is_tutorial_visible(), "the hatch tutorial can be dismissed")
 
 	# Deploy one hatched monster for free by clicking its reserve card, then a room.
 	var reserve_id: int = int(hud.reserve_buttons.keys()[0])

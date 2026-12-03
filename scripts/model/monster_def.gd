@@ -27,6 +27,8 @@ var single_ult: bool = false
 ## Innate hero lure (the Mimic's chest disguise): routes like a baited monster
 ## without consuming an item slot. Flagged strength: same +0.2 weight as bait.
 var draws_heroes: bool = false
+## Ranged attackers can hit any target in the room; melee must be within a few px.
+var ranged: bool = false
 var desc: String = ""
 
 ## Slime-style growth: at the next build phase, a living instance that was
@@ -57,5 +59,6 @@ static func from_dict(data: Dictionary) -> MonsterDef:
 	monster.regen = float(data.get("regen", 1.0))
 	monster.single_ult = bool(data.get("single_ult", false))
 	monster.draws_heroes = bool(data.get("draws_heroes", false))
+	monster.ranged = bool(data.get("ranged", false))
 	monster.desc = str(data.get("desc", ""))
 	return monster

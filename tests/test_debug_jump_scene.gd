@@ -37,6 +37,21 @@ func _run() -> void:
 		_finish()
 		return
 	_check(debug_endless.get_parent() == hud, "the endless debug button lives at HUD level")
+	_check(
+		not debug.visible and not debug_endless.visible
+			and not hud.debug_save_load_button.visible
+			and not hud.debug_save_clear_button.visible,
+		"the dev rows start hidden"
+	)
+	controller._toggle_debug_buttons()
+	_check(
+		debug.visible and debug_endless.visible
+			and hud.debug_save_load_button.visible
+			and hud.debug_save_clear_button.visible,
+		"the F1 toggle reveals every dev button"
+	)
+	controller._toggle_debug_buttons()
+	_check(not debug.visible, "the F1 toggle hides the dev rows again")
 
 	# A placed defender and the run identity survive the jump.
 	var seed_at_start: int = int(state.run.run_seed)

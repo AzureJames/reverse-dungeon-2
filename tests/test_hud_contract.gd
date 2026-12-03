@@ -7,7 +7,7 @@ const SIGNALS: Array[String] = [
 	"monster_pressed", "trap_pressed", "item_pressed", "egg_pressed",
 	"reserve_pressed", "lock_pressed", "soul_unlock_pressed",
 	"seed_copy_pressed", "action_pressed", "new_run_pressed", "endless_pressed",
-	"debug_jump_pressed", "debug_endless_pressed",
+	"speed_pressed", "debug_jump_pressed", "debug_endless_pressed",
 	"debug_save_load_pressed", "debug_save_clear_pressed",
 ]
 
@@ -21,6 +21,8 @@ const SETTERS: Array[String] = [
 	"show_results", "set_results_confirmed", "show_tutorial", "dismiss_tutorial",
 	"is_tutorial_visible", "pulse_hoard", "pulse_egg_status",
 	"set_saved_profile", "hoard_screen_position", "reserve_card_screen_position",
+	"set_speed_multiplier", "set_debug_visible", "toggle_debug_visible",
+	"is_debug_visible",
 ]
 
 const NODE_FIELDS: Array[String] = [
@@ -29,8 +31,9 @@ const NODE_FIELDS: Array[String] = [
 	"trap_buttons", "item_buttons", "lock_button", "lock_detail_label", "reserve_buttons",
 	"egg_list", "egg_description_label",
 	"tab_buttons", "unlock_layer_button", "soul_list", "seed_card_label",
-	"seed_copy_button", "action_button", "egg_status_label", "debug_button",
-	"debug_endless_button", "debug_save_load_button", "debug_save_clear_button",
+	"seed_copy_button", "action_button", "egg_status_label", "speed_button",
+	"debug_button", "debug_endless_button", "debug_save_load_button",
+	"debug_save_clear_button",
 	"saved_totals_label", "results_prompt_label",
 ]
 

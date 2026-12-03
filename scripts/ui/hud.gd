@@ -31,6 +31,7 @@ signal seed_copy_pressed()
 signal action_pressed()
 signal new_run_pressed()
 signal endless_pressed()
+signal speed_pressed()
 signal debug_jump_pressed()
 signal debug_endless_pressed()
 signal debug_save_load_pressed()
@@ -206,6 +207,11 @@ const DEBUG_ENDLESS_BUTTON_WIDTH: float = 116.0
 const DEBUG_SAVE_BUTTON_WIDTH: float = 56.0
 const DEBUG_BUTTON_HEIGHT: float = 32.0
 const DEBUG_BUTTON_ROW_GAP: float = 4.0
+## The fast-forward control always sits at the top of that stack, so the dev rows
+## begin one button below it. It is visible in every phase, independent of F1.
+const SPEED_BUTTON_Y: float = 112.0
+const DEBUG_ROW_ONE_Y: float = SPEED_BUTTON_Y + DEBUG_BUTTON_HEIGHT + DEBUG_BUTTON_ROW_GAP
+const SPEED_ICON_MUTED: Color = Color(0.58, 0.54, 0.46, 1.0)
 
 ## Tab switch wipe: a thin gold band sweeps across the sidebar while the new tab
 ## fades up. The tab swap itself is already done; this is presentation-only.
@@ -283,10 +289,15 @@ var store_level_label: Label
 var action_button: Button
 var new_run_button: Button
 var endless_button: Button
+var speed_button: Button
+var speed_multiplier: float = 1.0
+var _speed_icon_polys: Array[Polygon2D] = []
 var debug_button: Button
 var debug_endless_button: Button
 var debug_save_load_button: Button
 var debug_save_clear_button: Button
+## Dev rows are hidden until the controller's F1 toggle reveals them.
+var debug_visible: bool = false
 
 ## RESULTS beat widgets: a four-stat ticker panel, the LEVEL slam banner, and a
 ## run-end Souls award card. Built once, hidden until the controller feeds them.
@@ -428,6 +439,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_hoard()
 	_build_phase_chip()
+	_build_speed_button()
 	_build_debug_buttons()
 	_build_status_strip()
 	_build_sidebar()
@@ -1468,32 +1480,81 @@ func _build_phase_chip() -> void:
 	phase_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 
-## Always-available dev shortcuts under the phase chip. They never live in the
-## store tabs and emit signals for the controller; the HUD itself does not touch
-## the run. The first row jumps to L20 or endless L21; the second row loads or
-## clears the debug Souls/profile file without adding a start screen.
+## Fast-forward control: always visible under the phase chip, in every phase and
+## independent of the F1 dev toggle. The button itself carries no rule; it emits
+## `speed_pressed` and the controller owns the 1x/2.5x multiplier.
+func _build_speed_button() -> void:
+	speed_button = _make_compact_button(
+		"1x", "Fast forward: raids run at 1x. Click for 2.5x.",
+		14.0, DEBUG_BUTTON_WIDTH, "SpeedButton", SPEED_BUTTON_Y
+	)
+	speed_button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	speed_button.pressed.connect(func() -> void: speed_pressed.emit())
+	# Two gold chevrons read as a fast-forward glyph without another asset.
+	_speed_icon_polys.clear()
+	for points in [
+		PackedVector2Array([
+			Vector2(7.0, 9.0), Vector2(17.0, 16.0), Vector2(7.0, 23.0)
+		]),
+		PackedVector2Array([
+			Vector2(16.0, 9.0), Vector2(26.0, 16.0), Vector2(16.0, 23.0)
+		]),
+	]:
+		var poly := Polygon2D.new()
+		poly.polygon = points
+		poly.color = SPEED_ICON_MUTED
+		poly.antialiased = true
+		poly.show_behind_parent = false
+		speed_button.add_child(poly)
+		_speed_icon_polys.append(poly)
+	set_speed_multiplier(speed_multiplier)
+
+
+## Updates the always-visible fast-forward readout. The controller feeds the
+## multiplier after a toggle; this never changes sim rules by itself.
+func set_speed_multiplier(multiplier: float) -> void:
+	speed_multiplier = multiplier
+	if speed_button == null:
+		return
+	var fast: bool = multiplier > 1.0
+	speed_button.text = "2.5x" if fast else "1x"
+	speed_button.tooltip_text = (
+		"Fast forward: raids run at 2.5x. Click for 1x." if fast
+		else "Fast forward: raids run at 1x. Click for 2.5x."
+	)
+	var icon_color: Color = GOLD if fast else SPEED_ICON_MUTED
+	for poly in _speed_icon_polys:
+		if is_instance_valid(poly):
+			poly.color = icon_color
+
+
+## Dev shortcuts kept off the play screen under the phase chip. They never live
+## in the store tabs and emit signals for the controller; the HUD itself does not
+## touch the run. The first row jumps to L20 or endless L21; the second row loads
+## or clears the debug Souls/profile file without adding a start screen. The rows
+## start hidden and F1 in the controller toggles them.
 func _build_debug_buttons() -> void:
-	debug_button = _make_debug_button(
+	debug_button = _make_compact_button(
 		"DBG L20", "Debug: jump to level 20 with 6000g",
-		14.0, DEBUG_BUTTON_WIDTH, "DebugJumpButton"
+		14.0, DEBUG_BUTTON_WIDTH, "DebugJumpButton", DEBUG_ROW_ONE_Y
 	)
 	debug_button.pressed.connect(func() -> void: debug_jump_pressed.emit())
-	debug_endless_button = _make_debug_button(
+	debug_endless_button = _make_compact_button(
 		"DBG ENDLESS", "Debug: jump straight to endless level 21 with 6000g",
 		14.0 + DEBUG_BUTTON_WIDTH + DEBUG_BUTTON_ROW_GAP,
-		DEBUG_ENDLESS_BUTTON_WIDTH, "DebugEndlessButton"
+		DEBUG_ENDLESS_BUTTON_WIDTH, "DebugEndlessButton", DEBUG_ROW_ONE_Y
 	)
 	debug_endless_button.pressed.connect(func() -> void: debug_endless_pressed.emit())
 
-	var save_y: float = 112.0 + DEBUG_BUTTON_HEIGHT + DEBUG_BUTTON_ROW_GAP
-	debug_save_load_button = _make_debug_button(
+	var save_y: float = DEBUG_ROW_ONE_Y + DEBUG_BUTTON_HEIGHT + DEBUG_BUTTON_ROW_GAP
+	debug_save_load_button = _make_compact_button(
 		"LOAD", "Debug: load Souls, vault, and summed post-raid stats from disk",
 		14.0, DEBUG_SAVE_BUTTON_WIDTH, "DebugSaveLoadButton", save_y
 	)
 	debug_save_load_button.pressed.connect(
 		func() -> void: debug_save_load_pressed.emit()
 	)
-	debug_save_clear_button = _make_debug_button(
+	debug_save_clear_button = _make_compact_button(
 		"CLEAR", "Debug: delete the save file and reset the in-memory profile",
 		14.0 + DEBUG_SAVE_BUTTON_WIDTH + DEBUG_BUTTON_ROW_GAP,
 		DEBUG_SAVE_BUTTON_WIDTH, "DebugSaveClearButton", save_y
@@ -1501,17 +1562,38 @@ func _build_debug_buttons() -> void:
 	debug_save_clear_button.pressed.connect(
 		func() -> void: debug_save_clear_pressed.emit()
 	)
+	set_debug_visible(debug_visible)
 
 
-## Shared compact styling for the dev buttons. The store button style has roomy
-## padding; this keeps the same visual language at the 12px visible-text floor.
-func _make_debug_button(
+## F1 in the controller toggles the dev rows. Presentation-only: hidden buttons
+## keep their nodes/signals so headless tests can still emit them directly.
+func set_debug_visible(visible_now: bool) -> void:
+	debug_visible = visible_now
+	for button in [debug_button, debug_endless_button, debug_save_load_button,
+			debug_save_clear_button]:
+		if button != null:
+			button.visible = visible_now
+
+
+func toggle_debug_visible() -> bool:
+	set_debug_visible(not debug_visible)
+	return debug_visible
+
+
+func is_debug_visible() -> bool:
+	return debug_visible
+
+
+## Shared compact styling for the phase-chip stack (fast forward + dev buttons).
+## The store button style has roomy padding; this keeps the same visual language
+## at the 12px visible-text floor.
+func _make_compact_button(
 	text: String,
 	tooltip: String,
 	x: float,
 	width: float,
 	node_name: String,
-	y: float = 112.0
+	y: float = DEBUG_ROW_ONE_Y
 ) -> Button:
 	var button := _make_button(text, false)
 	button.name = node_name
