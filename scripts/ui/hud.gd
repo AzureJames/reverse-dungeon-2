@@ -119,7 +119,7 @@ const MONSTER_ICON_FILES: Dictionary = {
 	"goblin": "I_Eye.png",
 	"spider": "I_ScorpionClaw.png",
 	"zombie": "E_Bones03.png",
-	"wraith": "S_Shadow07.png",
+	"seer": "S_Shadow07.png",
 	"golem": "I_Rock05.png",
 	"mimic": "I_Chest01.png",
 	"dragon_whelp": "S_Fire05.png",

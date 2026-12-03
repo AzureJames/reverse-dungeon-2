@@ -38,7 +38,121 @@ const SPRITES: Dictionary = {
 		# Same 3x4 atlas as the whelp: row 2, cells 6-8, south-facing flap.
 		"frames": [6, 7, 8],
 		"fps": 8.0,
-		"draw_size": Vector2(58.0, 52.0),
+		"draw_size": Vector2(144.0, 128.0),
+		"offset": Vector2(0.0, -2.0),
+	},
+	# The `art/` sheets below each loop one authored row as the monster's idle
+	# stance. Row 0 is the front-facing loop on every multi-row sheet; wider
+	# sheets use only the cells that carry the body (extra cells are cast/die or
+	# duplicate rows and are intentionally left out).
+	"slime": {
+		"texture": "res://art/slime.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 8,
+		# Row 0: six-frame squash/stretch hop.
+		"frames": [0, 1, 2, 3, 4, 5],
+		"fps": 8.0,
+		"draw_size": Vector2(32.0, 32.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"bat": {
+		"texture": "res://art/bat.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 7,
+		# Row 0: seven-frame wing flap.
+		"frames": [1, 2, 3, 4, 5, 6],
+		"fps": 12.0,
+		"draw_size": Vector2(32.0, 32.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"spider": {
+		"texture": "res://art/spider11.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 10,
+		# Row 0: seven-frame wing flap.
+		"frames": [0,1,2,1],
+		"fps": 2.0,
+		"draw_size": Vector2(24.0, 24.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"shaman": {
+		"texture": "res://art/adt_minotaur_shaman.png",
+		"frame_size": Vector2(128.0, 128.0),
+		"columns": 9,
+		# Row 0: seven-frame wing flap.
+		"frames": [0,1,2,1],
+		"fps": 2.0,
+		"draw_size": Vector2(32.0, 32.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"skeleton": {
+		"texture": "res://art/Skele_War.png",
+		"frame_size": Vector2(32.0, 32.0),
+		"columns": 4,
+		# Row 0, cells 0-2: three-frame idle bob.
+		"frames": [0, 1, 2],
+		"fps": 6.0,
+		"draw_size": Vector2(32.0, 32.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"ghost": {
+		"texture": "res://art/green-ghost.png",
+		"frame_size": Vector2(32.0, 32.0),
+		"columns": 1,
+		# A single static frame; its roaming streak/flutter stays view-only.
+		"frames": [0],
+		"fps": 1.0,
+		"draw_size": Vector2(32.0, 32.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"mimic": {
+		"texture": "res://art/chest_mimic.png",
+		"frame_size": Vector2(16.0, 24.0),
+		"columns": 5,
+		# A single static frame; its roaming streak/flutter stays view-only.
+		"frames": [1,0,3,4,4,3,0,1],
+		"fps": 4.0,
+		"draw_size": Vector2(32.0, 48.0),
+		"offset": Vector2(0.0, 0.0),
+	},	
+	"goblin": {
+		"texture": "res://art/goblin.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 11,
+		# A single static frame; its roaming streak/flutter stays view-only.
+		"frames": [0,1,2,3,4,5],
+		"fps": 4.0,
+		"draw_size": Vector2(24.0, 24.0),
+		"offset": Vector2(0.0, 0.0),
+	},	
+	"seer": {
+		"texture": "res://art/seer.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 7,
+		# Row 0, cells 0-3: four-frame float. Cells 4-6 are cast/effect frames.
+		"frames": [0, 1, 2, 3],
+		"fps": 6.0,
+		"draw_size": Vector2(64.0, 64.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"golem": {
+		"texture": "res://art/golem-walk.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 7,
+		# Row 0: seven-frame walk loop used as the golem's idle stance.
+		"frames": [0, 1, 2, 3, 4, 5, 6],
+		"fps": 7.0,
+		"draw_size": Vector2(64.0, 64.0),
+		"offset": Vector2(0.0, 0.0),
+	},
+	"imp": {
+		"texture": "res://art/red-imp/walk - vanilla.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 4,
+		# Row 0: four-frame walk loop used as the imp's idle stance.
+		"frames": [0, 1, 2, 3],
+		"fps": 8.0,
+		"draw_size": Vector2(64.0, 64.0),
 		"offset": Vector2(0.0, -2.0),
 	},
 }

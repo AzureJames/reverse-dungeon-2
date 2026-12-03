@@ -81,9 +81,9 @@ func _run() -> void:
 	)
 	_check(hud.last_run_label != null, "the layer carries the last-run outcome card")
 	_check(hud.soul_status_label != null, "the layer shows the live balance")
-	_check(hud.soul_buttons.has("unlock_wraith"), "the layer lists the vault options")
-	var wraith_unlock: Button = hud.soul_buttons["unlock_wraith"]
-	_check(not wraith_unlock.disabled, "an unowned unlock card is clickable")
+	_check(hud.soul_buttons.has("unlock_seer"), "the layer lists the vault options")
+	var seer_unlock: Button = hud.soul_buttons["unlock_seer"]
+	_check(not seer_unlock.disabled, "an unowned unlock card is clickable")
 
 	# Picking a stock tab closes the drawer instead of competing with it.
 	hud.select_tab(hud.TAB_TRAPS)
@@ -91,10 +91,10 @@ func _run() -> void:
 	_check(trap_list.is_visible_in_tree(), "the traps tab returns")
 	_check(not soul_list.is_visible_in_tree(), "the layer hides again")
 
-	var wraith_card: Button = hud.monster_buttons["wraith"]
+	var seer_card: Button = hud.monster_buttons["seer"]
 	var boulder_card: Button = hud.trap_buttons["boulder"]
 	var slime_card: Button = hud.monster_buttons["slime"]
-	_check(not wraith_card.disabled, "a Souls-locked monster row is clickable")
+	_check(not seer_card.disabled, "a Souls-locked monster row is clickable")
 	_check(not boulder_card.disabled, "a Souls-locked trap row is clickable")
 	_check(not slime_card.disabled, "ungated stock stays buyable")
 	var slime_egg_card: Button = hud.monster_egg_buttons["slime"]
@@ -113,7 +113,7 @@ func _run() -> void:
 	var bought_card: Button = hud.soul_buttons["unlock_boulder"]
 	_check(bought_card.disabled, "an owned option cannot be bought twice")
 	_check(not boulder_card.disabled, "the unlocked trap joins direct stock")
-	_check(not wraith_card.disabled, "other gated stock stays clickable for its own unlock")
+	_check(not seer_card.disabled, "other gated stock stays clickable for its own unlock")
 
 	# Second click: the now-owned row arms the normal purchase; the room click
 	# spends gold through BuildSystem as usual.
@@ -143,8 +143,8 @@ func _run() -> void:
 	# An unaffordable unlock fails closed without spending Souls.
 	state.run.souls = 0
 	controller._refresh()
-	controller._buy_soul_unlock("unlock_wraith")
-	_check(not state.soul_vault.is_unlocked("unlock_wraith"), "an unaffordable unlock stays closed")
+	controller._buy_soul_unlock("unlock_seer")
+	_check(not state.soul_vault.is_unlocked("unlock_seer"), "an unaffordable unlock stays closed")
 	_check(state.run.souls == 0, "an unaffordable unlock spends nothing")
 
 	_finish()

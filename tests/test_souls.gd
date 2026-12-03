@@ -93,11 +93,11 @@ func _test_vault(data: Node) -> void:
 	_check(vault.is_content_unlocked("monster", "slime"), "ungated stock is always available")
 	_check(vault.is_content_unlocked("trap", "spike_pit"), "ungated traps are always available")
 	_check(not vault.is_content_unlocked("trap", "boulder"), "Boulder starts Souls-locked")
-	_check(not vault.is_content_unlocked("monster", "wraith"), "Wraith starts Souls-locked")
+	_check(not vault.is_content_unlocked("monster", "seer"), "Seer starts Souls-locked")
 	_check(vault.unlock("unlock_boulder"), "a Souls purchase unlocks once")
 	_check(not vault.unlock("unlock_boulder"), "the same unlock cannot be bought twice")
 	_check(vault.is_content_unlocked("trap", "boulder"), "the unlocked trap joins direct stock")
-	_check(not vault.is_content_unlocked("monster", "wraith"), "other locks stay closed")
+	_check(not vault.is_content_unlocked("monster", "seer"), "other locks stay closed")
 	_check(
 		not vault.is_content_unlocked("monster", "blue_dragon"),
 		"Blue Dragon starts Souls-locked"
@@ -118,10 +118,10 @@ func _test_purchase(data: Node, state: Node) -> void:
 	_check(state.phase == state.Phase.BUILD, "Souls can be spent in BUILD")
 
 	var boulder_option: SoulUnlockDef = data.get_soul_unlock("unlock_boulder")
-	var wraith_option: SoulUnlockDef = data.get_soul_unlock("unlock_wraith")
+	var seer_option: SoulUnlockDef = data.get_soul_unlock("unlock_seer")
 	var boulder_price: int = data.get_trap_price("boulder")
-	var wraith_price: int = data.get_monster_def("wraith").cost
-	state.run.souls = boulder_option.cost + wraith_option.cost
+	var seer_price: int = data.get_monster_def("seer").cost
+	state.run.souls = boulder_option.cost + seer_option.cost
 	var gold_before: int = state.run.gold
 	var souls_before: int = state.run.souls
 	var slime_attack: int = data.get_monster_def("slime").attack
@@ -142,17 +142,17 @@ func _test_purchase(data: Node, state: Node) -> void:
 		state.run.gold == gold_before_placement - boulder_price,
 		"the unlocked trap still costs its gold price"
 	)
-	_check(not state.build.place_monster(2, "wraith"), "a Souls-locked monster is refused")
+	_check(not state.build.place_monster(2, "seer"), "a Souls-locked monster is refused")
 
-	state.run.souls = wraith_option.cost - 1
+	state.run.souls = seer_option.cost - 1
 	var souls_short: int = state.run.souls
-	_check(not state.buy_soul_unlock("unlock_wraith"), "an unaffordable unlock is refused")
+	_check(not state.buy_soul_unlock("unlock_seer"), "an unaffordable unlock is refused")
 	_check(state.run.souls == souls_short, "an unaffordable unlock does not spend Souls")
-	_check(not state.soul_vault.is_unlocked("unlock_wraith"), "the failed unlock stays closed")
+	_check(not state.soul_vault.is_unlocked("unlock_seer"), "the failed unlock stays closed")
 
 	# A vault that does not know the option must fail closed, not silently debit.
 	var live_vault = state.soul_vault
-	state.run.souls = boulder_option.cost + wraith_option.cost
+	state.run.souls = boulder_option.cost + seer_option.cost
 	state.soul_vault = SoulVault.new({})
 	var before_stale: int = state.run.souls
 	var stale_option_id: String = "unlock_gas_vent"
@@ -163,17 +163,17 @@ func _test_purchase(data: Node, state: Node) -> void:
 
 	state.run.earn(500)
 	var gold_after_topup: int = state.run.gold
-	_check(state.soul_vault.unlock("unlock_wraith"), "the Wraith option opens in the vault")
+	_check(state.soul_vault.unlock("unlock_seer"), "the Seer option opens in the vault")
 	# A missing vault in BuildSystem must keep gated stock unavailable.
 	var live_build_vault = state.build.soul_vault
 	state.build.soul_vault = null
-	_check(not state.build.can_place_monster(2, "wraith").is_empty(), "a missing vault keeps gated stock locked")
-	_check(not state.build.place_monster(2, "wraith"), "a missing vault refuses gated placement")
+	_check(not state.build.can_place_monster(2, "seer").is_empty(), "a missing vault keeps gated stock locked")
+	_check(not state.build.place_monster(2, "seer"), "a missing vault refuses gated placement")
 	_check(state.run.gold == gold_after_topup, "a missing-vault refusal spends no gold")
 	state.build.soul_vault = live_build_vault
-	_check(state.build.place_monster(2, "wraith"), "an unlocked monster can be bought")
+	_check(state.build.place_monster(2, "seer"), "an unlocked monster can be bought")
 	_check(
-		state.run.gold == gold_after_topup - wraith_price,
+		state.run.gold == gold_after_topup - seer_price,
 		"the unlocked monster costs its roster price"
 	)
 

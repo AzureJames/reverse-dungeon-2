@@ -164,7 +164,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── TileMapLayer (TileMapLayer)    ← floors (existing art; never hand-edited)
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
 ├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (room name/status labels hidden during RAID; Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
-├── UnitView (Node2D, z_index=3)      ← monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite — Dragon Whelp uses the red flying-dragon flap; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
+├── UnitView (Node2D, z_index=3)      ← monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite — Dragon Whelp uses the red flying-dragon flap and the `art/` sheets loop idle rows for Slime, Bat, Skeleton, Ghost, Seer, Golem, and Imp; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
 ├── RaidView (Node2D, z_index=4)      ← monster_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the same capped registry, hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
 ├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, ranged projectile trails, hero spawn portals, loot teleport afterimages, monster regen +N pulses, full-HP restore sweeps, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID, easing to a just-fits full-board zoom when two heroes are ~400px apart; tiny event-driven offset shake
@@ -602,7 +602,7 @@ M0 shapes (later fields join with their systems):
   bodies. `data/monsters.json`
   ships **16 rows spanning 10–2500g** (`goblin` 10, `slime` 25, `bat` 35,
   `spider` 67, `skeleton` 90, `magician` 120, `zombie` 165, `mimic` 190,
-  `ghost` 200, `shaman` 265, `imp` 300, `wraith` 380, `goblin_chief` 400,
+  `ghost` 200, `shaman` 265, `imp` 300, `seer` 380, `goblin_chief` 400,
   `golem` 600, `dragon_whelp` 2000 egg-only at 1000g per egg, `blue_dragon`
   2500 Souls-gated direct stock). Base `armor`
   (integer **percent**, 0–100) and `pierce` (bool) default 0/false on every
@@ -848,7 +848,7 @@ extra Souls. A win shows `VICTORY` in the phase chip and never starts the
 results fade.
 
 The Souls spend layer is options-only. `data/souls.json` loads five first-pass
-rows into `SoulUnlockDef` (`Boulder` 8 Souls, `Gas Vent` 10, `Wraith` 20, `Mimic`
+rows into `SoulUnlockDef` (`Boulder` 8 Souls, `Gas Vent` 10, `Seer` 20, `Mimic`
 18, `Blue Dragon` 21; rows/costs flagged). Cards write the cost as `N SOULS`, never `NS`. `GameState.soul_vault` is a session-wide `SoulVault`
 that survives `new_run()`; `GameState.buy_soul_unlock()` spends `run.souls` in
 BUILD and records the option, with no gold or statline changes. The debit happens
@@ -973,7 +973,7 @@ Base `armor` / `pierce` are part of the model, not a module:
 `MonsterDef` / `MonsterState` and `HeroState` carry both, and `TrapState` carries
 `pierce` (with `base_armor` / `base_pierce` restore copies on the raid states).
 Defaults are `0` / `false` except the four base monster piercers
-(`goblin_chief`, `wraith`, `dragon_whelp`, `ghost`) and the `spike_pit` /
+(`goblin_chief`, `seer`, `dragon_whelp`, `ghost`) and the `spike_pit` /
 `skullsplitter` trap rows; `armor` is an integer **percent** clamped to 0–100,
 `pierce` ignores armor entirely, and a positive hit floors at 1 after rounding.
 All damage paths (hero attack, monster attack, trap hit, and rhythm ultimate)
@@ -1148,6 +1148,7 @@ validation, and manual inspection rather than frozen in tests.
 | M1 (shipped) | `tests/test_m1.gd` (A* tie-break/reachability, wave composition, theft/loot accounting, raid determinism, teleport-out, one `raid_finished`) + `tests/test_m1_scene.gd` (Space start, phase gating, click/Space results hold then fade, no store phase, level advance, reset) |
 | M2 (shipped) | `tests/test_m2.gd` (roster/monster model, placement + XOR/cap, priority routing + bait/Mimic lure, trap burst/double/reset, fractional regen, kills, bat roam/lair return, slime split, ULT state machine/input log/seeded replay, first-ULT practice rep) + `tests/test_m2_scene.gd` (data load, direct-stock roster rows, Blue Dragon direct stock/sprite/no egg, four tabs with UNLOCKS drawer + EGGS tab, placement/combat/ULT routing with style/ATK-fed particles and the ring anchored over the charging monster's token, results→BUILD split/restore) |
 | ULT impact particles (shipped) | `tests/test_ultimate_fx.gd` (pure palette/count recipe: perfect > good > baseline, high/dragon ATK steps, miss emits none, style glyph/tint; scene spawn count + band-coloured labels) |
+| Monster art (shipped) | `tests/test_monster_art.gd` (every wired sheet resolves a real texture, its idle strip stays inside the sheet, loops/wraps with per-instance offsets, and the Wraith→Seer rename leaves no stale monster/egg/unlock ids) |
 | Roamer collision (shipped) | `tests/test_bat_roam_collision.gd` (bat fixture for the shared Bat/Ghost rule: settled roamer holds for a hero in its corridor; in-flight roamer aborts home and waits; no corridor pass-by) |
 | Hero strategies (shipped) | `tests/test_hero_strategy.gd` (archetype→strategy mapping including Turtle Knight's `avoid`, boss inheritance, seek/avoid weights, seeded random walk bounds, cleric follow/fallback, valid routes with blocked edges) |
 | Cleric heal (shipped) | `tests/test_cleric_heal.gd` (cleric heals living non-clerics for current ATK on its attack tick, capped and reported; no cleric-to-cleric/cross-room heal; cooldown still spent; lone cleric attacks) + `tests/test_signal_contract.gd` (`hero_healed` arity) |
@@ -1270,7 +1271,7 @@ enough — no command list to update. One-offs still call Godot directly:
    directive; changing it touches `RunScoring.souls_award()` and the win/loss
    award checks in `tests/test_m7_scene.gd` / `tests/test_balance_harness.gd`.
 9. **Souls unlock rows and costs** — the shipped vault reuses Boulder (8 Souls),
-   Gas Vent (10), Wraith (20), Mimic (18), and Blue Dragon (21) to exercise the
+   Gas Vent (10), Seer (20), Mimic (18), and Blue Dragon (21) to exercise the
    options-only loop.
    Flagged for confirmation; edits belong in `data/souls.json` and
    `tests/test_souls.gd`, not in statlines or gold prices.

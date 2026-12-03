@@ -190,7 +190,7 @@ one healer (same rule for heroes, §10).
 | m5 | Goblin Chief| harasser    | 110 | 22  | fast  | 0.7 | 1.5 | Powerful, fast fighter                  | 400 |
 | m6 | Spider      | controller  | 30  |  6  | med   | 1.0 | 1.5 | Webs hero: slow in this room            | 67 |
 | m7 | Zombie      | tank        | 80  |  5  | slow  | 1.2 | 4.5 | Grapples: hero can't retreat            | 165 |
-| m8 | Wraith      | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge (evasive, high damage)| 380 |
+| m8 | Seer        | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge (evasive, high damage)| 380 |
 | m9 | Golem       | tank        | 255 | 14  | slow  | 1.2 | 2.5 | Blocks the room's exit until killed     | 600 |
 | m10| Mimic       | trap        | 85  |  9  | med   | 1.0 | 1.5 | Disguises as a **trap chest**; innate hero **lure** (§8, §10) | 190 |
 | m11| Dragon whelp| artillery   | 580 | 47  | med   | 1.5 | 5.0 | Room-scale burn, unlocks via egg only   | 2000* |
@@ -209,7 +209,7 @@ for **2500g** like any other monster. It is the roster's top body and the only
 row priced above the egg-only whelp.
 
 Every monster row also stores **base `armor` and `pierce` fields** in
-`data/monsters.json`: all 16 rows have `armor: 0`, and **Goblin Chief, Wraith,
+`data/monsters.json`: all 16 rows have `armor: 0`, and **Goblin Chief, Seer,
 Dragon Whelp, Blue Dragon, and Ghost** carry base `pierce: true` (the other
 eleven are `false`). The M9 armor tuning gave the 11 non-piercing rows
 **+1 ATK**; later playtest tuning sets the current values in the table above
@@ -480,7 +480,7 @@ instead. Three levers do that:
 1. **A widened monster ladder.** Prices run **10g → 2500g** (250×, §5), so late
    bounties buy a *bigger body*, not another slime. Elite bodies (Blue Dragon
    2500g Souls-gated, Dragon Whelp 2000g via egg, Golem 600g, Goblin Chief 400g,
-   Wraith 380g, Imp 300g, Shaman 265g, Mimic 190g) are the second half of the
+   Seer 380g, Imp 300g, Shaman 265g, Mimic 190g) are the second half of the
    run's shopping. The cheapest row stays 10g, the middle is retuned, and the
    ceiling is the 2500g Souls-gated Blue Dragon.
 2. **Repeatable items.** Items cost **20–113g per copy** with **no purchase cap**
@@ -756,7 +756,7 @@ changes a route.
 
 **Mandatory role coverage:** tank = **Dwarf** and **Turtle Knight**, glass
 cannon = **Wizard**, healer = **Cleric**. The monster roster mirrors this in §5
-(Zombie/Golem = tank, Skeleton = fighter, Wraith/Imp = glass cannon, Shaman =
+(Zombie/Golem = tank, Skeleton = fighter, Seer/Imp = glass cannon, Shaman =
 healer).
 
 **Base and module-ready combat fields:** `armor` is an integer **percent**
@@ -1046,7 +1046,7 @@ above. The table's values are the normal windows every later ULT uses.
   ground yet. This is the whole meta layer.
 - **First-pass vault (in, no Souls tab):** a session-wide vault reuses five
   existing store rows rather than authoring new art: **Boulder (8 Souls)**,
-  **Gas Vent (10)**, **Wraith (20)**, **Mimic (18)**, and **Blue Dragon (21)**.
+  **Gas Vent (10)**, **Seer (20)**, **Mimic (18)**, and **Blue Dragon (21)**.
   An unlock adds that row to **direct stock only**; stats, gold prices, and the
   egg pool are unchanged,
   and a bought option stays owned across **R/new runs** in the session. Gated
@@ -1973,7 +1973,7 @@ souls:
   spend_ui: "in; four stock tabs (Monsters/Traps/Items/Eggs, with Eggs beside the UNLOCKS button on the second row) plus a closed UNLOCKS drawer with a session-wide SoulVault and gated direct stock"
   gated_display: "locked direct-stock cards stay clickable and show their Souls unlock price in purple (e.g. 20 SOULS) instead of a gold price; first click permanently unlocks for the session, second click arms the normal gold buy (flagged interpretation)"
   seed_card: "UNLOCKS drawer with an UNLOCKS header, SEED + COPY button, and last-run outcome/award"
-  unlocks: {unlock_boulder: 8, unlock_gas_vent: 10, unlock_wraith: 20, unlock_mimic: 18, unlock_blue_dragon: 21}  # rows/costs flagged
+  unlocks: {unlock_boulder: 8, unlock_gas_vent: 10, unlock_seer: 20, unlock_mimic: 18, unlock_blue_dragon: 21}  # rows/costs flagged
   sells_power: false
 
 doors:
@@ -2009,10 +2009,10 @@ monsters:
   regen: "passive HP/s during raids; fractional carries; capped at max HP; downed monsters do not regen"
   room_cap: 4          # monsters per room; traps still take the room's only trap slot
   price_range: [10, 2500]   # 250x ladder; top is the Souls-gated Blue Dragon
-  prices: {slime: 25, bat: 35, skeleton: 90, goblin: 10, goblin_chief: 400, spider: 67, zombie: 165, wraith: 380, golem: 600, mimic: 190, dragon_whelp: 2000, blue_dragon: 2500, shaman: 265, imp: 300, magician: 120, ghost: 200}
-  roster: [slime, bat, skeleton, goblin, goblin_chief, spider, zombie, wraith, golem, mimic, dragon_whelp, blue_dragon, shaman, imp, magician, ghost]
-  roles: {tank: [golem, zombie], fighter: [skeleton], harasser: [bat, goblin, goblin_chief, ghost], glass_cannon: [wraith, imp], healer: [shaman], wizard: [magician], artillery: [dragon_whelp, blue_dragon]}
-  base_combat_fields: "armor is an integer percent 0-100 (all current monsters 0); pierce is a bool keyword (true on goblin_chief/wraith/dragon_whelp/blue_dragon/ghost, false on the other 11); both always apply through damage_calc, with a 1-damage floor after rounding"
+  prices: {slime: 25, bat: 35, skeleton: 90, goblin: 10, goblin_chief: 400, spider: 67, zombie: 165, seer: 380, golem: 600, mimic: 190, dragon_whelp: 2000, blue_dragon: 2500, shaman: 265, imp: 300, magician: 120, ghost: 200}
+  roster: [slime, bat, skeleton, goblin, goblin_chief, spider, zombie, seer, golem, mimic, dragon_whelp, blue_dragon, shaman, imp, magician, ghost]
+  roles: {tank: [golem, zombie], fighter: [skeleton], harasser: [bat, goblin, goblin_chief, ghost], glass_cannon: [seer, imp], healer: [shaman], wizard: [magician], artillery: [dragon_whelp, blue_dragon]}
+  base_combat_fields: "armor is an integer percent 0-100 (all current monsters 0); pierce is a bool keyword (true on goblin_chief/seer/dragon_whelp/blue_dragon/ghost, false on the other 11); both always apply through damage_calc, with a 1-damage floor after rounding"
   attack_tuning: "the M9 armor tuning gave the 11 non-piercing monster rows +1 ATK; later playtest tuning sets the current table (skeleton 8, spider 6, zombie 5), while the five piercing rows keep their ATK"
   single_ult_ids: [slime, bat, goblin, skeleton, spider]   # weak ult: bar only; all other rows default false = circle x bar
   ranged_ids: [imp, magician]   # hit anywhere in the room; every other monster is melee (32px)

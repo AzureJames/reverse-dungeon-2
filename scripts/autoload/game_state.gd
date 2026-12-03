@@ -50,6 +50,13 @@ var resumed_from_save: bool = false
 const SAVE_SCHEMA_VERSION: int = 1
 ## Run-save shape. Independent of the debug profile version above.
 const RUN_SAVE_SCHEMA_VERSION: int = 1
+## Content ids renamed after launch map to their current id while loading, so an
+## older run save or debug profile keeps its board instead of failing closed.
+const LEGACY_CONTENT_IDS: Dictionary = {
+	"wraith": "seer",
+	"wraith_egg": "seer_egg",
+	"unlock_wraith": "unlock_seer",
+}
 ## The four RESULTS ticker rows are summed from each RaidSim summary; `raids`
 ## is incremented once per completed raid, including the run-ending one.
 const RESULTS_STAT_KEYS: Array[String] = ["downed", "theft", "bounty", "escaped"]
@@ -328,11 +335,9 @@ func load_profile() -> bool:
 		last_error = last_save_error
 		return false
 	var vault_ids: Variant = payload.get("vault", [])
-	if typeof(vault_ids) != TYPE_ARRAY:
-		vault_ids = []
 	run.souls = _non_negative_int(payload.get("souls", 0))
 	lifetime_stats = _validated_stats(payload.get("stats", {}))
-	soul_vault.restore_purchased(vault_ids)
+	soul_vault.restore_purchased(_canonical_vault_ids(vault_ids))
 	return true
 
 
@@ -462,8 +467,7 @@ func load_run() -> bool:
 	)
 	var loaded_vault := SoulVault.new(DataDB.get_soul_unlocks())
 	var vault_ids: Variant = payload.get("vault", [])
-	if typeof(vault_ids) == TYPE_ARRAY:
-		loaded_vault.restore_purchased(vault_ids)
+	loaded_vault.restore_purchased(_canonical_vault_ids(vault_ids))
 	var saved_modules: Dictionary = {}
 	var raw_modules: Variant = payload.get("modules", {})
 	if typeof(raw_modules) == TYPE_DICTIONARY:
@@ -698,7 +702,9 @@ func _monster_from_save(raw: Variant, fallback_room_id: int) -> MonsterState:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return null
 	var entry: Dictionary = raw
-	var def: MonsterDef = DataDB.get_monster_def(str(entry.get("def", "")))
+	var def: MonsterDef = DataDB.get_monster_def(
+		_canonical_content_id(str(entry.get("def", "")))
+	)
 	var instance_id: int = int(entry.get("id", 0))
 	if def == null or instance_id <= 0:
 		return null
@@ -724,7 +730,9 @@ func _egg_from_save(raw: Variant, fallback_room_id: int) -> EggState:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return null
 	var entry: Dictionary = raw
-	var def: EggDef = DataDB.get_egg_def(str(entry.get("def", "")))
+	var def: EggDef = DataDB.get_egg_def(
+		_canonical_content_id(str(entry.get("def", "")))
+	)
 	var instance_id: int = int(entry.get("id", 0))
 	if def == null or instance_id <= 0:
 		return null
@@ -758,6 +766,23 @@ func _non_negative_int(value: Variant) -> int:
 	if typeof(value) != TYPE_INT:
 		return 0
 	return maxi(0, int(value))
+
+
+## Maps a pre-rename saved content id (see [constant LEGACY_CONTENT_IDS]) to the
+## id the live data tables use. Unknown strings pass through unchanged.
+func _canonical_content_id(value: String) -> String:
+	return str(LEGACY_CONTENT_IDS.get(value, value))
+
+
+## Maps a saved vault id list; non-arrays become an empty list so a malformed
+## profile cannot smuggle anything into [member soul_vault].
+func _canonical_vault_ids(raw: Variant) -> Array:
+	var ids: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return ids
+	for value in raw:
+		ids.append(_canonical_content_id(str(value)))
+	return ids
 
 
 ## One completed raid contributes one `raids` tick plus the four RESULTS numbers.

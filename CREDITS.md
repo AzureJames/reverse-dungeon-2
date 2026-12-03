@@ -36,6 +36,39 @@ ZaPaper & Jordan Irwin (AntumDeluge), **CC BY 3.0**. Registered in
 `scripts/ui/monster_art.gd` and drawn as an animated token by `UnitView`.
 https://opengameart.org/node/83655
 
+
+
+**Monster idle sheets** — the monster PNGs in `art/`, registered in
+`scripts/ui/monster_art.gd` and drawn as animated idle tokens by `UnitView`:
+`slime.png`, `bat.png`, `Skele_War.png`, `green-ghost.png`, `seer.png`,
+`golem-walk.png`, and `red-imp/walk - vanilla.png`. Source notes supplied with
+the pack:
+
+- **“[LPC] Monsters”** by Charles Sanchez (CharlesGabriel), bagzie, and
+  bluecarrot16. License: **CC-BY-SA 3.0+ or GPL 3.0+**. Also lists the bat
+  source, https://opengameart.org/content/bat-sprite.
+  https://opengameart.org/content/lpc-monsters
+  https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+- **Imp** — source notes list both “Demon monster 16 pixels” by utkdub
+  (https://opengameart.org/content/demon-monster-16-pixels) and an LPC imp by
+  Stephen “Redshrike” Challener (graphic artist) and William.Thompsonj
+  (contributor); the per-file lineage is **flagged** for confirmation.
+- **Seer** (`seer.png`, formerly the wraith slot) — “Loyalty Lies Monsters:
+  Chaos Monster 02” by Heather Lee Harvey.
+  https://opengameart.org/content/loyalty-lies-monsters-chaos-monster-02
+- **Skeleton** (`Skele_War.png`) — Wolfgang Wozniak.
+- **Golem** (`golem-walk.png`) — Stephen “Redshrike” Challener (graphic artist)
+  and William.Thompsonj (contributor).
+- **Unmatched source notes** — “Monster Sprites” by Kemono
+  (https://opengameart.org/content/monster-sprites), a hyena credit for Baŝto
+  and contributors, and a blank goblin line. No hyena or goblin sheet is wired;
+  the exact Kemono file match is **flagged**.
+
+shaman Based on http://opengameart.org/content/minotaur
+
+mimic  Stephen Challener (Redshrike).
+spider  Stephen "Redshrike" Challener as graphic artist and William.Thompsonj as contributor
+
 **Font** — `MedievalSharp-Regular.ttf` by Robert E. Leuschke, **free for
 personal and commercial use**. Used by the HUD, unit and raid views, and VFX,
 imported at 2× glyph oversampling for small readable text.

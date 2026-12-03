@@ -116,8 +116,8 @@
 	  "desc": "Very tanky."
 	},
 	{
-	  "id": "wraith",
-	  "name": "Wraith",
+	  "id": "seer",
+	  "name": "Seer",
 	  "role": "glass_cannon",
 	  "hp": 105,
 	  "attack": 13,

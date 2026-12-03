@@ -34,7 +34,7 @@ const MONSTER_STYLES: Dictionary = {
 	"goblin": "jab",
 	"spider": "web",
 	"zombie": "cleave",
-	"wraith": "phase",
+	"seer": "phase",
 	"golem": "quake",
 	"mimic": "snap",
 	"dragon_whelp": "flame",

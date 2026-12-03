@@ -1046,9 +1046,22 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 	if not monster.item_id.is_empty():
 		_draw_item_mark(position, scale)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
-		_draw_hp_bar(position, monster.hp, monster.max_hp, TOKEN_RADIUS * scale)
+		# Atlas sprites are taller than the geometric token, so lift the bar above
+		# the drawn frame instead of painting it over the monster's head.
+		_draw_hp_bar(position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale))
 	if not monster.is_alive():
 		_draw_downed_mark(position, scale)
+
+
+## HP-bar anchor radius for a monster: the geometric token radius, or half the
+## registered sprite height plus a 2px gap so the bar clears the tallest art.
+func _monster_hp_radius(monster: MonsterState, scale: float) -> float:
+	var radius: float = TOKEN_RADIUS * scale
+	if not MonsterArt.has_art(monster.def_id):
+		return radius
+	var art_size: Vector2 = MonsterArt.draw_size_for(monster.def_id) * scale
+	var art_offset: Vector2 = MonsterArt.draw_offset_for(monster.def_id)
+	return maxf(radius, art_size.y * 0.5 - art_offset.y + 2.0)
 
 
 ## A bat in flight gets faint chevrons behind it; a landed bat flutters while the
@@ -1214,7 +1227,7 @@ func _monster_color(def_id: String) -> Color:
 			return Color(0.72, 0.3, 0.32, 1.0)
 		"zombie":
 			return Color(0.42, 0.68, 0.56, 1.0)
-		"wraith":
+		"seer":
 			return Color(0.66, 0.52, 0.95, 1.0)
 		"golem":
 			return Color(0.65, 0.52, 0.36, 1.0)

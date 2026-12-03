@@ -209,11 +209,11 @@ func _run() -> void:
 	state.run.level = deep_egg_min_level
 	controller._refresh()
 	_check(not egg_buttons[deep_monster_id].disabled, "the depth-gated egg opens at its data min level")
-	var wraith_egg_level: int = maxi(1, data.get_egg_def("wraith_egg").min_level)
-	state.run.level = maxi(deep_egg_min_level, wraith_egg_level)
+	var seer_egg_level: int = maxi(1, data.get_egg_def("seer_egg").min_level)
+	state.run.level = maxi(deep_egg_min_level, seer_egg_level)
 	controller._refresh()
-	_check(not buy_buttons["wraith"].disabled, "the gated wraith row is clickable for its unlock")
-	_check(not egg_buttons["wraith"].disabled, "Souls do not gate Buy Egg")
+	_check(not buy_buttons["seer"].disabled, "the gated Seer row is clickable for its unlock")
+	_check(not egg_buttons["seer"].disabled, "Souls do not gate Buy Egg")
 	state.run.level = 2
 	controller._refresh()
 	_check(state.run.gold == gold_after_raid, "the gate checks spend no gold")

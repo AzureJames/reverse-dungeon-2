@@ -109,11 +109,11 @@ func _run() -> void:
 
 	# Souls gates direct stock only; min_level gates Buy Egg only.
 	var gold_before_gates: int = state.run.gold
-	var wraith_egg_level: int = maxi(1, data.get_egg_def("wraith_egg").min_level)
-	state.run.level = wraith_egg_level
+	var seer_egg_level: int = maxi(1, data.get_egg_def("seer_egg").min_level)
+	state.run.level = seer_egg_level
 	controller._refresh()
-	_check(not hud.monster_buttons["wraith"].disabled, "the gated wraith row stays clickable")
-	_check(not egg_buttons["wraith"].disabled, "Souls do not gate the wraith egg")
+	_check(not hud.monster_buttons["seer"].disabled, "the gated Seer row stays clickable")
+	_check(not egg_buttons["seer"].disabled, "Souls do not gate the Seer egg")
 	state.run.level = deep_egg_min_level
 	controller._refresh()
 	_check(not egg_buttons[deep_monster_id].disabled, "the deep egg opens at its data min level")

@@ -74,7 +74,7 @@ func _test_module_data_and_base_fields() -> void:
 				and not bool(def.pierce),
 			"%s gains +1 ATK without pierce" % str(monster_id)
 		)
-	for monster_id in ["goblin_chief", "wraith", "dragon_whelp", "ghost"]:
+	for monster_id in ["goblin_chief", "seer", "dragon_whelp", "ghost"]:
 		var def = db.get_monster_def(str(monster_id))
 		_check(def != null and bool(def.pierce), "%s keeps its pierce row" % str(monster_id))
 	for trap_id in ["spike_pit", "skullsplitter"]:

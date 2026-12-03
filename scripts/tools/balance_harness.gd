@@ -40,7 +40,7 @@ const BAIT_AND_KEY_TRAP_ROOMS: Array[int] = [2, 5]
 ## Curated rotation, not the cheapest-first ladder: each room prefers its own
 ## id and falls back along the rotation when gold cannot cover the first pick.
 const BAIT_AND_KEY_MONSTER_CYCLE: Array[String] = [
-	"skeleton", "mimic", "zombie", "shaman", "golem", "imp", "wraith",
+	"skeleton", "mimic", "zombie", "shaman", "golem", "imp", "seer",
 	"magician", "bat", "slime", "goblin"
 ]
 const ULT_NONE: String = "none"

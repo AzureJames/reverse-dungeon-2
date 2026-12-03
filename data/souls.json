@@ -18,10 +18,10 @@
 	  "subtitle": "cheap room cloud · 10 dmg/s for 3s"
 	},
 	{
-	  "id": "unlock_wraith",
+	  "id": "unlock_seer",
 	  "kind": "monster",
-	  "ref_id": "wraith",
-	  "name": "Wraith",
+	  "ref_id": "seer",
+	  "name": "Seer",
 	  "cost": 20,
 	  "subtitle": "fast glass cannon · 50% dodge"
 	},
