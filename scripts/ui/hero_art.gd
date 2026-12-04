@@ -148,6 +148,38 @@ const SPRITES: Dictionary = {
 			},
 		},
 	},
+	"h6": {
+		"texture": "res://art/character-spritesheet-tk.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 9,
+		"frames": [130, 131, 132, 133, 134, 135],
+		"fps": 3.0,
+		"draw_size": Vector2(36.0, 36.0),
+		"offset": Vector2(0.0, -3.0),
+		"clips": {
+			# Front walk row (9 columns); cells 18–26.
+			"walk": {
+				"frames": [18, 19, 20, 21, 22, 23, 24, 25, 26],
+				"fps": 8.0,
+			},
+			# 6x4 slash sheet, front row 2, cells 12–17.
+			"attack": {
+				"texture": "res://art/baldricSlashSheet.png",
+				"columns": 6,
+				"frames": [12, 13, 14, 15, 16, 17],
+				"fps": 10.0,
+				"loop": false,
+			},
+			# Single-row fall sheet, cells 0–5, held as the death pose.
+			"death": {
+				"texture": "res://art/baldricfallsheet copy.png",
+				"columns": 6,
+				"frames": [0, 1, 2, 3, 4, 5],
+				"fps": 8.0,
+				"loop": false,
+			},
+		},
+	},
 
 	"h5": {
 		"texture": "res://art/dwarf-m-002.png",
