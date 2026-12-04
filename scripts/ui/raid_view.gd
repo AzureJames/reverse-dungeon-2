@@ -160,6 +160,10 @@ var _raid_time: float = 0.0
 var _boss_entries: Dictionary = {}
 var _elite_ids: Dictionary = {}
 var _unit_view: UnitView = null
+## Per-hero clip tracking: attack/death store a raid-clock start; the walk clip
+## is derived from the hero's read-only movement state each frame.
+var _hero_attack_start: Dictionary = {}
+var _hero_death_start: Dictionary = {}
 
 
 func _ready() -> void:
@@ -169,6 +173,8 @@ func _ready() -> void:
 	var bus = get_node_or_null("/root/EventBus")
 	if bus != null:
 		bus.hero_damaged.connect(_on_hero_damaged)
+		bus.hero_downed.connect(_on_hero_downed)
+		bus.hero_attacked.connect(_on_hero_attacked)
 		bus.wave_spawned.connect(_on_wave_spawned)
 	# UnitView is the sibling that owns defender token positions; the reticle
 	# reads it, never the sim. It may be absent in a bare headless view test.
@@ -195,6 +201,16 @@ func _on_hero_damaged(hero_id: int, _room_id: int, _damage: int, _source: String
 	queue_redraw()
 
 
+func _on_hero_downed(hero_id: int, _room_id: int) -> void:
+	_hero_death_start[hero_id] = _raid_time
+	queue_redraw()
+
+
+func _on_hero_attacked(hero_id: int, _room_id: int, _def_id: String, _is_boss: bool) -> void:
+	_hero_attack_start[hero_id] = _raid_time
+	queue_redraw()
+
+
 ## GameState emits this once the RAID phase is armed. Track every boss present
 ## at spawn so the entrance flourish can be drawn from read-only hero state.
 func _on_wave_spawned(_count: int) -> void:
@@ -203,6 +219,8 @@ func _on_wave_spawned(_count: int) -> void:
 	_raid_time = 0.0
 	_boss_entries.clear()
 	_elite_ids.clear()
+	_hero_attack_start.clear()
+	_hero_death_start.clear()
 	var raid: RaidSim = GameState.raid
 	if raid == null:
 		return
@@ -242,7 +260,7 @@ func _draw() -> void:
 		var visual_position: Vector2 = hero_world_position(hero)
 		var hit: Dictionary = _hero_hits.get(hero.id, {})
 		if hero.state == HeroState.State.DOWNED:
-			_draw_downed_hero(visual_position, HitFx.scale(hit))
+			_draw_downed_hero(visual_position, HitFx.scale(hit), hero)
 			continue
 		if hero_routes_visible:
 			_draw_route(hero, visual_position)
@@ -411,9 +429,11 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 	var scale: float = HitFx.scale(hit)
 	var flash: float = HitFx.flash_alpha(hit)
 	var r: float = HERO_RADIUS * scale
-	var sprite_texture: Texture2D = MonsterArt.hero_texture_for(hero.def_id)
+	var half: Vector2 = _hero_half_extents(hero, scale)
+	var clip: String = _hero_clip(hero)
+	var sprite_texture: Texture2D = HeroArt.clip_texture_for(hero.def_id, clip)
 	if sprite_texture != null:
-		_draw_hero_sprite(position, hero, sprite_texture, scale, flash)
+		_draw_hero_sprite(position, hero, sprite_texture, scale, flash, clip)
 	else:
 		var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
 		draw_circle(position, r + 1.5, HERO_OUTLINE)
@@ -421,7 +441,7 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 	# Elites (L16–19) wear a thin gold rim with one slow ember. Both are drawn
 	# from RaidFx time math over read-only hero state; combat never reads it.
 	if hero.elite:
-		draw_arc(position, r + 2.6, 0.0, TAU, 24, RaidFx.ELITE_RIM_COLOR, 1.6, true)
+		draw_arc(position, half.y + 2.0, 0.0, TAU, 24, RaidFx.ELITE_RIM_COLOR, 1.6, true)
 		var ember_alpha: float = RaidFx.elite_ember_alpha(_raid_time)
 		if ember_alpha > 0.0:
 			var ember_base: Color = RaidFx.ELITE_EMBER_COLOR
@@ -434,38 +454,96 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 	if not hero.is_boss:
 		draw_string(
 			ThemeDB.fallback_font,
-			position + Vector2(r + 4.0, -r - HERO_LABEL_RISE),
+			position + Vector2(half.x + 4.0, -half.y - HERO_LABEL_RISE),
 			hero.display_name,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
 			LABEL_SIZE,
 			Color(1.0, 1.0, 1.0, 0.9)
 		)
-	_draw_hp_bar(position, hero, r)
+	_draw_hp_bar(position, hero, half.y)
 
 
-## Draws one registered atlas frame on the existing hero anchor. Frame order,
-## capped size, and offset all come from MonsterArt's hero registry; the name,
-## elite rim, HP bar, boss nameplate, and VFX anchors keep their old geometry.
+## Overlay anchor around a hero: the geometric token, or half the registered
+## sprite size (plus its offset and a 2px gap) so labels, HP bars, and elite rims
+## clear the tallest art instead of painting over its head.
+func _hero_half_extents(hero: HeroState, scale: float) -> Vector2:
+	var half: Vector2 = Vector2(HERO_RADIUS, HERO_RADIUS) * scale
+	if hero == null or not HeroArt.has_art(hero.def_id):
+		return half
+	var art_size: Vector2 = HeroArt.draw_size_for(hero.def_id) * scale
+	var art_offset: Vector2 = HeroArt.draw_offset_for(hero.def_id)
+	half.x = maxf(half.x, art_size.x * 0.5)
+	half.y = maxf(half.y, art_size.y * 0.5 - art_offset.y + 2.0)
+	return half
+
+
+## Draws one registered atlas frame on the existing hero anchor. The clip picks
+## the sheet/frame/age; the name, elite rim, HP bar, boss nameplate, and VFX
+## anchors keep their old geometry.
 func _draw_hero_sprite(
 	position: Vector2,
 	hero: HeroState,
 	texture: Texture2D,
 	scale: float,
-	flash: float
+	flash: float,
+	clip: String = "idle"
 ) -> void:
-	var frame: int = MonsterArt.hero_frame_index(
-		hero.def_id, _raid_time, hero.id
-	)
-	var region: Rect2 = MonsterArt.hero_region_for(hero.def_id, frame)
+	var time: float = _hero_clip_time(hero, clip)
+	var phase: int = 0
+	if HeroArt.clip_loops(hero.def_id, clip):
+		phase = hero.id
+	var frame: int = HeroArt.clip_frame_index(hero.def_id, clip, time, phase)
+	var region: Rect2 = HeroArt.clip_region_for(hero.def_id, clip, frame)
 	if region.size.x <= 0.0 or region.size.y <= 0.0:
 		return
-	var size: Vector2 = MonsterArt.hero_draw_size_for(hero.def_id) * scale
+	var size: Vector2 = HeroArt.draw_size_for(hero.def_id) * scale
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var center: Vector2 = position + MonsterArt.hero_draw_offset_for(hero.def_id)
+	var center: Vector2 = position + HeroArt.draw_offset_for(hero.def_id)
 	var tint: Color = HERO_COLOR.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	draw_texture_rect_region(texture, Rect2(center - size * 0.5, size), region, tint)
+
+
+## The state clip RaidView draws for this hero. Downed beats attacking beats
+## walking; absent clips fall back to idle so a hero row needs only the states
+## it has art for.
+func _hero_clip(hero: HeroState) -> String:
+	if hero == null:
+		return "idle"
+	if hero.state == HeroState.State.DOWNED and HeroArt.has_clip(hero.def_id, "death"):
+		return "death"
+	if HeroArt.has_clip(hero.def_id, "attack"):
+		var attack_start: Variant = _hero_attack_start.get(hero.id, null)
+		if attack_start is float or attack_start is int:
+			if (
+				_raid_time - float(attack_start)
+				< HeroArt.clip_duration_s(hero.def_id, "attack")
+			):
+				return "attack"
+	if HeroArt.has_clip(hero.def_id, "walk") and _hero_is_moving(hero):
+		return "walk"
+	return "idle"
+
+
+## The sim's own movement states are the walk cue; walking through a corridor and
+## backtracking for the key both count. FIGHT/LOOT/SPAWN stand still.
+static func _hero_is_moving(hero: HeroState) -> bool:
+	return (
+		hero.state == HeroState.State.ADVANCE
+		or hero.state == HeroState.State.FLEE
+		or hero.state == HeroState.State.FETCH_KEY
+	)
+
+
+func _hero_clip_time(hero: HeroState, clip: String) -> float:
+	if clip == "attack":
+		var start: Variant = _hero_attack_start.get(hero.id, _raid_time)
+		return maxf(0.0, _raid_time - float(start))
+	if clip == "death":
+		var start: Variant = _hero_death_start.get(hero.id, _raid_time)
+		return maxf(0.0, _raid_time - float(start))
+	return _raid_time
 
 
 func _draw_hp_bar(position: Vector2, hero: HeroState, radius: float = HERO_RADIUS) -> void:
@@ -484,7 +562,15 @@ func _draw_hp_bar(position: Vector2, hero: HeroState, radius: float = HERO_RADIU
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH * ratio, HP_HEIGHT)), fill_color, true)
 
 
-func _draw_downed_hero(position: Vector2, scale: float = 1.0) -> void:
+func _draw_downed_hero(
+	position: Vector2, scale: float = 1.0, hero: HeroState = null
+) -> void:
+	if hero != null and HeroArt.has_clip(hero.def_id, "death"):
+		_draw_hero_sprite(
+			position, hero, HeroArt.clip_texture_for(hero.def_id, "death"),
+			scale, 0.0, "death"
+		)
+		return
 	var d: float = 4.0 * scale
 	draw_line(position + Vector2(-d, -d), position + Vector2(d, d), DOWNED_COLOR, 2.0)
 	draw_line(position + Vector2(d, -d), position + Vector2(-d, d), DOWNED_COLOR, 2.0)

@@ -29,6 +29,7 @@ const EXPECTED_ARITIES: Dictionary = {
 	"hero_damaged": 4,
 	"hero_healed": 3,
 	"hero_attacked": 4,
+	"unit_attacked": 3,
 	"ranged_attacked": 6,
 	"monster_regenerated": 3,
 	"monsters_restored": 1,

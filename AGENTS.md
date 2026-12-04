@@ -81,6 +81,62 @@ Hoard/next level, and a
 START NEXT WAVE button; placements spend on the map and corridors are bought on
 board gaps.
 
+
+Wizard
+body/bodies/female/walk.png
+see details at https://opengameart.org/content/lpc-character-bases
+
+Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
+
+Authors: Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert, MuffinElZangano, Durrani, Pierre Vigier (pvigier), ElizaWy, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+
+head/heads/human/male/walk.png
+original head by Redshrike, tweaks by BenCreating, modular version by bluecarrot16
+
+Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
+
+Authors: bluecarrot16, Benjamin K. Smith (BenCreating), Stephen Challener (Redshrike)
+
+head/faces/male/neutral/walk.png
+Original by Redshrike, Expressions by ElizaWy, mapped to all frames by JaidynReiman
+
+Licenses: OGA-BY 3.0
+
+Authors: JaidynReiman, ElizaWy, Stephen Challener (Redshrike)
+
+hair/long/adult/walk.png
+Licenses: CC-BY-SA 3.0, GPL 3.0
+
+Authors: JaidynReiman, Manuel Riecke (MrBeast)
+
+dress/kimono/normal/universal/female/walk/blue.png
+Licenses: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
+
+Authors: JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)
+
+hat/magic/wizard/base/adult/walk/purple.png
+Original Wizard Hat and Recolors by bigbeargames and reemax; split into separate layers with new recolors by JaidynReiman
+
+Licenses: CC-BY-SA 3.0, GPL 2.0, GPL 3.0
+
+Authors: Michael Whitlock (bigbeargames), Tuomo Untinen (reemax), JaidynReiman
+
+feet/sandals/thin/walk.png
+edited for v3 bases by bluecarrot16, Jump/Sit/Emote/Run/Revised Combat by JaidynReiman
+
+Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0, GPL 3.0
+
+Authors: Nila122, JaidynReiman, Matthew Krohn (makrohn), Johannes Sjölund (wulax)
+
+weapon/magic/simple/foreground/walk/simple.png
+original by DrJamgo, hands switched and split into to layers by bluecarrot16
+
+Licenses: CC0
+
+Authors: bluecarrot16, Dr. Jamgo
+
+
+
 ## Read order
 
 1. `PROMPT.md` — the standing agent pre-prompt (code-quality contract).
@@ -112,7 +168,7 @@ board gaps.
 | `scripts/autoload/` | `EventBus` (signals), `DataDB` (JSON + validated optional module data), `GameState` (phase/gold/board/active raid/egg lifecycle/run end + Souls/vault purchases + real run save/resume at `user://run_save.json` + separate debug profile IO + per-run module flags). |
 | `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level + carried Souls + run totals), `HeroState` (six archetypes incl. Turtle Knight, scaling, bosses, per-archetype `path_strategy`, base `armor`/`pierce`), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen + base `armor`/`pierce` + optional `ranged`), `CombatLayout` (shared defender token-row geometry: `RaidSim` melee points and `UnitView` draw positions), `TrapDef`/`TrapState` (module-ready `pierce`), `ItemDef`, `EggDef`/`EggState` (M5 eggs), `SoulUnlockDef` (§11 option row), `RunScoring` (pure Souls award + rooms-opened helpers shared with the harness), `EconomyRules` (pure 50%-rounded-down sell refund shared by monsters, traps, and corridors). |
 | `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection + corridor sale path guards), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair + Soul gating), `Pathfinder` (archetype-strategy A* with priority weights, optional blocked edge, seeded random walk), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection + Skullsplitter double burst), `RaidSim` (30 Hz combat + melee/ranged range checks + lock encounter/pick/key run + ULT-only step for minigame holds + one `damage_calc` hook), `CombatModules` (per-run flags, base-field restore, opt-in raid-instance overrides via one `damage_calc` hook), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1–L5 scripted + seeded L6–20 draws + elites), `SoulVault` (session-wide unlocks). |
-| `scripts/ui/` | `display_mode.gd` (pure fullscreen shortcut + window-mode helpers), `hud.gd` (contained HUD: panels, four-stock-tab sidebar with a closed UNLOCKS drawer (no Souls tab; EGGS tab beside UNLOCKS on the second row), a gold tab-switch wipe, 2px card hover lift/glow, a looping selected-card sheen, press-squash on Buy Monster/Buy Egg/START NEXT WAVE, a gold-bordered hatched reserve list with a 0.5 s delayed bounce pop on new cards, a 0.5 s delayed drop-in HATCHED MONSTERS! header, an incubation-line pulse on hatch, a run-end Souls count-up, and a seed-copy flash with a COPIED card, a debug profile totals card in the UNLOCKS drawer, direct-stock Buy Monster rows with a stat/description footer, EGGS-tab description + Buy Egg cards with hover-expanded egg warning, stock cards with Souls locks, incubating count + reserve, lock card with hover detail, Soul cards + seed card, centre-screen one-shot tutorial banner with ULT-time pause, an always-visible 1x/2.5x fast-forward button under the phase chip, START NEXT WAVE action, RESULTS click prompt, status), `dungeon_controller.gd` (clicks/raid stepping with tutorial/ULT sim holds/ultimate/results click-to-fade back to BUILD/egg deploy/lock purchase/Soul purchase/debug profile LOAD-CLEAR/seed copy/egg-room help/one-shot tutorial triggers, plus BUILD VFX triggers: placement stamp, invalid-placement shake, room-unlock wipe, reserve-deploy arc, plus RAID VFX triggers: archetype attack arcs, entrance portals, loot afterimages, regen/heal popups, death puffs/coins, destroyed-egg NO HATCH flash, RESULTS full-HP restore sweeps), `camera_rig.gd` (build framing + raid zoom/follow that pulls back to a just-fits full-board frame when two heroes are ~400px apart + tiny event-driven offset shake), `build_overlay.gd` (room overlays with a breathing warm/cool hover rim + red invalid-placement wobble, room name/status labels hidden during RAID, locked gate with a breathing red pulse + padlock with a periodic glint, Key Room border + bobbing key glyph with pulsing gold halo that hides once a hero grabs the key for that raid, BUILD egg/key/lock hover tooltips, and view-only Hoard/Key corridor-guard routes behind a default-off toggle), `monster_art.gd` (one declarative registry for swapping geometric monster and hero tokens to animated atlas sprites, with a shared per-axis cap of 64px or double a larger baseline; the red flying dragon for Dragon Whelp plus the `art/` idle loops for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, and Goblin), `unit_view.gd` (monster/egg tokens + trap glyphs + HP + egg glyphs/pips + BUILD-only hover/click SELL button for monsters, traps, and built corridors, a looping forge gleam on the live SELL button, matching forged PLACE HERE popups for armed Buy Monster/Buy Egg hovers plus an EQUIP hint beside an armed item's hovered monster, a landing squash on placed tokens, view-only animated sprite frames from MonsterArt, EggFx-driven shell shimmer/cracks/about-to-hatch ring, and read-only roaming-monster streaks/landing flutter for Bats and Ghosts), `corridor_sprite.gd` / `corridor_sprite_layer.gd` (reusable square-tile sprite spawned for every graph corridor — free starting L included, with no baked tilemap art — with a stacked-room top lintel and a fading gold purchase streak on bought links only; sales/new runs clear stale sprites), `raid_view.gd` (heroes, optional animated hero sprites from `monster_art.gd`, hero routes hidden by default behind a view-only toggle, living route glow with baited-segment shimmer when shown, ULT circle ring/band marks/2-3 cue + parked preview hold + meter with the circle's opaque shadowed font style + circle/bar verdicts, RaidFx target reticle, boss nameplate/aura, and elite gold rim + ember), `egg_fx.gd` / `raid_fx.gd` (pure presentation envelopes + style registries), `fx_math.gd` / `hit_fx.gd` (shared pulse/fade/ring/loop/particle envelopes and one hit-feedback shape so views and FX modules do not drift), `vfx_layer.gd` (runtime-created floating damage/coin labels, ULT verdicts, egg hatch/shatter + NO HATCH flash, archetype attack arcs, spawn portals, loot afterimages, regen pulses, full-HP restore sweeps, death puffs/coins, and trap activation bursts above the views, below the HUD, plus BUILD placement dust, room-unlock wipe, and reserve-deploy arc). |
+| `scripts/ui/` | `display_mode.gd` (pure fullscreen shortcut + window-mode helpers), `hud.gd` (contained HUD: panels, four-stock-tab sidebar with a closed UNLOCKS drawer (no Souls tab; EGGS tab beside UNLOCKS on the second row), a gold tab-switch wipe, 2px card hover lift/glow, a looping selected-card sheen, press-squash on Buy Monster/Buy Egg/START NEXT WAVE, a gold-bordered hatched reserve list with a 0.5 s delayed bounce pop on new cards, a 0.5 s delayed drop-in HATCHED MONSTERS! header, an incubation-line pulse on hatch, a run-end Souls count-up, and a seed-copy flash with a COPIED card, a debug profile totals card in the UNLOCKS drawer, direct-stock Buy Monster rows with a stat/description footer, EGGS-tab description + Buy Egg cards with hover-expanded egg warning, stock cards with Souls locks, incubating count + reserve, lock card with hover detail, Soul cards + seed card, centre-screen one-shot tutorial banner with ULT-time pause, an always-visible 1x/2.5x fast-forward button under the phase chip, START NEXT WAVE action, RESULTS click prompt, status), `dungeon_controller.gd` (clicks/raid stepping with tutorial/ULT sim holds/ultimate/results click-to-fade back to BUILD/egg deploy/lock purchase/Soul purchase/debug profile LOAD-CLEAR/seed copy/egg-room help/one-shot tutorial triggers, plus BUILD VFX triggers: placement stamp, invalid-placement shake, room-unlock wipe, reserve-deploy arc, plus RAID VFX triggers: archetype attack arcs, entrance portals, loot afterimages, regen/heal popups, death puffs/coins, destroyed-egg NO HATCH flash, RESULTS full-HP restore sweeps), `camera_rig.gd` (build framing + raid zoom/follow that pulls back to a just-fits full-board frame when two heroes are ~400px apart + tiny event-driven offset shake), `build_overlay.gd` (room overlays with a breathing warm/cool hover rim + red invalid-placement wobble, room name/status labels hidden during RAID, locked gate with a breathing red pulse + padlock with a periodic glint, Key Room border + bobbing key glyph with pulsing gold halo that hides once a hero grabs the key for that raid, BUILD egg/key/lock hover tooltips, and view-only Hoard/Key corridor-guard routes behind a default-off toggle), `monster_art.gd` (one declarative registry for swapping geometric monster tokens to animated atlas sprites, with a per-axis cap of 64px or double a larger baseline; the red flying dragon for Dragon Whelp plus the `art/` idle loops for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin Chief, and Goblin; optional `walk`/`attack`/`death` clips inherit a row's frame size/columns/draw size and only override the cells they change, with Golem and Imp registering all three sheets), `hero_art.gd` (the parallel hero registry: same row shape, clip schema, and per-axis cap, keyed by hero def id; the peasant, wizard, and cleric ship front-facing idle strips plus `walk`/`attack`/`death` clips, and unwired heroes keep their geometric tokens), `unit_view.gd` (monster/egg tokens + trap glyphs + HP + egg glyphs/pips + BUILD-only hover/click SELL button for monsters, traps, and built corridors, a looping forge gleam on the live SELL button, matching forged PLACE HERE popups for armed Buy Monster/Buy Egg hovers plus an EQUIP hint beside an armed item's hovered monster, a landing squash on placed tokens, view-only animated sprite frames from MonsterArt that swap idle→walk while a raid body moves, one-shot attack from `unit_attacked`, and hold a death clip on a downed body, EggFx-driven shell shimmer/cracks/about-to-hatch ring, and read-only roaming-monster streaks/landing flutter for Bats and Ghosts), `corridor_sprite.gd` / `corridor_sprite_layer.gd` (reusable square-tile sprite spawned for every graph corridor — free starting L included, with no baked tilemap art — with a stacked-room top lintel and a fading gold purchase streak on bought links only; sales/new runs clear stale sprites), `raid_view.gd` (heroes, optional animated hero sprites from `hero_art.gd` with the same idle/walk/attack/death clip selection (walk from hero movement, attack from `hero_attacked`, death when downed), hero routes hidden by default behind a view-only toggle, living route glow with baited-segment shimmer when shown, ULT circle ring/band marks/2-3 cue + parked preview hold + meter with the circle's opaque shadowed font style + circle/bar verdicts, RaidFx target reticle, boss nameplate/aura, and elite gold rim + ember), `egg_fx.gd` / `raid_fx.gd` (pure presentation envelopes + style registries), `fx_math.gd` / `hit_fx.gd` (shared pulse/fade/ring/loop/particle envelopes and one hit-feedback shape so views and FX modules do not drift), `vfx_layer.gd` (runtime-created floating damage/coin labels, ULT verdicts, egg hatch/shatter + NO HATCH flash, archetype attack arcs, spawn portals, loot afterimages, regen pulses, full-HP restore sweeps, death puffs/coins, and trap activation bursts above the views, below the HUD, plus BUILD placement dust, room-unlock wipe, and reserve-deploy arc). |
 | `scripts/tools/` | `balance_harness.gd` (headless CLI: N seeds × fixed `balanced`/`monsters`/`traps`/`half`/`items`/`expensive_items`/`bait_and_key` policies, optional `--ult=good` estimate → per-level win/breach/theft/gold/ULT rows, JSON report, invariant failures), `validate_data.gd` (standalone JSON-table check: exit 0 when all tables + combat modules validate, non-zero with the error list otherwise). |
 | `tests/` | Headless checks, one file per milestone/system. The per-test coverage table lives in `CODE_PLAN.md` §11; agents default to the relevant filters below, and no-arg `.\run_tests.ps1` still runs everything. Shared helpers are in `tests/support/`. |
 | `dungeon_tiles.png` | 16×16 tileset used by `dungeon.tscn` (23×24 tiles). |
@@ -152,7 +208,7 @@ Common quick map:
 | Eggs and reserve | `m5`, `egg_ux`, `egg_raid_fx`, `reserve_pop`, `hatched_header`, `egg_status_pulse` |
 | Souls, seed, run end, save/resume | `souls`, `souls_save`, `run_save`, `souls_roll`, `restart_button`, `seed_copy_flash`, `m7`, `m7_scene`, `endless`, `debug_jump_scene` |
 | Refactor contracts / regression goldens | `refactor_goldens`, `signal_contract`, `hud_contract`, `build_contract`, `vfx_cleanup` |
-| Monster/hero sprite art | `monster_art`, `m2_scene`, `egg_raid_fx`, `vfx_scene`, `ultimate_fx`, `placement_stamp`, `sell`, `item_equip` |
+| Monster/hero sprite art | `monster_art`, `hero_art`, `art_clips`, `m2_scene`, `egg_raid_fx`, `vfx_scene`, `ultimate_fx`, `placement_stamp`, `sell`, `item_equip` |
 | Fonts and general presentation | `font_crispness`, `vfx_scene` |
 | Combat modules, armor/pierce, hero archetypes | `m9`, `m7`, `hero_strategy` |
 | Ranged/melee attacks, ranged VFX | `ranged_melee`, `signal_contract`, `m2_scene` |
@@ -491,12 +547,13 @@ living artifact and follow these rules:
   particle math identical across the pure FX modules: circle band boundaries live only
   in `RhythmUltimate`, and the view ends green at the 100% late boundary with only
   a view-only 5px maroon cap past it.
-  `RaidSim` also emits VFX-only `hero_attacked`, `hero_healed`, and
-  `monster_regenerated` facts (re-emitted by `GameState`) for
+  `RaidSim` also emits VFX-only `hero_attacked`, `unit_attacked`, `hero_healed`,
+  and `monster_regenerated` facts (re-emitted by `GameState`) for
   `RaidFx.ATTACK_STYLES` rows with boss override fields and green
-  cleric-heal/regen `+N` pulses; `wave_spawned` (emitted by `GameState`)
-  feeds entrance portals, and `theft_taken` leaves a loot afterimage before the
-  instant teleport-out. `hero_downed` / `unit_downed` spawn death puffs (hero
+  cleric-heal/regen `+N` pulses; `hero_attacked`/`unit_attacked` also start the
+  attacker's one-shot attack clip in `RaidView`/`UnitView`. `wave_spawned`
+  (emitted by `GameState`) feeds entrance portals, and `theft_taken` leaves a
+  loot afterimage before the instant teleport-out. `hero_downed` / `unit_downed` spawn death puffs (hero
   deaths add decorative coins), and `egg_destroyed` adds a red `NO HATCH` flash.
   `RaidView` brackets the hero's current target, breathes a living route glow with
   gold baited-segment shimmer, slams boss nameplates/aura, and draws the L16–19
@@ -816,9 +873,17 @@ Keep helpers in `tests/support/` so the runner does not discover them as tests.
 2. **Art direction is settled for now.** The board still uses the 16×16
    top-down sheets; `monster_art.gd` wires the bundled red flying-dragon sprites
    for Dragon Whelp/Blue Dragon plus the `art/` idle loops for Slime, Bat,
-   Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, and Goblin. The rest
-   of the isometric packs stay bundled but unwired. Confirm only if the user
-   wants to switch art direction.
+   Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin
+   Chief, and Goblin, with Golem (`golem-walk`/`golem-atk`/`golem-die`) and Imp
+   (walk/attack/death) also supplying walk/attack/death clips. `hero_art.gd`
+   wires front-facing idle/walk/attack/death clips for the LPC peasant
+   (`art/character-spritesheet-peasant.png`), the LPC wizard
+   (`art/character-spritesheet-wizard.png`), and the baldric cleric
+   (`art/baldric*.png`). The rest of the isometric packs stay bundled but
+   unwired. **Flagged:** the chosen sheet rows are front/down by LPC
+   convention but cannot be visually confirmed headlessly; the wizard/baldric
+   sheet provenance is recorded in `CREDITS.md`. Confirm only if the user wants
+   to switch art direction.
 3. **"Keeper" character is not wired.** There is no player character in the
    design or code; `CREDITS.md` no longer claims a keeper sprite. Confirm only if
    the user reopens that scope.

@@ -116,6 +116,13 @@ var _bat_time: float = 0.0
 ## View-only animated-sprite clock. Only advances while a registered sprite is
 ## on the board; the sim never reads it.
 var _monster_art_time: float = 0.0
+## Per-monster clip tracking. Attack/death only store a view-clock start; the
+## movement flags compare consecutive read-only `position_px` samples so a
+## stepping guard can show its walk clip without any sim state.
+var _monster_attack_start: Dictionary = {}
+var _monster_death_start: Dictionary = {}
+var _monster_last_pos: Dictionary = {}
+var _monster_moving: Dictionary = {}
 
 
 func _ready() -> void:
@@ -125,9 +132,13 @@ func _ready() -> void:
 	var bus = get_node_or_null("/root/EventBus")
 	if bus != null:
 		bus.unit_damaged.connect(_on_unit_damaged)
+		bus.unit_attacked.connect(_on_unit_attacked)
+		bus.unit_downed.connect(_on_unit_downed)
+		bus.wave_spawned.connect(_on_wave_spawned)
 
 
 func _process(delta: float) -> void:
+	_update_monster_motion()
 	var active: bool = HitFx.decay_hits(_monster_hits, delta)
 	active = HitFx.decay_hits(_egg_hits, delta) or active
 	active = _decay_stamps(delta) or active
@@ -254,6 +265,50 @@ func _on_unit_damaged(unit_id: int, _room_id: int, _damage: int, _source: String
 	else:
 		_monster_hits[unit_id] = HitFx.new_hit()
 	queue_redraw()
+
+
+## A monster's landed attack starts its one-shot attack clip at the view clock.
+func _on_unit_attacked(unit_id: int, _room_id: int, _def_id: String) -> void:
+	_monster_attack_start[unit_id] = _monster_art_time
+	queue_redraw()
+
+
+## Downed monsters keep their body on the board until BUILD restores them, so
+## the view marks when the death clip should start.
+func _on_unit_downed(unit_id: int, _room_id: int) -> void:
+	_monster_death_start[unit_id] = _monster_art_time
+	queue_redraw()
+
+
+## A fresh raid reuses ids, so every clip/motion sample starts clean.
+func _on_wave_spawned(_count: int) -> void:
+	_monster_attack_start.clear()
+	_monster_death_start.clear()
+	_monster_last_pos.clear()
+	_monster_moving.clear()
+	queue_redraw()
+
+
+## Samples settled monsters' sim positions once per frame so a guard that steps
+## toward a hero (or a roamer in flight) selects its walk clip. Read-only: the
+## sim never sees these dictionaries.
+func _update_monster_motion() -> void:
+	if GameState.phase != GameState.Phase.RAID or GameState.graph == null:
+		return
+	for room_id in GameState.graph.room_ids():
+		var room: RoomState = GameState.graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if monster == null or not MonsterArt.has_clip(monster.def_id, "walk"):
+				continue
+			var last: Variant = _monster_last_pos.get(monster.instance_id, null)
+			var moving: bool = (
+				monster.is_alive() and last is Vector2
+				and monster.position_px.distance_to(last as Vector2) > 0.25
+			)
+			_monster_moving[monster.instance_id] = moving
+			_monster_last_pos[monster.instance_id] = monster.position_px
 
 
 func _find_egg(egg_id: int) -> EggState:
@@ -1030,6 +1085,9 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 	var flash: float = HitFx.flash_alpha(hit)
 	var squash: float = placement_squash(float(_placement_stamps.get(monster.instance_id, 0.0)))
 	var sprite_texture: Texture2D = MonsterArt.texture_for(monster.def_id)
+	var clip: String = _monster_clip(monster)
+	if MonsterArt.has_clip(monster.def_id, clip):
+		sprite_texture = MonsterArt.clip_texture_for(monster.def_id, clip)
 	var is_selected: bool = (
 		GameState.phase == GameState.Phase.BUILD
 		and monster.instance_id == selected_monster_id
@@ -1040,7 +1098,7 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 		_draw_selection_ring(position, scale)
 	if monster.roams_between_rooms and monster.is_alive():
 		_draw_bat_cues(position, monster)
-	_draw_token(position, monster, scale, flash, squash, sprite_texture)
+	_draw_token(position, monster, scale, flash, squash, sprite_texture, clip)
 	if is_selected and sprite_texture != null:
 		_draw_selection_ring(position, scale)
 	if not monster.item_id.is_empty():
@@ -1049,8 +1107,46 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 		# Atlas sprites are taller than the geometric token, so lift the bar above
 		# the drawn frame instead of painting it over the monster's head.
 		_draw_hp_bar(position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale))
-	if not monster.is_alive():
+	if not monster.is_alive() and not MonsterArt.has_clip(monster.def_id, "death"):
 		_draw_downed_mark(position, scale)
+
+
+## The state clip UnitView draws for this token. Death beats attack beats walk;
+## every absent clip falls back to idle, so a row only needs the states it has.
+func _monster_clip(monster: MonsterState) -> String:
+	if not monster.is_alive() and MonsterArt.has_clip(monster.def_id, "death"):
+		return "death"
+	if MonsterArt.has_clip(monster.def_id, "attack"):
+		var attack_start: Variant = _monster_attack_start.get(monster.instance_id, null)
+		if attack_start is float or attack_start is int:
+			if (
+				_monster_art_time - float(attack_start)
+				< MonsterArt.clip_duration_s(monster.def_id, "attack")
+			):
+				return "attack"
+	if (
+		GameState.phase == GameState.Phase.RAID
+		and bool(_monster_moving.get(monster.instance_id, false))
+		and MonsterArt.has_clip(monster.def_id, "walk")
+	):
+		return "walk"
+	return "idle"
+
+
+## One-shot clips play from their recorded event; looping clips use the global
+## view clock so their phase stays stable across clip switches.
+func _monster_clip_time(monster: MonsterState, clip: String) -> float:
+	if clip == "attack":
+		var start: Variant = _monster_attack_start.get(
+			monster.instance_id, _monster_art_time
+		)
+		return maxf(0.0, _monster_art_time - float(start))
+	if clip == "death":
+		var start: Variant = _monster_death_start.get(
+			monster.instance_id, _monster_art_time
+		)
+		return maxf(0.0, _monster_art_time - float(start))
+	return _monster_art_time
 
 
 ## HP-bar anchor radius for a monster: the geometric token radius, or half the
@@ -1135,10 +1231,10 @@ func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 
 func _draw_token(
 	position: Vector2, monster: MonsterState, scale: float = 1.0, flash: float = 0.0,
-	squash_y: float = 1.0, sprite_texture: Texture2D = null
+	squash_y: float = 1.0, sprite_texture: Texture2D = null, clip: String = "idle"
 ) -> void:
 	if sprite_texture != null:
-		_draw_sprite_token(position, monster, sprite_texture, scale, flash, squash_y)
+		_draw_sprite_token(position, monster, sprite_texture, scale, flash, squash_y, clip)
 		return
 	var color: Color = DOWNED_COLOR if not monster.is_alive() else _monster_color(monster.def_id)
 	color = color.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
@@ -1153,21 +1249,24 @@ func _draw_token(
 		draw_colored_polygon(_ellipse_points(position, r, r * squash_y, 16), color)
 
 
-## Draws one registered atlas frame on the existing defender anchor. The frame,
-## size, and offset all come from MonsterArt; hit flash, downed tint, and the
-## placement squash reuse the same envelopes as the geometric token.
+## Draws one registered atlas frame on the existing defender anchor. The clip
+## chooses the sheet, frame, and local age; size and offset stay the idle row's
+## token footprint so labels and HP bars never jump between states.
 func _draw_sprite_token(
 	position: Vector2,
 	monster: MonsterState,
 	texture: Texture2D,
 	scale: float,
 	flash: float,
-	squash_y: float
+	squash_y: float,
+	clip: String = "idle"
 ) -> void:
-	var frame: int = MonsterArt.frame_index(
-		monster.def_id, _monster_art_time, monster.instance_id
-	)
-	var region: Rect2 = MonsterArt.region_for(monster.def_id, frame)
+	var time: float = _monster_clip_time(monster, clip)
+	var phase: int = 0
+	if MonsterArt.clip_loops(monster.def_id, clip):
+		phase = monster.instance_id
+	var frame: int = MonsterArt.clip_frame_index(monster.def_id, clip, time, phase)
+	var region: Rect2 = MonsterArt.clip_region_for(monster.def_id, clip, frame)
 	if region.size.x <= 0.0 or region.size.y <= 0.0:
 		return
 	var size: Vector2 = MonsterArt.draw_size_for(monster.def_id) * scale
@@ -1176,7 +1275,9 @@ func _draw_sprite_token(
 	size.y *= squash_y
 	var center: Vector2 = position + MonsterArt.draw_offset_for(monster.def_id)
 	var rect := Rect2(center - size * 0.5, size)
-	var tint: Color = DOWNED_COLOR if not monster.is_alive() else Color.WHITE
+	var tint: Color = Color.WHITE
+	if not monster.is_alive() and clip != "death":
+		tint = DOWNED_COLOR
 	tint = tint.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	draw_texture_rect_region(texture, rect, region, tint)
 

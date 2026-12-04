@@ -25,8 +25,9 @@ const REQUIRED_ART: Array[String] = [
 func _run() -> void:
 	_test_registry()
 	_test_frames_loop()
+	_test_clips()
 	_test_seer_rename()
-	_finish("MonsterArt checks passed (wired textures, in-bounds idle strips, Seer rename/ranged).")
+	_finish("MonsterArt checks passed (wired textures, in-bounds idle strips, state clips, Seer rename/ranged).")
 
 
 func _test_registry() -> void:
@@ -94,6 +95,71 @@ func _test_frames_loop() -> void:
 			desync == wrapi(3, 0, count),
 			"%s instance phase offsets desync same-type tokens" % def_id
 		)
+
+
+func _test_clips() -> void:
+	for def_id in MonsterArt.art_ids():
+		var row: Dictionary = MonsterArt.SPRITES.get(def_id, {})
+		var clips: Variant = row.get("clips", {})
+		if not (clips is Dictionary):
+			continue
+		for clip in (clips as Dictionary).keys():
+			var clip_name: String = str(clip)
+			_check(MonsterArt.has_clip(def_id, clip_name), "%s exposes its %s clip" % [def_id, clip_name])
+			if not MonsterArt.has_clip(def_id, clip_name):
+				continue
+			var path: String = MonsterArt.clip_texture_path_for(def_id, clip_name)
+			_check(ResourceLoader.exists(path), "%s %s texture exists at %s" % [def_id, clip_name, path])
+			var texture: Texture2D = MonsterArt.clip_texture_for(def_id, clip_name)
+			_check(texture != null, "%s %s loads its texture" % [def_id, clip_name])
+			if texture == null:
+				continue
+			var count: int = MonsterArt.clip_frame_count_for(def_id, clip_name)
+			_check(count >= 1, "%s %s has at least one frame" % [def_id, clip_name])
+			_check(MonsterArt.clip_fps_for(def_id, clip_name) > 0.0, "%s %s runs a positive fps" % [def_id, clip_name])
+			_check(
+				MonsterArt.clip_loops(def_id, clip_name) == (clip_name == "walk"),
+				"%s %s loops only when it is the walk clip" % [def_id, clip_name]
+			)
+			for frame in count:
+				var region: Rect2 = MonsterArt.clip_region_for(def_id, clip_name, frame)
+				_check(
+					region.position.x >= 0.0 and region.position.y >= 0.0
+						and region.end.x <= float(texture.get_width())
+						and region.end.y <= float(texture.get_height()),
+					"%s %s frame %d stays inside its sheet" % [def_id, clip_name, frame]
+				)
+				_check(
+					_cell_has_pixels(texture, region),
+					"%s %s frame %d actually contains a body" % [def_id, clip_name, frame]
+				)
+			if MonsterArt.clip_loops(def_id, clip_name):
+				_check(
+					MonsterArt.clip_frame_index(def_id, clip_name, 0.0) == 0,
+					"%s %s starts on its first frame" % [def_id, clip_name]
+				)
+			else:
+				var end_time: float = MonsterArt.clip_duration_s(def_id, clip_name) * 2.0
+				_check(
+					MonsterArt.clip_frame_index(def_id, clip_name, end_time) == count - 1,
+					"%s %s holds its last frame" % [def_id, clip_name]
+				)
+
+
+## A correctly sliced cell carries visible pixels; an empty cell means the
+## row/column index drifted off the sheet's animation block.
+func _cell_has_pixels(texture: Texture2D, region: Rect2) -> bool:
+	var image: Image = texture.get_image()
+	if image == null:
+		return false
+	var cell: Image = image.get_region(Rect2i(region))
+	if cell == null:
+		return false
+	for y in cell.get_height():
+		for x in cell.get_width():
+			if cell.get_pixel(x, y).a > 0.05:
+				return true
+	return false
 
 
 func _test_seer_rename() -> void:

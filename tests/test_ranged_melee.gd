@@ -23,6 +23,7 @@ const FAR_OFFSET: Vector2 = Vector2(120.0, 0.0)
 class Capture:
 	var shots: Array[Dictionary] = []
 	var hero_attacks: Array[Dictionary] = []
+	var unit_attacks: Array[Dictionary] = []
 	var unit_damage: Array[Dictionary] = []
 
 	func shot(
@@ -46,6 +47,11 @@ class Capture:
 		hero_attacks.append({
 			"hero_id": hero_id, "room_id": room_id,
 			"def_id": def_id, "is_boss": is_boss,
+		})
+
+	func unit_attack(unit_id: int, room_id: int, def_id: String) -> void:
+		unit_attacks.append({
+			"unit_id": unit_id, "room_id": room_id, "def_id": def_id,
 		})
 
 	func damaged(unit_id: int, room_id: int, damage: int, source: String) -> void:
@@ -364,6 +370,12 @@ func _test_ranged_monster_fires_without_closing() -> void:
 		capture.shots.size() == 1,
 		"the ranged monster emits one shot fact"
 	)
+	_check(
+		capture.unit_attacks.size() == 1
+			and int(capture.unit_attacks[0]["unit_id"]) == monster.instance_id
+			and str(capture.unit_attacks[0]["def_id"]) == ARCHER,
+		"the ranged monster emits its attack-clip fact"
+	)
 	if not capture.shots.is_empty():
 		var shot: Dictionary = capture.shots[0]
 		_check(
@@ -454,6 +466,7 @@ func _fixture(monster_id: String, hero_id: String) -> Dictionary:
 	var capture := Capture.new()
 	sim.ranged_attacked.connect(capture.shot)
 	sim.hero_attacked.connect(capture.attack)
+	sim.unit_attacked.connect(capture.unit_attack)
 	sim.unit_damaged.connect(capture.damaged)
 	var room: RoomState = graph.get_room(1)
 	var monster: MonsterState = room.monsters[0]

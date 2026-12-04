@@ -27,6 +27,9 @@ signal hero_healed(hero_id: int, room_id: int, amount: int)
 ## Presentation-only facts: emitted for landed hero attacks and each monster's
 ## passive regen tick; neither is read by the sim or affects its rules.
 signal hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool)
+## VFX-only: a monster landed an attack (melee or ranged). UnitView uses it to
+## start the attack clip; the sim never reads the effect.
+signal unit_attacked(unit_id: int, room_id: int, def_id: String)
 ## VFX-only: a ranged attacker fired at a target. The controller resolves both
 ## anchors from the live views and draws a projectile; no sim rule reads it.
 signal ranged_attacked(
@@ -949,6 +952,7 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 	if not heal_targets.is_empty():
 		_apply_shaman_heal(room, monster, heal_targets)
 		return
+	unit_attacked.emit(monster.instance_id, room.id, monster.def_id)
 	if monster.ranged:
 		ranged_attacked.emit(
 			"monster", monster.instance_id, room.id, "hero", target.id,

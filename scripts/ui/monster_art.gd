@@ -1,24 +1,31 @@
 class_name MonsterArt
 extends RefCounted
 
-## Presentation-only sprite registry for UnitView monsters and RaidView heroes.
+## Presentation-only sprite registry for UnitView monsters.
 ##
 ## Every token starts as geometry. To switch one to an animated atlas sprite, add
-## ONE row to [member SPRITES] (monsters) or [member HERO_SPRITES] (heroes) — no
-## model, data, sim, hit-test, or controller changes. `frames` holds absolute
-## atlas cell indices in play order, so a 3-column sheet's second row is
-## `[3, 4, 5]` and its third is `[6, 7, 8]`. `draw_size` / `offset` are view-space
-## pixels around the unchanged token anchor. Each axis is capped at the larger
-## of **64px** and **2× the geometric token baseline**, so a larger baseline is
-## never shrunk. Views advance only their own clocks; the sim reads none of this.
+## ONE row to [member SPRITES] — no model, data, sim, hit-test, or controller
+## changes. `frames` holds absolute atlas cell indices in play order, so a
+## 3-column sheet's second row is `[3, 4, 5]` and its third is `[6, 7, 8]`.
+## `draw_size` / `offset` are view-space pixels around the unchanged token
+## anchor. Each axis is capped at the larger of **64px** and **2× the geometric
+## token baseline**, so a larger baseline is never shrunk. UnitView advances only
+## its own clock; the sim reads none of this. Heroes use the parallel [HeroArt]
+## registry.
 
 ## Per-axis sprite allowance. Monster geometry is 12px across (UnitView's
-## TOKEN_RADIUS × 2), hero geometry is 10px across (RaidView's HERO_RADIUS × 2),
-## so both currently resolve to the 64px ceiling. The `2× baseline` half keeps
-## the rule honest if those geometric tokens ever grow past 32px.
+## TOKEN_RADIUS × 2), so it currently resolves to the 64px ceiling. The `2×
+## baseline` half keeps the rule honest if that geometric token ever grows past
+## 32px.
 const MAX_DRAW_SIZE_PX: float = 64.0
 const MONSTER_BASELINE_PX: float = 12.0
-const HERO_BASELINE_PX: float = 10.0
+
+## Optional per-state clips. A row's top-level `frames`/`fps`/`texture` stay the
+## idle clip; a `clips` entry only overrides the cells it needs, so sheets that
+## share an atlas reuse the row's `frame_size`/`columns`/`draw_size`/`offset`.
+## `walk` loops, `attack`/`death` hold their last frame, and UnitView swaps
+## between them from read-only raid state.
+const CLIP_IDS: Array[String] = ["idle", "walk", "attack", "death"]
 
 const SPRITES: Dictionary = {
 	"dragon_whelp": {
@@ -132,7 +139,7 @@ const SPRITES: Dictionary = {
 		# A single static frame; its roaming streak/flutter stays view-only.
 		"frames": [1,0,3,4,4,3,0,1],
 		"fps": 4.0,
-		"draw_size": Vector2(32.0, 48.0),
+		"draw_size": Vector2(24.0, 32.0),
 		"offset": Vector2(0.0, 0.0),
 	},	
 	"goblin": {
@@ -164,6 +171,31 @@ const SPRITES: Dictionary = {
 		"fps": 7.0,
 		"draw_size": Vector2(48.0, 48.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			"walk": {
+				"texture": "res://art/golem-walk.png",
+				"columns": 7,
+				# Row 0, cells 0-6: front-facing stride.
+				"frames": [0, 1, 2, 3, 4, 5, 6],
+				"fps": 7.0,
+			},
+			"attack": {
+				"texture": "res://art/golem-atk.png",
+				"columns": 7,
+				# Row 0, cells 0-6: front-facing punch, held on the last frame.
+				"frames": [0, 1, 2, 3, 4, 5, 6],
+				"fps": 9.0,
+				"loop": false,
+			},
+			"death": {
+				"texture": "res://art/golem-die.png",
+				"columns": 7,
+				# Row 0, cells 0-6: front-facing collapse, held on the last frame.
+				"frames": [0, 1, 2, 3, 4, 5, 6],
+				"fps": 8.0,
+				"loop": false,
+			},
+		},
 	},
 	"imp": {
 		"texture": "res://art/red-imp/walk - vanilla.png",
@@ -174,14 +206,33 @@ const SPRITES: Dictionary = {
 		"fps": 8.0,
 		"draw_size": Vector2(48.0, 48.0),
 		"offset": Vector2(0.0, -2.0),
+		"clips": {
+			"walk": {
+				"texture": "res://art/red-imp/walk - vanilla.png",
+				"columns": 4,
+				# Row 0, cells 0-3: front-facing stride.
+				"frames": [0, 1, 2, 3],
+				"fps": 8.0,
+			},
+			"attack": {
+				"texture": "res://art/red-imp/attack - vanilla.png",
+				"columns": 4,
+				# Row 0, cells 0-3: front-facing swipe, held on the last frame.
+				"frames": [0, 1, 2, 3],
+				"fps": 10.0,
+				"loop": false,
+			},
+			"death": {
+				"texture": "res://art/red-imp/imp death.png",
+				"columns": 7,
+				# Single row, cells 0-6: front-facing collapse, held at the end.
+				"frames": [0, 1, 2, 3, 4, 5, 6],
+				"fps": 10.0,
+				"loop": false,
+			},
+		},
 	},
 }
-
-## Empty by default: heroes keep their geometric tokens until a row is added.
-## The row shape is identical to [member SPRITES], keyed by HeroState.def_id
-## (`h1` peasant, `h2` fighter, `h3` wizard, `h4` cleric, `h5` dwarf,
-## `h6` Turtle Knight).
-const HERO_SPRITES: Dictionary = {}
 
 static var _textures: Dictionary = {}
 
@@ -199,28 +250,28 @@ static func capped_draw_size(size: Vector2, baseline_px: float) -> Vector2:
 	return Vector2(clampf(size.x, 0.0, cap), clampf(size.y, 0.0, cap))
 
 
-## Pure row helper so both registries share the same cap (and tests can check
-## hero-sized rows even while HERO_SPRITES is empty).
+## Pure row helper so the draw-size cap can be checked without a live registry
+## row.
 static func draw_size_from_row(row: Dictionary, baseline_px: float) -> Vector2:
 	return capped_draw_size(_vector(row.get("draw_size", null)), baseline_px)
 
 
 static func has_art(def_id: String) -> bool:
-	return not _row("monster", def_id).is_empty()
+	return not _row(def_id).is_empty()
 
 
 static func art_ids() -> Array[String]:
-	return _art_ids("monster")
+	return _art_ids()
 
 
 static func texture_path_for(def_id: String) -> String:
-	return _texture_path_for("monster", def_id)
+	return _texture_path_for(def_id)
 
 
 ## Loaded once and shared by every token of the same monster. A missing asset
 ## returns null so UnitView keeps its geometric fallback instead of crashing.
 static func texture_for(def_id: String) -> Texture2D:
-	return _texture_for("monster", def_id)
+	return _texture_for(def_id)
 
 
 static func clear_cache() -> void:
@@ -228,99 +279,113 @@ static func clear_cache() -> void:
 
 
 static func frame_count_for(def_id: String) -> int:
-	return _frame_count(_row("monster", def_id))
+	return _frame_count(_row(def_id))
 
 
 static func fps_for(def_id: String) -> float:
-	return _fps(_row("monster", def_id))
+	return _fps(_row(def_id))
+
+
+## True when the row declares that state clip. `idle` always exists for a wired
+## row; the other clips are opt-in, so views fall back to idle when absent.
+static func has_clip(def_id: String, clip: String) -> bool:
+	if clip.is_empty() or clip == "idle":
+		return has_art(def_id)
+	if not has_art(def_id):
+		return false
+	return not _clip_def(def_id, clip).is_empty()
+
+
+static func clip_texture_path_for(def_id: String, clip: String) -> String:
+	return str(_clip_row_or_idle(def_id, clip).get("texture", ""))
+
+
+## Loads the clip's sheet (falling back to the idle texture when the clip is not
+## registered) so a shared LPC atlas is only cached once.
+static func clip_texture_for(def_id: String, clip: String) -> Texture2D:
+	if not has_clip(def_id, clip):
+		return texture_for(def_id)
+	return _texture_at(clip_texture_path_for(def_id, clip))
+
+
+static func clip_frame_count_for(def_id: String, clip: String) -> int:
+	return _frame_count(_clip_row_or_idle(def_id, clip))
+
+
+static func clip_fps_for(def_id: String, clip: String) -> float:
+	return _fps(_clip_row_or_idle(def_id, clip))
+
+
+## `walk` and `idle` loop; one-shot clips hold their final frame unless a row
+## explicitly sets `loop`. UnitView uses this to clamp attack/death playback.
+static func clip_loops(def_id: String, clip: String) -> bool:
+	var row: Dictionary = _clip_row(def_id, clip)
+	var default_loop: bool = clip.is_empty() or clip == "idle" or clip == "walk"
+	return bool(row.get("loop", default_loop))
+
+
+static func clip_duration_s(def_id: String, clip: String) -> float:
+	return float(clip_frame_count_for(def_id, clip)) / clip_fps_for(def_id, clip)
+
+
+## `time` is the clip's own age. Looping clips wrap (with an optional per-token
+## phase offset); one-shots clamp to their last frame.
+static func clip_frame_index(
+	def_id: String, clip: String, time: float, phase_offset: int = 0
+) -> int:
+	var row: Dictionary = _clip_row_or_idle(def_id, clip)
+	var count: int = _frame_count(row)
+	var step: int = int(floor(maxf(0.0, time) * _fps(row)))
+	if clip_loops(def_id, clip):
+		return wrapi(step + maxi(0, phase_offset), 0, count)
+	return clampi(step, 0, count - 1)
+
+
+static func clip_region_for(def_id: String, clip: String, frame: int) -> Rect2:
+	return _region_for(_clip_row_or_idle(def_id, clip), frame)
 
 
 ## `phase_offset` desyncs multiple tokens of the same monster without giving any
 ## one of them gameplay state; UnitView passes the monster's instance id.
 static func frame_index(def_id: String, time: float, phase_offset: int = 0) -> int:
-	return _frame_index(_row("monster", def_id), time, phase_offset)
+	return _frame_index(_row(def_id), time, phase_offset)
 
 
 static func region_for(def_id: String, frame: int) -> Rect2:
-	return _region_for(_row("monster", def_id), frame)
+	return _region_for(_row(def_id), frame)
 
 
 static func draw_size_for(def_id: String) -> Vector2:
-	return draw_size_from_row(_row("monster", def_id), MONSTER_BASELINE_PX)
+	return draw_size_from_row(_row(def_id), MONSTER_BASELINE_PX)
 
 
 static func draw_offset_for(def_id: String) -> Vector2:
-	return _vector(_row("monster", def_id).get("offset", null))
+	return _vector(_row(def_id).get("offset", null))
 
 
-static func hero_has_art(def_id: String) -> bool:
-	return not _row("hero", def_id).is_empty()
-
-
-static func hero_art_ids() -> Array[String]:
-	return _art_ids("hero")
-
-
-static func hero_texture_path_for(def_id: String) -> String:
-	return _texture_path_for("hero", def_id)
-
-
-static func hero_texture_for(def_id: String) -> Texture2D:
-	return _texture_for("hero", def_id)
-
-
-static func hero_frame_count_for(def_id: String) -> int:
-	return _frame_count(_row("hero", def_id))
-
-
-static func hero_fps_for(def_id: String) -> float:
-	return _fps(_row("hero", def_id))
-
-
-## Hero ids desync same-archetype party members in RaidView, just like instance
-## ids do for monsters.
-static func hero_frame_index(def_id: String, time: float, phase_offset: int = 0) -> int:
-	return _frame_index(_row("hero", def_id), time, phase_offset)
-
-
-static func hero_region_for(def_id: String, frame: int) -> Rect2:
-	return _region_for(_row("hero", def_id), frame)
-
-
-static func hero_draw_size_for(def_id: String) -> Vector2:
-	return draw_size_from_row(_row("hero", def_id), HERO_BASELINE_PX)
-
-
-static func hero_draw_offset_for(def_id: String) -> Vector2:
-	return _vector(_row("hero", def_id).get("offset", null))
-
-
-static func _table(kind: String) -> Dictionary:
-	if kind == "hero":
-		return HERO_SPRITES
-	return SPRITES
-
-
-static func _row(kind: String, def_id: String) -> Dictionary:
-	var value: Variant = _table(kind).get(def_id, null)
+static func _row(def_id: String) -> Dictionary:
+	var value: Variant = SPRITES.get(def_id, null)
 	if value is Dictionary:
 		return value as Dictionary
 	return {}
 
 
-static func _art_ids(kind: String) -> Array[String]:
+static func _art_ids() -> Array[String]:
 	var ids: Array[String] = []
-	for def_id in _table(kind):
+	for def_id in SPRITES:
 		ids.append(str(def_id))
 	return ids
 
 
-static func _texture_path_for(kind: String, def_id: String) -> String:
-	return str(_row(kind, def_id).get("texture", ""))
+static func _texture_path_for(def_id: String) -> String:
+	return str(_row(def_id).get("texture", ""))
 
 
-static func _texture_for(kind: String, def_id: String) -> Texture2D:
-	var path: String = _texture_path_for(kind, def_id)
+static func _texture_for(def_id: String) -> Texture2D:
+	return _texture_at(_texture_path_for(def_id))
+
+
+static func _texture_at(path: String) -> Texture2D:
 	if path.is_empty():
 		return null
 	if _textures.has(path):
@@ -330,6 +395,43 @@ static func _texture_for(kind: String, def_id: String) -> Texture2D:
 	var texture := load(path) as Texture2D
 	_textures[path] = texture
 	return texture
+
+
+## Raw `clips[clip]` entry, or `{}` when the row does not register that state.
+static func _clip_def(def_id: String, clip: String) -> Dictionary:
+	if clip.is_empty() or clip == "idle":
+		return {}
+	var clips: Variant = _row(def_id).get("clips", null)
+	if not (clips is Dictionary):
+		return {}
+	var entry: Variant = (clips as Dictionary).get(clip, null)
+	if entry is Dictionary:
+		return entry as Dictionary
+	return {}
+
+
+## Parent row merged with the clip's overrides. Keeping the parent fields means
+## a clip only declares the cells/fps it changes; `clips` itself is dropped so
+## the merged row is a plain single-clip row.
+static func _clip_row(def_id: String, clip: String) -> Dictionary:
+	var base: Dictionary = _row(def_id)
+	if base.is_empty() or clip.is_empty() or clip == "idle":
+		return base
+	var entry: Dictionary = _clip_def(def_id, clip)
+	if entry.is_empty():
+		return {}
+	var merged: Dictionary = base.duplicate()
+	merged.erase("clips")
+	for key in entry:
+		merged[key] = entry[key]
+	return merged
+
+
+static func _clip_row_or_idle(def_id: String, clip: String) -> Dictionary:
+	var row: Dictionary = _clip_row(def_id, clip)
+	if not row.is_empty():
+		return row
+	return _row(def_id)
 
 
 static func _frame_count(row: Dictionary) -> int:

@@ -40,6 +40,7 @@ func connect_raid(raid: RaidSim) -> void:
 	raid.hero_damaged.connect(_on_hero_damaged)
 	raid.hero_healed.connect(_on_hero_healed)
 	raid.hero_attacked.connect(_on_hero_attacked)
+	raid.unit_attacked.connect(_on_unit_attacked)
 	raid.ranged_attacked.connect(_on_ranged_attacked)
 	raid.monster_regenerated.connect(_on_monster_regenerated)
 	raid.monster_healed.connect(_on_monster_healed)
@@ -128,6 +129,10 @@ func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 
 func _on_hero_attacked(hero_id: int, room_id: int, def_id: String, is_boss: bool) -> void:
 	EventBus.hero_attacked.emit(hero_id, room_id, def_id, is_boss)
+
+
+func _on_unit_attacked(unit_id: int, room_id: int, def_id: String) -> void:
+	EventBus.unit_attacked.emit(unit_id, room_id, def_id)
 
 
 func _on_ranged_attacked(
