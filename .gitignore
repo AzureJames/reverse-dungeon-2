@@ -13,6 +13,10 @@ export_credentials.cfg
 # Generated tool reports
 build/
 
+# Local game binaries
+reverse-dungeon2.exe
+reverse-dungeon2.console.exe
+
 # Imported translations (automatically generated from CSV files)
 *.translation
 
