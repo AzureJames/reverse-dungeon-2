@@ -30,7 +30,8 @@ checks run at raid end. RESULTS waits for a click/Space, fades for 2 s, and
 returns to the same BUILD board with the sidebar **in place on the same board**;
 there is no store phase, Continue button, Back button, or scene switch. The
 right-hand sidebar registers exactly Monsters/Traps/Items/Eggs stock tabs plus a
-closed UNLOCKS drawer (no Souls tab); the Monsters tab carries Buy Monster rows,
+closed UNLOCKS drawer (no Souls tab); the Monsters tab carries one Buy Monster
+card per direct-stock monster,
 the EGGS tab carries Buy Egg cards (with the incubation line and hatched
 reserve), plus the live Hoard, the next level, and a START NEXT WAVE button. M4 adds
 the six-trap stock (Skullsplitter's `double` is a 2x single-hero burst; Silent
@@ -72,7 +73,7 @@ never rewrite the base tables; all other §16.2 modules stay off/unshipped. The
 tuning pass gives Fighter/Dwarf 25 hero armor, base pierce to Spike Pit /
 Skullsplitter, and +1 ATK to the 11 non-piercing monsters; the L12 BUILD return
 teaches the counter with a one-shot `ARMOR` card. Souls row/cost tuning and
-juice remain flagged. Combat now splits **ranged** (Imp, Magician, Seer, Wizard
+juice remain flagged. Combat now splits **ranged** (Satan, Magician, Seer, Wizard
 hit any target in their room, including doorway shots fired while walking to the
 room centre before the room-centre fight begins) from **melee** (everyone else
 closes to within `RaidSim.MELEE_RANGE_PX` = 32px, stepping toward the target
@@ -165,7 +166,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
 ├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (room name/status labels hidden during RAID; Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
 ├── UnitView (Node2D, z_index=3)      ← monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite — Dragon Whelp uses the red flying-dragon flap and the `art/` sheets loop idle rows for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin Chief, and Goblin; Golem/Imp register `walk`/`attack`/`death` clip sheets, and the view swaps idle→walk while a raid body steps, one-shots attack from `unit_attacked`, and holds the death clip on a downed body; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
-├── RaidView (Node2D, z_index=4)      ← hero_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the parallel capped registry — the peasant, wizard, and cleric use front-facing LPC/baldric idle strips plus `walk`/`attack`/`death` clips selected from hero state/attack facts/downed state; hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
+├── RaidView (Node2D, z_index=4)      ← hero_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the parallel capped registry — all six heroes use front-facing idle strips plus `walk`/`attack`/`death` clips (13-column LPC atlases for peasant/wizard, 18-column expanded atlases for fighter/Turtle Knight, baldric combat sheets for cleric/dwarf) selected from hero state/attack facts/downed state; non-boss hero names hidden by default behind a view-only toggle, hero HP bars riding just over the sprite head, hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
 ├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, ranged projectile trails, hero spawn portals, loot teleport afterimages, monster regen +N pulses, full-HP restore sweeps, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID, easing to a just-fits full-board zoom when two heroes are ~400px apart; tiny event-driven offset shake
 ├── UI (CanvasLayer)
@@ -174,7 +175,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 │		├── Phase chip           ← BUILD / RAID / RESULTS / RUN_END
 │		├── Speed button         ← always-visible 1x / 2.5x fast-forward toggle under the phase chip (independent of F1; scales wall-clock playback only, ULT stays 1x)
 │		├── Debug jumps          ← tiny DBG L20 + DBG ENDLESS buttons under the phase chip (hidden until F1 toggles the dev rows; HUD emits only; GameState sets L20 or endless L21 with 6000g, preserves run identity, returns to BUILD)
-│		├── Sidebar              ← Monsters/Traps/Items stock tabs on the top row, an EGGS tab beside the UNLOCKS drawer button on the row below (no Souls tab), direct-stock Buy Monster rows with a 32px CC0 icon left of each stat/description footer, EGGS tab description + incubation line + hatched reserve + Buy Egg cards, right-justified 32px CC0 icons on trap/item/lock cards, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, gold-bordered hatched reserve cards, 0.5 s delayed reserve-card pop + hatched-header drop, egg-status pulse on hatch, run-end Souls count-up, seed-copy flash (COPIED card), START NEXT WAVE (BUILD only)
+│		├── Sidebar              ← Monsters/Traps/Items stock tabs on the top row, an EGGS tab beside the UNLOCKS drawer button on the row below (no Souls tab), direct-stock Buy Monster cards with a title row (32px CC0 icon + name + gold coin/price) above two stat lines and optional PIERCE/RANGED keyword pills, then the description at +1 text size, EGGS tab description + incubation line + hatched reserve + Buy Egg cards, right-justified 32px CC0 icons on trap/item/lock cards, TabWipe (gold band + incoming-tab fade), 2px card hover lift/glow, looping selected-card sheen, Buy Monster/Buy Egg/START NEXT WAVE press squash, gold-bordered hatched reserve cards, 0.5 s delayed reserve-card pop + hatched-header drop, egg-status pulse on hatch, run-end Souls count-up, seed-copy flash (COPIED card), START NEXT WAVE (BUILD only)
 │		├── UNLOCKS drawer       ← closed by default; UNLOCKS header, seed/outcome COPY card, and four N SOULS vault cards (view-only toggling, never a stock tab)
 │		├── TutorialBanner       ← centre-screen one-shot onboarding card (click-through, fades)
 │		├── Results ticker       ← centre-screen four-stat count-in (ResultsFx values, click-through)
@@ -259,7 +260,7 @@ fade embers, gold burst, and world-space row shutters; the controller only wires
 `raid_ended` to those methods and never lets an animation touch sim, gold, phase,
 or build state. `hud.gd` keeps UI layout and copy in one contained script: compact
 rectangles, a four-stock-tab sidebar (Monsters/Traps/Items/Eggs; no Souls tab) plus a closed UNLOCKS drawer with the vault and seed card; the Monsters tab is the
-cheapest-first direct-stock roster with a Buy Monster button right of each title, and the EGGS tab carries the egg description, incubation line, hatched reserve, and Buy Egg cards,
+cheapest-first direct-stock roster where each card is itself the Buy Monster control, and the EGGS tab carries the egg description, incubation line, hatched reserve, and Buy Egg cards,
 no visible 1/2/3 badges, Dragon Whelp egg-only, Souls-gated direct stock stays in its normal tab), and clickable actions
 instead of a long control-sentence bar. The sidebar is the one store UI and shows
 in BUILD only; RAID and RESULTS hide it. There is no CONTINUE or BACK button.
@@ -316,7 +317,7 @@ Sidebar (Panel)
 	├── EggUnlockRow     ← second row: EGGS stock tab (bundled egg.png chip) beside the UNLOCKS button
 	├── UnlockLayerButton ← toggles the UNLOCKS drawer; not a stock tab
 	├── StoreLevelLabel  ← "NEXT RAID · LEVEL N" (BUILD)
-	├── CardScroll        ← Monsters tab: direct-stock Buy Monster rows cheapest-first (egg-only Dragon Whelp excluded); each row has BuyMonsterButton (Name/Price/Action) + a stat/description footer with a 32px CC0 icon on the left
+	├── CardScroll        ← Monsters tab: direct-stock Buy Monster cards cheapest-first (egg-only Dragon Whelp excluded); each card is the purchase button and shows a title row (32px CC0 icon, name, gold coin + price) over ATK/HP/SPD then ATK SPD/REGEN stat lines, optional PIERCE/RANGED keyword pills, and the description at +1 text size
 	├── TrapScroll        ← Traps tab: lock card + six permanent cooldown-gated trap cards (four cheap + two masterworks), each with a right-justified 32px CC0 icon
 	├── ItemsScroll       ← Items tab: seven item cards (four base + three master stat copies) with right-justified 32px CC0 icons
 	├── EggsScroll        ← EGGS tab: egg description first, then the incubation line; HATCHED MONSTERS! header + reserve + BUY EGGS divider only when hatched, then Buy Egg cards cheapest-first
@@ -356,11 +357,12 @@ Each **Buy Egg** card on the EGGS tab buys that monster's egg when
 `EggDef.is_offered_at(run.level)` passes, is repeatable while the price and a
 free slot allow it, and is never Souls-gated. Dragon Whelp is egg-only, so it has
 no Monsters-tab row and its Buy Egg card appears only here.
-Every monster row also ends with a `Description` label (font 12, muted) that lists
-`ATK` / `HP` / `SPD` on line one, `ATK SPD` / `HP REGEN` on line two, then the
-roster description copy; a 32px nearest-filtered CC0 icon sits to its left in the same
-footer, and the row height stays `MONSTER_ROW_HEIGHT` so it never overlaps the
-next card. Trap/lock/item stock cards reserve the far-right 32px for their own
+Every monster row stacks a title row (32px CC0 icon, name, gold coin + price)
+over two `Stats` lines — `ATK` / `HP` / `SPD`, then `ATK SPD` / `REGEN` — and,
+for piercing or ranged monsters, a `Tags` row of keyword pills (`PIERCE` in warm
+bronze, `RANGED` in cool steel). A `Description` label (font 13, muted) then
+holds only the roster description copy. Each card computes its height from its
+stat/pill rows so it can never overlap the next card. Trap/lock/item stock cards reserve the far-right 32px for their own
 CC0 icon, with the price and subtitle yielding width first; egg cards reuse their
 hatch monster's chip via an explicit icon file. All icon maps live
 in `hud.gd` and are presentation-only. Hovering a Buy Egg card expands
@@ -597,7 +599,7 @@ M0 shapes (later fields join with their systems):
 - `MonsterDef` / `MonsterState` (M2): the immutable roster row and the placed
   instance (`instance_id`, `def_id`, `hp`, `room_id`, `attack_cooldown_ticks`,
   `state`, `splits_when_alone`, `single_ult`, `draws_heroes`, `ranged`).
-  `ranged` is true on **Imp**, **Magician**, and **Seer** (`data/monsters.json`),
+  `ranged` is true on **Satan**, **Magician**, and **Seer** (`data/monsters.json`),
   so those rows hit any target in their room (including before the room-centre
   fight begins) while every other row is melee. A
   raid-start pass stamps each settled non-roamer's `position_px` from the shared
@@ -650,7 +652,7 @@ M0 shapes (later fields join with their systems):
   room and `_apply_shaman_heal()` gives each its ATK in HP instead of attacking;
   `monster_healed` reports only HP actually restored. Melee attacks require the
   attacker to be within `MELEE_RANGE_PX` (**32px**) of its target and spend a
-  tick stepping toward it until in range; **Imp**, **Magician**, **Seer**, and
+  tick stepping toward it until in range; **Satan**, **Magician**, **Seer**, and
   the **Wizard** are ranged and hit any target in their room, including before
   the
   room-centre fight begins: a ranged attacker fires as soon as the two tokens

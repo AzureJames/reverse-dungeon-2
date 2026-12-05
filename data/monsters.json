@@ -69,7 +69,7 @@
 	},
 	{
 	  "id": "goblin_chief",
-	  "name": "Goblin Chief",
+	  "name": "Hyenafolk",
 	  "role": "harasser",
 	  "hp": 110,
 	  "attack": 22,
@@ -200,7 +200,7 @@
 	},
 	{
 	  "id": "imp",
-	  "name": "Imp",
+	  "name": "Satan",
 	  "role": "glass_cannon",
 	  "hp": 60,
 	  "attack": 16,

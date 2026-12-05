@@ -61,34 +61,37 @@ const SPRITES: Dictionary = {
 			},
 		},
 	},
-"h2": {
+	"h2": {
+		# 18-column LPC expanded sheet (1152×4480, 64px cells). Same row order as
+		# the 13-column universal LPC sheet, but wider to fit shoot rows.
 		"texture": "res://art/character-spritesheet-f.png",
 		"frame_size": Vector2(64.0, 64.0),
-		"columns": 13,
-		"frames": [312, 313],
+		"columns": 18,
+		# Idle block rows 22–25; row 24 is front/down, cells 432–433.
+		"frames": [432, 433],
 		"fps": 3.0,
 		"draw_size": Vector2(36.0, 36.0),
 		"offset": Vector2(0.0, -3.0),
 		"clips": {
-			# Walk block rows 8–11; row 10 is front/down, cells 130–138.
+			# Walk block rows 8–11; row 10 is front/down, cells 180–188.
 			"walk": {
-				"frames": [130, 131, 132, 133, 134, 135, 136, 137, 138],
+				"frames": [180, 181, 182, 183, 184, 185, 186, 187, 188],
 				"fps": 8.0,
 			},
-			# Slash block rows 12–15; row 14 front, cells 182–187.
+			# Slash block rows 12–15; row 14 front, cells 252–257.
 			"attack": {
-				"frames": [182, 183, 184, 185, 186, 187],
+				"frames": [252, 253, 254, 255, 256, 257],
 				"fps": 12.0,
 				"loop": false,
 			},
-			# Hurt row 20 (single direction), cells 260–265, held as the death pose.
+			# Hurt row 20 (single direction), cells 360–365, held as the death pose.
 			"death": {
-				"frames": [260, 261, 262, 263, 264, 265],
+				"frames": [360, 361, 362, 363, 364, 365],
 				"fps": 8.0,
 				"loop": false,
 			},
 		},
-	},	
+	},
 	"h3": {
 		"texture": "res://art/character-spritesheet-wizard.png",
 		"frame_size": Vector2(64.0, 64.0),
@@ -149,32 +152,32 @@ const SPRITES: Dictionary = {
 		},
 	},
 	"h6": {
+		# 18-column LPC expanded sheet (1152×4224, 64px cells), same layout as
+		# the fighter sheet above: front/down walk row 10, slash row 14, hurt row
+		# 20, idle row 24. The baldric sheet clips were copied from the cleric
+		# row and drew the wrong character; use this sheet's own combat frames.
 		"texture": "res://art/character-spritesheet-tk.png",
 		"frame_size": Vector2(64.0, 64.0),
-		"columns": 9,
-		"frames": [130, 131, 132, 133, 134, 135],
+		"columns": 18,
+		"frames": [432, 433],
 		"fps": 3.0,
 		"draw_size": Vector2(36.0, 36.0),
 		"offset": Vector2(0.0, -3.0),
 		"clips": {
-			# Front walk row (9 columns); cells 18–26.
+			# Walk block rows 8–11; row 10 is front/down, cells 180–188.
 			"walk": {
-				"frames": [18, 19, 20, 21, 22, 23, 24, 25, 26],
+				"frames": [180, 181, 182, 183, 184, 185, 186, 187, 188],
 				"fps": 8.0,
 			},
-			# 6x4 slash sheet, front row 2, cells 12–17.
+			# Slash block rows 12–15; row 14 front, cells 252–257.
 			"attack": {
-				"texture": "res://art/baldricSlashSheet.png",
-				"columns": 6,
-				"frames": [12, 13, 14, 15, 16, 17],
+				"frames": [252, 253, 254, 255, 256, 257],
 				"fps": 10.0,
 				"loop": false,
 			},
-			# Single-row fall sheet, cells 0–5, held as the death pose.
+			# Hurt row 20 (single direction), cells 360–365, held as the death pose.
 			"death": {
-				"texture": "res://art/baldricfallsheet copy.png",
-				"columns": 6,
-				"frames": [0, 1, 2, 3, 4, 5],
+				"frames": [360, 361, 362, 363, 364, 365],
 				"fps": 8.0,
 				"loop": false,
 			},
@@ -190,7 +193,7 @@ const SPRITES: Dictionary = {
 		"draw_size": Vector2(24.0, 32.0),
 		"offset": Vector2(0.0, -3.0),
 		"clips": {
-			# Front walk row (9 columns); cells 18–26.
+			# 3-column dwarf sheet (3×4 cells), row-major walk cells 3–5.
 			"walk": {
 				"frames": [3,4,5],
 				"fps": 8.0,

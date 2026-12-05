@@ -1976,7 +1976,11 @@ func _on_key_retrieved(hero_id: int, _room_id: int) -> void:
 func _on_trap_activated(room_id: int, trap_id: String) -> void:
 	_set_status("%s fires — %s." % [_trap_name(trap_id), _room_name(room_id)])
 	if vfx_layer != null and GameState.graph != null:
-		vfx_layer.spawn_trap_effect(GameState.graph.room_center_px(room_id), trap_id)
+		var hero_id: int = -1
+		if GameState.raid != null and GameState.raid.traps != null:
+			hero_id = int(GameState.raid.traps.last_event.get("hero_id", -1))
+		var roll_dir: Vector2 = _trap_roll_dir(room_id, hero_id)
+		vfx_layer.spawn_trap_effect(GameState.graph.room_center_px(room_id), trap_id, roll_dir)
 	unit_view.queue_redraw()
 	raid_view.queue_redraw()
 
@@ -2096,6 +2100,43 @@ func _hero_world_position(hero_id: int, room_id: int) -> Vector2:
 	if GameState.graph != null:
 		return GameState.graph.room_center_px(room_id)
 	return Vector2.ZERO
+
+
+## Picks a corridor direction for the boulder flourish. Uses the triggering
+## hero's entry side (hero position relative to room centre, snapped to a
+## cardinal corridor edge) so the roll matches how the hero entered; falls back
+## to an adjacent unlocked neighbor. Presentation only.
+func _trap_roll_dir(room_id: int, hero_id: int = -1) -> Vector2:
+	if GameState.graph == null:
+		return Vector2.RIGHT
+	var origin: Vector2 = GameState.graph.room_center_px(room_id)
+	if hero_id >= 0:
+		var hero_pos: Vector2 = _hero_world_position(hero_id, room_id)
+		var delta: Vector2 = hero_pos - origin
+		if delta.length_squared() > 16.0:
+			# Snap to cardinal so the boulder rolls cleanly into a corridor edge.
+			if absf(delta.x) >= absf(delta.y):
+				return Vector2(signf(delta.x), 0.0)
+			return Vector2(0.0, signf(delta.y))
+	var best: Vector2 = Vector2.ZERO
+	var best_id: int = 999999
+	for neighbor_id in GameState.graph.neighbors(room_id):
+		var room: RoomState = GameState.graph.get_room(neighbor_id)
+		if room == null or not room.unlocked:
+			continue
+		var delta_n: Vector2 = GameState.graph.room_center_px(neighbor_id) - origin
+		if delta_n.length_squared() <= 0.001:
+			continue
+		var candidate: Vector2 = delta_n.normalized()
+		# Prefer a horizontal corridor so the fall-then-roll reads clearly.
+		var horizontal: bool = absf(candidate.x) >= absf(candidate.y)
+		var best_horizontal: bool = absf(best.x) >= absf(best.y)
+		if best == Vector2.ZERO or (horizontal and not best_horizontal) or (horizontal == best_horizontal and neighbor_id < best_id):
+			best_id = neighbor_id
+			best = candidate
+	if best != Vector2.ZERO:
+		return best
+	return Vector2.RIGHT
 
 
 func _trap_name(trap_id: String) -> String:

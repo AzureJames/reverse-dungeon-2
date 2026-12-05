@@ -187,7 +187,7 @@ one healer (same rule for heroes, §10).
 | m2 | Bat         | harasser    | 20  |  5  | fast  | 0.7 | 1.0 | Flies a random path through unlocked rooms | 35 |
 | m3 | Skeleton    | fighter     | 50  |  8  | med   | 0.7 | 1.0 | Revives once if room not cleared        | 90 |
 | m4 | Goblin      | harasser    | 15  |  3  | fast  | 0.7 | 0   | Fast, low-ATK harasser                  | 10 |
-| m5 | Goblin Chief| harasser    | 110 | 22  | fast  | 0.7 | 1.5 | Powerful, fast fighter                  | 400 |
+| m5 | Hyenafolk   | harasser    | 110 | 22  | fast  | 0.7 | 1.5 | Powerful, fast fighter                  | 400 |
 | m6 | Spider      | controller  | 30  |  6  | med   | 1.0 | 1.5 | Webs hero: slow in this room            | 67 |
 | m7 | Zombie      | tank        | 80  |  5  | slow  | 1.2 | 4.5 | Grapples: hero can't retreat            | 165 |
 | m8 | Seer        | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge; ranged (evasive, high damage)| 380 |
@@ -195,7 +195,7 @@ one healer (same rule for heroes, §10).
 | m10| Mimic       | trap        | 85  |  9  | med   | 1.0 | 1.5 | Disguises as a **trap chest**; innate hero **lure** (§8, §10) | 190 |
 | m11| Dragon whelp| artillery   | 580 | 47  | med   | 1.5 | 5.0 | Room-scale burn, unlocks via egg only   | 2000* |
 | m12| Shaman      | healer      | 100 |  5  | med   | 1.2 | 1.5 | With a non-shaman monster in its room, heals every such ally for its ATK instead of attacking; alone/with only shamans it attacks | 265 |
-| m13| Imp         | glass cannon| 60  | 16  | fast  | 1.0 | 1.5 | Ranged; hits from the back row          | 300 |
+| m13| Satan       | glass cannon| 60  | 16  | fast  | 1.0 | 1.5 | Ranged; hits from the back row          | 300 |
 | m14| Magician    | wizard       | 45  |  7  | med   | 0.9 | 0.5 | Ranged; hits from the back row          | 120 |
 | m15| Ghost       | harasser    | 60  |  7  | med   | 1.0 | 3.5 | Grapples: hero can't retreat; roams     | 200 |
 | m16| Blue Dragon | artillery   | 1500| 201 | med   | 2.0 | 9.0 | Room-scale burn; Souls-gated direct stock | 2500 |
@@ -203,13 +203,17 @@ one healer (same rule for heroes, §10).
 \* Dragon whelp is **egg-only**: its 2000g is the value used for egg pricing
 (§7), never a direct store purchase.
 
+Table names are the **display names**; the data ids stay stable so art and
+saves keep pointing at the same rows (**m13 `imp` reads Satan**, **m5
+`goblin_chief` reads Hyenafolk**).
+
 \*\* Blue Dragon is **direct stock** (not egg-only) but starts **Souls-locked**:
 its `unlock_blue_dragon` row costs **21 Souls** (§11), after which it is bought
 for **2500g** like any other monster. It is the roster's top body and the only
 row priced above the egg-only whelp.
 
 Every monster row also stores **base `armor` and `pierce` fields** in
-`data/monsters.json`: all 16 rows have `armor: 0`, and **Goblin Chief, Seer,
+`data/monsters.json`: all 16 rows have `armor: 0`, and **Hyenafolk, Seer,
 Dragon Whelp, Blue Dragon, and Ghost** carry base `pierce: true` (the other
 eleven are `false`). The M9 armor tuning gave the 11 non-piercing rows
 **+1 ATK**; later playtest tuning sets the current values in the table above
@@ -220,11 +224,11 @@ eleven are `false`). The M9 armor tuning gave the 11 non-piercing rows
 instances (§16.2) but never rewrites this table.
 
 `Atk Spd (s)` is per row (seconds between attacks). Most rows follow
-**slow = 1.2 s, med = 1.0 s, fast = 0.7 s**; **Magician (med 0.9 s), Imp (fast
+**slow = 1.2 s, med = 1.0 s, fast = 0.7 s**; **Magician (med 0.9 s), Satan (fast
 1.0 s), Dragon whelp (med 1.5 s), and Blue Dragon (med 2.0 s)** are the current
 exceptions.
 
-**Ranged vs melee:** **Imp** and **Magician** are ranged and hit any target
+**Ranged vs melee:** **Satan** and **Magician** are ranged and hit any target
 anywhere in their room, including before the room-centre fight begins; every
 other monster is melee and must close to within **32px (two tiles)** of its
 target, spending a tick to step toward it until in range. The hero side mirrors
@@ -312,8 +316,9 @@ bar** (§10).
   label — `Ac_Medal04` for Monsters, `I_Crystal03` for Traps, `S_Buff12` for
   Items, and the bundled egg sprite for Eggs (presentation-only).
   Gated stock stays clickable in its normal tab, and the combined Hoard/Souls plate and
-  run-end award are unaffected. The Monsters tab gives each direct-stock roster row a
-  **Buy Monster** button inline to the right of the monster title, with no visible 1/2/3 badges;
+  run-end award are unaffected. The Monsters tab makes each direct-stock roster
+  row itself the **Buy Monster** control — a title row of icon, name, and gold
+  price over stat lines and the roster description — with no visible 1/2/3 badges;
   the **EGGS** tab is the only place **Buy Egg** lives, led by a short explanation
   of what an egg is and carrying the incubation line plus the **HATCHED MONSTERS!**
   reserve (Dragon Whelp is egg-only and appears there). There is **no separate
@@ -479,8 +484,8 @@ instead. Three levers do that:
 
 1. **A widened monster ladder.** Prices run **10g → 2500g** (250×, §5), so late
    bounties buy a *bigger body*, not another slime. Elite bodies (Blue Dragon
-   2500g Souls-gated, Dragon Whelp 2000g via egg, Golem 600g, Goblin Chief 400g,
-   Seer 380g, Imp 300g, Shaman 265g, Mimic 190g) are the second half of the
+   2500g Souls-gated, Dragon Whelp 2000g via egg, Golem 600g, Hyenafolk 400g,
+   Seer 380g, Satan 300g, Shaman 265g, Mimic 190g) are the second half of the
    run's shopping. The cheapest row stays 10g, the middle is retuned, and the
    ceiling is the 2500g Souls-gated Blue Dragon.
 2. **Repeatable items.** Items cost **20–113g per copy** with **no purchase cap**
@@ -706,9 +711,9 @@ trap-room trap.
 - **Combat (M2):** heroes act **before** monsters each tick. A fighting hero
   targets the **lowest-HP living defender** (monster or egg) in its room (ties →
   lowest placement id); monsters hit the **lowest-HP hero** in their room.
-  Melee attackers — every monster except **Imp/Magician/Seer** and every hero
+  Melee attackers — every monster except **Satan/Magician/Seer** and every hero
   except the **Wizard** — must close to within **32px (two tiles)** of the target
-  and spend a tick stepping toward it until in range; ranged attackers (**Imp**,
+  and spend a tick stepping toward it until in range; ranged attackers (**Satan**,
   **Magician**, **Seer**, **Wizard**) hit any target in the same room, even
   before general combat begins: a ranged attacker opens fire as soon as the two
   tokens share the room, including while a hero is still walking from the doorway
@@ -756,7 +761,7 @@ changes a route.
 
 **Mandatory role coverage:** tank = **Dwarf** and **Turtle Knight**, glass
 cannon = **Wizard**, healer = **Cleric**. The monster roster mirrors this in §5
-(Zombie/Golem = tank, Skeleton = fighter, Seer/Imp = glass cannon, Shaman =
+(Zombie/Golem = tank, Skeleton = fighter, Seer/Satan = glass cannon, Shaman =
 healer).
 
 **Base and module-ready combat fields:** `armor` is an integer **percent**
@@ -1258,10 +1263,11 @@ identity in the game is the dungeon.
   UNLOCKS on the row below), action buttons, and one short status strip. The
   sidebar is the one store UI and shows in **BUILD**; RAID and RESULTS hide it.
   Its Monsters tab scrolls every direct-stock monster cheapest-first as
-  per-monster rows with a **Buy Monster** button inline to the right of the
-  title. Every roster row ends with a footer that lists `ATK` / `HP` / `SPD` /
-  `ATK SPD` / `HP REGEN` and the roster description copy beside a **32px CC0 icon
-  on the left**. The **EGGS** tab leads with a short description of what eggs
+  per-monster cards that are themselves the **Buy Monster** control. Every roster
+  card puts a **32px CC0 icon, name, and gold price** in its title row, then two
+  stat lines (`ATK` / `HP` / `SPD`, then `ATK SPD` / `REGEN`), optional
+  **PIERCE** / **RANGED** keyword pills, and the roster description at one size
+  above the floor. The **EGGS** tab leads with a short description of what eggs
   are, then the incubation count, the **HATCHED MONSTERS!** free reserve, and one
   **Buy Egg** card per egg row cheapest-first (no Buy Monster control). Traps
   lists the six §6.1 trap cards; Items lists the four §8 items, and each
@@ -1637,7 +1643,7 @@ return teaches the counter with the one-shot `ARMOR` card.
   Skullsplitter also carry base trap pierce. The 11 non-piercing monster rows
   gained **+1 ATK**. Base tables are never rewritten and the other §16.2 modules
   stay off/unshipped.
-- **Ranged vs melee:** ranged attackers — **Imp**, **Magician**, **Seer**, and
+- **Ranged vs melee:** ranged attackers — **Satan**, **Magician**, **Seer**, and
   the **Wizard** — hit any target in the same room, even before general combat
   begins: a ranged attacker fires as soon as the two tokens share the room,
   including while a hero is still walking from the doorway to the room centre
@@ -1659,8 +1665,9 @@ return teaches the counter with the one-shot `ARMOR` card.
   tabs (the three primary tabs on the top row, EGGS beside the UNLOCKS button
   below) and stays on the BUILD board across the RESULTS fade; the separate
   **UNLOCKS** drawer starts closed (the top-left Souls plate and run-end award
-  stay visible). Each direct-stock monster row puts **Buy Monster** to the right
-  of the title with no visible 1/2/3 badges (the starter shortcuts remain active
+  stay visible). Each direct-stock monster card is itself the **Buy Monster**
+  control, its title row carrying icon/name/gold price with no visible 1/2/3
+  badges (the starter shortcuts remain active
   but unlabelled); the **EGGS** tab is the only home for **Buy Egg** and is led
   by a short description, the incubation line, and the **HATCHED MONSTERS!**
   reserve (Dragon Whelp is egg-only and appears there). A **BUY EGGS** divider
@@ -2121,7 +2128,7 @@ board:
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs on the top row plus a fourth EGGS tab beside the UNLOCKS button on the row below (14px chips Ac_Medal04/I_Crystal03/S_Buff12 for Monsters/Traps/Items, the bundled egg.png sprite for Eggs) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, Monsters tab is the cheapest-first direct-stock roster with a Buy Monster button right of each title, the EGGS tab leads with an egg description then the incubation line, HATCHED MONSTERS! header + reserve list + BUY EGGS divider appear only with hatched monsters, then Buy Egg cards cheapest-first with no Buy Monster control, a 32px nearest-filtered CC0 icon left of each monster stat/description footer (ATK/HP/SPD then ATK SPD/HP REGEN), no visible 1/2/3 badges, Dragon Whelp egg-only so it appears only on the EGGS tab, Blue Dragon direct-stock Souls-locked, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, an always-visible 1x/2.5x fast-forward button under the phase chip (independent of F1; playback pacing only, the ULT minigame stays 1x), two tiny dev buttons under the phase chip, hidden until F1 reveals the dev rows (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls; a second row adds LOAD/CLEAR for the debug profile), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs on the top row plus a fourth EGGS tab beside the UNLOCKS button on the row below (14px chips Ac_Medal04/I_Crystal03/S_Buff12 for Monsters/Traps/Items, the bundled egg.png sprite for Eggs) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, Monsters tab is the cheapest-first direct-stock roster where each card is itself the Buy Monster control, the EGGS tab leads with an egg description then the incubation line, HATCHED MONSTERS! header + reserve list + BUY EGGS divider appear only with hatched monsters, then Buy Egg cards cheapest-first with no Buy Monster control, each monster card stacks a 32px nearest-filtered CC0 icon + name + gold coin price title row over ATK/HP/SPD then ATK SPD/REGEN stat lines, optional PIERCE/RANGED keyword pills, and the roster description at +1 text size, no visible 1/2/3 badges, Dragon Whelp egg-only so it appears only on the EGGS tab, Blue Dragon direct-stock Souls-locked, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, an always-visible 1x/2.5x fast-forward button under the phase chip (independent of F1; playback pacing only, the ULT minigame stays 1x), two tiny dev buttons under the phase chip, hidden until F1 reveals the dev rows (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls; a second row adds LOAD/CLEAR for the debug profile), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
   sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
@@ -2177,7 +2184,7 @@ decisions:
   - "hero late-game retune (flagged, harness retune): keep base x(1+0.08*(L-3)); multiply HP/ATK by tier x1.10 at L6-10, then +0.04 per level from L11 to x1.50 at L20 (was x1.50 at L11-19 and x1.75 at L20); bosses take the tier after table multipliers; L10 shares the early tier"
   - "levels 1-10 field 10% weaker enemies: a separate flat x0.90 HP/ATK trim on top of the scalar and boss multipliers; L11+ unaffected; Turtle Knight exempt"
   - "kill bounty 10g x hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft 6g x hero level (playtest retune from 5g); breach = spawned wave"
-  - "ranged vs melee: Imp, Magician, Seer, and the Wizard are ranged and hit any target in the same room, even before general combat begins (a ranged hero fires from the tick its token crosses the target room's doorway while still walking to its centre); every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
+  - "ranged vs melee: Satan, Magician, Seer, and the Wizard are ranged and hit any target in the same room, even before general combat begins (a ranged hero fires from the tick its token crosses the target room's doorway while still walking to its centre); every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
   - "fast-forward is presentation-only: an always-visible 1x/2.5x button under the phase chip scales the raid's wall-clock playback while every step stays the same fixed 1/30 s tick; the rhythm ULT minigame stays at 1x so bands and taps keep their timing; the button is independent of the F1 dev rows and no build, economy, or combat rule reads it"
   - "loss check at raid end: hoard empty at any level; the level 3+ strict-majority breach rule is currently disabled in the build (kept commented); same-raid bounties count first"
   - "onboarding L1-3: base stats, start 120g (flagged reconciliation; bank-first opening is slime + slime, with the L2-L3 skeleton + slime clear line pending a balance pass)"
@@ -2191,7 +2198,7 @@ decisions:
   - "between-raid cleanup on RESULTS->BUILD: roamer return, slime split, surviving-egg hatch, full-HP monster restore, level advance; endless continuation reuses the same cleanup before jumping to L21"
   - "merged store: one real scene (dungeon); the shop is the same four-stock-tab Monsters/Traps/Items/Eggs sidebar used in BUILD plus a closed UNLOCKS drawer, with Buy Monster on the Monsters tab, Buy Egg on the EGGS tab, and corridors bought on board gaps; store.tscn removed"
   - "souls UI has no Souls tab: gated stock rows stay in their normal Monsters/Traps tab, show purple N SOULS, and take Souls on the first click for a permanent session unlock; the flagged interpretation is that the second click arms the normal gold purchase and the following room/monster click spends gold through BuildSystem; the UNLOCKS drawer holds vault cards, an UNLOCKS header, and the seed/outcome card without touching run state"
-  - "store row layout: direct-stock monster title on the left with Buy Monster to its right; the EGGS tab carries the Buy Egg cards with no Buy Monster sibling; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
+  - "store row layout: each direct-stock monster card is itself the Buy Monster control (icon/name/gold-price title row over two stat lines, optional PIERCE/RANGED pills, then the description at +1 text size); the EGGS tab carries the Buy Egg cards with no Buy Monster sibling; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
   - "no initial stock selection: sidebar and controller start with no selected stock card; room clicks stay inert until an explicit Buy button, hotkey, or stock pick, and resets clear both sides"
   - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard), plus an L12 BUILD ARMOR card teaching armor penetration with copy 'Turtle Knights are heavily armored, make sure you have something with armor penetration...' and a first-hatch HATCHED MONSTERS! card pointing at the reserve at the top of the EGGS tab; 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; the HUD owns copy/fade and reports visibility, and a visible card freezes the raid sim"
   - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"

@@ -65,6 +65,35 @@ func _run() -> void:
 	_check(gold_label != null and status_label != null and help_label != null, "HUD widgets exist")
 	_check(unit_view != null, "UnitView exists")
 	_check(raid_view != null, "RaidView exists")
+	if raid_view != null:
+		# Enemy (hero) names are noise over the board: hidden by default, bosses
+		# keep their slammed nameplate, and the HP bar rides just over the sprite.
+		_check(not raid_view.hero_names_visible, "non-boss hero name labels start hidden")
+		var label_peasant: HeroState = HeroState.archetype("h1", 1)
+		_check(
+			not raid_view.call("_show_hero_name", label_peasant),
+			"a regular hero draws no inline name"
+		)
+		var label_boss: HeroState = HeroState.boss("h1", 5, 3.0, 2.0)
+		_check(
+			not raid_view.call("_show_hero_name", label_boss),
+			"a boss keeps only its slammed nameplate"
+		)
+		raid_view.hero_names_visible = true
+		_check(
+			raid_view.call("_show_hero_name", label_peasant),
+			"the view-only label toggle still works"
+		)
+		_check(
+			not raid_view.call("_show_hero_name", label_boss),
+			"the label toggle never doubles a boss label"
+		)
+		raid_view.hero_names_visible = false
+		var view_constants: Dictionary = raid_view.get_script().get_script_constant_map()
+		_check(
+			float(view_constants.get("HP_OFFSET_Y", 99.0)) <= 5.0,
+			"the hero HP bar sits just above the sprite top"
+		)
 	if gold_label == null or status_label == null or help_label == null:
 		scene.queue_free()
 		_finish()

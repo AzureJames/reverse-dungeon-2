@@ -110,13 +110,82 @@ func _run() -> void:
 		hud.status_label.text == "normal feed",
 		"leaving the monster restores the normal console feed"
 	)
+	var slime_card: Button = hud.monster_buttons.get("slime", null)
 	var slime_stats: Label = hud.monster_descriptions.get("slime", null)
-	var stat_text: String = "" if slime_stats == null else slime_stats.text
-	_check(slime_stats != null, "the slime row keeps its stat footer")
-	_check(stat_text.contains("ATK SPD:"), "the footer spells out ATK SPD")
-	_check(stat_text.contains("HP REGEN:"), "the footer spells out HP REGEN")
-	_check(not stat_text.contains("ROF:"), "the old ROF abbreviation is gone")
-	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover, console hover, stat labels).")
+	var data: Node = ctx.get("data", null)
+	var slime_def: MonsterDef = null if data == null else data.get_monster_def("slime")
+	_check(slime_card != null, "the slime roster card is the Buy Monster control")
+	_check(slime_stats != null, "the slime card keeps its description footer")
+	_check(
+		slime_stats != null and slime_def != null and slime_stats.text == slime_def.desc,
+		"the footer is the roster description alone"
+	)
+	_check(
+		slime_stats != null
+			and slime_stats.get_theme_font_size("font_size") == hud.MIN_TEXT_SIZE + 1,
+		"the description runs one size above the UI floor"
+	)
+	if slime_card != null:
+		_check(
+			slime_card.get_node_or_null("Actions/DescriptionIcon") != null,
+			"the title row leads with the monster icon"
+		)
+		_check(
+			slime_card.get_node_or_null("Actions/Name") != null,
+			"the title row carries the monster name"
+		)
+		_check(
+			slime_card.get_node_or_null("Actions/PriceBox/Price") != null,
+			"the title row carries the gold price"
+		)
+		_check(
+			slime_card.get_node_or_null("Actions/PriceBox/GoldIcon") != null,
+			"the price carries a gold coin icon"
+		)
+		_check_roster_stats(hud, slime_card, slime_def)
+		_check(
+			slime_card.get_node_or_null("Tags") == null,
+			"a plain monster draws no keyword pills"
+		)
+	# Keyword pills are data-driven: pierce reads on Hyenafolk, ranged on Satan,
+	# and the Seer (both) carries one of each.
+	var pierce_card: Button = hud.monster_buttons.get("goblin_chief", null)
+	_check(
+		pierce_card != null and _pill_texts(pierce_card) == ["PIERCE"],
+		"a piercing monster draws the PIERCE pill"
+	)
+	var ranged_card: Button = hud.monster_buttons.get("imp", null)
+	_check(
+		ranged_card != null and _pill_texts(ranged_card) == ["RANGED"],
+		"a ranged monster draws the RANGED pill"
+	)
+	var both_card: Button = hud.monster_buttons.get("seer", null)
+	_check(
+		both_card != null and _pill_texts(both_card) == ["PIERCE", "RANGED"],
+		"a pierce + ranged monster draws both pills in order"
+	)
+	# Gated direct stock keeps its purple Souls price in the same title row and
+	# drops the coin that only belongs beside a real gold price.
+	var gated_card: Button = hud.monster_buttons.get("blue_dragon", null)
+	var gated_price: Label = hud.monster_price_labels.get("blue_dragon", null)
+	var gate_def = null if data == null else data.get_soul_unlock("unlock_blue_dragon")
+	_check(
+		gated_card != null and gated_price != null and gate_def != null,
+		"the Souls-gated monster card exists"
+	)
+	if gated_card != null and gated_price != null and gate_def != null:
+		_check(
+			gated_price.text == "%d SOULS" % gate_def.cost,
+			"a locked monster card shows its Souls price in the title row"
+		)
+		var gated_coin: Control = gated_card.get_node_or_null(
+			"Actions/PriceBox/GoldIcon"
+		) as Control
+		_check(
+			gated_coin != null and not gated_coin.visible,
+			"the gold coin hides behind a Souls price"
+		)
+	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover, console hover, monster card layout).")
 
 
 func _check_selection(
@@ -131,3 +200,51 @@ func _check_selection(
 	_check(str(hud.get("_selected_kind")) == kind, "%s sets the kind" % method_name)
 	if not id_field.is_empty():
 		_check(hud.get(id_field) == expected_id, "%s sets %s" % [method_name, id_field])
+
+
+## Two dim-caption / bright-value rows, e.g. ATK 16 · HP 60 · SPD FAST on the
+## first and ATK SPD 1.2s · REGEN 0/s on the second, straight from the roster.
+func _check_roster_stats(hud: Node, card: Button, def: MonsterDef) -> void:
+	var stats: Control = card.get_node_or_null("Stats")
+	_check(stats != null, "the card carries a Stats block")
+	if stats == null or def == null:
+		return
+	_check(stats.get_child_count() == 2, "the stats block has two lines")
+	var captions: Array = _cell_texts(stats, "Caption")
+	var values: Array = _cell_texts(stats, "Value")
+	_check(
+		captions == ["ATK", "HP", "SPD", "ATK SPD", "REGEN"],
+		"stat captions match ATK/HP/SPD then ATK SPD/REGEN"
+	)
+	var number = hud.call("_stat_number", def.attack_interval_s)
+	var regen = hud.call("_stat_number", def.regen)
+	_check(
+		values
+			== [
+				str(def.attack),
+				str(def.max_hp),
+				def.speed.to_upper(),
+				"%ss" % number,
+				"%s/s" % regen,
+			],
+		"stat values echo the monster roster"
+	)
+
+
+## Flat list of Label texts under one named node, in tree order.
+func _cell_texts(root: Node, node_name: String) -> Array:
+	var texts: Array = []
+	for node in root.find_children(node_name, "Label", true, false):
+		texts.append((node as Label).text)
+	return texts
+
+
+## Pill labels on a roster card, in draw order; empty when it has no Tags row.
+func _pill_texts(card: Button) -> Array:
+	var tags: Control = card.get_node_or_null("Tags")
+	if tags == null:
+		return []
+	var texts: Array = []
+	for pill in tags.get_children():
+		texts.append((pill as Label).text)
+	return texts

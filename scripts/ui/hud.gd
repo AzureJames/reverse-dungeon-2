@@ -60,8 +60,8 @@ const SELECT_LOCK: String = "lock"
 
 ## Sidebar icons come from the existing CC0 34x34 pack and display at 32px with
 ## nearest filtering. Small tab chips sit above their labels; stock icons sit at
-## the far right of trap/item cards, and a monster icon sits left of its
-## stat/description footer. Presentation only.
+## the far right of trap/item cards, and a monster icon leads its row title.
+## Presentation only.
 const ICON_ROOT: String = "res://496_RPG_icons_cc0/"
 const ICON_SIZE: float = 32.0
 ## Tab chips are stacked above the 12px labels so three tabs still fit 244px.
@@ -146,6 +146,14 @@ const PHASE_RAID: Color = Color(0.94, 0.38, 0.30, 1.0)
 const PHASE_RESULTS: Color = Color(0.92, 0.74, 0.26, 1.0)
 const PHASE_IDLE: Color = Color(0.55, 0.55, 0.55, 1.0)
 const SOULS: Color = Color(0.72, 0.60, 1.0, 1.0)
+## Roster keyword pills are the only colour on a card besides its price: pierce
+## reads warm bronze, ranged reads cool steel. Presentation only.
+const PIERCE_TEXT: Color = Color(1.0, 0.74, 0.38, 1.0)
+const PIERCE_FILL: Color = Color(0.22, 0.12, 0.05, 0.92)
+const PIERCE_EDGE: Color = Color(0.62, 0.40, 0.18, 1.0)
+const RANGED_TEXT: Color = Color(0.66, 0.84, 1.0, 1.0)
+const RANGED_FILL: Color = Color(0.06, 0.12, 0.20, 0.92)
+const RANGED_EDGE: Color = Color(0.28, 0.45, 0.62, 1.0)
 const DISABLED_FILL: Color = Color(0.14, 0.13, 0.12, 0.9)
 const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
 ## One enabled/disabled tint shared by every stock card across the stock tabs.
@@ -153,11 +161,16 @@ const CARD_ENABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 1.0)
 const CARD_DISABLED_MODULATE: Color = Color(1.0, 1.0, 1.0, 0.45)
 
 const CARD_HEIGHT: float = 48.0
-## Every roster row carries a footer under the buttons: a 32px CC0 icon, then
-## two short stat lines plus the roster's description copy. The height is fixed
-## so the wrapped label cannot overlap the next card (3 lines x 15px at font 12).
-const MONSTER_DESCRIPTION_HEIGHT: float = 45.0
-const MONSTER_ROW_HEIGHT: float = CARD_HEIGHT + 3.0 + MONSTER_DESCRIPTION_HEIGHT
+## Every roster card stacks a 48px title row (32px monster chip, name, gold
+## price), two 12px stat lines, optional PIERCE/RANGED keyword pills, then the
+## roster description at +1 text size. Heights are computed per card so the pill
+## row cannot overlap the next card.
+const MONSTER_STAT_TOP: float = CARD_HEIGHT + 6.0
+const MONSTER_STAT_LINE_HEIGHT: float = 15.0
+const MONSTER_TAG_HEIGHT: float = 18.0
+## The description box keeps two 13px lines plus slack; the roster copy is short.
+const MONSTER_DESCRIPTION_HEIGHT: float = 39.0
+const MONSTER_CARD_BOTTOM_PAD: float = 4.0
 ## The hover-expanded Buy Egg warning is three short lines; it is a list child,
 ## so showing it pushes the next egg card down instead of covering it.
 const EGG_DETAIL_HEIGHT: float = 44.0
@@ -308,18 +321,17 @@ var level_banner: Label
 var award_panel: Panel
 var award_label: Label
 
-## def_id -> Panel row. Each row holds a Buy Monster button (with "Name",
-## "Price", and "Action" children) and an inline sibling Buy Egg button.
+## def_id -> the visible Buy Monster card. The card itself is the purchase
+## button; no separate Buy Monster control lives on the row.
 var monster_rows: Dictionary = {}
 var monster_buttons: Dictionary = {}
 var monster_egg_buttons: Dictionary = {}
-## def_id -> stat + description footer at the bottom of the row, beside its icon.
+## def_id -> roster description label under the stat lines and keyword pills.
 var monster_descriptions: Dictionary = {}
-## def_id -> 32px CC0 icon to the left of that footer.
+## def_id -> 32px CC0 icon on the left of the card title row.
 var monster_icons: Dictionary = {}
-## def_id -> the visible price label in the row title. The hidden "Price" child
-## on the Buy button is kept for the shared card API; a Souls gate recolours this
-## visible label (and the hidden one) into the purple Souls price.
+## def_id -> the visible gold price label in the card title row. A Souls gate
+## recolours it into the purple Souls price.
 var monster_price_labels: Dictionary = {}
 ## def_id -> hover-only warning label beneath the Buy Egg button. It expands the
 ## row to spell out the fragile/incubation/no-refund/no-hatch gamble (§7 PLAN.md).
@@ -2407,22 +2419,29 @@ func _apply_gate_to_card(
 ) -> void:
 	card.disabled = not _sidebar_visible
 	_apply_card_enabled(card)
+	# Every shared style pass reads this so a selection refresh cannot repaint a
+	# locked card's purple Souls price back to its normal colour.
+	card.set_meta("souls_locked", locked)
 	var price_text: String = ("%d SOULS" % soul_cost) if locked else unlocked_price
 	var price_color: Color = SOULS if locked else GOLD
-	var price_label: Label = card.get_node_or_null("Price")
+	var price_label: Label = _stock_title_label(card, "Price")
 	if price_label != null:
 		price_label.text = price_text
 		price_label.add_theme_color_override("font_color", price_color)
-	# Monster rows keep the visible price in the row title, not on the Button.
-	if visible_price != null and visible_price != price_label:
+	# Monster cards keep the visible price (and its gold coin) in the card title
+	# row; the coin only belongs beside a gold price, so a Souls lock replaces it.
+	if visible_price != null:
 		visible_price.text = price_text
 		visible_price.add_theme_color_override("font_color", price_color)
+		var gold_icon: Control = visible_price.get_node_or_null("../GoldIcon") as Control
+		if gold_icon != null:
+			gold_icon.visible = not locked
 	if locked:
 		card.tooltip_text = "%s — click to unlock permanently for %d Souls; then buy with gold." % [
 			effect_text, soul_cost
 		]
 	else:
-		var name_label: Label = card.get_node_or_null("Name")
+		var name_label: Label = _stock_title_label(card, "Name")
 		card.tooltip_text = "%s — %s" % [
 			name_label.text if name_label != null else card.name, effect_text
 		]
@@ -2441,8 +2460,9 @@ func _item_effect_line(def: ItemDef) -> String:
 
 
 ## Monsters tab: only direct stock. Egg-only monsters (Dragon Whelp) live in the
-## EGGS tab, so this list is the cheapest-first roster of Buy Monster rows. Each
-## row ends with a stat/description footer beside its 32px CC0 icon.
+## EGGS tab, so this list is the cheapest-first roster of Buy Monster cards. Each
+## card leads with its 32px CC0 icon, name, and gold price, then the roster
+## description alone at one size larger than the sidebar floor.
 func _build_monster_rows(card_list: VBoxContainer) -> void:
 	var defs: Dictionary = DataDB.get_monster_defs()
 	for id in _monster_ids_by_cost(defs):
@@ -2561,132 +2581,203 @@ func _hide_egg_details() -> void:
 		_set_egg_detail_visible(str(def_id), false)
 
 
-## Full-width footer text for one roster row: ATK/HP/SPD on the first line,
-## ATK SPD/HP REGEN on the second, then the roster description. The newlines
-## keep the row height exact.
+## Roster copy alone; the stat lines render in their own `Stats` block and the
+## keyword pills in `Tags`, so this label never carries raw numbers.
 func _monster_description_text(def: MonsterDef) -> String:
 	if def == null:
-		return "ATK: — · HP: — · SPD: —\nATK SPD: — · HP REGEN: —\n—"
-	return "ATK: %d · HP: %d · SPD: %s\nATK SPD: %ss · HP REGEN: %s\n%s" % [
-		def.attack,
-		def.max_hp,
-		def.speed,
-		_number_text(def.attack_interval_s),
-		_number_text(def.regen),
-		def.desc
-	]
+		return "—"
+	return def.desc
 
 
-## "1.2" / "0.7" / "1" — trims the trailing ".0" so whole seconds read cleanly.
-func _number_text(value: float) -> String:
-	return String.num(value, 1).trim_suffix(".0")
-
-
-## One roster row: the monster title on the left, with BUY MONSTER inline to its
-## right. Buttons are siblings — Godot does not nest Buttons. Egg-only monsters
-## never reach this row; their Buy Egg card lives on the EGGS tab.
-func _make_monster_row(def_id: String) -> Panel:
+## One roster card: the 32px monster chip, name, and gold price share the top
+## row; two stat lines and optional PIERCE/RANGED pills follow; the description
+## fills the rest at one size above the UI floor. The card itself is the Buy
+## Monster button; egg-only monsters never reach it.
+func _make_monster_row(def_id: String) -> Button:
 	var def: MonsterDef = DataDB.get_monster_def(def_id)
 	var display_name: String = def_id.capitalize() if def == null else def.display_name
 	var cost: int = -1 if def == null else def.cost
+	var has_tags: bool = def != null and (def.ranged or def.pierce)
+	var description_top: float = _monster_description_top(has_tags)
 
-	var row := Panel.new()
-	row.name = "%sCard" % display_name.replace(" ", "")
-	row.custom_minimum_size = Vector2(0.0, MONSTER_ROW_HEIGHT)
-	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_theme_stylebox_override("panel", _style(CARD_FILL, PANEL_EDGE, 1))
-	_connect_card_lift(row)
-	var column := VBoxContainer.new()
-	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	column.add_theme_constant_override("separation", 3)
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(column)
+	var card := Button.new()
+	card.name = "%sCard" % display_name.replace(" ", "")
+	card.custom_minimum_size = Vector2(
+		0.0, description_top + MONSTER_DESCRIPTION_HEIGHT + MONSTER_CARD_BOTTOM_PAD
+	)
+	card.focus_mode = Control.FOCUS_NONE
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	card.pressed.connect(_on_monster_stock_pressed.bind(def_id))
+	_connect_button_squash(card)
+	_connect_card_lift(card)
+	# The shared style pass keeps this price gold instead of the muted stock price.
+	card.set_meta("gold_price", true)
+	card.tooltip_text = "Buy a %s for %dg" % [display_name, cost]
 
+	# Title row: monster icon, name, then the gold coin + price. Absolutely
+	# positioned like the other stock cards so a scrollbar cannot reflow it.
 	var actions := HBoxContainer.new()
 	actions.name = "Actions"
-	actions.add_theme_constant_override("separation", 3)
-	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_child(actions)
-
-	var title := Control.new()
-	title.name = "Title"
-	title.custom_minimum_size = Vector2(82.0, CARD_HEIGHT)
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	actions.add_child(title)
-	var title_name := _small_label_at(display_name, "Name", 2.0, 5.0, 78.0, 19.0, 13, TEXT)
-	title_name.clip_text = true
-	title.add_child(title_name)
-	title_name.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	title_name.offset_left = 2.0
-	title_name.offset_top = 5.0
-	title_name.offset_right = 80.0
-	title_name.offset_bottom = 24.0
-	var title_price := _small_label_at(
-		"%dg" % cost, "Price", 2.0, 25.0, 78.0, 14.0, MIN_TEXT_SIZE, MUTED
-	)
-	title.add_child(title_price)
-	title_price.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	title_price.offset_left = 2.0
-	title_price.offset_top = 25.0
-	title_price.offset_right = 80.0
-	title_price.offset_bottom = 39.0
-	monster_price_labels[def_id] = title_price
-
-	var buy := _make_button("BUY\nMONSTER", false)
-	buy.name = "BuyMonsterButton"
-	buy.custom_minimum_size = Vector2(68.0, CARD_HEIGHT)
-	buy.size_flags_horizontal = Control.SIZE_FILL
-	buy.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
-	buy.pressed.connect(_on_monster_stock_pressed.bind(def_id))
-	_connect_button_squash(buy)
-	buy.tooltip_text = "Buy a %s for %dg" % [display_name, cost]
-	# Hidden metadata labels keep the established monster_buttons child API;
-	# the visible title and action live in the row, not inside the Button.
-	var meta_name := _small_label(display_name, 1, TEXT, null, true)
-	meta_name.name = "Name"
-	meta_name.visible = false
-	buy.add_child(meta_name)
-	var meta_price := _small_label("%dg" % cost, 1, MUTED, null, true)
-	meta_price.name = "Price"
-	meta_price.visible = false
-	buy.add_child(meta_price)
-	var meta_action := _small_label("BUY MONSTER", 1, GOLD, null, true)
-	meta_action.name = "Action"
-	meta_action.visible = false
-	buy.add_child(meta_action)
-	actions.add_child(buy)
-
-	# Footer at the bottom of the card: a 32px CC0 chip sits left of the stats
-	# and description.
-	var description_row := HBoxContainer.new()
-	description_row.name = "DescriptionRow"
-	description_row.custom_minimum_size = Vector2(0.0, MONSTER_DESCRIPTION_HEIGHT)
-	description_row.add_theme_constant_override("separation", MONSTER_ICON_GAP)
-	description_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(description_row)
+	actions.anchor_right = 1.0
+	actions.offset_left = 4.0
+	actions.offset_right = -4.0
+	actions.offset_top = 3.0
+	actions.offset_bottom = 3.0 + CARD_HEIGHT
+	actions.add_theme_constant_override("separation", MONSTER_ICON_GAP)
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(actions)
 
 	var icon_file: String = str(MONSTER_ICON_FILES.get(def_id, ""))
 	var icon := _make_icon(icon_file, "DescriptionIcon")
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	description_row.add_child(icon)
+	actions.add_child(icon)
 
-	var description := _small_label(_monster_description_text(def), 12, MUTED, _get_body_font())
+	var title_name := _small_label(display_name, 13, TEXT)
+	title_name.name = "Name"
+	title_name.clip_text = true
+	title_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions.add_child(title_name)
+
+	var price_box := HBoxContainer.new()
+	price_box.name = "PriceBox"
+	price_box.add_theme_constant_override("separation", 2)
+	price_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(price_box)
+
+	var coin := _make_icon("I_GoldCoin.png", "GoldIcon", 14.0)
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_box.add_child(coin)
+
+	var title_price := _small_label("%dg" % cost, MIN_TEXT_SIZE, GOLD)
+	title_price.name = "Price"
+	title_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	price_box.add_child(title_price)
+	monster_price_labels[def_id] = title_price
+
+	# Stats: two dim-caption / bright-value rows so the numbers read as columns.
+	var stats := VBoxContainer.new()
+	stats.name = "Stats"
+	stats.anchor_right = 1.0
+	stats.offset_left = 4.0
+	stats.offset_right = -4.0
+	stats.offset_top = MONSTER_STAT_TOP
+	stats.offset_bottom = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT * 2.0
+	stats.add_theme_constant_override("separation", 0)
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(stats)
+	stats.add_child(_monster_stat_line([
+		["ATK", "—" if def == null else str(def.attack)],
+		["HP", "—" if def == null else str(def.max_hp)],
+		["SPD", "—" if def == null else def.speed.to_upper()],
+	]))
+	stats.add_child(_monster_stat_line([
+		["ATK SPD", "—" if def == null else "%ss" % _stat_number(def.attack_interval_s)],
+		["REGEN", "—" if def == null else "%s/s" % _stat_number(def.regen)],
+	]))
+
+	# Keyword pills sit between the stats and the description: warm PIERCE,
+	# cool RANGED, each only on the monsters that actually have it.
+	if has_tags:
+		var tags := HBoxContainer.new()
+		tags.name = "Tags"
+		tags.anchor_right = 1.0
+		tags.offset_left = 4.0
+		tags.offset_right = -4.0
+		tags.offset_top = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT * 2.0 + 4.0
+		tags.offset_bottom = tags.offset_top + MONSTER_TAG_HEIGHT
+		tags.add_theme_constant_override("separation", 4)
+		tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(tags)
+		if def.pierce:
+			tags.add_child(
+				_monster_keyword_pill("PIERCE", PIERCE_TEXT, PIERCE_FILL, PIERCE_EDGE)
+			)
+		if def.ranged:
+			tags.add_child(
+				_monster_keyword_pill("RANGED", RANGED_TEXT, RANGED_FILL, RANGED_EDGE)
+			)
+
+	var description := _small_label(
+		_monster_description_text(def), MIN_TEXT_SIZE + 1, MUTED, _get_body_font()
+	)
 	description.name = "Description"
-	description.custom_minimum_size = Vector2(0.0, MONSTER_DESCRIPTION_HEIGHT)
+	description.anchor_right = 1.0
+	description.anchor_bottom = 1.0
+	description.offset_left = 4.0
+	description.offset_right = -4.0
+	description.offset_top = description_top
+	description.offset_bottom = -MONSTER_CARD_BOTTOM_PAD
 	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.add_theme_constant_override("line_spacing", 0)
 	description.clip_text = true
-	description_row.add_child(description)
+	card.add_child(description)
 
-	monster_rows[def_id] = row
-	monster_buttons[def_id] = buy
+	_apply_card_style(card, false)
+	monster_rows[def_id] = card
+	monster_buttons[def_id] = card
 	monster_descriptions[def_id] = description
 	monster_icons[def_id] = icon
+	return card
+
+
+## Absolute y of the description box: under the two stat lines and, for a
+## keyword monster, under the pill row.
+func _monster_description_top(has_tags: bool) -> float:
+	var top: float = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT * 2.0 + 4.0
+	if has_tags:
+		top += MONSTER_TAG_HEIGHT + 2.0
+	return top
+
+
+## "1.2" / "1" — one decimal with the trailing ".0" trimmed so whole seconds
+## read cleanly and the stat column stays narrow.
+func _stat_number(value: float) -> String:
+	return String.num(value, 1).trim_suffix(".0")
+
+
+## One stat row of caption/value cells, e.g. "ATK 16    HP 60    SPD FAST".
+func _monster_stat_line(pairs: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for pair in pairs:
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 3)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var caption := _small_label(str(pair[0]), MIN_TEXT_SIZE, MUTED)
+		caption.name = "Caption"
+		caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cell.add_child(caption)
+		var value := _small_label(str(pair[1]), MIN_TEXT_SIZE, TEXT)
+		value.name = "Value"
+		value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cell.add_child(value)
+		row.add_child(cell)
 	return row
+
+
+## Keyword pill under the stat lines. A Label with a padded StyleBoxFlat keeps it
+## a single node; the shared card style pass leaves pills coloured.
+func _monster_keyword_pill(
+	text: String, font_color: Color, fill: Color, edge: Color
+) -> Label:
+	var pill := _small_label(text, MIN_TEXT_SIZE, font_color)
+	pill.name = "Pill"
+	var style := _style(fill, edge, 1, 6)
+	style.content_margin_left = 6.0
+	style.content_margin_right = 6.0
+	style.content_margin_top = 1.0
+	style.content_margin_bottom = 1.0
+	pill.add_theme_stylebox_override("normal", style)
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return pill
 
 
 ## One Buy Egg stock card on the EGGS tab. The card itself is the purchase
@@ -3096,6 +3187,17 @@ func _stock_subtitle(card: Node) -> Label:
 	return card.get_node_or_null("SubtitleClip/Subtitle") as Label
 
 
+## Monster cards nest their title labels under Actions (the price under
+## PriceBox); trap/item/lock/Soul cards keep Name/Price as direct children.
+func _stock_title_label(card: Node, label_name: String) -> Label:
+	var direct: Label = card.get_node_or_null(label_name) as Label
+	if direct != null:
+		return direct
+	if label_name == "Price":
+		return card.get_node_or_null("Actions/PriceBox/Price") as Label
+	return card.get_node_or_null("Actions/%s" % label_name) as Label
+
+
 func _icon_texture(file_name: String) -> Texture2D:
 	if file_name.is_empty():
 		return null
@@ -3191,21 +3293,42 @@ func _apply_card_style(card: Button, selected: bool, hatched: bool = false) -> v
 	card.add_theme_stylebox_override("pressed", _style(fill.darkened(0.12), edge, border))
 	card.add_theme_stylebox_override("disabled", _style(DISABLED_FILL, DISABLED_EDGE, 1))
 	var egg_action: bool = card.text.begins_with("BUY EGG")
-	var monster_action: bool = card.name == "BuyMonsterButton"
 	card.add_theme_color_override(
-		"font_color", INK if selected else (GOLD if egg_action or monster_action else TEXT)
+		"font_color", INK if selected else (GOLD if egg_action else TEXT)
 	)
 	card.add_theme_color_override(
 		"font_hover_color", INK if selected else (GOLD_HOVER if egg_action else GOLD)
 	)
 	card.add_theme_color_override("font_pressed_color", INK)
 
-	var name_label: Label = card.get_node_or_null("Name")
+	var name_label: Label = _stock_title_label(card, "Name")
 	if name_label != null:
 		name_label.add_theme_color_override("font_color", INK if selected else TEXT)
-	var price_label: Label = card.get_node_or_null("Price")
+	var price_label: Label = _stock_title_label(card, "Price")
 	if price_label != null:
-		price_label.add_theme_color_override("font_color", INK_MUTED if selected else MUTED)
+		# A Souls gate owns the price colour; a rostered monster price reads gold;
+		# the shared stock cards keep their muted price.
+		var price_color: Color = MUTED
+		if bool(card.get_meta("souls_locked", false)):
+			price_color = SOULS
+		elif selected:
+			price_color = INK
+		elif card.has_meta("gold_price"):
+			price_color = GOLD
+		price_label.add_theme_color_override("font_color", price_color)
+	var description_label: Label = card.get_node_or_null("Description") as Label
+	if description_label != null:
+		description_label.add_theme_color_override("font_color", INK_MUTED if selected else MUTED)
+	var stats: Control = card.get_node_or_null("Stats") as Control
+	if stats != null:
+		for node in stats.find_children("*", "Label", true, false):
+			var stat_label := node as Label
+			if stat_label.name == "Caption":
+				stat_label.add_theme_color_override(
+					"font_color", INK_MUTED if selected else MUTED
+				)
+			elif stat_label.name == "Value":
+				stat_label.add_theme_color_override("font_color", INK if selected else TEXT)
 	var subtitle_label: Label = _stock_subtitle(card)
 	if subtitle_label != null:
 		subtitle_label.add_theme_color_override("font_color", INK_MUTED if selected else MUTED)

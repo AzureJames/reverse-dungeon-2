@@ -32,15 +32,17 @@ const HP_BACK: Color = Color(0.02, 0.03, 0.05, 0.9)
 const HP_GOOD: Color = Color(0.35, 0.9, 0.45, 1.0)
 const HP_HURT: Color = Color(0.95, 0.72, 0.2, 1.0)
 const HP_LOW: Color = Color(0.95, 0.28, 0.22, 1.0)
-## All visible raid/ULT copy follows the shared 12px visible-text floor. Inline
-## hero names rise a few extra pixels so the larger glyphs still clear the
-## defender HP bars below the formation.
+## All visible raid/ULT copy follows the shared 12px visible-text floor. Optional
+## inline hero names (off by default, bosses keep their nameplate) rise a few
+## extra pixels so the larger glyphs still clear the defender HP bars below.
 const UI_TEXT := preload("res://scripts/ui/ui_text.gd")
 const LABEL_SIZE: int = UI_TEXT.MIN_SIZE
 const HERO_LABEL_RISE: float = 4.0
 const HP_WIDTH: float = 15.0
 const HP_HEIGHT: float = 3.0
-const HP_OFFSET_Y: float = 8.0
+## The hero overlay half-height already carries a 2px pad above the tallest art,
+## so this offset leaves the bar just a few pixels over the sprite's head.
+const HP_OFFSET_Y: float = 4.0
 
 const READY_COLOR: Color = Color(1.0, 0.9, 0.3, 1.0)
 const METER_BACK: Color = Color(0.03, 0.04, 0.06, 0.92)
@@ -154,6 +156,9 @@ const BOSS_NAME_SIZE: int = UI_TEXT.MIN_SIZE
 ## Hero routes are useful for debugging but noisy in play. Kept as a view-only
 ## toggle so the pathing sim and VFX anchors never depend on the overlay.
 @export var hero_routes_visible: bool = false
+## Non-boss hero name labels are noise over the board and are hidden by default;
+## bosses keep their slammed nameplate. Also view-only, never read by the sim.
+@export var hero_names_visible: bool = false
 
 var _hero_hits: Dictionary = {}
 var _raid_time: float = 0.0
@@ -449,9 +454,9 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 				position + RaidFx.elite_ember_offset(_raid_time, hero.id),
 				1.6, Color(ember_base.r, ember_base.g, ember_base.b, ember_alpha)
 			)
-	# Bosses get the dedicated slammed nameplate below instead of the small
-	# inline label, so the two never overlap.
-	if not hero.is_boss:
+	# Bosses get the dedicated slammed nameplate below. Every other hero's small
+	# inline name is hidden by default (noisy over the board); bosses always read.
+	if _show_hero_name(hero):
 		draw_string(
 			ThemeDB.fallback_font,
 			position + Vector2(half.x + 4.0, -half.y - HERO_LABEL_RISE),
@@ -462,6 +467,11 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 			Color(1.0, 1.0, 1.0, 0.9)
 		)
 	_draw_hp_bar(position, hero, half.y)
+
+
+## Non-boss inline names are opt-in; bosses always keep their nameplate.
+func _show_hero_name(hero: HeroState) -> bool:
+	return hero != null and hero_names_visible and not hero.is_boss
 
 
 ## Overlay anchor around a hero: the geometric token, or half the registered

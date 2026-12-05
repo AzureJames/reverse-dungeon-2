@@ -4,10 +4,10 @@
   "costs": {
 	"corridor": 15,
 	"lock_and_key": 60,
-	"trap_spike_pit": 25,
-	"trap_choke_vent": 35,
+	"trap_spike_pit": 30,
+	"trap_choke_vent": 50,
 	"trap_boulder": 90,
-	"trap_gas_vent": 75,
+	"trap_gas_vent": 150,
 	"trap_silent_maw": 320,
 	"trap_skullsplitter": 250
   },

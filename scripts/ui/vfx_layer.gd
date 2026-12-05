@@ -639,19 +639,25 @@ func effect_count(kind: String = "all", style: String = "") -> int:
 
 
 ## Spawns a trap activation flourish: rising spikes for step/threshold traps,
-## blooming fog for vents, and a rolling boulder with a dust ring. Driven by the
-## existing `trap_activated` bus event; the sim never reads the effect.
-func spawn_trap_effect(world_position: Vector2, trap_id: String) -> void:
+## blooming fog for vents, and a boulder that drops in then rolls to a corridor
+## edge with a dust burst. Driven by the existing `trap_activated` bus event; the
+## sim never reads the effect.
+func spawn_trap_effect(
+	world_position: Vector2, trap_id: String, roll_dir: Vector2 = Vector2.RIGHT
+) -> void:
 	var fx := TrapFx.new()
-	fx.setup(trap_id)
+	fx.setup(trap_id, roll_dir)
 	fx.position = world_position
 	_add_effect(fx)
 
+	var lifetime: float = TRAP_FX_LIFETIME
+	if trap_id == "boulder":
+		lifetime = 0.85
 	var tween: Tween = create_tween()
 	tween.tween_method(
 		func(progress: float) -> void: _advance_trap_fx(fx, progress),
-		0.0, 1.0, TRAP_FX_LIFETIME
-	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		0.0, 1.0, lifetime
+	).set_trans(Tween.TRANS_LINEAR)
 	tween.chain().tween_callback(func() -> void:
 		if is_instance_valid(fx):
 			fx.queue_free()
@@ -1122,17 +1128,23 @@ class TrapFx extends Node2D:
 	var trap_id: String = ""
 	var kind: String = "spikes"
 	var progress: float = 0.0
+	var roll_dir: Vector2 = Vector2.RIGHT
 	var _tint: Color = Color(1.0, 0.64, 0.24, 1.0)
 
 
-	func setup(p_trap_id: String) -> void:
+	func setup(p_trap_id: String, p_roll_dir: Vector2 = Vector2.RIGHT) -> void:
 		trap_id = p_trap_id
+		roll_dir = p_roll_dir
+		if roll_dir.length_squared() <= 0.001:
+			roll_dir = Vector2.RIGHT
+		else:
+			roll_dir = roll_dir.normalized()
 		match p_trap_id:
 			"choke_vent", "gas_vent":
 				kind = "gas"
 				_tint = Color(0.62, 0.88, 0.42, 1.0) if p_trap_id == "gas_vent" else Color(0.72, 0.78, 0.62, 1.0)
 			"boulder":
-				kind = "dust"
+				kind = "boulder"
 				_tint = Color(0.82, 0.72, 0.52, 1.0)
 			_:
 				kind = "spikes"
@@ -1144,8 +1156,8 @@ class TrapFx extends Node2D:
 		match kind:
 			"gas":
 				_draw_gas()
-			"dust":
-				_draw_dust()
+			"boulder":
+				_draw_boulder()
 			_:
 				_draw_spikes()
 
@@ -1182,22 +1194,93 @@ class TrapFx extends Node2D:
 			)
 
 
-	func _draw_dust() -> void:
-		var fade: float = 1.0 - progress
-		var ring_radius: float = 5.0 + 17.0 * progress
-		draw_arc(
-			Vector2.ZERO, ring_radius, 0.0, TAU, 28,
-			Color(_tint.r, _tint.g, _tint.b, 0.65 * fade), 2.0, true
+	## Boulder: drops in from above the room, rolls toward the corridor edge,
+	## then thumps to a stop with dust. Pure presentation driven by the existing
+	## trap_activated event; no sim or pathing reads it.
+	func _draw_boulder() -> void:
+		var p: float = clampf(progress, 0.0, 1.0)
+		var fall_t: float = clampf(p / 0.28, 0.0, 1.0)
+		var roll_t: float = clampf((p - 0.24) / 0.62, 0.0, 1.0)
+		var settle_t: float = clampf((p - 0.86) / 0.14, 0.0, 1.0)
+		var fade: float = 1.0 - ease(clampf((p - 0.78) / 0.22, 0.0, 1.0), 1.4)
+
+		# Path: fall from above centre, land, roll to the corridor edge, stop.
+		var dir: Vector2 = roll_dir
+		var land: Vector2 = -dir * 4.0 + Vector2(0.0, -2.0)
+		var start: Vector2 = land + Vector2(-dir.x * 6.0, -56.0)
+		var stop: Vector2 = dir * 46.0 + Vector2(0.0, -1.0)
+		var pos: Vector2 = start.lerp(land, ease(fall_t, 1.8))
+		if p >= 0.24:
+			pos = land.lerp(stop, ease(roll_t, 0.85))
+		# Small landing bounce and a final thump.
+		if p >= 0.24 and p < 0.42:
+			pos.y -= sin(((p - 0.24) / 0.18) * PI) * 3.5
+		if settle_t > 0.0:
+			pos.y -= sin(settle_t * PI) * 1.4
+
+		var radius: float = 7.0
+		var spin_dir: float = 1.0 if dir.x >= -0.1 else -1.0
+		var spin: float = roll_t * TAU * 1.35 * spin_dir
+
+		# Ground shadow (widens as the boulder falls).
+		var shadow_alpha: float = lerpf(0.08, 0.24, ease(fall_t, 0.7)) * fade
+		var shadow_w: float = lerpf(3.5, radius + 3.0, ease(fall_t, 0.7))
+		draw_colored_polygon(
+			_boulder_ellipse(Vector2(pos.x, land.y + radius + 1.0), shadow_w, 2.4),
+			Color(0.0, 0.0, 0.0, shadow_alpha)
 		)
-		for index in 6:
-			var angle: float = TAU * float(index) / 6.0
-			var speck: Vector2 = Vector2(cos(angle), sin(angle)) * (ring_radius + 2.0)
-			draw_circle(speck, 1.5 + progress, Color(_tint.r, _tint.g, _tint.b, 0.5 * fade))
-		var roll_x: float = -12.0 + 24.0 * progress
-		draw_circle(
-			Vector2(roll_x, -2.0), 5.0,
-			Color(0.32, 0.29, 0.25, 0.8 * fade)
+
+		# Dust trail while rolling.
+		if p >= 0.28 and p < 0.92:
+			var trail_t: float = clampf((p - 0.28) / 0.58, 0.0, 1.0)
+			for index in 4:
+				var k: float = float(index)
+				var trail_pos: Vector2 = land.lerp(pos, trail_t) - dir * k * 5.0
+				trail_pos.y = land.y + radius - 1.0 - k * 0.8
+				var a: float = (0.24 - k * 0.04) * fade
+				if a > 0.0:
+					draw_circle(trail_pos, 2.2 + k * 0.5, Color(_tint.r, _tint.g, _tint.b, a))
+
+		# Impact dust burst at the corridor edge.
+		if p >= 0.72:
+			var burst_t: float = clampf((p - 0.72) / 0.28, 0.0, 1.0)
+			var burst_fade: float = (1.0 - burst_t) * 0.7
+			var ring_center: Vector2 = stop + Vector2(0.0, radius - 1.0)
+			var ring_r: float = 4.0 + 14.0 * burst_t
+			draw_arc(
+				ring_center, ring_r, 0.0, TAU, 20,
+				Color(_tint.r, _tint.g, _tint.b, burst_fade), 1.8, true
+			)
+			for index in 5:
+				var angle: float = (-PI * 0.5) + (PI * float(index) / 4.0) + atan2(dir.y, dir.x)
+				var speck: Vector2 = ring_center + Vector2(cos(angle), sin(angle)) * (ring_r + 1.0)
+				draw_circle(speck, 1.4 * (1.0 - burst_t * 0.4), Color(_tint.r, _tint.g, _tint.b, burst_fade * 0.75))
+
+		# The boulder body.
+		var body := Color(0.42, 0.38, 0.34, 0.96 * fade)
+		var rim := Color(0.20, 0.18, 0.16, 0.98 * fade)
+		var highlight := Color(0.72, 0.68, 0.60, 0.55 * fade)
+		draw_circle(pos, radius + 1.2, rim)
+		draw_circle(pos, radius, body)
+		# Rocky highlight and rotation notch so the roll reads.
+		draw_circle(pos + Vector2(-2.2, -2.4), 2.2, highlight)
+		for index in 3:
+			var a: float = spin + TAU * float(index) / 3.0
+			var notch: Vector2 = pos + Vector2(cos(a), sin(a)) * radius * 0.55
+			draw_circle(notch, 1.3, Color(0.28, 0.25, 0.22, 0.55 * fade))
+		# Small crack line.
+		draw_line(
+			pos + Vector2(-1.0, -3.0), pos + Vector2(1.5, 1.0),
+			Color(0.24, 0.21, 0.19, 0.5 * fade), 1.0, true
 		)
+
+
+	func _boulder_ellipse(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
+		var points := PackedVector2Array()
+		for index in 12:
+			var angle: float = TAU * float(index) / 12.0
+			points.append(center + Vector2(cos(angle) * rx, sin(angle) * ry))
+		return points
 
 
 ## Short-lived BUILD dust ring drawn in local space under a placed token. The

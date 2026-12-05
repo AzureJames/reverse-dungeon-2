@@ -6,10 +6,10 @@ extends TestBase
 ##
 ## The per-row frame strips are hand-tuned art values, so this checks structure
 ## (real asset, in-bounds cells, positive fps, looping) rather than freezing exact
-## frame counts; the peasant wired for the first hero art pass must stay wired.
+## frame counts; the six wired hero sheets must stay wired.
 ## Run: godot --headless --path . --script res://tests/test_hero_art.gd
 
-const REQUIRED_ART: Array[String] = ["h1"]
+const REQUIRED_ART: Array[String] = ["h1", "h2", "h3", "h4", "h5", "h6"]
 
 
 func _run() -> void:
@@ -17,7 +17,7 @@ func _run() -> void:
 	_test_frames_loop()
 	_test_clips()
 	_test_split_from_monsters()
-	_finish("HeroArt checks passed (wired peasant, in-bounds idle strip, state clips, separate from MonsterArt).")
+	_finish("HeroArt checks passed (wired hero sheets, in-bounds idle strip, state clips, separate from MonsterArt).")
 
 
 func _test_registry() -> void:
@@ -65,7 +65,7 @@ func _test_registry() -> void:
 			)
 	for def_id in REQUIRED_ART:
 		_check(HeroArt.has_art(def_id), "%s stays wired to sprite art" % def_id)
-	_check(not HeroArt.has_art("h2"), "unwired heroes keep the geometric fallback")
+	_check(not HeroArt.has_art("h99"), "unwired heroes keep the geometric fallback")
 
 
 ## A correctly sliced idle cell carries visible pixels; an empty cell means the

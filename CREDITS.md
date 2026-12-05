@@ -86,9 +86,11 @@ supplied with the pack:
 strips plus `walk`/`attack`/`death` clips, drawn as animated tokens by
 `RaidView`. The peasant (`h1`) and wizard (`h3`) use Universal LPC Spritesheet
 atlases (832×3456 = 13×54 cells of 64×64); the cleric (`h4`) uses the baldric
-sheets. Each row picks the front/down LPC block by convention (walk rows 8–11,
-slash 12–15, hurt row 20, idle 22–25), so the chosen rows are **flagged** for a
-playtest look-over.
+sheets. The fighter (`h2`) and Turtle Knight (`h6`) use wider **18-column**
+expanded LPC atlases (1152×4480 and 1152×4224) with the same block rows, so
+their cell indices differ even though the layout is identical. Each row picks
+the front/down LPC block by convention (walk rows 8–11, slash 12–15, hurt row
+20, idle 22–25), so the chosen rows are **flagged** for a playtest look-over.
 
 *Peasant* — `art/character-spritesheet-peasant.png`, idle pair at cells
 312–313 and walk/slash/hurt clips from the same atlas. Generator export notes:
