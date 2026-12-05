@@ -64,6 +64,10 @@ const SELECT_LOCK: String = "lock"
 ## Presentation only.
 const ICON_ROOT: String = "res://496_RPG_icons_cc0/"
 const ICON_SIZE: float = 32.0
+const UI_SFX_CLICK: String = "res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav"
+const UI_SFX_TAB: String = "res://rpg_sound_pack/RPG Sound Pack/interface/interface2.wav"
+const UI_SFX_CONFIRM: String = "res://rpg_sound_pack/RPG Sound Pack/interface/interface3.wav"
+const UI_SFX_SOFT: String = "res://rpg_sound_pack/RPG Sound Pack/interface/interface4.wav"
 ## Tab chips are stacked above the 12px labels so three tabs still fit 244px.
 const TAB_ICON_SIZE: float = 14.0
 const TAB_ICON_TOP: float = 2.0
@@ -1451,6 +1455,7 @@ func close_soul_layer() -> void:
 
 
 func toggle_soul_layer() -> void:
+	_play_ui_sfx(UI_SFX_TAB)
 	set_soul_layer_open(not _soul_layer_open)
 
 
@@ -1501,7 +1506,9 @@ func _build_speed_button() -> void:
 		14.0, DEBUG_BUTTON_WIDTH, "SpeedButton", SPEED_BUTTON_Y
 	)
 	speed_button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	speed_button.pressed.connect(func() -> void: speed_pressed.emit())
+	speed_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CLICK)
+		speed_pressed.emit())
 	# Two gold chevrons read as a fast-forward glyph without another asset.
 	_speed_icon_polys.clear()
 	for points in [
@@ -1550,13 +1557,17 @@ func _build_debug_buttons() -> void:
 		"DBG L20", "Debug: jump to level 20 with 6000g",
 		14.0, DEBUG_BUTTON_WIDTH, "DebugJumpButton", DEBUG_ROW_ONE_Y
 	)
-	debug_button.pressed.connect(func() -> void: debug_jump_pressed.emit())
+	debug_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CONFIRM)
+		debug_jump_pressed.emit())
 	debug_endless_button = _make_compact_button(
 		"DBG ENDLESS", "Debug: jump straight to endless level 21 with 6000g",
 		14.0 + DEBUG_BUTTON_WIDTH + DEBUG_BUTTON_ROW_GAP,
 		DEBUG_ENDLESS_BUTTON_WIDTH, "DebugEndlessButton", DEBUG_ROW_ONE_Y
 	)
-	debug_endless_button.pressed.connect(func() -> void: debug_endless_pressed.emit())
+	debug_endless_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CONFIRM)
+		debug_endless_pressed.emit())
 
 	var save_y: float = DEBUG_ROW_ONE_Y + DEBUG_BUTTON_HEIGHT + DEBUG_BUTTON_ROW_GAP
 	debug_save_load_button = _make_compact_button(
@@ -1564,7 +1575,9 @@ func _build_debug_buttons() -> void:
 		14.0, DEBUG_SAVE_BUTTON_WIDTH, "DebugSaveLoadButton", save_y
 	)
 	debug_save_load_button.pressed.connect(
-		func() -> void: debug_save_load_pressed.emit()
+		func() -> void:
+			_play_ui_sfx(UI_SFX_CONFIRM)
+			debug_save_load_pressed.emit()
 	)
 	debug_save_clear_button = _make_compact_button(
 		"CLEAR", "Debug: delete the save file and reset the in-memory profile",
@@ -1572,7 +1585,9 @@ func _build_debug_buttons() -> void:
 		DEBUG_SAVE_BUTTON_WIDTH, "DebugSaveClearButton", save_y
 	)
 	debug_save_clear_button.pressed.connect(
-		func() -> void: debug_save_clear_pressed.emit()
+		func() -> void:
+			_play_ui_sfx(UI_SFX_CLICK)
+			debug_save_clear_pressed.emit()
 	)
 	set_debug_visible(debug_visible)
 
@@ -1801,7 +1816,9 @@ func _build_results() -> void:
 	endless_button.offset_top = RESTART_BUTTON_GAP_Y
 	endless_button.offset_bottom = RESTART_BUTTON_GAP_Y + RESTART_BUTTON_HEIGHT
 	endless_button.custom_minimum_size = Vector2(RESTART_BUTTON_WIDTH, RESTART_BUTTON_HEIGHT)
-	endless_button.pressed.connect(func() -> void: endless_pressed.emit())
+	endless_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CONFIRM)
+		endless_pressed.emit())
 	_connect_button_squash(endless_button)
 	endless_button.visible = false
 	add_child(endless_button)
@@ -1817,7 +1834,9 @@ func _build_results() -> void:
 	new_run_button.offset_top = RESTART_BUTTON_GAP_Y
 	new_run_button.offset_bottom = RESTART_BUTTON_GAP_Y + RESTART_BUTTON_HEIGHT
 	new_run_button.custom_minimum_size = Vector2(RESTART_BUTTON_WIDTH, RESTART_BUTTON_HEIGHT)
-	new_run_button.pressed.connect(func() -> void: new_run_pressed.emit())
+	new_run_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CONFIRM)
+		new_run_pressed.emit())
 	_connect_button_squash(new_run_button)
 	new_run_button.visible = false
 	add_child(new_run_button)
@@ -1927,7 +1946,9 @@ func _build_sidebar() -> void:
 	action_button = _make_button("START NEXT WAVE", true)
 	action_button.name = "ActionButton"
 	action_button.custom_minimum_size = Vector2(0.0, 48.0)
-	action_button.pressed.connect(func() -> void: action_pressed.emit())
+	action_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CONFIRM)
+		action_pressed.emit())
 	_connect_button_squash(action_button)
 	column.add_child(action_button)
 
@@ -2034,6 +2055,7 @@ func _select_tab(tab_id: String) -> void:
 	_apply_soul_layer_state()
 	_style_tabs()
 	if changed:
+		_play_ui_sfx(UI_SFX_TAB)
 		_play_tab_wipe()
 
 
@@ -2049,6 +2071,12 @@ func _active_tab_scroll() -> Control:
 			return _eggs_scroll
 		_:
 			return null
+
+
+func _play_ui_sfx(path: String, volume_db: float = -10.0) -> void:
+	var sound_node: Node = get_node_or_null("/root/Sound")
+	if sound_node != null and sound_node.has_method("play"):
+		sound_node.call("play", path, volume_db)
 
 
 ## The stock swap is already visible; this only animates a gold band and the
@@ -2148,7 +2176,9 @@ func _build_trap_rows() -> void:
 		"one per dungeon · regenerates each raid\nclick a built corridor, then a room",
 		_lock_tooltip()
 	)
-	lock_button.pressed.connect(func() -> void: lock_pressed.emit())
+	lock_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CLICK)
+		lock_pressed.emit())
 	lock_detail_label = _small_label(
 		_lock_detail_text(), MIN_TEXT_SIZE, MUTED, _get_body_font()
 	)
@@ -2208,7 +2238,9 @@ func _build_item_rows() -> void:
 			_item_effect_line(def),
 			def.trait_text
 		)
-		card.pressed.connect(func() -> void: item_pressed.emit(item_id))
+		card.pressed.connect(func() -> void:
+			_play_ui_sfx(UI_SFX_CLICK)
+			item_pressed.emit(item_id))
 		items_list.add_child(card)
 		item_buttons[item_id] = card
 
@@ -2242,7 +2274,9 @@ func _build_soul_rows() -> void:
 	seed_copy_button.name = "SeedCopyButton"
 	seed_copy_button.custom_minimum_size = Vector2(48.0, 22.0)
 	seed_copy_button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
-	seed_copy_button.pressed.connect(func() -> void: seed_copy_pressed.emit())
+	seed_copy_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CLICK)
+		seed_copy_pressed.emit())
 	run_card.add_child(seed_copy_button)
 	seed_copy_button.position = Vector2(166.0, 18.0)
 
@@ -2301,6 +2335,7 @@ func _build_soul_rows() -> void:
 
 
 func _on_soul_unlock_pressed(unlock_id: String) -> void:
+	_play_ui_sfx(UI_SFX_CONFIRM)
 	soul_unlock_pressed.emit(unlock_id)
 
 
@@ -2309,6 +2344,7 @@ func _on_soul_unlock_pressed(unlock_id: String) -> void:
 ## GameState. Once owned, the same row emits the ordinary stock signal so its
 ## next click arms the normal gold purchase.
 func _on_monster_stock_pressed(def_id: String) -> void:
+	_play_ui_sfx(UI_SFX_CLICK)
 	var gate_id: String = _locked_gate_id(SoulUnlockDef.KIND_MONSTER, def_id)
 	if not gate_id.is_empty():
 		soul_unlock_pressed.emit(gate_id)
@@ -2317,6 +2353,7 @@ func _on_monster_stock_pressed(def_id: String) -> void:
 
 
 func _on_trap_stock_pressed(trap_id: String) -> void:
+	_play_ui_sfx(UI_SFX_CLICK)
 	var gate_id: String = _locked_gate_id(SoulUnlockDef.KIND_TRAP, trap_id)
 	if not gate_id.is_empty():
 		soul_unlock_pressed.emit(gate_id)
@@ -2804,7 +2841,9 @@ func _make_egg_row(egg_id: String) -> void:
 	)
 	card.name = "BuyEgg_%s" % monster_id
 	card.tooltip_text = _egg_tooltip(egg_def, egg_def.monster_name)
-	card.pressed.connect(func() -> void: egg_pressed.emit(egg_id))
+	card.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CLICK)
+		egg_pressed.emit(egg_id))
 	_connect_button_squash(card)
 
 	var egg_detail := _small_label(
@@ -2905,6 +2944,7 @@ func set_reserve(monsters: Array[MonsterState]) -> void:
 
 
 func _on_reserve_pressed(monster_id: int) -> void:
+	_play_ui_sfx(UI_SFX_CLICK)
 	reserve_pressed.emit(monster_id)
 
 

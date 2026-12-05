@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 EventBus="*res://scripts/autoload/event_bus.gd"
 DataDB="*res://scripts/autoload/data_db.gd"
 GameState="*res://scripts/autoload/game_state.gd"
+Sound="*res://scripts/autoload/sound.gd"
 
 [combat]
 

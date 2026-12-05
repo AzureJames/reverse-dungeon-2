@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://b2736r7xyp61"
+path="res://.godot/imported/slime7.wav-27bb2039b65c274cf53bff7031c23dfc.sample"
+
+[deps]
+
+source_file="res://sound/RPG Sound Pack/NPC/slime/slime7.wav"
+dest_files=["res://.godot/imported/slime7.wav-27bb2039b65c274cf53bff7031c23dfc.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://cfyxuwhygearx"
+path="res://.godot/imported/swing2.wav-912306f524f4b8eea3c52220c33b25dd.sample"
+
+[deps]
+
+source_file="res://sound/RPG Sound Pack/battle/swing2.wav"
+dest_files=["res://.godot/imported/swing2.wav-912306f524f4b8eea3c52220c33b25dd.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

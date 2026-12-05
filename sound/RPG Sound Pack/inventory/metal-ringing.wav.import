@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://c1ex6vvmq7dt6"
+path="res://.godot/imported/metal-ringing.wav-ec8492ae9cab2e78ec53e31f8c5b1760.sample"
+
+[deps]
+
+source_file="res://sound/RPG Sound Pack/inventory/metal-ringing.wav"
+dest_files=["res://.godot/imported/metal-ringing.wav-ec8492ae9cab2e78ec53e31f8c5b1760.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
