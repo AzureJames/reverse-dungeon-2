@@ -2579,8 +2579,7 @@ func _build_egg_rows() -> void:
 func _lock_tooltip() -> String:
 	return (
 		"Place the one %dg lock + key: PLACE LOCK on a built corridor, then "
-		+ "PLACE KEY in an open room on the entrance side. Wizards may pick the "
-		+ "door and everyone else backtracks."
+		+ "PLACE KEY in a room. Wizards have chance to pick the lock."
 	) % DataDB.get_cost("lock_and_key")
 
 

@@ -1540,9 +1540,7 @@ func _help_text() -> String: #usually unnecc.
 					return "PLACE LOCK — click this corridor, then choose the key room"
 				return "PLACE KEY — click a room for the key"
 			if GameState.graph.is_lock_edge(hovered_edge.x, hovered_edge.y):
-				return "Locked door — wizards may pick (25%%); others fetch the key from %s · re-locks each raid" % (
-					_room_name(GameState.graph.key_room_id)
-				)
+				return "Locked door"
 			var sale_error: String = RoomValidator.corridor_sale_error(
 				GameState.graph, hovered_edge.x, hovered_edge.y
 			)
