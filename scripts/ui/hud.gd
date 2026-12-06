@@ -1662,7 +1662,8 @@ func _build_status_strip() -> void:
 	panel.offset_top = -66.0
 	panel.offset_right = 474.0
 	panel.offset_bottom = -16.0
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Display-only: let room/ULT clicks through.
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _style(PANEL_FILL, PANEL_EDGE, 2))
 	add_child(panel)
 
@@ -3541,7 +3542,8 @@ func _make_panel(
 	var panel := Panel.new()
 	panel.position = rect.position
 	panel.size = rect.size
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Display-only panel: never eat world clicks (e.g. ULT buttons under HUD).
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _style(fill, edge, border))
 	parent.add_child(panel)
 	return panel

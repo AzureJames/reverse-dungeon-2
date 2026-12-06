@@ -1989,7 +1989,7 @@ doors:
   locked_door_max: 1
   placement: "60g pair in two clicks: built corridor gap for the door, then a player-chosen entrance-side room for the key"
   key_room: "player-chosen open non-fixed room reachable from the Entrance without crossing the lock; refused room keeps the corridor staged and costs nothing; the key is a free marker and uses no slot, so normal room content rules still apply"
-  hover_ui: "LOCK + KEY card expands PLACE LOCK / PLACE KEY steps and wizard-pick copy; armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged room draws PLACE KEY IN ROOM; placed lock and Key Room echo the same consequence on the board and in the help strip"
+  hover_ui: "LOCK + KEY card expands PLACE LOCK / PLACE KEY steps and wizard-pick copy; armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged room draws PLACE KEY IN ROOM; the placed lock echoes the consequence on the board and in the help strip, the Key Room in the help strip only"
   opener: wizard_only
   pick_chance_pct: 25
   pick_rng: run_seed
@@ -2163,7 +2163,7 @@ decisions:
   - "rooms already exist on the 12-room board; corridors are the only board purchase; sealed endpoint unlocks, open-to-open gap = routing shortcut"
   - "starting layout: top row + right column (0-1-2-5-8-11) open/connected; other rooms via corridors"
   - "locks: max 1 lock+key; 60g pair takes two clicks from the LOCK + KEY card — a built corridor for the door, then a player-chosen open non-fixed room on the entrance side reachable without crossing the door (a refused room leaves the corridor staged and costs nothing); the key is a free marker using no slot, so normal room content rules apply; wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
-  - "lock/key hover UI: the card expands PLACE LOCK / PLACE KEY steps and wizard copy, an armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged key room draws PLACE KEY IN ROOM on the board, and hovering the placed lock or Key Room echoes the same consequence in the help strip and on the board; copy only, no rule change"
+  - "lock/key hover UI: the card expands PLACE LOCK / PLACE KEY steps and wizard copy, an armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged key room draws PLACE KEY IN ROOM on the board; hovering the placed lock echoes the consequence on the board and in the help strip, hovering the Key Room echoes it in the help strip only (no brown hover rect over a keyed room); copy only, no rule change"
   - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"
   - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open but an isolated room refuses new placements and items until reconnected"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"

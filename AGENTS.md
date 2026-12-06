@@ -395,8 +395,8 @@ living artifact and follow these rules:
   with **PLACE LOCK** / **PLACE KEY** steps (wizard-only pick); an
   armed card hovering a built corridor draws **PLACE LOCK HERE · CLICK TO STAGE
   THE KEY**, a staged key room draws **PLACE KEY IN ROOM**,
-  and hovering the placed lock or Key Room echoes the pick/backtrack consequence
-  on the board and in the help strip.
+  hovering the placed lock echoes the pick/backtrack consequence on the board
+  and in the help strip, and hovering the Key Room echoes it in the help strip.
   Hovering a placed monster, trap, **or built corridor gap** pops a forged
   **SELL <refund>g** button above it (same visual language as ULT); clicking the
   token/glyph/gap pins the button so it stays reachable, and clicking the button

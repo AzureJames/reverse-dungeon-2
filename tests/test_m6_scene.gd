@@ -150,7 +150,8 @@ func _run() -> void:
 	_check(lock_button.disabled, "the used lock card is disabled")
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "the bought pair is board-legal")
 
-	# Placed lock/key hovers echo the same help as the stock card.
+	# Placed lock hover echoes the pick/backtrack help. Key rooms show help in
+	# the HUD strip but no brown hover rect on the board.
 	controller.hovered_edge = state.graph.lock_edge
 	controller.hovered_room = -1
 	overlay.hovered_edge = state.graph.lock_edge
@@ -172,12 +173,12 @@ func _run() -> void:
 		"hovering the placed Key Room explains the free marker"
 	)
 	_check(
-		"LOCK FOR CORRIDOR" in overlay.key_room_tooltip(state.graph.key_room_id),
-		"the placed Key Room draws a board tooltip"
+		overlay.key_room_tooltip(state.graph.key_room_id).is_empty(),
+		"a placed Key Room shows no hover tooltip rect"
 	)
 	_check(
-		overlay.key_room_tooltip_rect(state.graph.key_room_id).size != Vector2.ZERO,
-		"that tooltip has a board box"
+		overlay.key_room_tooltip_rect(state.graph.key_room_id).size == Vector2.ZERO,
+		"a placed Key Room has no hover tooltip box"
 	)
 	# Fund the content checks without depending on exact price values.
 	state.run.gold = 1000

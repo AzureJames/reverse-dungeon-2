@@ -546,14 +546,14 @@ func room_tooltip(room_id: int) -> String:
 	return "FRAGILE. INCUBATES FOR 1–2 RAIDS.\nNO REFUND\nDESTROYED = NO HATCH"
 
 
-## BUILD hover copy for a placed Key Room or a room under the staged lock card.
-## It mirrors the Buy Egg warning: the player sees the consequence right where
-## the key sits or would land.
+## BUILD hover copy for a room under the staged lock card. It mirrors the Buy
+## Egg warning: the player sees where the key can land. Placed key rooms do not
+## show a hover rect/tooltip (the key glyph and HUD help already mark them).
 func key_room_tooltip(room_id: int) -> String:
 	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
 		return ""
 	if GameState.graph.is_key_room(room_id):
-		return "LOCK FOR CORRIDOR"
+		return ""
 	if armed_lock_edge == DungeonGraph.INVALID_EDGE or GameState.build == null:
 		return ""
 	var error: String = GameState.build.can_buy_lock(

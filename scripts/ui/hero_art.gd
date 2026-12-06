@@ -80,7 +80,7 @@ const SPRITES: Dictionary = {
 			},
 			# Slash block rows 12–15; row 14 front, cells 252–257.
 			"attack": {
-				"frames": [252, 253, 254, 255, 256, 257],
+				"frames": [1030,1100,950],
 				"fps": 12.0,
 				"loop": false,
 			},
