@@ -1377,15 +1377,16 @@ func _debug_load_save() -> void:
 	)
 
 
-## Debug clear deletes the file and resets the in-memory profile so the button
-## has a visible effect without reloading the scene (flagged debug behavior).
+## Debug clear: erase the debug profile + run save, then start a fresh game.
 func _debug_clear_save() -> void:
 	if not GameState.clear_profile():
 		_set_status(GameState.last_save_error)
 		return
-	_debug_clear_selection()
-	_refresh()
-	_set_status("Debug save cleared — Souls, vault, and stats reset.")
+	if not GameState.clear_run_save():
+		_set_status(GameState.last_run_save_error)
+		return
+	_start_new_run()
+	_set_status("Save cleared — fresh game started.")
 
 
 func _debug_reset_transient_state() -> void:

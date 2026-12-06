@@ -1033,7 +1033,8 @@ harness/replay diagnostics.
   **LOAD** / **CLEAR** debug buttons emit controller signals, with no start screen
   and no save button (both rows stay hidden until the F1 dev toggle). `load_profile()` validates the version, JSON object, vault
   ids, and stat values and fails closed; `clear_profile()` deletes the file and
-  zeroes the live profile (flagged debug behavior). Tests set a unique
+  zeroes the live profile, and the HUD CLEAR action also erases the real run
+  save then starts a fresh game (flagged debug convenience). Tests set a unique
   `save_path`; the balance harness sets it to `""` to disable IO. Souls/vault
   still carry across `new_run()` in memory. This profile is separate from the
   real run save below.

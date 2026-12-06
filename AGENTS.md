@@ -609,8 +609,8 @@ living artifact and follow these rules:
   `GameState.finish_results()` both re-lock the door, so it is closed for every
   raid. Bosses never pick, even wizard-archetype bosses.
 - **Combat:** monsters are stationary guards. Heroes act before monsters each
-  tick; heroes target the lowest-HP living defender (monster **or egg**),
-  monsters the lowest-HP hero in the room. A **cleric** sharing a room with a
+  tick; heroes target the lowest-HP living monster (or, if none remain, the
+  lowest-HP egg), monsters the lowest-HP hero in the room. A **cleric** sharing a room with a
   living non-cleric hero spends its attack tick healing **every such ally for
   its current ATK** (capped at max HP) instead of damaging a defender; clerics
   never heal clerics, and a lone cleric attacks normally (scope flagged §17).
@@ -686,8 +686,9 @@ living artifact and follow these rules:
   sum of the four RESULTS stats (`downed` / `theft` / `bounty` / `escaped`) plus
   the raid count after each completed raid and Souls spend; boot never loads it
   and there is no start screen. HUD **LOAD** / **CLEAR** buttons are the only
-  access paths; CLEAR deleting the file *and* zeroing live state is a flagged
-  debug interpretation, and malformed files fail closed. Separately, the **real
+  access paths; CLEAR deletes the debug profile, erases the real run save, and
+  starts a fresh game (flagged debug convenience), and malformed files fail
+  closed. Separately, the **real
   run save** at `user://run_save.json` silently snapshots the whole live run
   between BUILD levels (on `new_run`, RESULTS→BUILD, endless continuation, every
   successful BUILD buy/refund or Souls spend, module flips, debug jumps, and

@@ -365,6 +365,22 @@ func has_saved_profile() -> bool:
 	return not save_path.is_empty() and FileAccess.file_exists(save_path)
 
 
+## Deletes the real run save file so the next boot starts fresh. The live run is
+## not touched; callers that want a fresh game should also start a new run.
+func clear_run_save() -> bool:
+	last_run_save_error = ""
+	if run_save_path.is_empty() or not FileAccess.file_exists(run_save_path):
+		return true
+	var error: int = DirAccess.remove_absolute(
+		ProjectSettings.globalize_path(run_save_path)
+	)
+	if error != OK:
+		last_run_save_error = "Could not delete %s (error %d)." % [run_save_path, error]
+		last_error = last_run_save_error
+		return false
+	return true
+
+
 ## Read-only view for the HUD drawer. Never exposes the live dictionaries.
 func saved_profile_summary() -> Dictionary:
 	return {

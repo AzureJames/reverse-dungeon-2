@@ -709,8 +709,9 @@ trap-room trap.
   nothing (there is no carried gold to lose; theft happens only at the pile).
   There is **no in-raid level-up step** (levels are fixed at spawn, §6).
 - **Combat (M2):** heroes act **before** monsters each tick. A fighting hero
-  targets the **lowest-HP living defender** (monster or egg) in its room (ties →
-  lowest placement id); monsters hit the **lowest-HP hero** in their room.
+  targets the **lowest-HP living monster** in its room, or the **lowest-HP egg**
+  only when no living non-roaming monster remains (ties → lowest instance id);
+  monsters hit the **lowest-HP hero** in their room.
   Melee attackers — every monster except **Satan/Magician/Seer** and every hero
   except the **Wizard** — must close to within **32px (two tiles)** of the target
   and spend a tick stepping toward it until in range; ranged attackers (**Satan**,
@@ -1076,8 +1077,8 @@ above. The table's values are the normal windows every later ULT uses.
   under the phase chip (the dev rows stay hidden until **F1** reveals them),
   **LOAD** and **CLEAR**, are the only restore/reset paths —
   no start screen. Bad versions, non-object files, unknown vault ids, and invalid
-  stat values fail closed. CLEAR deleting the file *and* zeroing the live totals
-  is a flagged debug interpretation.
+  stat values fail closed. CLEAR erases the debug profile, erases the real run
+  save, and starts a fresh game (flagged debug convenience).
 - **Run save/resume (auto):** `user://run_save.json` is a separate real run save,
   written silently when the run enters BUILD (fresh run, RESULTS→BUILD, endless
   continuation), after every successful BUILD purchase/refund or Souls spend, and

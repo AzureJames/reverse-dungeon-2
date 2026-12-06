@@ -1094,8 +1094,8 @@ func _egg_by_id(room: RoomState, egg_id: int) -> EggState:
 	return null
 
 
-## Lowest-HP living defender wins; ties use the instance id. Guards and eggs
-## share the selection so "targetable like a monster" is literal.
+## Lowest-HP living monster wins; ties use the instance id. Eggs are targetable
+## defenders but are picked only when no living non-roaming monster remains.
 func _lowest_hp_defender(room: RoomState) -> Dictionary:
 	var best_kind: int = HeroState.TargetKind.NONE
 	var best_unit: Variant = null
@@ -1109,6 +1109,8 @@ func _lowest_hp_defender(room: RoomState) -> Dictionary:
 			best_unit = monster
 			best_id = monster.instance_id
 			best_hp = monster.hp
+	if best_unit != null:
+		return {"kind": best_kind, "id": best_id, "unit": best_unit}
 	for egg in room.eggs:
 		if egg == null or not egg.is_alive():
 			continue

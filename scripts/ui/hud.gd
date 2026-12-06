@@ -2042,7 +2042,7 @@ func _add_tab(parent: HBoxContainer, tab_id: String, text: String) -> void:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size = Vector2(0.0, TAB_HEIGHT)
 	button.add_theme_font_override("font", UI_FONT)
-	button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
+	button.add_theme_font_size_override("font_size", 15) #tab font txt size
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.pressed.connect(_select_tab.bind(tab_id))
 	if TAB_ICON_FILES.has(tab_id):
@@ -3374,14 +3374,19 @@ func _apply_card_enabled(card: Button) -> void:
 
 ## `hatched` gives reserve cards a gold rim so they stand out from the roster.
 ## A selected card is already fully gold, so it keeps the shared selection style.
+## Souls-locked stock keeps a purple border so the gate reads before the click.
 func _apply_card_style(card: Button, selected: bool, hatched: bool = false) -> void:
 	var fill: Color = GOLD if selected else CARD_FILL
 	var hover: Color = GOLD_HOVER if selected else CARD_HOVER
 	var use_hatch: bool = hatched and not selected
-	var edge: Color = HATCH_BORDER_COLOR if use_hatch else (GOLD_HOVER if selected else PANEL_EDGE)
+	var locked: bool = bool(card.get_meta("souls_locked", false))
+	var use_locked: bool = locked and not selected and not use_hatch
+	var edge: Color = HATCH_BORDER_COLOR if use_hatch else (
+		GOLD_HOVER if selected else (SOULS if use_locked else PANEL_EDGE)
+	)
 	var border: int = HATCH_BORDER_WIDTH if use_hatch else 2
 	card.add_theme_stylebox_override("normal", _style(fill, edge, border))
-	card.add_theme_stylebox_override("hover", _style_glow(hover, GOLD_HOVER, 2))
+	card.add_theme_stylebox_override("hover", _style_glow(hover, SOULS if use_locked else GOLD_HOVER, 2))
 	card.add_theme_stylebox_override("pressed", _style(fill.darkened(0.12), edge, border))
 	card.add_theme_stylebox_override("disabled", _style(DISABLED_FILL, DISABLED_EDGE, 1))
 	var egg_action: bool = card.text.begins_with("BUY EGG")
@@ -3530,7 +3535,7 @@ func _section_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_override("font", UI_FONT)
-	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", GOLD)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
