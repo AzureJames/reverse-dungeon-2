@@ -34,6 +34,7 @@ const SPRITES: Dictionary = {
 		"columns": 3,
 		# Row 2, cells 6-8: the south-facing three-frame wing flap.
 		"frames": [6, 7, 8],
+		"portrait": 6,
 		"fps": 9.0,
 		"draw_size": Vector2(51.0, 46.0),
 		"offset": Vector2(0.0, -1.0),
@@ -58,6 +59,7 @@ const SPRITES: Dictionary = {
 		"columns": 8,
 		# Row 0: six-frame squash/stretch hop.
 		"frames": [0, 1, 2, 3, 4, 5],
+		"portrait": 0,
 		"fps": 8.0,
 		"draw_size": Vector2(32.0, 32.0),
 		"offset": Vector2(0.0, 0.0),
@@ -361,6 +363,37 @@ static func draw_size_for(def_id: String) -> Vector2:
 
 static func draw_offset_for(def_id: String) -> Vector2:
 	return _vector(_row(def_id).get("offset", null))
+
+
+## One-frame portrait for UI cards. Uses the row's explicit `portrait` atlas cell
+## when present, otherwise falls back to the first idle frame. Returns an empty
+## rect when the monster has no art.
+static func portrait_region_for(def_id: String) -> Rect2:
+	var row: Dictionary = _row(def_id)
+	if row.is_empty():
+		return Rect2()
+	var frame: int = -1
+	if row.has("portrait"):
+		frame = int(row["portrait"])
+	else:
+		var frames: Variant = row.get("frames", [])
+		if frames is Array and not (frames as Array).is_empty():
+			frame = int((frames as Array)[0])
+	if frame < 0:
+		return Rect2()
+	var columns: int = maxi(1, int(row.get("columns", 1)))
+	var frame_size: Vector2 = _vector(row.get("frame_size", null))
+	if frame_size.x <= 0.0 or frame_size.y <= 0.0:
+		return Rect2()
+	var column: int = frame % columns
+	var row_index: int = int(floor(float(frame) / float(columns)))
+	return Rect2(Vector2(float(column) * frame_size.x, float(row_index) * frame_size.y), frame_size)
+
+
+static func portrait_texture_for(def_id: String) -> Texture2D:
+	if not has_art(def_id):
+		return null
+	return texture_for(def_id)
 
 
 static func _row(def_id: String) -> Dictionary:

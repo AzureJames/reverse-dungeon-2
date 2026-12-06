@@ -198,7 +198,7 @@ const TUTORIAL_FADE_SECONDS: float = 0.25
 ## Overlapping triggers wait their turn instead of cutting off the live card.
 const TUTORIAL_GAP_SECONDS: float = 0.35
 const TUTORIAL_WIDTH: float = 560.0
-const TUTORIAL_HEIGHT: float = 92.0
+const TUTORIAL_HEIGHT: float = 108.0
 const TUTORIAL_FILL: Color = Color(0.07, 0.055, 0.045, 0.96)
 
 ## Results / transition juice. All centre-screen widgets are built once, hidden
@@ -298,6 +298,7 @@ var status_label: Label
 var _base_status_text: String = ""
 var _hover_status_text: String = ""
 var help_label: Label
+var tutorial_blocker: Control
 var tutorial_panel: Panel
 var tutorial_title: Label
 var tutorial_body: Label
@@ -905,6 +906,8 @@ func reset_tutorials() -> void:
 	_tutorial_queue.clear()
 	_tutorial_active = false
 	_cancel_tutorial_tweens()
+	if tutorial_blocker != null:
+		tutorial_blocker.visible = false
 	if tutorial_panel != null:
 		tutorial_panel.modulate.a = 0.0
 		tutorial_panel.visible = false
@@ -915,20 +918,25 @@ func _present_tutorial(card: Dictionary) -> void:
 	_tutorial_active = true
 	tutorial_title.text = str(card["title"])
 	tutorial_body.text = str(card["body"])
+	if tutorial_blocker != null:
+		tutorial_blocker.visible = true
+		tutorial_blocker.move_to_front()
 	tutorial_panel.visible = true
 	tutorial_panel.modulate.a = 0.0
-	var hold: float = maxf(
-		0.0, maxf(0.0, float(card["duration"])) - TUTORIAL_FADE_SECONDS * 2.0
-	)
 	_tutorial_tween = create_tween()
 	_tutorial_tween.tween_property(
 		tutorial_panel, "modulate:a", 1.0, TUTORIAL_FADE_SECONDS
 	)
-	_tutorial_tween.tween_interval(hold)
-	_tutorial_tween.tween_property(
-		tutorial_panel, "modulate:a", 0.0, TUTORIAL_FADE_SECONDS
-	)
-	_tutorial_tween.tween_callback(_on_tutorial_timeout)
+
+
+func _on_tutorial_blocker_input(event: InputEvent) -> void:
+	if not _tutorial_active or _tutorials_paused:
+		return
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
+			dismiss_tutorial()
+			accept_event()
 
 
 func _on_tutorial_timeout() -> void:
@@ -937,6 +945,8 @@ func _on_tutorial_timeout() -> void:
 
 
 func _hide_tutorial() -> void:
+	if tutorial_blocker != null:
+		tutorial_blocker.visible = false
 	if tutorial_panel != null:
 		tutorial_panel.visible = false
 		tutorial_panel.modulate.a = 0.0
@@ -1502,7 +1512,7 @@ func _build_phase_chip() -> void:
 ## `speed_pressed` and the controller owns the 1x/2.5x multiplier.
 func _build_speed_button() -> void:
 	speed_button = _make_compact_button(
-		"1x", "Fast forward: raids run at 1x. Click for 2.5x.",
+		"1x", "Fast forward: raids run at 1x. Click for 3x.",
 		14.0, DEBUG_BUTTON_WIDTH, "SpeedButton", SPEED_BUTTON_Y
 	)
 	speed_button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1536,10 +1546,10 @@ func set_speed_multiplier(multiplier: float) -> void:
 	if speed_button == null:
 		return
 	var fast: bool = multiplier > 1.0
-	speed_button.text = "2.5x" if fast else "1x"
+	speed_button.text = "3x" if fast else "1x"
 	speed_button.tooltip_text = (
-		"Fast forward: raids run at 2.5x. Click for 1x." if fast
-		else "Fast forward: raids run at 1x. Click for 2.5x."
+		"Fast forward: raids run at 3x. Click for 1x." if fast
+		else "Fast forward: raids run at 1x. Click for 3x."
 	)
 	var icon_color: Color = GOLD if fast else SPEED_ICON_MUTED
 	for poly in _speed_icon_polys:
@@ -1672,6 +1682,14 @@ func _build_status_strip() -> void:
 
 
 func _build_tutorial() -> void:
+	var blocker := Control.new()
+	blocker.name = "TutorialBlocker"
+	blocker.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.gui_input.connect(_on_tutorial_blocker_input)
+	add_child(blocker)
+	tutorial_blocker = blocker
+
 	var panel := Panel.new()
 	panel.name = "TutorialBanner"
 	panel.anchor_left = 0.5
@@ -1686,7 +1704,7 @@ func _build_tutorial() -> void:
 	panel.add_theme_stylebox_override(
 		"panel", _style(TUTORIAL_FILL, GOLD, 2, 5)
 	)
-	add_child(panel)
+	blocker.add_child(panel)
 	tutorial_panel = panel
 
 	tutorial_title = _make_label(
@@ -1696,15 +1714,24 @@ func _build_tutorial() -> void:
 	tutorial_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tutorial_body = _make_label(
-		panel, "", Vector2(16.0, 36.0),
-		Vector2(TUTORIAL_WIDTH - 32.0, TUTORIAL_HEIGHT - 44.0),
+		panel, "", Vector2(16.0, 34.0),
+		Vector2(TUTORIAL_WIDTH - 32.0, TUTORIAL_HEIGHT - 56.0),
 		14, TEXT, _get_body_font()
 	)
 	tutorial_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tutorial_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	panel.visible = false
+	var hint := _make_label(
+		panel, "CLICK ANYWHERE TO CONTINUE", Vector2(16.0, TUTORIAL_HEIGHT - 20.0),
+		Vector2(TUTORIAL_WIDTH - 32.0, 16.0),
+		MIN_TEXT_SIZE, MUTED, _get_body_font()
+	)
+	hint.name = "Hint"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+	blocker.visible = false
 	panel.modulate.a = 0.0
 
 
@@ -2665,8 +2692,10 @@ func _make_monster_row(def_id: String) -> Button:
 	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(actions)
 
-	var icon_file: String = str(MONSTER_ICON_FILES.get(def_id, ""))
-	var icon := _make_icon(icon_file, "DescriptionIcon")
+	var icon := _make_monster_portrait_icon(def_id)
+	if icon == null:
+		var icon_file: String = str(MONSTER_ICON_FILES.get(def_id, ""))
+		icon = _make_icon(icon_file, "DescriptionIcon")
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	actions.add_child(icon)
 
@@ -3258,6 +3287,28 @@ func _make_icon(
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	# The pack is 34x34; ignore its expanded rect so chips use the requested size.
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(size, size)
+	icon.size = Vector2(size, size)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
+
+
+## Monster portrait from MonsterArt's declared atlas frame (1 frame per monster).
+## Falls back to null when no sprite art/portrait is registered.
+func _make_monster_portrait_icon(def_id: String, size: float = ICON_SIZE) -> TextureRect:
+	var texture: Texture2D = MonsterArt.portrait_texture_for(def_id)
+	var region: Rect2 = MonsterArt.portrait_region_for(def_id)
+	if texture == null or region.size.x <= 0.0 or region.size.y <= 0.0:
+		return null
+	var atlas := AtlasTexture.new()
+	atlas.atlas = texture
+	atlas.region = region
+	var icon := TextureRect.new()
+	icon.name = "DescriptionIcon"
+	icon.texture = atlas
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.custom_minimum_size = Vector2(size, size)
 	icon.size = Vector2(size, size)

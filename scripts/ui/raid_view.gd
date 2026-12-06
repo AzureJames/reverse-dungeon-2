@@ -265,7 +265,7 @@ func _draw() -> void:
 		var visual_position: Vector2 = hero_world_position(hero)
 		var hit: Dictionary = _hero_hits.get(hero.id, {})
 		if hero.state == HeroState.State.DOWNED:
-			_draw_downed_hero(visual_position, HitFx.scale(hit), hero)
+			_draw_downed_hero(visual_position, HitFx.scale(hit) * _hero_display_scale(hero), hero)
 			continue
 		if hero_routes_visible:
 			_draw_route(hero, visual_position)
@@ -430,8 +430,12 @@ func _room_has_baited_defender(room_id: int) -> bool:
 	return false
 
 
+func _hero_display_scale(hero: HeroState) -> float:
+	return 1.1 if hero != null and hero.is_boss else 1.0
+
+
 func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> void:
-	var scale: float = HitFx.scale(hit)
+	var scale: float = HitFx.scale(hit) * _hero_display_scale(hero)
 	var flash: float = HitFx.flash_alpha(hit)
 	var r: float = HERO_RADIUS * scale
 	var half: Vector2 = _hero_half_extents(hero, scale)
@@ -622,12 +626,13 @@ func _draw_boss_entries(raid: RaidSim) -> void:
 			continue
 		var elapsed: float = maxf(0.0, _raid_time - float(_boss_entries[hero.id]))
 		var position: Vector2 = hero_world_position(hero)
+		var aura_radius: float = BOSS_AURA_RADIUS * _hero_display_scale(hero)
 		var aura: Color = BOSS_AURA_COLOR
 		aura.a = RaidFx.boss_aura_alpha(_raid_time)
-		draw_arc(position, BOSS_AURA_RADIUS, 0.0, TAU, 28, aura, 2.4, true)
+		draw_arc(position, aura_radius, 0.0, TAU, 28, aura, 2.4, true)
 		var fill: Color = BOSS_AURA_COLOR
 		fill.a = aura.a * 0.16
-		draw_circle(position, BOSS_AURA_RADIUS - 2.0, fill)
+		draw_circle(position, aura_radius - 2.0, fill)
 		var plate: Color = BOSS_NAME_COLOR
 		plate.a = RaidFx.boss_nameplate_alpha(elapsed)
 		if plate.a <= 0.0:
@@ -640,7 +645,7 @@ func _draw_boss_entries(raid: RaidSim) -> void:
 			text, HORIZONTAL_ALIGNMENT_LEFT, -1, size
 		).x
 		var label_pos := Vector2(
-			position.x - width * 0.5, position.y - BOSS_AURA_RADIUS - 12.0
+			position.x - width * 0.5, position.y - aura_radius - 12.0
 		)
 		var shadow: Color = Color(0.05, 0.01, 0.01, plate.a)
 		draw_string_outline(

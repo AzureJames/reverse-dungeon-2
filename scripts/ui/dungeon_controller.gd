@@ -24,7 +24,7 @@ const MAX_FRAME_DELTA: float = 0.25
 ## ticks run, just more of them per real second. The rhythm ULT stays at 1x so
 ## its circle/bar windows remain playable.
 const RAID_SPEED_NORMAL: float = 1.0
-const RAID_SPEED_FAST: float = 2.5
+const RAID_SPEED_FAST: float = 3.0
 const RESULTS_FADE_SECONDS: float = 2.0
 ## Fade back in after the results fade reaches black and the build board returns.
 const BOARD_REVEAL_SECONDS: float = 0.4

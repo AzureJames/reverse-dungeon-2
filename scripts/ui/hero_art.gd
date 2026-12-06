@@ -39,7 +39,7 @@ const SPRITES: Dictionary = {
 		"columns": 13,
 		"frames": [312, 313],
 		"fps": 3.0,
-		"draw_size": Vector2(36.0, 36.0),
+		"draw_size": Vector2(32.0, 32.0),
 		"offset": Vector2(0.0, -3.0),
 		"clips": {
 			# Walk block rows 8–11; row 10 is front/down, cells 130–138.
