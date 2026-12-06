@@ -67,6 +67,17 @@
 	  "double": true,
 	  "tier": "masterwork",
 	  "trait": "PIERCE High damage hit on one hero"
+	},
+	{
+	  "id": "poisoned_spike_maze",
+	  "name": "Poisoned Spike Maze",
+	  "target": "single",
+	  "trigger": "step",
+	  "damage": 900,
+	  "pierce": true,
+	  "cooldown": 1.5,
+	  "tier": "masterwork",
+	  "trait": "PIERCE Flat damage to 1 target"
 	}
   ]
 }

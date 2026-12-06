@@ -9,7 +9,8 @@
 	"trap_boulder": 90,
 	"trap_gas_vent": 150,
 	"trap_silent_maw": 320,
-	"trap_skullsplitter": 250
+	"trap_skullsplitter": 250,
+	"trap_poisoned_spike_maze": 900
   },
   "bounty_per_hero_level": 10,
   "bounty_reduced_from_level": 8,

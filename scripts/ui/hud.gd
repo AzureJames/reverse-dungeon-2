@@ -108,6 +108,7 @@ const STOCK_ICON_FILES: Dictionary = {
 	"gas_vent": "S_Poison05.png",
 	"silent_maw": "I_Fang.png",
 	"skullsplitter": "W_Axe001.png",
+	"poisoned_spike_maze": "S_Poison02.png",
 	"hero_bait": "I_C_Cheese.png",
 	"whetstone": "W_Sword001.png",
 	"master_whetstone": "W_Sword002.png",
