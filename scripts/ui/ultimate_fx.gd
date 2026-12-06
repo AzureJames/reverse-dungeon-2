@@ -111,6 +111,11 @@ const STYLES: Dictionary = {
 ## length. Perfect alone freezes; a miss draws no arc and no sparks, only the
 ## muted gray flash. Kept in one table so tuning never touches drawing code.
 const BANDS: Dictionary = {
+	"critical": {
+		"strength": 1.1, "vignette": Color(1.0, 0.45, 0.98, 0.5),
+		"particle": Color(1.0, 0.45, 0.98, 1.0),
+		"freeze_frames": 3, "sparks": 1.8, "arc": true,
+	},
 	"perfect": {
 		"strength": 1.0, "vignette": Color(1.0, 0.84, 0.32, 1.0),
 		"particle": Color(0.10, 1.0, 0.35, 1.0),
@@ -138,6 +143,7 @@ const BANDS: Dictionary = {
 ## the upper quartile of the 16-row roster (>=13); dragon-tier means >=40.
 ## Both thresholds and the flat bonuses are flagged first-pass tuning. The cap
 ## stays well below VfxLayer.MAX_LABELS so a busy raid remains bounded.
+const PARTICLE_CRITICAL_BONUS: int = 10
 const PARTICLE_PERFECT_BONUS: int = 6
 const PARTICLE_GOOD_BONUS: int = 2
 const PARTICLE_HIGH_ATK_BONUS: int = 4
@@ -196,6 +202,8 @@ static func particle_count(style_id: String, band: String, attack: int = 0) -> i
 		roundf(float(recipe["sparks"]) * float(profile["sparks"]))
 	)
 	match band:
+		RhythmUltimate.BAND_CRITICAL:
+			count += PARTICLE_CRITICAL_BONUS
 		RhythmUltimate.BAND_PERFECT:
 			count += PARTICLE_PERFECT_BONUS
 		RhythmUltimate.BAND_GOOD:
@@ -216,7 +224,10 @@ static func particle_colors(style_id: String, band: String) -> Array[Color]:
 		Color(profile["particle"]),
 		Color(style(style_id)["tint"]),
 	]
-	if band == RhythmUltimate.BAND_PERFECT:
+	if band == RhythmUltimate.BAND_CRITICAL:
+		colors.append(profile["vignette"])
+		colors.append(CIRCLE_COLORS[RhythmUltimate.CIRCLE_PEAK])
+	elif band == RhythmUltimate.BAND_PERFECT:
 		colors.append(profile["vignette"])
 	return colors
 
@@ -250,6 +261,8 @@ static func particle_recipe(
 static func verdict_text(band: String, circle_multiplier: float = 1.0) -> String:
 	var total: float = RhythmUltimate.total_multiplier(band, circle_multiplier)
 	match band:
+		RhythmUltimate.BAND_CRITICAL:
+			return "CRITICAL! %.2fx" % total
 		RhythmUltimate.BAND_PERFECT:
 			return "PERFECT! %.2fx" % total
 		RhythmUltimate.BAND_GOOD:

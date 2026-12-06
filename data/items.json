@@ -56,6 +56,14 @@
 	  "effect": "max_hp_mult",
 	  "value": 1.75,
 	  "trait": "+75% max HP"
+	},
+	{
+	  "id": "combat_lure",
+	  "name": "Combat Lure",
+	  "price": 40,
+	  "effect": "combat_lure",
+	  "value": 0.0,
+	  "trait": "Heroes target this monster first"
 	}
   ]
 }

@@ -124,7 +124,7 @@ func _on_unit_downed(_unit_id: int, _room_id: int) -> void:
 
 
 func _on_ultimate_resolved(_room_id: int, band: String, _damage: int) -> void:
-	if band == RhythmUltimate.BAND_PERFECT:
+	if band == RhythmUltimate.BAND_PERFECT or band == RhythmUltimate.BAND_CRITICAL:
 		_raid_shake(EVENT_SHAKE_PX)
 
 

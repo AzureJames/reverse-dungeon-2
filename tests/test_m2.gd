@@ -781,7 +781,7 @@ func _test_perfect_ultimate() -> void:
 		RhythmUltimateScript.CIRCLE_PEAK
 	)
 	var expected_damage: int = RhythmUltimateScript.damage_for(
-		skeleton.attack, RhythmUltimateScript.BAND_PERFECT, peak_mult
+		skeleton.attack, RhythmUltimateScript.BAND_CRITICAL, peak_mult
 	)
 	var hero = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [hero]
@@ -900,8 +900,8 @@ func _test_perfect_ultimate() -> void:
 		sim.step()
 	var result: Dictionary = sim.tap_ultimate()
 	_check(
-		str(result.get("band", "")) == RhythmUltimateScript.BAND_PERFECT,
-		"a centre tap lands the perfect band"
+		str(result.get("band", "")) == RhythmUltimateScript.BAND_CRITICAL,
+		"a centre tap lands the critical band"
 	)
 	_check(
 		float(result.get("circle_mult", 0.0)) == peak_mult,
@@ -909,7 +909,7 @@ func _test_perfect_ultimate() -> void:
 	)
 	_check(
 		int(result.get("damage", 0)) == expected_damage,
-		"the peak circle stacks with the perfect bar"
+		"the peak circle stacks with the critical bar"
 	)
 	_check(int(result.get("room_id", -1)) == 1, "the hit resolves in room 1")
 	_check(hero.state == HeroStateScript.State.DOWNED, "the ultimate kills the peasant")
@@ -923,7 +923,7 @@ func _test_perfect_ultimate() -> void:
 			+ RhythmUltimateScript.METER_CENTER_TICKS,
 		"the bar tap logs its tick after circle + preview + sweep"
 	)
-	_check(str(sim.input_log[2].get("band", "")) == RhythmUltimateScript.BAND_PERFECT, "the log carries the band")
+	_check(str(sim.input_log[2].get("band", "")) == RhythmUltimateScript.BAND_CRITICAL, "the log carries the band")
 	_check(
 		float(sim.input_log[2].get("circle_mult", 0.0)) == peak_mult,
 		"the log carries the circle multiplier"

@@ -109,7 +109,9 @@ const STOCK_ICON_FILES: Dictionary = {
 	"silent_maw": "I_Fang.png",
 	"skullsplitter": "W_Axe001.png",
 	"poisoned_spike_maze": "S_Poison02.png",
+	"mine": "I_GoldBar.png",
 	"hero_bait": "I_C_Cheese.png",
+	"combat_lure": "I_Scroll02.png",
 	"whetstone": "W_Sword001.png",
 	"master_whetstone": "W_Sword002.png",
 	"quickening_charm": "I_Feather01.png",
@@ -159,6 +161,12 @@ const PIERCE_EDGE: Color = Color(0.62, 0.40, 0.18, 1.0)
 const RANGED_TEXT: Color = Color(0.66, 0.84, 1.0, 1.0)
 const RANGED_FILL: Color = Color(0.06, 0.12, 0.20, 0.92)
 const RANGED_EDGE: Color = Color(0.28, 0.45, 0.62, 1.0)
+const MULTI_TARGET_TEXT: Color = Color(0.72, 0.92, 0.62, 1.0)
+const MULTI_TARGET_FILL: Color = Color(0.10, 0.18, 0.08, 0.92)
+const MULTI_TARGET_EDGE: Color = Color(0.34, 0.58, 0.28, 1.0)
+const UNDETECTABLE_TEXT: Color = Color(0.78, 0.72, 1.0, 1.0)
+const UNDETECTABLE_FILL: Color = Color(0.12, 0.10, 0.22, 0.92)
+const UNDETECTABLE_EDGE: Color = Color(0.42, 0.36, 0.68, 1.0)
 const DISABLED_FILL: Color = Color(0.14, 0.13, 0.12, 0.9)
 const DISABLED_EDGE: Color = Color(0.30, 0.29, 0.27, 1.0)
 ## One enabled/disabled tint shared by every stock card across the stock tabs.
@@ -345,6 +353,7 @@ var monster_egg_details: Dictionary = {}
 ## trap_id / item_id -> Button. Stock cards share the "Name"/"Price"/"Subtitle"
 ## child layout so one style pass can highlight any selection.
 var trap_buttons: Dictionary = {}
+var trap_price_labels: Dictionary = {}
 var item_buttons: Dictionary = {}
 ## The one lock + key card in the Traps tab.
 var lock_button: Button
@@ -2231,16 +2240,7 @@ func _build_trap_rows() -> void:
 		return a_cost < b_cost
 	)
 	for trap_id in ids:
-		var def: TrapDef = defs[trap_id]
-		var price: int = DataDB.get_trap_price(trap_id)
-		var role_text: String = "room" if def.is_room_target() else "single"
-		var subtitle: String = "%s · permanent" % role_text
-		if def.undetectable:
-			subtitle += " · %d per dungeon" % RoomValidator.STEALTH_TRAP_CAP
-		var card: Button = _make_stock_card(
-			trap_id, def.display_name, "%dg" % price, subtitle + "\n" + def.trait_text, def.trait_text
-		)
-		card.pressed.connect(_on_trap_stock_pressed.bind(trap_id))
+		var card: Button = _make_trap_row(trap_id)
 		trap_list.add_child(card)
 		trap_buttons[trap_id] = card
 
@@ -2471,7 +2471,8 @@ func _refresh_soul_cards() -> void:
 			not trap_unlocked,
 			"%dg" % DataDB.get_trap_price(str(trap_id)),
 			"" if trap_def == null else trap_def.trait_text,
-			0 if trap_gate_def == null else trap_gate_def.cost
+			0 if trap_gate_def == null else trap_gate_def.cost,
+			trap_price_labels.get(trap_id, null)
 		)
 
 
@@ -2521,8 +2522,12 @@ func _item_effect_line(def: ItemDef) -> String:
 			return "-%d%% interval" % roundi((1.0 - def.value) * 100.0)
 		ItemDef.EFFECT_MAX_HP_MULT:
 			return "+%d%% max HP" % roundi((def.value - 1.0) * 100.0)
-		_:
+		ItemDef.EFFECT_HERO_BAIT:
 			return "holder lures heroes"
+		ItemDef.EFFECT_COMBAT_LURE:
+			return "higher combat target priority"
+		_:
+			return def.trait_text
 
 
 ## Monsters tab: only direct stock. Egg-only monsters (Dragon Whelp) live in the
@@ -2845,6 +2850,158 @@ func _monster_keyword_pill(
 	pill.add_theme_stylebox_override("normal", style)
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return pill
+
+
+## One trap card: same layout as a monster roster card. Stats show DMG / DMG/S /
+## CD then TARGET / DUR; keyword pills mark PIERCE / MULTI-TARGET / UNDETECTABLE.
+func _make_trap_row(trap_id: String) -> Button:
+	var def: TrapDef = DataDB.get_trap_def(trap_id)
+	var display_name: String = trap_id.capitalize() if def == null else def.display_name
+	var price: int = DataDB.get_trap_price(trap_id)
+	var has_tags: bool = def != null and (def.pierce or def.is_room_target() or def.undetectable)
+	var description_top: float = _monster_description_top(has_tags)
+
+	var card := Button.new()
+	card.name = "%sCard" % display_name.replace(" ", "")
+	card.custom_minimum_size = Vector2(
+		0.0, description_top + MONSTER_DESCRIPTION_HEIGHT + MONSTER_CARD_BOTTOM_PAD
+	)
+	card.focus_mode = Control.FOCUS_NONE
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	card.pressed.connect(_on_trap_stock_pressed.bind(trap_id))
+	_connect_button_squash(card)
+	_connect_card_lift(card)
+	card.set_meta("gold_price", true)
+	card.tooltip_text = "%s — %s" % [display_name, ("" if def == null else def.trait_text)]
+
+	var actions := HBoxContainer.new()
+	actions.name = "Actions"
+	actions.anchor_right = 1.0
+	actions.offset_left = 4.0
+	actions.offset_right = -4.0
+	actions.offset_top = 3.0
+	actions.offset_bottom = 3.0 + CARD_HEIGHT
+	actions.add_theme_constant_override("separation", MONSTER_ICON_GAP)
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(actions)
+
+	var icon_file: String = str(STOCK_ICON_FILES.get(trap_id, ""))
+	var icon := _make_icon(icon_file, "DescriptionIcon")
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions.add_child(icon)
+
+	var title_name := _small_label(display_name, 13, TEXT)
+	title_name.name = "Name"
+	title_name.clip_text = true
+	title_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions.add_child(title_name)
+
+	var price_box := HBoxContainer.new()
+	price_box.name = "PriceBox"
+	price_box.add_theme_constant_override("separation", 2)
+	price_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(price_box)
+
+	var coin := _make_icon("I_GoldCoin.png", "GoldIcon", 14.0)
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_box.add_child(coin)
+
+	var title_price := _small_label("%dg" % price, MIN_TEXT_SIZE, GOLD)
+	title_price.name = "Price"
+	title_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	price_box.add_child(title_price)
+	trap_price_labels[trap_id] = title_price
+
+	var stats := VBoxContainer.new()
+	stats.name = "Stats"
+	stats.anchor_right = 1.0
+	stats.offset_left = 4.0
+	stats.offset_right = -4.0
+	stats.offset_top = MONSTER_STAT_TOP
+	stats.offset_bottom = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT * 2.0
+	stats.add_theme_constant_override("separation", 0)
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(stats)
+	stats.add_child(_monster_stat_line(_trap_stat_line_one(def)))
+	stats.add_child(_monster_stat_line(_trap_stat_line_two(def)))
+
+	if has_tags:
+		var tags := HBoxContainer.new()
+		tags.name = "Tags"
+		tags.anchor_right = 1.0
+		tags.offset_left = 4.0
+		tags.offset_right = -4.0
+		tags.offset_top = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT * 2.0 + 4.0
+		tags.offset_bottom = tags.offset_top + MONSTER_TAG_HEIGHT
+		tags.add_theme_constant_override("separation", 4)
+		tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(tags)
+		if def.pierce:
+			tags.add_child(_monster_keyword_pill("PIERCE", PIERCE_TEXT, PIERCE_FILL, PIERCE_EDGE))
+		if def.is_room_target():
+			tags.add_child(
+				_monster_keyword_pill("MULTI-TARGET", MULTI_TARGET_TEXT, MULTI_TARGET_FILL, MULTI_TARGET_EDGE)
+			)
+		if def.undetectable:
+			tags.add_child(
+				_monster_keyword_pill("UNDETECTABLE", UNDETECTABLE_TEXT, UNDETECTABLE_FILL, UNDETECTABLE_EDGE)
+			)
+
+	var description_text: String = "" if def == null else def.trait_text
+	if def != null and def.undetectable:
+		description_text += " · %d per dungeon" % RoomValidator.STEALTH_TRAP_CAP
+	var description := _small_label(
+		description_text, MIN_TEXT_SIZE + 1, MUTED, _get_body_font()
+	)
+	description.name = "Description"
+	description.anchor_right = 1.0
+	description.anchor_bottom = 1.0
+	description.offset_left = 4.0
+	description.offset_right = -4.0
+	description.offset_top = description_top
+	description.offset_bottom = -MONSTER_CARD_BOTTOM_PAD
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.add_theme_constant_override("line_spacing", 0)
+	description.clip_text = true
+	card.add_child(description)
+
+	_apply_card_style(card, false)
+	return card
+
+
+func _trap_stat_line_one(def: TrapDef) -> Array:
+	if def == null:
+		return [["DMG", "—"], ["DMG/S", "—"], ["CD", "—"]]
+	var dmg: String = "—"
+	if def.damage > 0:
+		dmg = str(def.damage)
+	elif def.damage_percent > 0.0:
+		dmg = "%d%%" % roundi(def.damage_percent * 100.0)
+	elif def.damage < 0:
+		dmg = "+5g"
+	var dps: String = "—" if def.dot_per_second <= 0 else str(def.dot_per_second)
+	return [
+		["DMG", dmg],
+		["DMG/S", dps],
+		["CD", "%ss" % _stat_number(def.cooldown_s)],
+	]
+
+
+func _trap_stat_line_two(def: TrapDef) -> Array:
+	if def == null:
+		return [["TARGET", "—"], ["DUR", "—"]]
+	var target: String = "ROOM" if def.is_room_target() else "SINGLE"
+	var dur: String = "—" if def.duration_s <= 0.0 else "%ss" % _stat_number(def.duration_s)
+	return [
+		["TARGET", target],
+		["DUR", dur],
+	]
 
 
 ## One Buy Egg stock card on the EGGS tab. The card itself is the purchase

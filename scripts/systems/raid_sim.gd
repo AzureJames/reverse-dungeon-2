@@ -133,6 +133,7 @@ func _init(
 	traps.trap_triggered.connect(_on_trap_triggered)
 	traps.trap_revealed.connect(_on_trap_revealed)
 	traps.hero_damaged.connect(_on_trap_hero_damaged)
+	traps.trap_gold_granted.connect(_on_trap_gold_granted)
 	for index in heroes.size():
 		heroes[index].id = index + 1
 
@@ -1038,6 +1039,14 @@ func _on_trap_hero_damaged(hero_id: int, room_id: int, damage: int, source: Stri
 	hero_damaged.emit(hero_id, room_id, damage, source)
 
 
+func _on_trap_gold_granted(room_id: int, trap_id: String, hero_id: int, amount: int) -> void:
+	if run == null or amount <= 0:
+		return
+	run.earn(amount)
+	# Reuse bounty VFX path for gold gain feedback; not counted as kill bounty.
+	bounty_paid.emit(amount, room_id, hero_id)
+
+
 ## Loot happens the tick the hero reaches the Hoard, then the hero leaves
 ## immediately — there is no return trip (§10, §15 PLAN.md).
 func _loot(hero: HeroState) -> void:
@@ -1094,21 +1103,31 @@ func _egg_by_id(room: RoomState, egg_id: int) -> EggState:
 	return null
 
 
-## Lowest-HP living monster wins; ties use the instance id. Eggs are targetable
+## Lowest-HP living monster wins; ties use the instance id. A monster wearing
+## Combat Lure is targeted before non-lure monsters. Eggs are targetable
 ## defenders but are picked only when no living non-roaming monster remains.
 func _lowest_hp_defender(room: RoomState) -> Dictionary:
 	var best_kind: int = HeroState.TargetKind.NONE
 	var best_unit: Variant = null
 	var best_id: int = 1 << 30
 	var best_hp: int = 1 << 30
+	var best_lure: bool = false
 	for monster in room.monsters:
 		if monster == null or not monster.is_alive() or monster.is_roaming():
 			continue
-		if monster.hp < best_hp or (monster.hp == best_hp and monster.instance_id < best_id):
+		var lure: bool = monster.item_effect == ItemDef.EFFECT_COMBAT_LURE
+		var better: bool = best_unit == null
+		if not better:
+			if lure != best_lure:
+				better = lure
+			elif monster.hp < best_hp or (monster.hp == best_hp and monster.instance_id < best_id):
+				better = true
+		if better:
 			best_kind = HeroState.TargetKind.MONSTER
 			best_unit = monster
 			best_id = monster.instance_id
 			best_hp = monster.hp
+			best_lure = lure
 	if best_unit != null:
 		return {"kind": best_kind, "id": best_id, "unit": best_unit}
 	for egg in room.eggs:

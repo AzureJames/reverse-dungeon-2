@@ -218,6 +218,9 @@ func spawn_verdict(
 	var color: Color = DAMAGE_COLOR
 	var font_size: int = 18
 	match band:
+		"critical":
+			color = Color(1.0, 0.45, 0.98, 1.0)
+			font_size = 22
 		"perfect":
 			color = ULTIMATE_COLOR
 			font_size = 22

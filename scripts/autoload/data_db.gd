@@ -34,6 +34,7 @@ const ITEM_FIELDS: PackedStringArray = [
 const ITEM_EFFECTS: PackedStringArray = [
 	ItemDef.EFFECT_HERO_BAIT, ItemDef.EFFECT_ATTACK_MULT,
 	ItemDef.EFFECT_INTERVAL_MULT, ItemDef.EFFECT_MAX_HP_MULT,
+	ItemDef.EFFECT_COMBAT_LURE,
 ]
 const EGG_FIELDS: PackedStringArray = [
 	"monster", "min_level", "incubation_raids",
@@ -379,7 +380,9 @@ func _validate_trap_entry(entry: Dictionary, where: String) -> bool:
 	if target == TrapDef.TARGET_SINGLE:
 		var damage: int = int(entry.get("damage", 0))
 		var percent: float = float(entry.get("damage_percent", 0.0))
-		if damage <= 0 and percent <= 0.0:
+		# Negative damage is the Mine sentinel: grants gold instead of dealing damage.
+		var is_mine: bool = damage < 0
+		if not is_mine and damage <= 0 and percent <= 0.0:
 			_errors.append("DataDB: %s needs damage or damage_percent" % where)
 			valid = false
 	elif target == TrapDef.TARGET_ROOM:
@@ -436,7 +439,11 @@ func _validate_item_entry(entry: Dictionary, where: String) -> bool:
 	if not _is_number(entry.get("value", null)):
 		_errors.append("DataDB: %s.value must be a number" % where)
 		valid = false
-	elif effect != ItemDef.EFFECT_HERO_BAIT and float(entry["value"]) <= 0.0:
+	elif (
+		effect != ItemDef.EFFECT_HERO_BAIT
+		and effect != ItemDef.EFFECT_COMBAT_LURE
+		and float(entry["value"]) <= 0.0
+	):
 		_errors.append("DataDB: %s.value must be positive for a stat item" % where)
 		valid = false
 	return valid

@@ -70,7 +70,7 @@
 	},
 	{
 	  "id": "poisoned_spike_maze",
-	  "name": "Poisoned Spike Maze",
+	  "name": "Poison Spike Maze",
 	  "target": "single",
 	  "trigger": "step",
 	  "damage": 900,
@@ -78,6 +78,16 @@
 	  "cooldown": 1.5,
 	  "tier": "masterwork",
 	  "trait": "PIERCE Flat damage to 1 target"
+	},
+	{
+	  "id": "mine",
+	  "name": "Mine",
+	  "target": "single",
+	  "trigger": "step",
+	  "damage": -1,
+	  "cooldown": 1.0,
+	  "tier": "cheap",
+	  "trait": "Makes gold from each hero that enters"
 	}
   ]
 }

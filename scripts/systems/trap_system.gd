@@ -16,6 +16,8 @@ signal trap_triggered(room_id: int, trap_id: String, hero_id: int, damage: int)
 signal trap_revealed(room_id: int, trap_id: String, hero_id: int)
 ## Presentation feed for hero-hit VFX; the raid sim re-emits it to the bus.
 signal hero_damaged(hero_id: int, room_id: int, damage: int, source: String)
+## Mine-style trap: grants gold instead of dealing damage.
+signal trap_gold_granted(room_id: int, trap_id: String, hero_id: int, amount: int)
 
 const TICKS_PER_SECOND: int = 30
 
@@ -147,6 +149,19 @@ func _activate(trap: TrapState, room: RoomState, hero: HeroState) -> void:
 		"hero_id": hero.id,
 	}
 	trap_activated.emit(room.id, trap.def_id)
+	# Mine: negative damage is a special case that grants gold instead.
+	if trap.def.damage < 0:
+		var gold: int = 5
+		last_event = {
+			"type": "mine",
+			"trap_id": trap.def_id,
+			"room_id": room.id,
+			"hero_id": hero.id,
+			"gold": gold,
+		}
+		trap_gold_granted.emit(room.id, trap.def_id, hero.id, gold)
+		trap_triggered.emit(room.id, trap.def_id, hero.id, 0)
+		return
 	if trap.def.is_dot():
 		trap.active_ticks = trap.def.duration_ticks()
 		for target in _heroes_in_room(room.id):

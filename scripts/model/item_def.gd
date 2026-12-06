@@ -10,6 +10,8 @@ const EFFECT_HERO_BAIT: String = "hero_bait"
 const EFFECT_ATTACK_MULT: String = "attack_mult"
 const EFFECT_INTERVAL_MULT: String = "attack_interval_mult"
 const EFFECT_MAX_HP_MULT: String = "max_hp_mult"
+## Raises combat target priority for the wearer (heroes prefer this monster).
+const EFFECT_COMBAT_LURE: String = "combat_lure"
 
 var id: String = ""
 var display_name: String = ""

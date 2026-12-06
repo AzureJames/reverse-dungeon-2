@@ -58,7 +58,7 @@ const ARCHETYPES: Dictionary = {
 	},
 	"h2": {
 		"name": "Fighter", "role": "bruiser", "hp": 45, "attack": 5,
-		"attack_interval": 1.0, "speed": 3.0, "greed": 1.0, "detect": 0.03,
+		"attack_interval": 1.0, "speed": 3.0, "greed": 1.0, "detect": 0.01,
 		"path": STRATEGY_SEEK,
 	},
 	"h3": {
@@ -68,12 +68,12 @@ const ARCHETYPES: Dictionary = {
 	},
 	"h4": {
 		"name": "Cleric", "role": "healer", "hp": 30, "attack": 5,
-		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.04,
+		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.01,
 		"path": STRATEGY_FOLLOW,
 	},
 	"h5": {
 		"name": "Dwarf", "role": "tank", "hp": 65, "attack": 4,
-		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.75,
+		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.70,
 		"path": STRATEGY_AVOID,
 	},
 	## Turtle Knight joins the random pool at L12. Armor is a percent (§16.2);

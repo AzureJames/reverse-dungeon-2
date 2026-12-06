@@ -68,12 +68,14 @@ const CIRCLE_LABELS: Dictionary = {
 	CIRCLE_LATE: "TOO LATE",
 }
 
+const BAND_CRITICAL: String = "critical"
 const BAND_PERFECT: String = "perfect"
 const BAND_GOOD: String = "good"
 const BAND_BASELINE: String = "baseline"
 const BAND_MISS: String = "miss"
 
 const BAND_MULTIPLIERS: Dictionary = {
+	BAND_CRITICAL: 2.0,
 	BAND_PERFECT: 1.75,
 	BAND_GOOD: 1.15,
 	BAND_BASELINE: 1.0,
@@ -348,7 +350,10 @@ func tap(now: int) -> Dictionary:
 		return _resolution(room_id, BAND_MISS, 0, now)
 	var distance: int = absi(elapsed - METER_CENTER_TICKS)
 	var band: String = BAND_BASELINE
-	if distance <= int(entry["perfect_half"]):
+	if distance == 0 and not bool(entry.get("single_ult", false)):
+		band = BAND_CRITICAL
+		perfects += 1
+	elif distance <= int(entry["perfect_half"]):
 		band = BAND_PERFECT
 		perfects += 1
 	elif distance <= int(entry["good_half"]):

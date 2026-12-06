@@ -48,6 +48,8 @@ const READY_COLOR: Color = Color(1.0, 0.9, 0.3, 1.0)
 const METER_BACK: Color = Color(0.03, 0.04, 0.06, 0.92)
 const METER_GOOD: Color = Color(0.95, 0.6, 0.15, 0.9)
 const METER_PERFECT: Color = Color(0.25, 0.95, 1.0, 0.95)
+## 1-tick "critical" sweet spot at the exact centre (harder than perfect).
+const METER_CRITICAL: Color = Color(1.0, 0.35, 0.95, 0.98)
 const METER_EDGE: Color = Color(1.0, 1.0, 1.0, 0.9)
 const METER_MARKER: Color = Color(1.0, 1.0, 1.0, 1.0)
 const METER_WIDTH: float = 96.0
@@ -1041,6 +1043,11 @@ func _draw_timing_meter(room_id: int, ultimate: RhythmUltimate, now: int) -> voi
 	draw_rect(Rect2(
 		Vector2(center.x - perfect_half, top), Vector2(perfect_half * 2.0, METER_HEIGHT)
 	), METER_PERFECT, true)
+	if not bool(info.get("single_ult", false)):
+		var critical_half: float = ticks_to_px * 0.5
+		draw_rect(Rect2(
+			Vector2(center.x - critical_half, top), Vector2(critical_half * 2.0, METER_HEIGHT)
+		), METER_CRITICAL, true)
 	var previewing: bool = ultimate.is_previewing()
 	if previewing:
 		# The marker waits parked at the start for the whole preview hold; only
