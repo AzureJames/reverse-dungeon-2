@@ -14,6 +14,7 @@ const TOKEN_GAP: float = CombatLayout.TOKEN_GAP
 ## stay near the corridor centre because they interpolate between room centres.
 const TOKEN_OFFSET_Y: float = CombatLayout.TOKEN_OFFSET_Y
 const ROAM_OFFSET_Y: float = 8.0
+const _TrapArt = preload("res://scripts/ui/trap_art.gd")
 const OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.95)
 const DOWNED_COLOR: Color = Color(0.42, 0.44, 0.48, 0.9)
 const HP_BACK: Color = Color(0.02, 0.03, 0.05, 0.9)
@@ -123,6 +124,10 @@ var _monster_attack_start: Dictionary = {}
 var _monster_death_start: Dictionary = {}
 var _monster_last_pos: Dictionary = {}
 var _monster_moving: Dictionary = {}
+## View-only trap animation clock + activation starts (keyed by room id, since a
+## room holds at most one trap). Activate plays once, then the trap returns idle.
+var _trap_art_time: float = 0.0
+var _trap_activate_start: Dictionary = {}
 
 
 func _ready() -> void:
@@ -135,6 +140,7 @@ func _ready() -> void:
 		bus.unit_attacked.connect(_on_unit_attacked)
 		bus.unit_downed.connect(_on_unit_downed)
 		bus.wave_spawned.connect(_on_wave_spawned)
+		bus.trap_activated.connect(_on_trap_activated)
 
 
 func _process(delta: float) -> void:
@@ -153,6 +159,10 @@ func _process(delta: float) -> void:
 	# Registered sprites flap only while one is actually on the board.
 	if _has_animated_monster():
 		_monster_art_time += maxf(delta, 0.0)
+		active = true
+	# Trap sprite sheets animate only while an art-backed trap is on the board.
+	if _has_animated_trap():
+		_trap_art_time += maxf(delta, 0.0)
 		active = true
 	# The forge gleam only animates while a sell button is actually live (BUILD
 	# only, via _active_sell_target), so no clock runs during raids or idle build.
@@ -219,6 +229,18 @@ func _has_animated_monster() -> bool:
 	return false
 
 
+## True while a trap with a registered animated sheet is on the board.
+func _has_animated_trap() -> bool:
+	if GameState.graph == null:
+		return false
+	for room_id in GameState.graph.room_ids():
+		var room: RoomState = GameState.graph.get_room(room_id)
+		if room != null and room.trap != null and _TrapArt.has_art(room.trap.def_id):
+			if _TrapArt.texture_for(room.trap.def_id) != null:
+				return true
+	return false
+
+
 ## Pure time -> sweep phase for the forge gleam, looping over its period.
 func sell_gleam_progress(time: float) -> float:
 	return FxMath.loop_progress(time, SELL_GLEAM_PERIOD_SECONDS)
@@ -280,12 +302,21 @@ func _on_unit_downed(unit_id: int, _room_id: int) -> void:
 	queue_redraw()
 
 
+## Trap activation starts a one-shot activate clip at the view clock.
+func _on_trap_activated(room_id: int, trap_id: String) -> void:
+	if not _TrapArt.has_clip(trap_id, "activate"):
+		return
+	_trap_activate_start[room_id] = _trap_art_time
+	queue_redraw()
+
+
 ## A fresh raid reuses ids, so every clip/motion sample starts clean.
 func _on_wave_spawned(_count: int) -> void:
 	_monster_attack_start.clear()
 	_monster_death_start.clear()
 	_monster_last_pos.clear()
 	_monster_moving.clear()
+	_trap_activate_start.clear()
 	queue_redraw()
 
 
@@ -598,6 +629,19 @@ func sell_refund(monster_id: int) -> int:
 	return monster.sell_refund()
 
 
+func item_sell_refund(monster_id: int) -> int:
+	if GameState.build == null:
+		return 0
+	return GameState.build.item_refund(monster_id)
+
+
+func monster_sell_action(monster_id: int) -> String:
+	var monster: MonsterState = monster_by_id(monster_id)
+	if monster != null and not monster.item_id.is_empty():
+		return "unequip"
+	return "sell"
+
+
 func monster_at_position(position: Vector2) -> MonsterState:
 	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
 		return null
@@ -674,7 +718,7 @@ func sell_button_rect(monster_id: int) -> Rect2:
 	if info.is_empty():
 		return Rect2()
 	var monster: MonsterState = info["slot"]
-	return _sell_button_rect(_sell_text(monster.sell_refund()), info["position"], TOKEN_RADIUS)
+	return _sell_button_rect(_monster_sell_label(monster), info["position"], TOKEN_RADIUS)
 
 
 ## Returns {"kind": "monster"/"trap"/"corridor", ...} when the pointer is on the
@@ -818,6 +862,14 @@ func _sell_text(refund: int) -> String:
 	return "SELL %dg" % refund
 
 
+func _monster_sell_label(monster: MonsterState) -> String:
+	if monster == null:
+		return "SELL"
+	if not monster.item_id.is_empty():
+		return "UNEQUIP +%dg" % item_sell_refund(monster.instance_id)
+	return _sell_text(monster.sell_refund())
+
+
 func _draw_sell_affordance() -> void:
 	var target: Dictionary = _active_sell_target()
 	if target.is_empty():
@@ -830,7 +882,7 @@ func _draw_sell_affordance() -> void:
 		var position: Vector2 = info["position"]
 		draw_arc(position, TOKEN_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
 		var monster: MonsterState = info["slot"]
-		_draw_sell_button(sell_button_rect(int(target["id"])), _sell_text(monster.sell_refund()))
+		_draw_sell_button(sell_button_rect(int(target["id"])), _monster_sell_label(monster))
 		return
 	if kind == "corridor":
 		var edge: Vector2i = target["edge"]
@@ -1211,6 +1263,8 @@ func _draw_item_mark(position: Vector2, scale: float = 1.0) -> void:
 
 ## A trap room shows one glyph: red while armed, cyan once the party has
 ## revealed it. Unrevealed traps stay dim during the raid so they read as silent.
+## When a trap has registered art, the sprite plays idle/activate; geometry is the
+## fallback for every other trap.
 func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 	var trap: TrapState = room.trap
 	var center: Vector2 = _trap_position(graph, room)
@@ -1219,6 +1273,12 @@ func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 		color = TRAP_REVEALED
 	elif GameState.phase == GameState.Phase.RAID:
 		color.a = 0.55
+	if _TrapArt.has_art(trap.def_id):
+		var clip: String = _trap_clip(trap, room.id)
+		var sprite_texture: Texture2D = _TrapArt.clip_texture_for(trap.def_id, clip)
+		if sprite_texture != null:
+			_draw_trap_sprite(center, trap, room.id, clip, sprite_texture, color)
+			return
 	var points := PackedVector2Array([
 		center + Vector2(0.0, -TRAP_RADIUS),
 		center + Vector2(TRAP_RADIUS, 0.0),
@@ -1227,6 +1287,42 @@ func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 	])
 	draw_colored_polygon(points, color)
 	draw_polyline(points, OUTLINE, 1.5, true)
+
+
+func _trap_clip(trap: TrapState, room_id: int) -> String:
+	if _TrapArt.has_clip(trap.def_id, "activate"):
+		var start: Variant = _trap_activate_start.get(room_id, null)
+		if start is float or start is int:
+			if _trap_art_time - float(start) < _TrapArt.clip_duration_s(trap.def_id, "activate"):
+				return "activate"
+	return "idle"
+
+
+func _trap_clip_time(room_id: int, clip: String) -> float:
+	if clip == "activate":
+		var start: Variant = _trap_activate_start.get(room_id, _trap_art_time)
+		return maxf(0.0, _trap_art_time - float(start))
+	return _trap_art_time
+
+
+func _draw_trap_sprite(
+	center: Vector2, trap: TrapState, room_id: int, clip: String,
+	sprite_texture: Texture2D, tint: Color
+) -> void:
+	var time: float = _trap_clip_time(room_id, clip)
+	var frame: int = _TrapArt.clip_frame_index(trap.def_id, clip, time, room_id)
+	var region: Rect2 = _TrapArt.clip_region_for(trap.def_id, clip, frame)
+	if region.size.x <= 0.0 or region.size.y <= 0.0:
+		return
+	var size: Vector2 = _TrapArt.draw_size_for(trap.def_id)
+	var draw_pos: Vector2 = center + _TrapArt.draw_offset_for(trap.def_id) - size * 0.5
+	var modulate: Color = Color.WHITE
+	# Keep the existing raid-hidden/readability cue as a light tint only.
+	if tint != TRAP_ARMED:
+		modulate = Color(0.82, 1.0, 1.0, 1.0)
+	if GameState.phase == GameState.Phase.RAID and not trap.revealed:
+		modulate.a = 0.72
+	draw_texture_rect_region(sprite_texture, Rect2(draw_pos, size), region, modulate)
 
 
 func _draw_token(

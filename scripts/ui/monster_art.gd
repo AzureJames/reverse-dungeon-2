@@ -199,6 +199,41 @@ const SPRITES: Dictionary = {
 			},
 		},
 	},
+	"magician": {
+		"texture": "res://art/imp-walk - sword.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 4,
+		# Row 0: four-frame walk loop used as the imp's idle stance.
+		"frames": [0, 1, 2, 3],
+		"fps": 8.0,
+		"draw_size": Vector2(24.0, 24.0),
+		"offset": Vector2(0.0, -2.0),
+		"clips": {
+			"walk": {
+				"texture": "res://art/imp-walk - sword.png",
+				"columns": 4,
+				# Row 0, cells 0-3: front-facing stride.
+				"frames": [0, 1, 2, 3],
+				"fps": 8.0,
+			},
+			"attack": {
+				"texture": "res://art/imp-attack - sword.png",
+				"columns": 4,
+				# Row 0, cells 0-3: front-facing swipe, held on the last frame.
+				"frames": [0, 1, 2, 5, 10, 5, 3],
+				"fps": 10.0,
+				"loop": false,
+			},
+			"death": {
+				"texture": "res://art/imp death g.png",
+				"columns": 7,
+				# Single row, cells 0-6: front-facing collapse, held at the end.
+				"frames": [0, 1, 2, 3, 4, 5, 6],
+				"fps": 10.0,
+				"loop": false,
+			},
+		},
+	},
 	"imp": {
 		"texture": "res://art/red-imp/walk - vanilla.png",
 		"frame_size": Vector2(64.0, 64.0),

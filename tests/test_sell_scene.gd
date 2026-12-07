@@ -280,7 +280,7 @@ func _run() -> void:
 	_check(not state.build.sell_monster(monster_id), "a sold monster cannot be sold twice")
 	_check(state.run.gold == gold_before_monster - skeleton_price + monster_refund, "the failed resale pays nothing")
 
-	# Items are lost with the body: the refund stays at the base roster price.
+	# An equipped monster shows UNEQUIP first (50% item refund), then SELL.
 	state.run.earn(500)
 	var item_price: int = data.get_item_def("whetstone").price
 	controller.select_stock("monster", "skeleton")
@@ -300,6 +300,7 @@ func _run() -> void:
 	var gold_after_item: int = state.run.gold
 	_check(gold_after_item == gold_before_item - item_price, "equipping spends the item price")
 	var equipped_refund: int = unit_view.sell_refund(equipped_id)
+	var item_refund_amount: int = unit_view.item_sell_refund(equipped_id)
 	var equipped_reload: String = String.num(equipped.attack_interval_s, 1).trim_suffix(".0")
 	var item_def = data.get_item_def(equipped.item_id)
 	var boosted_stats: String = "%s: ATK %d HP %d Reload %ss Value %dg Item: %s" % [
@@ -311,26 +312,40 @@ func _run() -> void:
 		hud.status_label.text == boosted_stats,
 		"the hover line reports item-boosted stats and the equipped item"
 	)
+	_check(unit_view.monster_sell_action(equipped_id) == "unequip", "equipped monster shows unequip action")
+	controller._handle_click_at(unit_view.monster_position(equipped_id))
+	var unequip_button: Vector2 = unit_view.sell_button_rect(equipped_id).get_center()
+	controller._update_hover_at(unequip_button)
+	controller._handle_click_at(unequip_button)
+	_check(equipped_room.monsters.size() == 1, "unequip keeps the monster placed")
+	_check(equipped.item_id == "", "unequip removes the item")
+	_check(
+		state.run.gold == gold_after_item + item_refund_amount,
+		"unequip refunds 50% of the item price"
+	)
+	_check(
+		refunded.size() == 2 and refunded[1] == ["item", equipped_room.id, item_refund_amount],
+		"unequip fires an item refund signal"
+	)
+	# After unequip the same affordance should sell the monster.
+	controller._update_hover_at(unit_view.monster_position(equipped_id))
+	_check(unit_view.monster_sell_action(equipped_id) == "sell", "unequipped monster shows sell action")
 	controller._handle_click_at(unit_view.monster_position(equipped_id))
 	var equipped_button: Vector2 = unit_view.sell_button_rect(equipped_id).get_center()
 	controller._update_hover_at(equipped_button)
 	controller._handle_click_at(equipped_button)
-	_check(equipped_room.monsters.is_empty(), "the equipped skeleton is sold")
+	_check(equipped_room.monsters.is_empty(), "the unequipped skeleton is sold")
 	_check(
-		state.run.gold == gold_after_item + equipped_refund,
-		"the item is lost; only the base refund comes back"
-	)
-	_check(
-		state.run.gold == gold_before_item - item_price + equipped_refund,
-		"the item price is never refunded"
+		state.run.gold == gold_after_item + item_refund_amount + equipped_refund,
+		"monster sale refunds base price after unequip"
 	)
 	_check(
 		sold.size() == 2 and sold[1] == [equipped_id, equipped_room.id, equipped_refund],
-		"the equipped sale fires one refund signal for that monster"
+		"the monster sale fires one refund signal for that monster"
 	)
 	_check(
-		refunded.size() == 2 and refunded[1] == ["monster", equipped_room.id, equipped_refund],
-		"the equipped sale reports the generic refund too"
+		refunded.size() == 3 and refunded[2] == ["monster", equipped_room.id, equipped_refund],
+		"the monster sale reports the generic refund too"
 	)
 
 	# Eggs use monster slots but are not monsters and have no sell affordance.

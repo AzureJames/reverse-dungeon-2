@@ -398,6 +398,52 @@ func sell_monster(monster_id: int) -> bool:
 	return true
 
 
+## Unequips a monster's item during BUILD and refunds 50% of its base price.
+func can_unequip_item(monster_id: int) -> String:
+	var found: Dictionary = _find_monster(monster_id)
+	if found.is_empty():
+		return "That monster is not placed in the dungeon."
+	var monster: MonsterState = found["monster"]
+	if monster.item_id.is_empty():
+		return "%s has no item to unequip." % monster.display_name
+	var item_def: ItemDef = item_defs.get(monster.item_id, null) as ItemDef
+	if item_def == null:
+		return "That item's data is missing."
+	var monster_def: MonsterDef = monster_defs.get(monster.def_id, null) as MonsterDef
+	if monster_def == null:
+		return "That monster's data is missing."
+	return ""
+
+
+func item_refund(monster_id: int) -> int:
+	var found: Dictionary = _find_monster(monster_id)
+	if found.is_empty():
+		return 0
+	var monster: MonsterState = found["monster"]
+	var item_def: ItemDef = item_defs.get(monster.item_id, null) as ItemDef
+	if item_def == null:
+		return 0
+	return EconomyRules.sell_refund(item_def.price)
+
+
+func unequip_item(monster_id: int) -> bool:
+	last_error = can_unequip_item(monster_id)
+	if not last_error.is_empty():
+		return false
+	var found: Dictionary = _find_monster(monster_id)
+	var monster: MonsterState = found["monster"]
+	var room: RoomState = found["room"]
+	var item_def: ItemDef = item_defs.get(monster.item_id, null) as ItemDef
+	var monster_def: MonsterDef = monster_defs.get(monster.def_id, null) as MonsterDef
+	var refund: int = EconomyRules.sell_refund(item_def.price)
+	if not monster.unequip_item(item_def, monster_def):
+		last_error = "%s could not unequip %s." % [monster.display_name, item_def.display_name]
+		return false
+	run.earn(refund)
+	purchase_refunded.emit(KIND_ITEM, room.id, refund)
+	return true
+
+
 ## Buys an incubating egg into one of the room's monster slots (§7). The egg is a
 ## fragile incubating defender: heroes can destroy it during a raid, and a destroyed egg is
 ## erased from the room with no refund. Surviving eggs hatch at RESULTS->BUILD.

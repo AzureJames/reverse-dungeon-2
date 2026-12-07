@@ -414,7 +414,11 @@ func _handle_click_at(mouse: Vector2) -> void:
 		elif sell_kind == "corridor":
 			_sell_corridor(sell_target["edge"])
 		else:
-			_sell_monster(int(sell_target["id"]))
+			var monster_id: int = int(sell_target["id"])
+			if unit_view.monster_sell_action(monster_id) == "unequip":
+				_unequip_monster_item(monster_id)
+			else:
+				_sell_monster(monster_id)
 		return
 	# The forged EQUIP hint targets that exact monster, not just any empty
 	# holder in the room. Price and one-item checks stay in BuildSystem.
@@ -564,6 +568,28 @@ func _place_selected_monster(room: RoomState) -> void:
 		unit_view.stamp_placement(placed.instance_id)
 		if vfx_layer != null:
 			vfx_layer.spawn_placement_stamp(unit_view.monster_position(placed.instance_id))
+
+
+## Unequips a monster's item through BuildSystem. The affordance stays on the
+## monster so the next click can sell the monster itself.
+func _unequip_monster_item(monster_id: int) -> void:
+	var monster: MonsterState = _placed_monster_by_id(monster_id)
+	var item_def: ItemDef = (
+		DataDB.get_item_def(monster.item_id) if monster != null else null
+	)
+	var refund: int = unit_view.item_sell_refund(monster_id)
+	if not GameState.build.unequip_item(monster_id):
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_set_status(GameState.build.last_error)
+		_refresh()
+		return
+	_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/coin2.wav", -10.0)
+	var item_name: String = item_def.display_name if item_def != null else "Item"
+	_set_status("%s unequipped: +%dg refunded (50%%)." % [item_name, refund])
+	# Keep the affordance on the same monster so it flips to SELL.
+	unit_view.set_pinned_monster(monster_id)
+	unit_view.set_hovered_monster(monster_id)
+	_refresh()
 
 
 ## Sells a placed monster through BuildSystem. The UI pin clears whether the

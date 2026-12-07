@@ -154,6 +154,29 @@ func equip_item(def: ItemDef) -> bool:
 	return true
 
 
+## Removes the equipped item and restores base stats. One item max means the
+## monster def's base statline is the correct unequipped state.
+func unequip_item(item_def: ItemDef, monster_def: MonsterDef) -> bool:
+	if item_def == null or monster_def == null or item_id.is_empty():
+		return false
+	if item_id != item_def.id:
+		return false
+	match item_effect:
+		ItemDef.EFFECT_ATTACK_MULT:
+			attack = monster_def.attack
+		ItemDef.EFFECT_INTERVAL_MULT:
+			attack_interval_s = monster_def.attack_interval_s
+		ItemDef.EFFECT_MAX_HP_MULT:
+			var bonus: int = maxi(1, roundi(float(monster_def.max_hp) * (item_def.value - 1.0)))
+			max_hp = monster_def.max_hp
+			hp = clampi(hp - bonus, 1, max_hp) if is_alive() else 0
+		_:
+			pass
+	item_id = ""
+	item_effect = ""
+	return true
+
+
 ## Applies damage and returns true when this hit downs the monster.
 func take_damage(amount: int) -> bool:
 	if not is_alive() or amount <= 0:
