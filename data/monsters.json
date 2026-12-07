@@ -174,7 +174,7 @@
 	  "speed": "med",
 	  "attack_interval": 1.5,
 	  "trait": "Room-scale burn; egg-only",
-	  "cost": 2000,
+	  "cost": 1818,
 	  "armor": 0,
 	  "pierce": true,
 	  "egg_only": true,
