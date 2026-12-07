@@ -583,7 +583,7 @@ func lock_edge_tooltip() -> String:
 		if armed_lock_edge == hovered_edge:
 			return "LOCK STAGED\nNOW PLACE THE KEY"
 		if armed_lock_edge == DungeonGraph.INVALID_EDGE:
-			return "PLACE LOCK HERE\nCLICK TO STAGE THE KEY"
+			return "PLACE LOCK HERE"
 	if GameState.graph.is_lock_edge(hovered_edge.x, hovered_edge.y):
 		return "LOCKED DOOR\nWIZARDS MAY PICK · OTHERS USE KEY"
 	return ""

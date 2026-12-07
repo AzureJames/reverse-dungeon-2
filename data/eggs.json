@@ -3,62 +3,50 @@
   "pool": [
 	{
 	  "monster": "slime",
-	  "min_level": 1,
 	  "incubation_raids": 1
 	},
 	{
 	  "monster": "bat",
-	  "min_level": 1,
 	  "incubation_raids": 1
 	},
 	{
 	  "monster": "skeleton",
-	  "min_level": 1,
 	  "incubation_raids": 1
 	},
 	{
 	  "monster": "goblin",
-	  "min_level": 2,
 	  "incubation_raids": 1
 	},
 	{
 	  "monster": "spider",
-	  "min_level": 2,
 	  "incubation_raids": 1
 	},
 	{
 	  "monster": "zombie",
-	  "min_level": 4,
 	  "incubation_raids": 2
 	},
 	{
 	  "monster": "imp",
-	  "min_level": 4,
 	  "incubation_raids": 2
 	},
 	{
 	  "monster": "mimic",
-	  "min_level": 6,
 	  "incubation_raids": 2
 	},
 	{
 	  "monster": "seer",
-	  "min_level": 6,
 	  "incubation_raids": 2
 	},
 	{
 	  "monster": "shaman",
-	  "min_level": 8,
 	  "incubation_raids": 2
 	},
 	{
 	  "monster": "golem",
-	  "min_level": 10,
 	  "incubation_raids": 2
 	},
 	{
 	  "monster": "dragon_whelp",
-	  "min_level": 1,
 	  "incubation_raids": 2
 	}
   ]

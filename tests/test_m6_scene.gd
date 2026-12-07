@@ -78,8 +78,14 @@ func _run() -> void:
 		_check(lock_button.is_visible_in_tree(), "the lock card is visible in the Traps tab")
 
 	# Select the lock, then try a bare gap: the corridor must be bought first.
+	var gold_before_press: int = state.run.gold
+	var lock_cost: int = data.get_cost("lock_and_key")
 	lock_button.pressed.emit()
 	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock card arms the lock placement")
+	_check(
+		state.run.gold == gold_before_press - lock_cost,
+		"pressing the lock card reserves its gold immediately"
+	)
 	_check(_status_changed(status_label, status_before), "the lock selection updates the status feed")
 	status_before = status_label.text
 	controller.hovered_edge = Vector2i(8, 11)
@@ -102,7 +108,7 @@ func _run() -> void:
 	_check(not state.graph.has_lock(), "a bare gap cannot take the lock")
 	_check(_status_changed(status_label, status_before), "the HUD asks for the corridor before the lock")
 	status_before = status_label.text
-	_check(state.run.gold == gold_before, "the refused lock costs nothing")
+	_check(state.run.gold == gold_before, "the refused lock costs no extra gold")
 
 	# The starting 8-11 corridor is already built. The first click stages it;
 	# the key is not bought until the player clicks an eligible room.
@@ -112,7 +118,7 @@ func _run() -> void:
 	controller._handle_click()
 	_check(not state.graph.has_lock(), "staging a corridor does not buy the lock yet")
 	_check(controller.pending_lock_edge == Vector2i(8, 11), "the corridor is staged for the key click")
-	_check(state.run.gold == gold_before, "staging the lock costs nothing")
+	_check(state.run.gold == gold_before, "staging the lock costs no extra gold")
 	_check(_status_changed(status_label, status_before), "the HUD asks for the key room")
 	_check(
 		"PLACE KEY IN ROOM" in overlay.key_room_tooltip(1),
@@ -125,7 +131,7 @@ func _run() -> void:
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
 	controller._handle_click()
 	_check(not state.graph.has_lock(), "the Entrance cannot hold the key")
-	_check(state.run.gold == gold_before, "a refused key room costs nothing")
+	_check(state.run.gold == gold_before, "a refused key room costs no extra gold")
 	_check(controller.pending_lock_edge == Vector2i(8, 11), "the staged corridor survives a refused key room")
 	_check(_status_changed(status_label, status_before), "the HUD reports why that room cannot hold the key")
 	status_before = status_label.text
@@ -140,7 +146,7 @@ func _run() -> void:
 		controller.pending_lock_edge == DungeonGraph.INVALID_EDGE,
 		"the staged corridor clears after the purchase"
 	)
-	_check(state.run.gold < gold_before, "buying the lock spends gold")
+	_check(state.run.gold == gold_before, "placing the lock spends no extra gold after reservation")
 	_check(_status_changed(status_label, status_before), "the HUD reports the Key Room after the purchase")
 	status_before = status_label.text
 	_check(

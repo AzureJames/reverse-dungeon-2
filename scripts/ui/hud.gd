@@ -83,10 +83,9 @@ const TAB_ICON_FILES: Dictionary = {
 ## stock. Kept short enough to sit above the incubation line without scrolling
 ## the first egg row off-screen on a 720px window.
 const EGG_TAB_DESCRIPTION: String = (
-	"Fragile defenders that hatch into a FREE monster after 1–2 completed raids. "
+	"Fragile items that hatch into a free monster after 1–2 completed raids. "
 	+ "An egg takes a monster slot, never attacks, and is lost forever if "
-	+ "destroyed. Deeper eggs unlock at higher levels — Buy Egg is never "
-	+ "Souls-gated."
+	+ "destroyed. "
 )
 const STOCK_ICON_INSET: float = 6.0
 const STOCK_ICON_NAME_WIDTH: float = 100.0
@@ -786,8 +785,7 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	for id in monster_egg_buttons:
 		var egg_button: Button = monster_egg_buttons[id]
 		var egg_def: EggDef = DataDB.get_egg_def("%s_egg" % str(id))
-		var level_ok: bool = egg_def != null and egg_def.is_offered_at(_level)
-		egg_button.disabled = not sidebar_visible or not level_ok
+		egg_button.disabled = not sidebar_visible
 		_apply_card_enabled(egg_button)
 		var monster_def: MonsterDef = DataDB.get_monster_def(str(id))
 		var display_name: String = (
@@ -2611,26 +2609,21 @@ func _egg_tooltip(egg_def: EggDef, display_name: String) -> String:
 	if egg_def == null:
 		return "No egg row for %s." % display_name
 	var base: String = (
-		"Buy a %s — %dg, %d HP, level %d+." % [
-			egg_def.display_name, egg_def.price, egg_def.hatch_hp,
-			egg_def.min_level
+		"Buy a %s — %dg, %d HP." % [
+			egg_def.display_name, egg_def.price, egg_def.hatch_hp
 		]
 	)
 	return (
-		base + "\nFRAGILE. INCUBATES FOR %s.\nNO REFUND · DESTROYED = NO HATCH"
+		base + "\nFRAGILE. INCUBATES FOR %s.\nNO REFUND — DESTROYED = NO HATCH"
 	) % egg_def.raids_text().to_upper()
-
 
 ## The hover-expanded label under Buy Egg: it leads with the incubation wait in
 ## completed raids (§7), then why an egg is a gamble instead of a normal guard.
 func _egg_detail_text(egg_def: EggDef) -> String:
 	if egg_def == null:
 		return "NO EGG ROW"
-	return (
-		"FRAGILE. INCUBATES FOR %s.\n"
-		+ "%d HP · NO ATTACKS WHILE INCUBATING\n"
-		+ "NO REFUND · DESTROYED = NO HATCH"
-	) % [egg_def.raids_text().to_upper(), egg_def.hatch_hp]
+	return ""
+
 
 
 ## The egg warning is its own list child, so toggling it pushes the next card
@@ -3005,33 +2998,102 @@ func _trap_stat_line_two(def: TrapDef) -> Array:
 
 
 ## One Buy Egg stock card on the EGGS tab. The card itself is the purchase
-## button (there is no Buy Monster sibling), and hovering it expands the
-## fragile/incubation/no-refund warning beneath the card. The card maps back to
-## its monster id so the controller's existing egg selection keeps working.
+## button, styled like monster cards: icon/name/price title row, stats, and a
+## short description. Hovering expands the fragile/incubation warning beneath it.
 func _make_egg_row(egg_id: String) -> void:
 	var egg_def: EggDef = DataDB.get_egg_def(egg_id)
 	if egg_def == null:
 		return
 	var monster_id: String = egg_def.monster_id
-	var display_name: String = "%s EGG" % egg_def.monster_name.to_upper()
-	var subtitle: String = "LEVEL %d+ · INCUBATES %s\n%d HP · FRAGILE" % [
-		egg_def.min_level, egg_def.raids_text().to_upper(), egg_def.hatch_hp
-	]
-	var icon_file: String = str(MONSTER_ICON_FILES.get(monster_id, ""))
-	var card: Button = _make_stock_card(
-		egg_id,
-		display_name,
-		"%dg" % egg_def.price,
-		subtitle,
-		"",
-		icon_file
-	)
+	var display_name: String = egg_def.display_name
+	var cost: int = egg_def.price
+	var description: String = "Fragile incubating egg. Hatches into %s." % egg_def.monster_name
+	var description_top: float = _monster_description_top(false)
+
+	var card := Button.new()
 	card.name = "BuyEgg_%s" % monster_id
-	card.tooltip_text = _egg_tooltip(egg_def, egg_def.monster_name)
+	card.custom_minimum_size = Vector2(
+		0.0, description_top + MONSTER_DESCRIPTION_HEIGHT + MONSTER_CARD_BOTTOM_PAD
+	)
+	card.focus_mode = Control.FOCUS_NONE
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	card.pressed.connect(func() -> void:
 		_play_ui_sfx(UI_SFX_CLICK)
 		egg_pressed.emit(egg_id))
 	_connect_button_squash(card)
+	_connect_card_lift(card)
+	card.set_meta("gold_price", true)
+	card.tooltip_text = _egg_tooltip(egg_def, egg_def.monster_name)
+
+	var actions := HBoxContainer.new()
+	actions.name = "Actions"
+	actions.anchor_right = 1.0
+	actions.offset_left = 4.0
+	actions.offset_right = -4.0
+	actions.offset_top = 3.0
+	actions.offset_bottom = 3.0 + CARD_HEIGHT
+	actions.add_theme_constant_override("separation", MONSTER_ICON_GAP)
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(actions)
+
+	var icon_file: String = str(MONSTER_ICON_FILES.get(monster_id, ""))
+	var icon := _make_monster_portrait_icon(monster_id)
+	if icon == null:
+		icon = _make_icon(icon_file, "DescriptionIcon")
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions.add_child(icon)
+
+	var title_name := _small_label(display_name, 13, TEXT)
+	title_name.name = "Name"
+	title_name.clip_text = true
+	title_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions.add_child(title_name)
+
+	var price_box := HBoxContainer.new()
+	price_box.name = "PriceBox"
+	price_box.add_theme_constant_override("separation", 2)
+	price_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(price_box)
+
+	var coin := _make_icon("I_GoldCoin.png", "GoldIcon", 14.0)
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_box.add_child(coin)
+
+	var title_price := _small_label("%dg" % cost, MIN_TEXT_SIZE, GOLD)
+	title_price.name = "Price"
+	title_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	price_box.add_child(title_price)
+
+	var stats := VBoxContainer.new()
+	stats.name = "Stats"
+	stats.anchor_right = 1.0
+	stats.offset_left = 4.0
+	stats.offset_right = -4.0
+	stats.offset_top = MONSTER_STAT_TOP
+	stats.offset_bottom = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT
+	stats.add_theme_constant_override("separation", 0)
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(stats)
+	stats.add_child(_monster_stat_line([
+		["TIME TO HATCH", egg_def.raids_text()],
+		["HP", str(egg_def.hatch_hp)],
+	]))
+
+	var description_label := _small_label(
+		description, MIN_TEXT_SIZE + 1, MUTED, _get_body_font()
+	)
+	description_label.name = "Description"
+	description_label.anchor_right = 1.0
+	description_label.offset_left = 6.0
+	description_label.offset_right = -4.0
+	description_label.offset_top = description_top
+	description_label.offset_bottom = description_top + MONSTER_DESCRIPTION_HEIGHT
+	description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(description_label)
 
 	var egg_detail := _small_label(
 		_egg_detail_text(egg_def), MIN_TEXT_SIZE, MUTED, _get_body_font()
@@ -3050,7 +3112,6 @@ func _make_egg_row(egg_id: String) -> void:
 	egg_list.add_child(egg_detail)
 	monster_egg_buttons[monster_id] = card
 	monster_egg_details[monster_id] = egg_detail
-
 
 func set_egg_status(incubating: int, reserve_count: int) -> void:
 	if egg_status_label != null:
@@ -3350,8 +3411,8 @@ func _make_stock_card(
 		var sub_label: Label = _small_label(subtitle, MIN_TEXT_SIZE, MUTED, _get_body_font())
 		sub_label.name = "Subtitle"
 		sub_label.position = Vector2.ZERO
-		# Two lines fit: egg cards list their level gate and incubation on one
-		# line and their HP on the next. One-line trap/item subtitles stay top-aligned.
+		# Two lines fit when a stock subtitle needs a second line; one-line
+		# trap/item subtitles stay top-aligned.
 		sub_label.custom_minimum_size = Vector2(sub_width, 34.0)
 		sub_label.clip_text = true
 		sub_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP

@@ -37,7 +37,7 @@ const ITEM_EFFECTS: PackedStringArray = [
 	ItemDef.EFFECT_COMBAT_LURE,
 ]
 const EGG_FIELDS: PackedStringArray = [
-	"monster", "min_level", "incubation_raids",
+	"monster", "incubation_raids",
 ]
 const SOUL_FIELDS: PackedStringArray = [
 	"id", "kind", "ref_id", "name", "cost", "subtitle",
@@ -496,12 +496,6 @@ func _validate_egg_entry(entry: Dictionary, where: String) -> bool:
 	if not _reject_unknown_keys(entry, EGG_FIELDS, where):
 		valid = false
 	if not _require_non_empty_strings(entry, ["monster"], where):
-		valid = false
-	if not _is_number(entry.get("min_level", null)):
-		_errors.append("DataDB: %s.min_level must be a number" % where)
-		valid = false
-	elif int(entry["min_level"]) < 1 or int(entry["min_level"]) > DungeonRun.MAX_LEVEL:
-		_errors.append("DataDB: %s.min_level must be 1-%d" % [where, DungeonRun.MAX_LEVEL])
 		valid = false
 	if not _is_number(entry.get("incubation_raids", null)):
 		_errors.append("DataDB: %s.incubation_raids must be a number" % where)

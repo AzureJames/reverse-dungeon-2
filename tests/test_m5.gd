@@ -71,11 +71,8 @@ func _test_egg_data(data) -> void:
 				egg.hatch_hp > 0 and egg.hatch_hp <= monster.max_hp,
 				"%s HP is a fragile fraction of the hatch monster" % egg_id
 			)
-		_check(egg.min_level >= 1 and egg.min_level <= DungeonRun.MAX_LEVEL, "the depth gate is a level")
 		_check(egg.incubation_raids == 1 or egg.incubation_raids == 2, "incubation is 1 or 2 raids")
-		_check(egg.is_offered_at(egg.min_level), "a row is offered at its own min level")
-		if egg.min_level > 1:
-			_check(not egg.is_offered_at(egg.min_level - 1), "a row is hidden one level earlier")
+		_check(egg.is_offered_at(1), "eggs have no level gate")
 		var egg_state: EggState = EggStateScript.new(egg, 1, 900)
 		_check(
 			egg_state.hp == egg.hatch_hp and egg_state.max_hp == egg.hatch_hp,
@@ -107,8 +104,6 @@ func _test_egg_data(data) -> void:
 	var zombie_egg: EggDef = data.get_egg_def("zombie_egg")
 	var golem_egg: EggDef = data.get_egg_def("golem_egg")
 	if slime_egg != null and zombie_egg != null and golem_egg != null:
-		_check(golem_egg.min_level > slime_egg.min_level, "later monsters open at deeper levels")
-		_check(zombie_egg.min_level > slime_egg.min_level, "the zombie egg is depth-gated")
 		_check(
 			zombie_egg.incubation_raids > slime_egg.incubation_raids,
 			"deeper eggs take more raids"

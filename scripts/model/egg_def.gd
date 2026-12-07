@@ -15,7 +15,6 @@ var monster_id: String = ""
 var monster_name: String = ""
 var price: int = 0
 var incubation_raids: int = 1
-var min_level: int = 1
 var trait_text: String = ""
 ## Eggs are fragile but not free: half the hatch monster's base HP, rounded to
 ## nearest and floored at 5 so late-game eggs still take a couple of hits.
@@ -28,19 +27,19 @@ static func from_dict(data: Dictionary, monster: MonsterDef, p_price: int) -> Eg
 	egg.id = "%s_egg" % egg.monster_id
 	egg.monster_name = monster.display_name if monster != null else egg.monster_id
 	egg.display_name = "%s Egg" % egg.monster_name
+	if egg.monster_id == "dragon_whelp":
+		egg.display_name = "Red Dragon Egg"
 	egg.price = p_price
 	egg.incubation_raids = int(data.get("incubation_raids", 1))
-	egg.min_level = int(data.get("min_level", 1))
 	egg.trait_text = monster.trait_text if monster != null else ""
 	if monster != null:
 		egg.hatch_hp = maxi(5, roundi(float(monster.max_hp) * 0.5))
 	return egg
 
 
-## True when this row belongs to the offer pool at [param level]. Deeper waves
-## widen the pool; there is no separate rare-egg table.
-func is_offered_at(level: int) -> bool:
-	return min_level <= level
+## Eggs have no level gate; every egg row is available.
+func is_offered_at(_level: int) -> bool:
+	return true
 
 
 func raids_text() -> String:

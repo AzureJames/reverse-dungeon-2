@@ -40,6 +40,9 @@ var last_error: String = ""
 ## Hatched monsters wait here until the player clicks a room to deploy them.
 var reserve: Array[MonsterState] = []
 
+## Lock+key gold is reserved on first press so corridor buys can't strand it.
+var reserved_lock_cost: int = 0
+
 var _next_monster_id: int = 1
 var _next_egg_id: int = 1
 
@@ -118,6 +121,42 @@ func can_sell_corridor(room_a: int, room_b: int) -> String:
 	return ""
 
 
+func reserve_lock_gold() -> String:
+	if reserved_lock_cost > 0:
+		return ""
+	if graph == null:
+		return "The board is not ready."
+	if graph.has_lock():
+		return "The dungeon already has its one lock."
+	var cost: int = _cost("lock_and_key", true)
+	if cost < 0:
+		return "Lock + key price is missing from economy data."
+	if run == null:
+		return "The hoard is not ready."
+	if not run.can_afford(cost):
+		return "Need %dg for the lock + key; the hoard has %dg." % [cost, run.gold]
+	if not run.spend(cost):
+		return "The hoard cannot cover the %dg lock + key." % cost
+	reserved_lock_cost = cost
+	last_error = ""
+	return ""
+
+
+func refund_lock_gold() -> int:
+	if reserved_lock_cost <= 0 or run == null:
+		var stale: int = reserved_lock_cost
+		reserved_lock_cost = 0
+		return stale
+	var amount: int = reserved_lock_cost
+	reserved_lock_cost = 0
+	run.earn(amount)
+	return amount
+
+
+func has_reserved_lock_gold() -> bool:
+	return reserved_lock_cost > 0
+
+
 func can_buy_lock(
 	room_a: int,
 	room_b: int,
@@ -140,7 +179,7 @@ func can_buy_lock(
 		return "Lock + key price is missing from economy data."
 	if run == null:
 		return "The hoard is not ready."
-	if not run.can_afford(cost):
+	if reserved_lock_cost < cost and not run.can_afford(cost):
 		return "Need %dg for the lock + key; the hoard has %dg." % [cost, run.gold]
 	return ""
 
@@ -192,8 +231,6 @@ func can_place_egg(room_id: int, egg_id: String, report_data_errors: bool = fals
 		return "That egg is not in the pool."
 	if run == null:
 		return "The hoard is not ready."
-	if not def.is_offered_at(run.level):
-		return "%s is not available at level %d." % [def.display_name, run.level]
 	if not run.can_afford(def.price):
 		return "Need %dg for a %s; the hoard has %dg." % [
 			def.price, def.display_name, run.gold
@@ -348,13 +385,22 @@ func buy_lock(room_a: int, room_b: int, key_room_id: int = -1) -> bool:
 	if chosen_key_room < 0:
 		chosen_key_room = RoomValidator.key_room_for_lock(graph, room_a, room_b)
 	var cost: int = _cost("lock_and_key")
-	if not run.spend(cost):
-		last_error = "The hoard cannot cover the %dg lock + key." % cost
-		return false
+	var used_reservation: bool = reserved_lock_cost >= cost and cost > 0
+	if not used_reservation:
+		if not run.spend(cost):
+			last_error = "The hoard cannot cover the %dg lock + key." % cost
+			return false
 	if not graph.set_lock(room_a, room_b, chosen_key_room):
-		run.earn(cost)
+		if used_reservation:
+			reserved_lock_cost = 0
+			if run != null:
+				run.earn(cost)
+		else:
+			run.earn(cost)
 		last_error = "The lock could not be placed there."
 		return false
+	if used_reservation:
+		reserved_lock_cost = 0
 	purchase_made.emit(KIND_LOCK, room_a, cost)
 	lock_placed.emit(room_a, room_b, chosen_key_room, cost)
 	return true

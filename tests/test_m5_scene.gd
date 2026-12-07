@@ -100,26 +100,18 @@ func _run() -> void:
 	_check(slime_egg_button != null, "each monster has a Buy Egg card")
 	_check(not slime_egg_button.disabled, "cheap eggs are buyable at level 1")
 	_check(not hud.monster_buttons.has("dragon_whelp"), "Dragon Whelp has no direct Buy Monster")
-	_check(not egg_buttons["dragon_whelp"].disabled, "the whelp egg opens at level 1")
+	_check(not egg_buttons["dragon_whelp"].disabled, "the red dragon egg is available at level 1")
 	var deep_monster_id: String = "golem"
-	var deep_egg_min_level: int = data.get_egg_def("%s_egg" % deep_monster_id).min_level
-	_check(deep_egg_min_level > 1, "the deep egg carries a depth gate")
-	_check(egg_buttons[deep_monster_id].disabled, "a deep egg is gated below its min level")
+	_check(not egg_buttons[deep_monster_id].disabled, "deep eggs have no level gate")
 	_check(egg_status_label.text == status_empty, "the tab starts empty")
 
-	# Souls gates direct stock only; min_level gates Buy Egg only.
+	# Souls gates direct stock only; eggs have no level gate.
 	var gold_before_gates: int = state.run.gold
-	var seer_egg_level: int = maxi(1, data.get_egg_def("seer_egg").min_level)
-	state.run.level = seer_egg_level
+	state.run.level = 1
 	controller._refresh()
 	_check(not hud.monster_buttons["seer"].disabled, "the gated Seer row stays clickable")
 	_check(not egg_buttons["seer"].disabled, "Souls do not gate the Seer egg")
-	state.run.level = deep_egg_min_level
-	controller._refresh()
-	_check(not egg_buttons[deep_monster_id].disabled, "the deep egg opens at its data min level")
-	state.run.level = maxi(1, deep_egg_min_level - 1)
-	controller._refresh()
-	_check(egg_buttons[deep_monster_id].disabled, "the deep egg closes below its data min level")
+	_check(not egg_buttons[deep_monster_id].disabled, "the deep egg stays available at level 1")
 	_check(state.run.gold == gold_before_gates, "the gate checks spend no gold")
 	state.run.level = 1
 	controller._refresh()

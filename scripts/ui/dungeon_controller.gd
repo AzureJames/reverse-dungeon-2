@@ -74,7 +74,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"trap_detect": [
 		"DWARVES MAY DETECT TRAPS",
-		"Dwarves have the highest chance of detecting traps and telling their friends."
+		"Dwarves have the highest chance of detecting traps and telling their friends. Wizards are second best."
 	],
 	"ultimate_window": [
 		"ULTIMATES",
@@ -456,6 +456,14 @@ func _handle_click_at(mouse: Vector2) -> void:
 			graph != null and graph.has_corridor(hovered_edge.x, hovered_edge.y)
 		)
 		if selected_kind == HUD.SELECT_LOCK:
+			# In key-placing mode, unbuilt gaps should still buy corridors.
+			if pending_lock_edge != DungeonGraph.INVALID_EDGE and not built:
+				if not GameState.build.buy_corridor(hovered_edge.x, hovered_edge.y):
+					_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+					_set_status(GameState.build.last_error)
+				else:
+					_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/coin.wav", -10.0)
+				return
 			_stage_lock(hovered_edge, built)
 			return
 		if built:
@@ -751,6 +759,12 @@ func _place_lock(edge: Vector2i, key_room_id: int) -> void:
 		_set_status(GameState.build.last_error)
 		return
 	_play_sfx("res://rpg_sound_pack/RPG Sound Pack/world/door.wav", -10.0)
+	pending_lock_edge = DungeonGraph.INVALID_EDGE
+	if overlay != null:
+		overlay.armed_lock_edge = DungeonGraph.INVALID_EDGE
+	_clear_stock_pick()
+	_refresh()
+	_set_status("Lock and key placed.")
 
 
 ## Selects a placed monster for the two-click item flow and keeps its forged
@@ -987,10 +1001,14 @@ func _clear_stock_pick() -> void:
 func _apply_selection(
 	kind: String, stock_id: String = "", reserve_id: int = -1
 ) -> void:
+	var refunded_lock_gold: bool = false
 	if kind != HUD.SELECT_LOCK:
 		pending_lock_edge = DungeonGraph.INVALID_EDGE
 		if overlay != null:
 			overlay.armed_lock_edge = DungeonGraph.INVALID_EDGE
+		if GameState.build != null and GameState.build.has_reserved_lock_gold():
+			GameState.build.refund_lock_gold()
+			refunded_lock_gold = true
 	if kind == HUD.SELECT_RESERVE:
 		selection.set_reserve(reserve_id)
 	elif kind == HUD.SELECT_NONE:
@@ -1018,6 +1036,9 @@ func _apply_selection(
 			hud.set_selected_lock()
 		_:
 			hud.clear_stock_selection()
+
+	if refunded_lock_gold and hud != null and GameState.run != null:
+		hud.gold_label.text = "GOLD %d" % GameState.run.gold
 
 
 ## Resets the sidebar selection without running a purchase. Used after tab /
@@ -1264,9 +1285,6 @@ func _select_egg(egg_id: String) -> void:
 	if def == null:
 		_set_status("Unknown egg.")
 		return
-	if GameState.run != null and not def.is_offered_at(GameState.run.level):
-		_set_status("%s unlocks at level %d." % [def.display_name, def.min_level])
-		return
 	clear_placed_monster_selection()
 	_apply_selection(HUD.SELECT_EGG, egg_id)
 	_update_build_ghost()
@@ -1290,11 +1308,16 @@ func _select_lock() -> void:
 		return
 	clear_placed_monster_selection()
 	pending_lock_edge = DungeonGraph.INVALID_EDGE
+	var reserve_error: String = GameState.build.reserve_lock_gold()
+	if not reserve_error.is_empty():
+		_set_status(reserve_error)
+		return
 	_apply_selection(HUD.SELECT_LOCK)
 	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
 	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
 	_update_build_ghost()
-	_set_status("Lock + key — %dg. Click a built corridor, then a room for the key." % DataDB.get_cost("lock_and_key"))
+	_refresh()
+	_set_status("Lock + key — %dg reserved. Click a built corridor, then a room for the key." % DataDB.get_cost("lock_and_key"))
 	_show_tutorial("lock_key")
 
 
