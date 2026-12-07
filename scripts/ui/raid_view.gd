@@ -261,14 +261,18 @@ func _draw() -> void:
 	var raid: RaidSim = GameState.raid
 	if raid == null:
 		return
+	# Draw downed heroes first so living heroes/HP bars stay readable on top.
 	for hero in raid.heroes:
-		if hero.state == HeroState.State.EXIT:
+		if hero == null or hero.state != HeroState.State.DOWNED:
 			continue
 		var visual_position: Vector2 = hero_world_position(hero)
 		var hit: Dictionary = _hero_hits.get(hero.id, {})
-		if hero.state == HeroState.State.DOWNED:
-			_draw_downed_hero(visual_position, HitFx.scale(hit) * _hero_display_scale(hero), hero)
+		_draw_downed_hero(visual_position, HitFx.scale(hit) * _hero_display_scale(hero), hero)
+	for hero in raid.heroes:
+		if hero == null or hero.state == HeroState.State.EXIT or hero.state == HeroState.State.DOWNED:
 			continue
+		var visual_position: Vector2 = hero_world_position(hero)
+		var hit: Dictionary = _hero_hits.get(hero.id, {})
 		if hero_routes_visible:
 			_draw_route(hero, visual_position)
 		_draw_hero(hero, visual_position, hit)

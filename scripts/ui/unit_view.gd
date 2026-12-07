@@ -365,13 +365,18 @@ func _draw() -> void:
 		if room == null:
 			continue
 		if not room.monsters.is_empty() or not room.eggs.is_empty():
-			for slot_info in _room_slot_infos(graph, room):
-				if slot_info["kind"] == "monster":
-					var monster: MonsterState = slot_info["slot"]
-					_draw_monster(slot_info["position"], monster, _monster_hits.get(monster.instance_id, {}))
-				else:
-					var egg: EggState = slot_info["slot"]
-					_draw_egg(slot_info["position"], egg, _egg_hits.get(egg.instance_id, {}))
+			var slot_infos: Array[Dictionary] = _room_slot_infos(graph, room)
+			# Draw downed bodies first so living bodies/HP bars render on top.
+			for pass_alive in [false, true]:
+				for slot_info in slot_infos:
+					if slot_info["kind"] == "monster":
+						var monster: MonsterState = slot_info["slot"]
+						if monster.is_alive() != pass_alive:
+							continue
+						_draw_monster(slot_info["position"], monster, _monster_hits.get(monster.instance_id, {}))
+					elif pass_alive:
+						var egg: EggState = slot_info["slot"]
+						_draw_egg(slot_info["position"], egg, _egg_hits.get(egg.instance_id, {}))
 		if room.trap != null:
 			_draw_trap(graph, room)
 	_draw_sell_affordance()
@@ -1155,12 +1160,12 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 		_draw_selection_ring(position, scale)
 	if not monster.item_id.is_empty():
 		_draw_item_mark(position, scale)
+	if not monster.is_alive() and not MonsterArt.has_clip(monster.def_id, "death"):
+		_draw_downed_mark(position, scale)
 	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
 		# Atlas sprites are taller than the geometric token, so lift the bar above
 		# the drawn frame instead of painting it over the monster's head.
 		_draw_hp_bar(position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale))
-	if not monster.is_alive() and not MonsterArt.has_clip(monster.def_id, "death"):
-		_draw_downed_mark(position, scale)
 
 
 ## The state clip UnitView draws for this token. Death beats attack beats walk;

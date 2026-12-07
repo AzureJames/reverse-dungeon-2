@@ -20,39 +20,39 @@
 	{
 	  "id": "master_whetstone",
 	  "name": "Master Whetstone",
-	  "price": 75,
+	  "price": 130,
 	  "effect": "attack_mult",
-	  "value": 1.75,
-	  "trait": "+75% ATK"
+	  "value": 2.00,
+	  "trait": "x2 ATK"
 	},
 	{
 	  "id": "quickening_charm",
 	  "name": "Quickening Charm",
-	  "price": 45,
+	  "price": 50,
 	  "effect": "attack_interval_mult",
-	  "value": 0.8,
-	  "trait": "-20% attack interval"
+	  "value": 0.7,
+	  "trait": "-30% attack interval"
 	},
 	{
 	  "id": "master_quickening_charm",
 	  "name": "Master Quickening",
-	  "price": 113,
+	  "price": 200,
 	  "effect": "attack_interval_mult",
-	  "value": 0.4,
-	  "trait": "-60% attack interval"
+	  "value": 0.35,
+	  "trait": "-65% attack interval"
 	},
 	{
 	  "id": "vitality_totem",
 	  "name": "Vitality Totem",
-	  "price": 35,
+	  "price": 15,
 	  "effect": "max_hp_mult",
-	  "value": 1.25,
-	  "trait": "+25% max HP"
+	  "value": 1.20,
+	  "trait": "+20% max HP"
 	},
 	{
 	  "id": "master_vitality_totem",
 	  "name": "Master Vitality",
-	  "price": 88,
+	  "price": 90,
 	  "effect": "max_hp_mult",
 	  "value": 1.75,
 	  "trait": "+75% max HP"

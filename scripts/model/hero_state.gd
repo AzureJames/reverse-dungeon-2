@@ -50,6 +50,7 @@ const STRATEGY_FOLLOW: String = "follow"
 ## §10 base statlines, keyed by def id. `attack_interval` is seconds between
 ## attacks, `speed` is tiles/second, `detect` is a probability, and `path` is
 ## the routing strategy above.
+#hero stat archetypes are here hero.stat heroes.st
 const ARCHETYPES: Dictionary = {
 	"h1": {
 		"name": "Peasant", "role": "fodder", "hp": 20, "attack": 2,
@@ -73,7 +74,7 @@ const ARCHETYPES: Dictionary = {
 	},
 	"h5": {
 		"name": "Dwarf", "role": "tank", "hp": 65, "attack": 4,
-		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.70,
+		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.65,
 		"path": STRATEGY_AVOID,
 	},
 	## Turtle Knight joins the random pool at L12. Armor is a percent (§16.2);
@@ -133,6 +134,9 @@ var target_unit_id: int = 0
 var target_kind: int = TargetKind.NONE
 var attack_cooldown_ticks: int = 0
 var kills: int = 0
+## Softlock guard: after many heal actions a cleric attacks instead.
+var heal_actions: int = 0
+const MAX_HEAL_ACTIONS: int = 40
 
 ## Gold this hero took from the Hoard when it looted.
 var theft_gold: int = 0

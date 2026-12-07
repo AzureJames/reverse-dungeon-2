@@ -602,8 +602,9 @@ func _fight(hero: HeroState) -> void:
 		return
 	# A cleric with a non-cleric ally in this room spends its attack tick healing
 	# instead. The room still charges the ultimate, but no defender takes damage.
+	# After many heal actions, attack instead to avoid softlock.
 	var heal_targets: Array[HeroState] = []
-	if hero.is_cleric():
+	if hero.is_cleric() and hero.heal_actions < HeroState.MAX_HEAL_ACTIONS:
 		heal_targets = cleric_heal_targets(hero)
 	var target: Variant = null
 	if heal_targets.is_empty():
@@ -659,6 +660,8 @@ func cleric_heal_targets(cleric: HeroState) -> Array[HeroState]:
 func _apply_cleric_heal(
 	room: RoomState, cleric: HeroState, targets: Array[HeroState]
 ) -> void:
+	if cleric != null:
+		cleric.heal_actions += 1
 	for ally in targets:
 		var amount: int = ally.apply_heal(cleric.attack)
 		if amount <= 0:
