@@ -86,8 +86,9 @@
 	  "trigger": "step",
 	  "damage": -1,
 	  "cooldown": 1.0,
+	  "undetectable": true,
 	  "tier": "cheap",
-	  "trait": "Makes gold from each hero that enters"
+	  "trait": "Undetectable. Makes gold from each hero that enters"
 	}
   ]
 }

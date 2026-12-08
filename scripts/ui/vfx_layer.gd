@@ -1145,13 +1145,18 @@ class TrapFx extends Node2D:
 		match p_trap_id:
 			"choke_vent", "gas_vent":
 				kind = "gas"
-				_tint = Color(0.62, 0.88, 0.42, 1.0) if p_trap_id == "gas_vent" else Color(0.72, 0.78, 0.62, 1.0)
+				_tint = Color(0.62, 0.88, 0.42, 1.0) if p_trap_id == "gas_vent" else Color(0.96, 0.86, 0.30, 1.0)
 			"boulder":
 				kind = "boulder"
 				_tint = Color(0.82, 0.72, 0.52, 1.0)
 			_:
 				kind = "spikes"
-				_tint = Color(0.42, 0.16, 0.12, 1.0) if p_trap_id == "silent_maw" else Color(1.0, 0.64, 0.24, 1.0)
+				if p_trap_id == "silent_maw":
+					_tint = Color(0.42, 0.16, 0.12, 1.0)
+				elif p_trap_id == "mine":
+					_tint = Color(1.0, 0.86, 0.28, 1.0)
+				else:
+					_tint = Color(1.0, 0.64, 0.24, 1.0)
 		queue_redraw()
 
 

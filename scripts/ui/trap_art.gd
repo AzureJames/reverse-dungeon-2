@@ -1,4 +1,4 @@
-﻿class_name TrapArt
+class_name TrapArt
 extends RefCounted
 
 ## Presentation-only sprite registry for UnitView traps.
@@ -34,6 +34,36 @@ const SPRITES: Dictionary = {
 			},
 		},
 	},
+	"poisoned_spike_maze": {
+		"texture": "res://art/poison-spike.png",
+		# 12 frames in a 768x64 strip (64x64 frames).
+		"frame_rects": [
+			Rect2(0.0, 0.0, 64.0, 64.0),
+			Rect2(64.0, 0.0, 64.0, 64.0),
+			Rect2(128.0, 0.0, 64.0, 64.0),
+			Rect2(192.0, 0.0, 64.0, 64.0),
+			Rect2(256.0, 0.0, 64.0, 64.0),
+			Rect2(320.0, 0.0, 64.0, 64.0),
+			Rect2(384.0, 0.0, 64.0, 64.0),
+			Rect2(448.0, 0.0, 64.0, 64.0),
+			Rect2(512.0, 0.0, 64.0, 64.0),
+			Rect2(576.0, 0.0, 64.0, 64.0),
+			Rect2(640.0, 0.0, 64.0, 64.0),
+			Rect2(704.0, 0.0, 64.0, 64.0),
+		],
+		"frames": [0],
+		"fps": 6.0,
+		"draw_size": Vector2(64.0, 64.0),
+		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			"activate": {
+				"frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 10, 9, 7, 5, 3, 1, 0],
+				"fps": 18.0,
+				"loop": false,
+			},
+		},
+	},	
+	
 }
 
 static var _textures: Dictionary = {}
