@@ -586,6 +586,8 @@ func _active_sell_target() -> Dictionary:
 		return {"kind": "corridor", "edge": hovered_corridor}
 	if pinned_monster_id > 0 and not _find_monster_info(pinned_monster_id).is_empty():
 		return {"kind": "monster", "id": pinned_monster_id}
+	if selected_monster_id > 0 and not _find_monster_info(selected_monster_id).is_empty():
+		return {"kind": "monster", "id": selected_monster_id}
 	if pinned_trap_room >= 0 and not _find_trap_info(pinned_trap_room).is_empty():
 		return {"kind": "trap", "id": pinned_trap_room}
 	if (

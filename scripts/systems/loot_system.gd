@@ -42,7 +42,10 @@ func bounty_for(level: int) -> int:
 func steal(run: DungeonRun, level: int) -> int:
 	if run == null:
 		return 0
-	var amount: int = mini(theft_for(level), run.gold)
+	var amount: int = theft_for(level)
+	if run.endless:
+		amount *= 2
+	amount = mini(amount, run.gold)
 	if amount <= 0:
 		return 0
 	if not run.spend(amount):

@@ -82,12 +82,13 @@ func on_hero_entered(hero: HeroState) -> void:
 	if room == null or room.trap == null:
 		return
 	var trap: TrapState = room.trap
+	var is_mine: bool = trap.def != null and trap.def.damage < 0
 	if trap.revealed:
 		return
 	if trap.active_ticks > 0 and trap.def.is_dot():
 		_apply_poison(hero, trap)
 		return
-	if trap.cooldown_ticks > 0:
+	if trap.cooldown_ticks > 0 and not is_mine:
 		return
 	if not trap.def.undetectable and _rng.randf() < hero.detect:
 		trap.revealed = true
@@ -141,7 +142,9 @@ func active_room_ids() -> Array[int]:
 func _activate(trap: TrapState, room: RoomState, hero: HeroState) -> void:
 	trap.trigger_count += 1
 	traps_triggered_total += 1
-	trap.cooldown_ticks = trap.def.cooldown_ticks()
+	var is_mine: bool = trap.def.damage < 0
+	if not is_mine:
+		trap.cooldown_ticks = trap.def.cooldown_ticks()
 	last_event = {
 		"type": "activated",
 		"trap_id": trap.def_id,
@@ -150,7 +153,7 @@ func _activate(trap: TrapState, room: RoomState, hero: HeroState) -> void:
 	}
 	trap_activated.emit(room.id, trap.def_id)
 	# Mine: negative damage is a special case that grants gold instead.
-	if trap.def.damage < 0:
+	if is_mine:
 		var gold: int = 5
 		last_event = {
 			"type": "mine",

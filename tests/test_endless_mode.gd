@@ -85,9 +85,9 @@ func _run() -> void:
 	var theft_before: int = int(state.run.gold)
 	state.raid._loot(wave[1])
 	_check(
-		int(wave[1].theft_gold) == capped_theft
-			and int(state.run.gold) == theft_before - capped_theft,
-		"an endless hero steals the capped L20 rate"
+		int(wave[1].theft_gold) == capped_theft * 2
+			and int(state.run.gold) == theft_before - capped_theft * 2,
+		"an endless hero steals double the capped L20 rate"
 	)
 
 	# Same seed + level replays the same six-hero party; stats rise each level.
