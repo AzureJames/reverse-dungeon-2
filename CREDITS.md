@@ -277,6 +277,9 @@ Licenses: CC-BY-SA 3.0, GPL 3.0
 
 Authors: Benjamin K. Smith (BenCreating), bluecarrot16, Sander Frenken (castelonia)
 
+
+skullsplitter trap https://opengameart.org/content/swinging-scythe-trap
+
 *Wizard* — `art/character-spritesheet-wizard.png`, walk cells 130–138 (idle
 uses the first six) and spellcast cells 26–32, with hurt cells 260–265 used for
 death. Generator export notes (Universal LPC, female body):

@@ -217,7 +217,7 @@
 	},
 	{
 	  "id": "magician",
-	  "name": "Magician",
+	  "name": "Imp",
 	  "role": "wizard",
 	  "hp": 50,
 	  "attack": 10,

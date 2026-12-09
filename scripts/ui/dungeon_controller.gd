@@ -459,7 +459,7 @@ func _handle_click_at(mouse: Vector2) -> void:
 			# In key-placing mode, unbuilt gaps should still buy corridors.
 			if pending_lock_edge != DungeonGraph.INVALID_EDGE and not built:
 				if not GameState.build.buy_corridor(hovered_edge.x, hovered_edge.y):
-					_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+					_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 					_set_status(GameState.build.last_error)
 				else:
 					_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/coin.wav", -10.0)
@@ -481,13 +481,13 @@ func _handle_click_at(mouse: Vector2) -> void:
 			])
 			return
 		if not GameState.build.buy_corridor(hovered_edge.x, hovered_edge.y):
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 			_set_status(GameState.build.last_error)
 		else:
 			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/coin.wav", -10.0)
 		return
 	if hovered_room < 0:
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -14.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -14.0)
 		_set_status("Click a room or the gap between rooms.")
 		return
 	var room: RoomState = GameState.graph.get_room(hovered_room)
@@ -562,7 +562,7 @@ func _place_selected_monster(room: RoomState) -> void:
 	var def: MonsterDef = DataDB.get_monster_def(selected_monster_id)
 	var display_name: String = selected_monster_id if def == null else def.display_name
 	if not GameState.build.place_monster(room.id, selected_monster_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		overlay.shake_room(room.id)
 		return
@@ -587,7 +587,7 @@ func _unequip_monster_item(monster_id: int) -> void:
 	)
 	var refund: int = unit_view.item_sell_refund(monster_id)
 	if not GameState.build.unequip_item(monster_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		_refresh()
 		return
@@ -613,7 +613,7 @@ func _sell_monster(monster_id: int) -> void:
 	if hud != null:
 		hud.set_hover_status("")
 	if not GameState.build.sell_monster(monster_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		_refresh()
 		return
@@ -635,7 +635,7 @@ func _sell_trap(room_id: int) -> void:
 	unit_view.set_pinned_trap(-1)
 	unit_view.set_hovered_trap(-1)
 	if not GameState.build.sell_trap(room_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		_refresh()
 		return
@@ -653,7 +653,7 @@ func _sell_corridor(edge: Vector2i) -> void:
 	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
 	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
 	if not GameState.build.sell_corridor(edge.x, edge.y):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		_refresh()
 		return
@@ -668,7 +668,7 @@ func _place_selected_egg(room: RoomState) -> void:
 	var def: EggDef = DataDB.get_egg_def(selected_egg_id)
 	var egg_name: String = selected_egg_id if def == null else def.display_name
 	if not GameState.build.place_egg(room.id, selected_egg_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		overlay.shake_room(room.id)
 		return
@@ -685,7 +685,7 @@ func _place_selected_reserve(room: RoomState) -> void:
 	var deployed_id: int = selected_reserve_id
 	var monster: MonsterState = GameState.build.find_reserve(deployed_id)
 	if monster == null:
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status("That monster is no longer in the reserve.")
 		clear_stock_selection()
 		return
@@ -693,7 +693,7 @@ func _place_selected_reserve(room: RoomState) -> void:
 	# Capture the card's screen anchor before the deploy removes it from the list.
 	var arrow_from: Vector2 = hud.reserve_card_screen_position(deployed_id)
 	if not GameState.build.place_reserve(deployed_id, room.id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		overlay.shake_room(room.id)
 		return
@@ -717,11 +717,11 @@ func _place_trap(room: RoomState) -> void:
 	var def: TrapDef = DataDB.get_trap_def(selected_trap_id)
 	var trap_name: String = selected_trap_id if def == null else def.display_name
 	if room.trap != null and room.trap.def_id == selected_trap_id:
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status("%s is already armed in %s." % [trap_name, room.display_name()])
 		return
 	if not GameState.build.place_trap(room.id, selected_trap_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		overlay.shake_room(room.id)
 		return
@@ -754,7 +754,7 @@ func _stage_lock(edge: Vector2i, built: bool) -> void:
 ## A refused room keeps the corridor staged so the player can pick another one.
 func _place_lock(edge: Vector2i, key_room_id: int) -> void:
 	if not GameState.build.buy_lock(edge.x, edge.y, key_room_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		overlay.shake_room(key_room_id)
 		_set_status(GameState.build.last_error)
 		return
@@ -819,7 +819,7 @@ func _equip_item_on_monster(monster: MonsterState, item_id: String) -> bool:
 	var def: ItemDef = DataDB.get_item_def(item_id)
 	var item_name: String = item_id if def == null else def.display_name
 	if not GameState.build.buy_item(monster.instance_id, item_id):
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status(GameState.build.last_error)
 		return false
 	var cost: int = 0 if def == null else def.price
@@ -837,7 +837,7 @@ func _equip_item_on_monster(monster: MonsterState, item_id: String) -> bool:
 ## when it lives in this room; otherwise picks the first empty holder (§8).
 func _equip_selected_item(room: RoomState) -> void:
 	if room.monsters.is_empty():
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status("%s has no monster to equip." % room.display_name())
 		return
 	var target: MonsterState = null
@@ -854,7 +854,7 @@ func _equip_selected_item(room: RoomState) -> void:
 				target = monster
 				break
 	if target == null:
-		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface5.wav", -12.0)
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
 		_set_status("Every monster in %s already holds an item." % room.display_name())
 		return
 	_equip_item_on_monster(target, selected_item_id)
