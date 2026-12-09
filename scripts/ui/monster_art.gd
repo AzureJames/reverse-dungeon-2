@@ -115,14 +115,28 @@ const SPRITES: Dictionary = {
 		},
 	},
 	"goblin_chief": {
-		"texture": "res://art/male_wolfbrown_normal_wolf_all (2).png",
+		"texture": "res://art/male_wolfbrown_normal_wolf_all (2) (4).png",
 		"frame_size": Vector2(64.0, 64.0),
 		"columns": 8,
-		# Row 0: seven-frame wing flap.
+		# Left-facing idle (row 1).
 		"frames": [9,10],
-		"fps": 2.0,
+		"fps": 4.0,
 		"draw_size": Vector2(64.0, 64.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			# Left-facing attack (row 5).
+			"attack": {
+				"frames": [42,43,44,43,42],
+				"fps": 10.0,
+				"loop": false,
+			},
+			# Death (row 7, 4 frames), held on last frame.
+			"death": {
+				"frames": [56, 57, 58, 59],
+				"fps": 8.0,
+				"loop": false,
+			},
+		},
 	},
 	"shaman": {
 		"texture": "res://art/adt_minotaur_shaman.png",
