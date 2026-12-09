@@ -126,16 +126,18 @@ func _draw() -> void:
 		var rect: Rect2 = graph.room_rect_px(room_id)
 		if show_room_fills:
 			draw_rect(rect, _room_fill(room), true)
-		draw_rect(rect, Color(0.0, 0.0, 0.0, 0.55), false, 1.0)
+			draw_rect(rect, Color(0.0, 0.0, 0.0, 0.55), false, 1.0)
 		if graph.is_key_room(room_id):
-			draw_rect(rect, Color(KEY_COLOR, 0.55), false, 1.5)
-			# Hide the floating key once a hero has grabbed it for this raid;
-			# reset_lock() restores it at the next BUILD.
+			# Keep the key marker visible during RAID until it is taken; hide the
+			# room filter/border treatment outside BUILD.
 			if not graph.key_taken:
+				if show_room_fills:
+					draw_rect(rect, Color(KEY_COLOR, 0.55), false, 1.5)
 				_draw_key_marker(rect, _time)
 		if room_id == hovered_room:
 			_draw_room_hover_rim(rect, room, _time)
-		_draw_room_labels(rect, room)
+		if show_room_fills:
+			_draw_room_labels(rect, room)
 		if room_id == hovered_room and show_room_fills:
 			_draw_ghost_preview(graph, room_id)
 			_draw_room_egg_tooltip(room_id)

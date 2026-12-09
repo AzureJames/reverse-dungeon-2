@@ -272,6 +272,33 @@ Licenses: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
 
 Authors: JaidynReiman
 
+
+frankenstein body/bodies/muscular/walk.png
+see details at https://opengameart.org/content/lpc-character-bases
+
+Licenses: CC-BY-SA 3.0, GPL 3.0
+
+Authors: bluecarrot16, JaidynReiman, Evert, TheraHedwig, MuffinElZangano, Durrani, Sander Frenken (castelonia), Benjamin K. Smith (BenCreating), Eliza Wyatt (ElizaWy), dalonedrau, Stephen Challener (Redshrike)
+
+head/heads/frankenstein/adult/walk.png
+original head by Redshrike, frankenstein's monster version by bluecarrot16
+
+Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
+
+Authors: Stephen Challener (Redshrike), bluecarrot16
+
+head/faces/${head}/neutral/walk.png
+Original by Redshrike, Expressions by ElizaWy, mapped to all frames by JaidynReiman
+
+Licenses: OGA-BY 3.0
+
+Authors: JaidynReiman, ElizaWy, Stephen Challener (Redshrike)
+
+torso/waist/obi/male/walk/brown.png
+Licenses: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
+
+Authors: JaidynReiman
+
 weapon/blunt/waraxe/behind/walk/waraxe.png
 Licenses: CC-BY-SA 3.0, GPL 3.0
 

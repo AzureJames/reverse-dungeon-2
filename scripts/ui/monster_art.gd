@@ -85,21 +85,41 @@ const SPRITES: Dictionary = {
 		"offset": Vector2(0.0, 0.0),
 	},
 	"zombie": {
-		"texture": "res://art/threeformsPJ2.png",
-		"frame_size": Vector2(106.0, 106.0),
-		"columns": 3,
-		# Row 0: seven-frame wing flap.
-		"frames": [0],
-		"fps": 2.0,
+		# Universal LPC sheet: 13 columns x 54 rows of 64px frames (832x3456).
+		# Front-facing (down) idle, row 24.
+		"texture": "res://art/character-spritesheet-frank.png",
+		"frame_size": Vector2(64.0, 64.0),
+		"columns": 13,
+		"frames": [312, 313],
+		"fps": 3.0,
 		"draw_size": Vector2(32.0, 32.0),
-		"offset": Vector2(0.0, 0.0),
+		"offset": Vector2(0.0, -3.0),
+		"clips": {
+			# Walk block row 10 front/down, cells 130-138.
+			"walk": {
+				"frames": [130, 131, 132, 133, 134, 135, 136, 137, 138],
+				"fps": 8.0,
+			},
+			# Slash block row 14 front, cells 182-187.
+			"attack": {
+				"frames": [182, 183, 184, 185, 186, 187],
+				"fps": 10.0,
+				"loop": false,
+			},
+			# Hurt row 20, cells 260-265, held as death pose.
+			"death": {
+				"frames": [260, 261, 262, 263, 264, 265],
+				"fps": 8.0,
+				"loop": false,
+			},
+		},
 	},
 	"goblin_chief": {
-		"texture": "res://art/male_wolfbrown_normal_wolf_all.png",
+		"texture": "res://art/male_wolfbrown_normal_wolf_all (2).png",
 		"frame_size": Vector2(64.0, 64.0),
-		"columns": 9,
+		"columns": 8,
 		# Row 0: seven-frame wing flap.
-		"frames": [9,10,11],
+		"frames": [9,10],
 		"fps": 2.0,
 		"draw_size": Vector2(64.0, 64.0),
 		"offset": Vector2(0.0, 0.0),

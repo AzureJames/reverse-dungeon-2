@@ -57,7 +57,7 @@ const SPRITES: Dictionary = {
 		"offset": Vector2(0.0, 0.0),
 		"clips": {
 			"activate": {
-				"frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 10, 9, 7, 5, 3, 1, 0],
+				"frames": [0, 1, 3, 5, 7, 9, 10, 11, 12, 11, 9, 7, 5, 3, 5 , 8, 10, 7, 4, 1, 0],
 				"fps": 18.0,
 				"loop": false,
 			},
@@ -65,21 +65,34 @@ const SPRITES: Dictionary = {
 	},
 	"skullsplitter": {
 		"texture": "res://art/swinging_scythe-correct-size-wood.png",
-		# 4 frames in a 716x500 strip (detected by transparent-column gaps).
+		# 4x4 sheet (716x500). Columns use detected transparent gaps; rows use 125px grid.
 		"frame_rects": [
-			Rect2(2.0, 0.0, 179.0, 120.0),
-			Rect2(181.0, 0.0, 179.0, 120.0),
-			Rect2(360.0, 0.0, 179.0, 120.0),
-			Rect2(539.0, 0.0, 179.0, 120.0),
+			Rect2(2.0, 0.0, 174.0, 125.0),
+			Rect2(181.0, 0.0, 174.0, 125.0),
+			Rect2(360.0, 0.0, 174.0, 125.0),
+			Rect2(539.0, 0.0, 174.0, 125.0),
+			Rect2(2.0, 125.0, 174.0, 125.0),
+			Rect2(181.0, 125.0, 174.0, 125.0),
+			Rect2(360.0, 125.0, 174.0, 125.0),
+			Rect2(539.0, 125.0, 174.0, 125.0),
+			Rect2(2.0, 250.0, 174.0, 125.0),
+			Rect2(181.0, 250.0, 174.0, 125.0),
+			Rect2(360.0, 250.0, 174.0, 125.0),
+			Rect2(539.0, 250.0, 174.0, 125.0),
+			Rect2(2.0, 375.0, 174.0, 125.0),
+			Rect2(181.0, 375.0, 174.0, 125.0),
+			Rect2(360.0, 375.0, 174.0, 125.0),
+			Rect2(539.0, 375.0, 174.0, 125.0),
 		],
 		"frames": [0],
 		"fps": 1.0,
-		"draw_size": Vector2(179.0, 120.0),
+		# Large display; TrapArt caps to 64px max axis.
+		"draw_size": Vector2(64.0, 64.0),
 		"offset": Vector2(0.0, -18.0),
 		"clips": {
 			"activate": {
-				"frames": [0, 1, 2, 3, 4,5,6,7,8,9,10,11,10,9,8,7,6,5,4,3,2, 1, 0],
-				"fps": 10.0,
+				"frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0],
+				"fps": 16.0,
 				"loop": false,
 			},
 		},

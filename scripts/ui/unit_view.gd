@@ -1326,9 +1326,9 @@ func _draw_trap_sprite(
 	var modulate: Color = Color.WHITE
 	# Keep the existing raid-hidden/readability cue as a light tint only.
 	if tint != TRAP_ARMED:
-		modulate = Color(0.82, 1.0, 1.0, 1.0)
+		modulate = Color(1.0, 1.0, 1.0, 1.0)
 	if GameState.phase == GameState.Phase.RAID and not trap.revealed:
-		modulate.a = 0.72
+		modulate.a = 0.99
 	draw_texture_rect_region(sprite_texture, Rect2(draw_pos, size), region, modulate)
 
 
