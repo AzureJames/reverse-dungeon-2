@@ -32,12 +32,14 @@ const PRIORITY_AVOID_MONSTER: int = -4
 const PRIORITY_EMPTY: int = -1
 const PRIORITY_TRAP: int = -1
 const PRIORITY_BAITED_MONSTER: int = 2
+## Innate Mimic lure is intentionally stronger than a bait item.
+const PRIORITY_INNATE_LURE: int = 8
 const PRIORITY_SEEK_MONSTER: int = 10
 
 ## Base cost of entering a room, in tenths. Step cost = STEP_COST - priority.
 const STEP_COST: int = 10
-## Cheapest possible entry (a baited monster room), used by the A* heuristic.
-const MIN_STEP_COST: int = STEP_COST - PRIORITY_BAITED_MONSTER
+## Cheapest possible entry (an innate-lure room), used by the A* heuristic.
+const MIN_STEP_COST: int = STEP_COST - PRIORITY_INNATE_LURE
 ## A random route may wander this many rooms past the shortest route before it
 ## finishes on the direct path, so a wizard takes a detour without stalling.
 const RANDOM_DETOUR_ROOMS: int = 4
@@ -136,7 +138,7 @@ static func find_random_path(
 					forward.append(option)
 			if not forward.is_empty():
 				options = forward
-		current = int(options[rng.randi_range(0, options.size() - 1)])
+		current = _pick_weighted_room(graph, options, strategy, rng)
 		path.append(current)
 	if current != to_id:
 		var tail: Array[int] = find_path(
@@ -166,6 +168,8 @@ static func priority_for(
 		if room.has_trap():
 			return PRIORITY_TRAP
 		return PRIORITY_EMPTY
+	if room.has_innate_lure_monster():
+		return PRIORITY_INNATE_LURE
 	if room.has_baited_monster():
 		return PRIORITY_BAITED_MONSTER
 	if room.has_living_monsters():
@@ -190,6 +194,33 @@ static func min_step_cost_for(strategy: String = HeroState.STRATEGY_AVOID) -> in
 	if strategy == HeroState.STRATEGY_SEEK:
 		return STEP_COST - PRIORITY_SEEK_MONSTER
 	return MIN_STEP_COST
+
+
+## Weighted room pick for random routes: lure rooms are strongly preferred but
+## choice stays seeded/random.
+static func _pick_weighted_room(
+	graph: DungeonGraph,
+	options: Array[int],
+	strategy: String,
+	rng: RandomNumberGenerator
+) -> int:
+	var total: int = 0
+	var weights: Array[int] = []
+	for option in options:
+		var room: RoomState = graph.get_room(int(option)) if graph != null else null
+		var weight: int = maxi(1, 2 + priority_for(room, strategy))
+		# Extra pull so active Mimic lures feel unmistakable on random routes.
+		if room != null and room.has_innate_lure_monster():
+			weight += 12
+		weights.append(weight)
+		total += weight
+	var roll: int = rng.randi_range(1, maxi(1, total))
+	var running: int = 0
+	for index in range(options.size()):
+		running += int(weights[index])
+		if roll <= running:
+			return int(options[index])
+	return int(options[options.size() - 1])
 
 
 ## True when [param from_id] can still reach [param to_id] over corridor links,

@@ -42,6 +42,10 @@ var single_ult: bool = false
 ## Innate lure from the roster row (Mimic). Uses the same routing weight as the
 ## hero-bait item and needs no equipment; lives only as long as this monster does.
 var draws_heroes: bool = false
+## Raid-transient: whether this innate lure is active for the current raid.
+## Rolled at raid start (1 mimic = chance, 4 = guaranteed). Defaults true so
+## direct pathfinder/tests keep working when no raid roll was made.
+var lure_active: bool = true
 ## Ranged attackers strike anywhere in their room; melee attackers must be close.
 var ranged: bool = false
 ## Base combat fields (§16.2): armor is a 0-100 percent reduction and `pierce`
@@ -132,7 +136,7 @@ func is_roaming() -> bool:
 ## Mimic draw or the hero-bait item. Both use the same A* weight; a lure only
 ## matters while the holder is alive (and settled, for roaming monsters).
 func is_baited() -> bool:
-	return draws_heroes or item_effect == ItemDef.EFFECT_HERO_BAIT
+	return (draws_heroes and lure_active) or item_effect == ItemDef.EFFECT_HERO_BAIT
 
 
 ## Equips one item. One item per monster; stat multipliers are applied to the

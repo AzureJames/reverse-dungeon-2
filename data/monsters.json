@@ -16,7 +16,7 @@
 	  "splits_when_alone": true,
 	  "regen": 0.5,
 	  "single_ult": true,
-	  "desc": "Splits if it survives. Weak ult."
+	  "desc": "Splits if it survives! Weak ult."
 	},
 	{
 	  "id": "bat",
@@ -49,7 +49,7 @@
 	  "pierce": false,
 	  "regen": 1.0,
 	  "single_ult": true,
-	  "desc": "Standard monster. Weak ult."
+	  "desc": "Standard fighter. Weak ult."
 	},
 	{
 	  "id": "goblin",
@@ -65,7 +65,7 @@
 	  "pierce": false,
 	  "regen": 0.0,
 	  "single_ult": true,
-	  "desc": "Weak, mostly good for holding items. Weak ult."
+	  "desc": "Fragile, mostly good for holding items. Weak ult."
 	},
 	{
 	  "id": "goblin_chief",
@@ -81,7 +81,7 @@
 	  "pierce": true,
 	  "regen": 1.5,
 	  "single_ult": false,
-	  "desc": "PIERCE Extremely improved melee goblin."
+	  "desc": "Extremely rabid melee beast."
 	},
 	{
 	  "id": "spider",
@@ -97,7 +97,7 @@
 	  "pierce": false,
 	  "regen": 1.5,
 	  "single_ult": true,
-	  "desc": "Can slow heroes. Weak ult."
+	  "desc": "Creepy monster. Weak ult."
 	},
 	{
 	  "id": "zombie",
@@ -113,14 +113,14 @@
 	  "pierce": false,
 	  "regen": 4.5,
 	  "single_ult": false,
-	  "desc": "Very tanky."
+	  "desc": "Very tough assembled monster."
 	},
 	{
 	  "id": "seer",
 	  "name": "Seer",
 	  "role": "glass_cannon",
 	  "hp": 110,
-	  "attack": 17,
+	  "attack": 18,
 	  "speed": "fast",
 	  "attack_interval": 0.7,
 	  "trait": "Phases: 50% dodge; ranged",
@@ -130,7 +130,7 @@
 	  "ranged": true,
 	  "regen": 1.0,
 	  "single_ult": false,
-	  "desc": "PIERCE High damage ranged ghost."
+	  "desc": "High damage ranged seeing-eye creature."
 	},
 	{
 	  "id": "golem",
@@ -146,7 +146,7 @@
 	  "pierce": false,
 	  "regen": 2.5,
 	  "single_ult": false,
-	  "desc": "Tough, slow brawler."
+	  "desc": "Giant tough, slow brawler."
 	},
 	{
 	  "id": "mimic",
@@ -230,7 +230,7 @@
 	  "regen": 0.5,
 	  "single_ult": false,
 	  "ranged": true,
-	  "desc": "Ranged spellcaster."
+	  "desc": "Small ranged spellcaster."
 	},
 	{
 	  "id": "ghost",
@@ -247,7 +247,7 @@
 	  "roams_between_rooms": true,
 	  "regen": 3.0,
 	  "single_ult": false,
-	  "desc": "PIERCE, PATROLS."
+	  "desc": "Patrols and scares heroes."
 	},
 	{
 	  "id": "blue_dragon",
@@ -264,7 +264,7 @@
 	  "egg_only": false,
 	  "regen": 9,
 	  "single_ult": false,
-	  "desc": "Epic boss."
+	  "desc": "Epic boss!"
 	},
   ]
 }

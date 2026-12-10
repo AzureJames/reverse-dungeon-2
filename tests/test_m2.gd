@@ -394,8 +394,9 @@ func _test_priority_pathfinding() -> void:
 		"a baited monster carries the bait priority"
 	)
 	_check(
-		PathfinderScript.step_cost_for(graph.get_room(3)) == PathfinderScript.MIN_STEP_COST,
-		"a baited monster room is the cheapest entry"
+		PathfinderScript.step_cost_for(graph.get_room(3))
+			== PathfinderScript.STEP_COST - PathfinderScript.PRIORITY_BAITED_MONSTER,
+		"a bait item room is a medium-cost lure entry"
 	)
 	_check(
 		PathfinderScript.find_path(graph, 0, 11) == detour,
@@ -407,9 +408,11 @@ func _test_priority_pathfinding() -> void:
 		graph, DungeonRunScript.new(1, 120), _loot(), heroes
 	)
 	_check(sim.start(), "a priority-routed raid starts")
-	# Peasants now roll a seeded random route, so the baited A* detour is only
-	# the pure pathfinder answer; seed 1's random walk lands on the direct hall.
-	_check(hero.route == direct, "RaidSim assigns the seeded random route to the peasant")
+	# Peasants roll a seeded random route (weighted by room lure/priority).
+	_check(
+		hero.route.size() >= 2 and hero.route.front() == 0 and hero.route.back() == 11,
+		"RaidSim assigns a valid seeded random route to the peasant"
+	)
 
 	slime.state = MonsterStateScript.State.DOWNED
 	_check(
@@ -431,8 +434,12 @@ func _test_priority_pathfinding() -> void:
 	)
 	_check(
 		PathfinderScript.priority_for(graph.get_room(3))
-			== PathfinderScript.PRIORITY_BAITED_MONSTER,
-		"a mimic room reads as baited for A*"
+			== PathfinderScript.PRIORITY_INNATE_LURE,
+		"a mimic room reads as a strong innate lure for A*"
+	)
+	_check(
+		PathfinderScript.step_cost_for(graph.get_room(3)) == PathfinderScript.MIN_STEP_COST,
+		"a mimic room is the cheapest entry"
 	)
 	_check(
 		PathfinderScript.find_path(graph, 0, 11) == detour,

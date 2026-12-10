@@ -139,44 +139,52 @@ const SPRITES: Dictionary = {
 		},
 	},
 	"shaman": {
-		"texture": "res://art/adt_minotaur_shaman.png",
+		"texture": "res://art/mino.png",
 		"frame_size": Vector2(128.0, 128.0),
 		"columns": 9,
 		# Row 0: seven-frame wing flap.
 		"frames": [0,1,2,1],
 		"fps": 2.0,
-		"draw_size": Vector2(32.0, 32.0),
+		"draw_size": Vector2(40.0, .0),
 		"offset": Vector2(0.0, 0.0),
 	},
 	"skeleton": {
-		"texture": "res://art/Skele_War.png",
+		"texture": "res://art/Skele_War (1).png",
 		"frame_size": Vector2(32.0, 32.0),
 		"columns": 4,
 		# Row 0, cells 0-2: three-frame idle bob.
 		"frames": [0, 1, 2],
 		"fps": 6.0,
-		"draw_size": Vector2(32.0, 32.0),
+		"draw_size": Vector2(28.0, 28.0),
 		"offset": Vector2(0.0, 0.0),
 	},
 	"ghost": {
 		"texture": "res://art/green-ghost.png",
 		"frame_size": Vector2(32.0, 32.0),
-		"columns": 1,
+		"columns": 2,
 		# A single static frame; its roaming streak/flutter stays view-only.
-		"frames": [0],
-		"fps": 1.0,
+		"frames": [0,1,2,1],
+		"fps": 4.0,
 		"draw_size": Vector2(32.0, 32.0),
 		"offset": Vector2(0.0, 0.0),
 	},
 	"mimic": {
-		"texture": "res://art/chest_mimic.png",
+		"texture": "res://art/chest_mimic (2).png",
 		"frame_size": Vector2(16.0, 24.0),
-		"columns": 5,
-		# A single static frame; its roaming streak/flutter stays view-only.
-		"frames": [1,0,3,4,4,3,0,1],
-		"fps": 4.0,
+		"columns": 6,
+		# Row 0 idle/chomp loop (new sheet).
+		"frames": [0, 1, 2, 3, 4, 5, 4, 3, 2, 1],
+		"fps": 6.0,
 		"draw_size": Vector2(24.0, 32.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			# Row 1 lick/attack.
+			"attack": {
+				"frames": [6, 7, 8, 9, 10, 11],
+				"fps": 8.0,
+				"loop": false,
+			},
+		},
 	},	
 	"goblin": {
 		"texture": "res://art/goblin.png",

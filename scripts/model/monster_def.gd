@@ -25,7 +25,8 @@ var regen: float = 0.0
 ## every monster (§10 PLAN.md). Defaults to false (= double ult).
 var single_ult: bool = false
 ## Innate hero lure (the Mimic's chest disguise): routes like a baited monster
-## without consuming an item slot. Flagged strength: same +0.2 weight as bait.
+## without consuming an item slot. Stronger than the bait item so Mimics are a
+## real routing pull.
 var draws_heroes: bool = false
 ## Ranged attackers can hit any target in the room; melee must be within a few px.
 var ranged: bool = false

@@ -186,7 +186,10 @@ func _test_sim_assigns_routes() -> void:
 		[peasant, dwarf, fighter] as Array[HeroState]
 	)
 	_check(sim.start(), "a mixed party starts")
-	_check(peasant.route == DIRECT, "seed 7's random walk lands the peasant on the direct hall")
+	_check(
+		_is_valid_route(graph, peasant.route, 0, 11),
+		"RaidSim gives the peasant a valid seeded random route"
+	)
 	_check(dwarf.route == DIRECT, "RaidSim gives the dwarf the same avoiding route")
 	_check(fighter.route == DETOUR, "RaidSim gives the fighter the guard-charging route")
 

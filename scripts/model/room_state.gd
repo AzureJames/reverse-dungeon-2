@@ -96,6 +96,15 @@ func has_baited_monster() -> bool:
 	return false
 
 
+## Innate Mimic-style lure. Stronger than a normal bait item so mimic rooms read
+## as a real detour target.
+func has_innate_lure_monster() -> bool:
+	for monster in living_monsters():
+		if monster.draws_heroes and monster.lure_active:
+			return true
+	return false
+
+
 func has_trap() -> bool:
 	return trap != null
 

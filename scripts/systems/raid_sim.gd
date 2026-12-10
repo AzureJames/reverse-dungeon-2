@@ -106,6 +106,8 @@ var _ult_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Seeded source for the wizard's random route (§10). Consumed in party order so
 ## the same run seed replays the same routes.
 var _path_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## Seeded Mimic lure activation roll.
+var _lure_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _init(
@@ -179,6 +181,7 @@ func start() -> bool:
 	_lock_rng.seed = (run.run_seed * 2654435761) ^ 0x10C4
 	_ult_rng.seed = (run.run_seed * 1013904223) ^ 0x7A11
 	_path_rng.seed = (run.run_seed * 2246822519) ^ 0x51A7
+	_lure_rng.seed = (run.run_seed * 3266489917) ^ 0x4D1C
 	if graph != null:
 		graph.reset_lock()
 	# Base fields are restored and optional overrides copied here, never onto
@@ -188,6 +191,7 @@ func start() -> bool:
 	ultimate = RhythmUltimate.new(graph, _ult_rng, ult_assist)
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
+	_roll_mimic_lures()
 	# Per-archetype routes (§10): peasants/wizards take a seeded random route,
 	# dwarves and Turtle Knights avoid guards, fighters charge monster rooms, and
 	# clerics copy a party member (a random route when fighting alone).
@@ -462,6 +466,27 @@ func _step_hero(hero: HeroState) -> void:
 ## One hero's route for its archetype strategy (§10). A follower copies the
 ## party's route only at raid start; later legs (key run, Hoard resume) use the
 ## standard avoiding route because the leader may be elsewhere in the dungeon.
+## 1 mimic = 50% chance to lure, 4+ = guaranteed. Rolled once per raid (seeded).
+func _roll_mimic_lures() -> void:
+	if graph == null:
+		return
+	var mimics: Array[MonsterState] = []
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		for monster in room.monsters:
+			if monster != null and monster.draws_heroes:
+				mimics.append(monster)
+	if mimics.is_empty():
+		return
+	var count: int = mimics.size()
+	var chance: float = 1.0 if count >= 4 else clampf(0.5 + float(count - 1) * (0.5 / 3.0), 0.0, 1.0)
+	var active: bool = _lure_rng.randf() < chance
+	for mimic in mimics:
+		mimic.lure_active = active
+
+
 func _route_for(
 	hero: HeroState,
 	from_id: int,
