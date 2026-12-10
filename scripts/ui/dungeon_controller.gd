@@ -1691,22 +1691,73 @@ func _play_sfx(path: String, volume_db: float = -10.0, pitch_scale: float = 1.0)
 
 
 ## Quiet per-archetype attack cues (presentation only).
+## Trap activation cues (presentation only, separate from attack SFX).
+func _play_trap_sfx(trap_id: String) -> void:
+	match trap_id:
+		"spike_pit":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/metal-small1.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/metal-small2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/metal-small3.wav",
+			], -14.0, 0.95, 1.08)
+		"poisoned_spike_maze":
+			_play_sfx_variant([
+				"res://sound/kenyOGG/doorClose_1.ogg",
+				"res://sound/kenyOGG/doorClose_2.ogg"
+			], -14.0, 0.95, 1.08)
+		"choke_vent":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/misc/random3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/misc/random4.wav",
+				"res://sound/kenyOGG/creak2.ogg"
+			], -16.0, 0.85, 1.0)
+		"gas_vent":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/misc/random3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/misc/random5.wav",
+				"res://sound/kenyOGG/creak2.ogg"
+			], -15.0, 0.78, 0.95)
+		"boulder":
+			_play_sfx_variant([
+				"res://sound/kenyOGG/doorClose_3.ogg",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav",
+			], -12.0, 0.70, 0.86)
+		"silent_maw":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav",
+			], -14.0, 0.85, 0.98)
+		"skullsplitter":
+			_play_sfx_variant([
+				"res://sound/RPG Sound Pack/battle/sword-unsheathe.wav",
+				"res://sound/RPG Sound Pack/battle/sword-unsheathe2.wav"
+			], -14.0, 0.90, 1.02)
+		"mine":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/coin.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/coin2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/coin3.wav",
+			], -12.0, 0.98, 1.08)
+		_:
+			pass
+
+
 ## Increasing impact/explosion-style ULT feedback (separate from normal attack SFX).
 func _play_ult_impact_sfx(band: String) -> void:
 	match band:
 		RhythmUltimate.BAND_BASELINE:
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -14.0, 0.78)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing2.wav", -14.0, 0.78)
 		RhythmUltimate.BAND_GOOD:
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -11.0, 0.72)
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/world/door.wav", -14.0, 0.90)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing2.wav", -11.0, 0.72)
+			_play_sfx("res://sound/RPG Sound Pack/interface/interface1.wav", -14.0, 0.90)
 		RhythmUltimate.BAND_PERFECT:
 			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -8.0, 0.68)
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/world/door.wav", -10.0, 0.82)
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav", -12.0, 0.70)
+			_play_sfx("res://sound/RPG Sound Pack/interface/interface1.wav", -10.0, 0.82)
+			_play_sfx("res://sound/RPG Sound Pack/interface/interface5.wav", -12.0, 0.70)
 		RhythmUltimate.BAND_CRITICAL:
 			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -6.0, 0.62)
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/world/door.wav", -8.0, 0.76)
-			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav", -9.0, 0.64)
+			_play_sfx("res://sound/RPG Sound Pack/interface/interface1.wav", -8.0, 0.76)
+			_play_sfx("res://sound/RPG Sound Pack/interface/interface5.wav", -9.0, 0.64)
 			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/misc/random6.wav", -12.0, 0.80)
 		_:
 			pass
@@ -1725,21 +1776,43 @@ func _play_attack_sfx_for(def_id: String) -> void:
 				"res://rpg_sound_pack/RPG Sound Pack/battle/sword-unsheathe4.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/battle/sword-unsheathe5.wav",
 			], -18.0, 0.96, 1.04)
-		"shaman", HeroState.WIZARD, HeroState.CLERIC, "imp", "magician", "satan":
+		HeroState.WIZARD, "imp", "magician", "satan":
 			_play_sfx_variant([
-				"res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav",
-				"res://rpg_sound_pack/RPG Sound Pack/battle/spell.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/cloth-heavy.wav",
+			"res://sound/kenyOGG/cloth3.ogg"
+		
+				
 			], -17.0, 0.95, 1.08)
-		HeroState.PEASANT, "goblin", "goblin_chief", "golem":
+		"shaman", HeroState.CLERIC:
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/metal-ringing.wav",
+				"res://sound/UI_SFX_Set/switch5.wav",
+			], -17.0, 0.95, 1.08)
+			
+		"golem":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/chainmail2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/spell.wav",
+"res://rpg_sound_pack/RPG Sound Pack/misc/random6.wav"
+			], -17.0, 0.95, 1.08)
+		"goblin_chief":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/misc/wolfman.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/gutteral beast/mnstr10.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/gutteral beast/mnstr12.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav",
+			], -18.0, 0.72, 0.86)
+		HeroState.PEASANT, "goblin":
 			_play_sfx_variant([
 				"res://rpg_sound_pack/RPG Sound Pack/battle/swing.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/battle/swing2.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav",
+				"res://sound/UI_SFX_Set/click3.wav"
 			], -18.0, 0.72, 0.86)
 		"mimic", "slime":
 			_play_sfx_variant([
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime1.wav",
-				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/bottle.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime3.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime4.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime5.wav",
@@ -1749,10 +1822,39 @@ func _play_attack_sfx_for(def_id: String) -> void:
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime9.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime10.wav",
 			], -17.0, 0.92, 1.08)
+		"dragon_whelp":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/beetle/bite-small3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/gutteral beast/mnstr3.wav",
+			], -17.0, 1.08, 1.22)
+		"zombie":
+			_play_sfx_variant([
+				"res://sound/kenyOGG/dropLeather.ogg"
+			], -17.0, 1.08, 1.22)			
+			
+		"ghost":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/beetle/bite-small3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/shade/shade3.wav",
+			], -17.0, 1.08, 1.22)
+			
+			
+		"blue_dragon":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/misc/burp.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/gutteral beast/mnstr3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/gutteral beast/mnstr5.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/misc/random1.wav"
+			], -17.0, 1.08, 1.22)
 		"seer":
 			_play_sfx_variant([
-				"res://rpg_sound_pack/RPG Sound Pack/battle/spell.wav",
-				"res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/inventory/cloth-heavy.wav",
+			], -17.0, 1.08, 1.22)
+		"spider", "bat":
+			_play_sfx_variant([
+				"res://sound/UI_SFX_Set/switch33.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/misc/random3.wav",
+				"res://sound/RPG Sound Pack/NPC/beetle/bite-small3.wav",
 			], -17.0, 1.08, 1.22)
 		_:
 			pass
@@ -2185,6 +2287,7 @@ func _on_key_retrieved(hero_id: int, _room_id: int) -> void:
 
 func _on_trap_activated(room_id: int, trap_id: String) -> void:
 	_set_status("%s fires — %s." % [_trap_name(trap_id), _room_name(room_id)])
+	_play_trap_sfx(trap_id)
 	if vfx_layer != null and GameState.graph != null:
 		var hero_id: int = -1
 		if GameState.raid != null and GameState.raid.traps != null:
