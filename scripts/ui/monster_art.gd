@@ -145,7 +145,7 @@ const SPRITES: Dictionary = {
 		# Row 0: seven-frame wing flap.
 		"frames": [0,1,2,1],
 		"fps": 2.0,
-		"draw_size": Vector2(40.0, .0),
+		"draw_size": Vector2(40.0, 40.0),
 		"offset": Vector2(0.0, 0.0),
 	},
 	"skeleton": {

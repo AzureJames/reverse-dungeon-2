@@ -160,6 +160,7 @@ func _ready() -> void:
 	EventBus.hero_damaged.connect(_on_hero_damaged)
 	EventBus.hero_healed.connect(_on_hero_healed)
 	EventBus.hero_attacked.connect(_on_hero_attacked)
+	EventBus.unit_attacked.connect(_on_unit_attacked)
 	EventBus.ranged_attacked.connect(_on_ranged_attacked)
 	EventBus.monster_regenerated.connect(_on_monster_regenerated)
 	EventBus.monster_healed.connect(_on_monster_healed)
@@ -1640,6 +1641,59 @@ func _play_sfx(path: String, volume_db: float = -10.0, pitch_scale: float = 1.0)
 		sound_node.call("play", path, volume_db, pitch_scale)
 
 
+## Quiet per-archetype attack cues (presentation only).
+func _play_attack_sfx_for(def_id: String) -> void:
+	match def_id:
+		HeroState.FIGHTER, HeroState.TURTLE_KNIGHT, "skeleton":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/sword-unsheathe.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/sword-unsheathe2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/sword-unsheathe3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/sword-unsheathe4.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/sword-unsheathe5.wav",
+			], -18.0, 0.96, 1.04)
+		"shaman", HeroState.WIZARD, HeroState.CLERIC, "imp", "magician", "satan":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/spell.wav",
+			], -17.0, 0.95, 1.08)
+		HeroState.PEASANT, "goblin", "goblin_chief", "golem":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav",
+			], -18.0, 0.72, 0.86)
+		"mimic", "slime":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime1.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime2.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime3.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime4.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime5.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime6.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime7.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime8.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime9.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime10.wav",
+			], -17.0, 0.92, 1.08)
+		"seer":
+			_play_sfx_variant([
+				"res://rpg_sound_pack/RPG Sound Pack/battle/spell.wav",
+				"res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav",
+			], -17.0, 1.08, 1.22)
+		_:
+			pass
+
+
+func _play_sfx_variant(paths: Array, volume_db: float, pitch_min: float, pitch_max: float) -> void:
+	if paths.is_empty():
+		return
+	_play_sfx(str(paths[randi() % paths.size()]), volume_db, randf_range(pitch_min, pitch_max))
+
+
 func _show_tutorial(key: String) -> void:
 	var entry: Array = TUTORIALS.get(key, [])
 	if entry.size() < 2:
@@ -1883,11 +1937,16 @@ func _on_egg_destroyed(egg_id: int, room_id: int) -> void:
 func _on_hero_attacked(
 	hero_id: int, room_id: int, def_id: String, is_boss: bool
 ) -> void:
+	_play_attack_sfx_for(def_id)
 	if vfx_layer == null:
 		return
 	var from: Vector2 = _hero_world_position(hero_id, room_id)
 	var to: Vector2 = _hero_target_position(hero_id, room_id)
 	vfx_layer.spawn_attack_arc(from, to, def_id, is_boss)
+
+
+func _on_unit_attacked(_unit_id: int, _room_id: int, def_id: String) -> void:
+	_play_attack_sfx_for(def_id)
 
 
 ## A ranged attacker's shot: one projectile from the attacker token to the
