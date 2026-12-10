@@ -781,7 +781,11 @@ func _perform_hero_attack(hero: HeroState, room: RoomState, target: Variant) -> 
 
 ## After combat, a key-fetcher resumes the backtrack instead of walking to the
 ## Hoard as if the lock had never blocked it.
+## Snap back to the room goal: melee combat can displace a hero toward a target,
+## which would break center-based key pickup / reroute checks and leave them stuck.
 func _post_fight_state(hero: HeroState) -> void:
+	if graph != null:
+		hero.position_px = _room_goal_px(hero.room_id)
 	hero.state = (
 		HeroState.State.FETCH_KEY if hero.fetching_key else HeroState.State.ADVANCE
 	)

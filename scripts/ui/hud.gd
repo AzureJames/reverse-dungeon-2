@@ -36,6 +36,9 @@ signal debug_jump_pressed()
 signal debug_endless_pressed()
 signal debug_save_load_pressed()
 signal debug_save_clear_pressed()
+signal menu_continue_pressed()
+signal menu_new_game_pressed()
+signal menu_quit_pressed()
 
 const UI_FONT = preload("res://MedievalSharp-Regular.ttf")
 ## The imported MedievalSharp face already renders at 2x oversampling; the HUD's
@@ -334,6 +337,12 @@ var level_banner: Label
 var award_panel: Panel
 var award_label: Label
 
+## Start menu overlay (shown on boot). Reuses the same UI styling as other panels.
+var start_menu_blocker: Control
+var start_menu_panel: Panel
+var menu_continue_button: Button
+var credits_panel: Panel
+
 ## def_id -> the visible Buy Monster card. The card itself is the purchase
 ## button; no separate Buy Monster control lives on the row.
 var monster_rows: Dictionary = {}
@@ -471,6 +480,7 @@ func _ready() -> void:
 	_build_sidebar()
 	_build_tutorial()
 	_build_results()
+	_build_start_menu()
 
 
 func _ensure_body_font() -> void:
@@ -3722,6 +3732,196 @@ func _clear_card_lifts() -> void:
 			node.position.y = float(_card_lift_bases[id])
 	_card_lift_tweens.clear()
 	_card_lift_bases.clear()
+
+
+func _build_start_menu() -> void:
+	var blocker := Control.new()
+	blocker.name = "StartMenuBlocker"
+	blocker.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(blocker)
+	start_menu_blocker = blocker
+
+	var panel := Panel.new()
+	panel.name = "StartMenuPanel"
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = 32.0
+	panel.offset_top = 32.0
+	panel.offset_right = -32.0
+	panel.offset_bottom = -32.0
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", _style(PANEL_FILL, GOLD, 2, 6))
+	blocker.add_child(panel)
+	start_menu_panel = panel
+
+	var content := Control.new()
+	content.name = "MenuContent"
+	content.anchor_left = 0.5
+	content.anchor_right = 0.5
+	content.anchor_top = 0.5
+	content.anchor_bottom = 0.5
+	content.offset_left = -220.0
+	content.offset_right = 220.0
+	content.offset_top = -220.0
+	content.offset_bottom = 220.0
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(content)
+
+	var title := _make_label(
+		content, "REVERSE DUNGEON", Vector2(20.0, 22.0), Vector2(400.0, 42.0),
+		34, GOLD
+	)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+	var subtitle := _make_label(
+		content, "You are the dungeon.", Vector2(20.0, 66.0), Vector2(400.0, 24.0),
+		15, MUTED, _get_body_font()
+	)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+	var button_top := 126.0
+	var button_h := 44.0
+	var button_gap := 14.0
+	var button_w := 260.0
+	var button_x := (440.0 - button_w) * 0.5
+
+	menu_continue_button = _make_button("CONTINUE", false)
+	menu_continue_button.position = Vector2(button_x, button_top)
+	menu_continue_button.size = Vector2(button_w, button_h)
+	menu_continue_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CONFIRM)
+		menu_continue_pressed.emit()
+	)
+	content.add_child(menu_continue_button)
+
+	var new_game_button := _make_button("NEW GAME", true)
+	new_game_button.position = Vector2(button_x, button_top + (button_h + button_gap) * 1.0)
+	new_game_button.size = Vector2(button_w, button_h)
+	new_game_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CONFIRM)
+		menu_new_game_pressed.emit()
+	)
+	content.add_child(new_game_button)
+
+	var credits_button := _make_button("CREDITS", false)
+	credits_button.position = Vector2(button_x, button_top + (button_h + button_gap) * 2.0)
+	credits_button.size = Vector2(button_w, button_h)
+	credits_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_SOFT)
+		_show_credits_panel()
+	)
+	content.add_child(credits_button)
+
+	var quit_button := _make_button("QUIT", false)
+	quit_button.position = Vector2(button_x, button_top + (button_h + button_gap) * 3.0)
+	quit_button.size = Vector2(button_w, button_h)
+	quit_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CLICK)
+		menu_quit_pressed.emit()
+	)
+	content.add_child(quit_button)
+
+	_build_credits_panel(blocker)
+	blocker.visible = false
+
+
+func _build_credits_panel(parent: Control) -> void:
+	var panel := Panel.new()
+	panel.name = "CreditsPanel"
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = 32.0
+	panel.offset_top = 32.0
+	panel.offset_right = -32.0
+	panel.offset_bottom = -32.0
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", _style(PANEL_FILL, GOLD, 2, 6))
+	panel.visible = false
+	parent.add_child(panel)
+	credits_panel = panel
+
+	var content := Control.new()
+	content.name = "CreditsContent"
+	content.anchor_left = 0.5
+	content.anchor_right = 0.5
+	content.anchor_top = 0.5
+	content.anchor_bottom = 0.5
+	content.offset_left = -320.0
+	content.offset_right = 320.0
+	content.offset_top = -250.0
+	content.offset_bottom = 250.0
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(content)
+
+	var title := _make_label(
+		content, "CREDITS", Vector2(20.0, 18.0), Vector2(600.0, 34.0), 28, GOLD
+	)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var body_text := "Design & development: reverse-dungeon-2 project\n\n"
+	body_text += "LPC character sprites:\n"
+	body_text += "Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert,\n"
+	body_text += "MuffinElZangano, Durrani, Pierre Vigier, ElizaWy, Matthew Krohn,\n"
+	body_text += "Johannes Sjolund (wulax), Stephen Challener (Redshrike),\n"
+	body_text += "JaidynReiman, Michael Whitlock (bigbeargames), Tuomo Untinen (reemax),\n"
+	body_text += "Nila122, Dr. Jamgo, Manuel Riecke (MrBeast)\n\n"
+	body_text += "Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0/3.0, CC-BY 3.0+, CC0\n"
+	body_text += "See CREDITS.md and credit.txt for full attribution."
+
+	var body := _make_label(
+		content, body_text, Vector2(24.0, 62.0), Vector2(592.0, 360.0),
+		14, TEXT, _get_body_font()
+	)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	var back := _make_button("BACK", true)
+	back.position = Vector2(220.0, 438.0)
+	back.size = Vector2(200.0, 42.0)
+	back.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_SOFT)
+		_hide_credits_panel()
+	)
+	content.add_child(back)
+
+
+func show_start_menu(can_continue: bool) -> void:
+	if menu_continue_button != null:
+		menu_continue_button.disabled = not can_continue
+	if credits_panel != null:
+		credits_panel.visible = false
+	if start_menu_panel != null:
+		start_menu_panel.visible = true
+	if start_menu_blocker != null:
+		start_menu_blocker.visible = true
+		start_menu_blocker.move_to_front()
+
+
+func hide_start_menu() -> void:
+	if start_menu_blocker != null:
+		start_menu_blocker.visible = false
+	if credits_panel != null:
+		credits_panel.visible = false
+
+
+func is_start_menu_visible() -> bool:
+	return start_menu_blocker != null and start_menu_blocker.visible
+
+
+func _show_credits_panel() -> void:
+	if start_menu_panel != null:
+		start_menu_panel.visible = false
+	if credits_panel != null:
+		credits_panel.visible = true
+		credits_panel.move_to_front()
+
+
+func _hide_credits_panel() -> void:
+	if credits_panel != null:
+		credits_panel.visible = false
+	if start_menu_panel != null:
+		start_menu_panel.visible = true
 
 
 func _make_button(text: String, primary: bool) -> Button:

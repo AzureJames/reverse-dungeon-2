@@ -186,28 +186,34 @@ func _ready() -> void:
 	hud.debug_endless_pressed.connect(_debug_enter_endless)
 	hud.debug_save_load_pressed.connect(_debug_load_save)
 	hud.debug_save_clear_pressed.connect(_debug_clear_save)
+	hud.menu_continue_pressed.connect(_menu_continue)
+	hud.menu_new_game_pressed.connect(_menu_new_game)
+	hud.menu_quit_pressed.connect(_menu_quit)
 	# No stock card is selected at startup; only an explicit Buy button, tab,
 	# or 1/2/3 hotkey arms a placement.
 	clear_stock_selection()
 	hud.set_speed_multiplier(raid_speed)
 	_reset_results_exit()
 	_refresh()
-	if GameState.resumed_from_save:
-		# A boot that restored the run save skips the first-run tutorial and says
-		# where the player left off. RUN_END restores its award card too.
-		if GameState.phase == GameState.Phase.RUN_END:
-			if GameState.last_souls_award > 0 or GameState.end_reason == "win":
-				hud.show_souls_award(
-					GameState.last_souls_award, GameState.end_reason == "win"
-				)
-			_set_status("Saved run loaded — the run is over.")
+	if DisplayServer.get_name() == "headless":
+		# Tests/tools boot straight into the game (no start menu).
+		if GameState.resumed_from_save:
+			if GameState.phase == GameState.Phase.RUN_END:
+				if GameState.last_souls_award > 0 or GameState.end_reason == "win":
+					hud.show_souls_award(
+						GameState.last_souls_award, GameState.end_reason == "win"
+					)
+				_set_status("Saved run loaded - the run is over.")
+			else:
+				_set_status("Run resumed - level %d / %dg / seed %d." % [
+					GameState.run.level, GameState.run.gold, GameState.run.run_seed
+				])
 		else:
-			_set_status("Run resumed — level %d · %dg · seed %d." % [
-				GameState.run.level, GameState.run.gold, GameState.run.run_seed
-			])
+			_set_status("Place monsters/traps, build room connections")
+			_show_tutorial("welcome")
 	else:
-		_set_status("Place monsters/traps, build room connections")
-		_show_tutorial("welcome")
+		hud.show_start_menu(GameState.has_saved_run())
+		_set_status("Select Continue, New Game, Credits, or Quit.")
 
 
 func _process(delta: float) -> void:
@@ -334,6 +340,8 @@ func _toggle_fullscreen() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if hud != null and hud.is_start_menu_visible():
+		return
 	if event is InputEventMouseMotion:
 		_update_hover_at(get_global_mouse_position())
 		return
@@ -1336,6 +1344,47 @@ func _select_reserve(monster_id: int) -> void:
 	_set_status("%s is ready — click a room with a free monster slot." % monster.display_name)
 
 
+func _menu_continue() -> void:
+	_sim_accumulator = 0.0
+	_clear_ult_presentation()
+	_reset_results_exit()
+	if not GameState.try_resume_run():
+		_set_status("No saved run to continue.")
+		hud.show_start_menu(GameState.has_saved_run())
+		return
+	hud.hide_start_menu()
+	clear_stock_selection()
+	hud.reset_tutorials()
+	hud.select_tab(HUD.TAB_MONSTERS)
+	hovered_room = -1
+	hovered_edge = DungeonGraph.INVALID_EDGE
+	unit_view.clear_sell_target()
+	overlay.hovered_room = -1
+	overlay.hovered_edge = DungeonGraph.INVALID_EDGE
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
+	raid_view.queue_redraw()
+	_refresh()
+	if GameState.phase == GameState.Phase.RUN_END:
+		if GameState.last_souls_award > 0 or GameState.end_reason == "win":
+			hud.show_souls_award(GameState.last_souls_award, GameState.end_reason == "win")
+		_set_status("Saved run loaded - the run is over.")
+	else:
+		_set_status("Run resumed - level %d / %dg / seed %d." % [
+			GameState.run.level, GameState.run.gold, GameState.run.run_seed
+		])
+
+
+func _menu_new_game() -> void:
+	hud.hide_start_menu()
+	_start_new_run()
+	_show_tutorial("welcome")
+
+
+func _menu_quit() -> void:
+	get_tree().quit()
+
+
 func _start_new_run() -> void:
 	_sim_accumulator = 0.0
 	_clear_ult_presentation()
@@ -1642,6 +1691,27 @@ func _play_sfx(path: String, volume_db: float = -10.0, pitch_scale: float = 1.0)
 
 
 ## Quiet per-archetype attack cues (presentation only).
+## Increasing impact/explosion-style ULT feedback (separate from normal attack SFX).
+func _play_ult_impact_sfx(band: String) -> void:
+	match band:
+		RhythmUltimate.BAND_BASELINE:
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -14.0, 0.78)
+		RhythmUltimate.BAND_GOOD:
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -11.0, 0.72)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/world/door.wav", -14.0, 0.90)
+		RhythmUltimate.BAND_PERFECT:
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -8.0, 0.68)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/world/door.wav", -10.0, 0.82)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav", -12.0, 0.70)
+		RhythmUltimate.BAND_CRITICAL:
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/swing3.wav", -6.0, 0.62)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/world/door.wav", -8.0, 0.76)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/battle/magic1.wav", -9.0, 0.64)
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/misc/random6.wav", -12.0, 0.80)
+		_:
+			pass
+
+
 func _play_attack_sfx_for(def_id: String) -> void:
 	match def_id:
 		HeroState.FIGHTER, HeroState.TURTLE_KNIGHT, "skeleton":
@@ -2074,6 +2144,7 @@ func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 	var circle_mult: float = 1.0
 	if GameState.raid != null:
 		circle_mult = float(GameState.raid.last_ultimate.get("circle_mult", 1.0))
+	_play_ult_impact_sfx(band)
 	if vfx_layer != null and GameState.graph != null:
 		vfx_layer.spawn_verdict(band, circle_mult, _ult_carrier_x(room_id))
 		var center: Vector2 = GameState.graph.room_center_px(room_id)

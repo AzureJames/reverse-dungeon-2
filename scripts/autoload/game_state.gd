@@ -81,12 +81,14 @@ func _ready() -> void:
 	soul_vault = SoulVault.new(DataDB.get_soul_unlocks())
 	lifetime_stats = _empty_lifetime_stats()
 	resumed_from_save = false
-	# Headless tests/tools stay deterministic: they never auto-resume from a
-	# player's run save. Explicit save_run()/load_run() still work for checks.
-	if _auto_resume_allowed() and try_resume_run():
-		resumed_from_save = true
-	else:
-		new_run()
+	# The real game opens on a start menu (Continue/New Game/Credits/Quit).
+	# Keep any existing save intact until the player makes an explicit choice.
+	# Headless tests/tools stay deterministic and never auto-resume.
+	var saved_path: String = run_save_path
+	if _auto_resume_allowed():
+		run_save_path = ""
+	new_run()
+	run_save_path = saved_path
 
 
 ## Starts a fresh run on the fixed 12-room board. Replaces the previous one.
@@ -394,6 +396,11 @@ func saved_profile_summary() -> Dictionary:
 ## fresh seeded run unless they call load_run() explicitly.
 func _auto_resume_allowed() -> bool:
 	return not run_save_path.is_empty() and DisplayServer.get_name() != "headless"
+
+
+## True when a real-run save file exists (used by the start menu Continue button).
+func has_saved_run() -> bool:
+	return not run_save_path.is_empty() and FileAccess.file_exists(run_save_path)
 
 
 ## Boot helper: resumes the saved run when a readable save exists.
