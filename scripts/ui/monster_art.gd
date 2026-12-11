@@ -63,6 +63,20 @@ const SPRITES: Dictionary = {
 		"fps": 8.0,
 		"draw_size": Vector2(32.0, 32.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			# Last 3 rows (rows 1-3): 8 + 6 + 8 populated cells.
+			"attack": {
+				"frames": [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 25, 26, 27, 28, 29, 30, 31],
+				"fps": 10.0,
+				"loop": false,
+			},
+			# Single death frame.
+			"death": {
+				"frames": [3],
+				"fps": 1.0,
+				"loop": false,
+			},
+		},
 	},
 	"bat": {
 		"texture": "res://art/bat.png",
@@ -73,6 +87,9 @@ const SPRITES: Dictionary = {
 		"fps": 12.0,
 		"draw_size": Vector2(32.0, 32.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			"death": {"frames": [1,7],}
+		}
 	},
 	"spider": {
 		"texture": "res://art/spider11.png",
@@ -83,6 +100,20 @@ const SPRITES: Dictionary = {
 		"fps": 2.0,
 		"draw_size": Vector2(24.0, 24.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			# First 3 rows (rows 0-2).
+			"attack": {
+				"frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
+				"fps": 10.0,
+				"loop": false,
+			},
+			# Last 2 rows (rows 3-4); row 4 has 4 populated frames.
+			"death": {
+				"frames": [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43],
+				"fps": 8.0,
+				"loop": false,
+			},
+		},
 	},
 	"zombie": {
 		# Universal LPC sheet: 13 columns x 54 rows of 64px frames (832x3456).
@@ -147,16 +178,44 @@ const SPRITES: Dictionary = {
 		"fps": 2.0,
 		"draw_size": Vector2(40.0, 40.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			# Assumption: row 1 as attack (9 frames). Adjust if a different row is intended.
+			"attack": {
+				"frames": [9, 91,92,93],
+				"fps": 9.0,
+				"loop": false,
+			},
+			# Last 4 frames (row 11, last 4 populated cells).
+			"death": {
+				"frames": [100, 101, 102],
+				"fps": 7.0,
+				"loop": false,
+			},
+		},
 	},
 	"skeleton": {
 		"texture": "res://art/Skele_War (1).png",
 		"frame_size": Vector2(32.0, 32.0),
-		"columns": 4,
+		"columns": 3,
 		# Row 0, cells 0-2: three-frame idle bob.
 		"frames": [0, 1, 2],
 		"fps": 6.0,
 		"draw_size": Vector2(28.0, 28.0),
 		"offset": Vector2(0.0, 0.0),
+"clips": {
+			# Third row (row 2), cells 22-32.
+			"attack": {
+				"frames": [1,3,4,3,1],
+				"fps": 6.0,
+				"loop": false,
+			},
+			# Last row (row 4), cells 44-48.
+			"death": {
+				"frames": [4,5],
+				"fps": 1.0,
+				"loop": false,
+			},
+		},
 	},
 	"ghost": {
 		"texture": "res://art/green-ghost.png",
@@ -195,6 +254,20 @@ const SPRITES: Dictionary = {
 		"fps": 4.0,
 		"draw_size": Vector2(24.0, 24.0),
 		"offset": Vector2(0.0, 0.0),
+		"clips": {
+			# Third row (row 2), cells 22-32.
+			"attack": {
+				"frames": [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32],
+				"fps": 10.0,
+				"loop": false,
+			},
+			# Last row (row 4), cells 44-48.
+			"death": {
+				"frames": [44, 45, 46, 47, 48],
+				"fps": 8.0,
+				"loop": false,
+			},
+		},
 	},	
 	"seer": {
 		"texture": "res://art/seer.png",

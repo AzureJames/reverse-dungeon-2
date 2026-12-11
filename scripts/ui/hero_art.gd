@@ -78,10 +78,10 @@ const SPRITES: Dictionary = {
 				"frames": [180, 181, 182, 183, 184, 185, 186, 187, 188],
 				"fps": 8.0,
 			},
-			# Slash block rows 12–15; row 14 front, cells 252–257.
+			# Kung-fu style block ~2/3 down (rows 46-49), front/down row 48, cells 864-876.
 			"attack": {
-				"frames": [1030,1100,950],
-				"fps": 12.0,
+				"frames": [864, 865, 866, 867, 868, 869, 870, 871, 872, 873, 874, 875, 876, 919,920,921,922,923],
+				"fps": 19.0,
 				"loop": false,
 			},
 			# Hurt row 20 (single direction), cells 360–365, held as the death pose.
@@ -205,17 +205,17 @@ const SPRITES: Dictionary = {
 			},
 			# 6x4 slash sheet, front row 2, cells 12–17.
 			"attack": {
-				"texture": "res://art/baldricSlashSheet.png",
-				"columns": 6,
-				"frames": [12, 13, 14, 15, 16, 17],
-				"fps": 10.0,
+				"texture": "res://art/dwarf-m-002.png",
+				"columns": 3,
+				"frames": [2, 6, 5],
+				"fps": 6.0,
 				"loop": false,
 			},
 			# Single-row fall sheet, cells 0–5, held as the death pose.
 			"death": {
-				"texture": "res://art/baldricfallsheet copy.png",
-				"columns": 6,
-				"frames": [0, 1, 2, 3, 4, 5],
+				"texture": "res://art/dwarf-m-002.png",
+				"columns": 3,
+				"frames": [0, 1, 2],
 				"fps": 8.0,
 				"loop": false,
 			},

@@ -687,6 +687,8 @@ func _apply_cleric_heal(
 ) -> void:
 	if cleric != null:
 		cleric.heal_actions += 1
+		# Presentation cue: healing uses the same action beat as an attack.
+		hero_attacked.emit(cleric.id, room.id, cleric.def_id, cleric.is_boss)
 	for ally in targets:
 		var amount: int = ally.apply_heal(cleric.attack)
 		if amount <= 0:
@@ -1018,6 +1020,8 @@ func shaman_heal_targets(shaman: MonsterState, room: RoomState) -> Array[Monster
 func _apply_shaman_heal(
 	room: RoomState, shaman: MonsterState, targets: Array[MonsterState]
 ) -> void:
+	# Presentation cue: healing uses the same action beat as an attack.
+	unit_attacked.emit(shaman.instance_id, room.id, shaman.def_id)
 	for ally in targets:
 		var amount: int = ally.apply_heal(shaman.attack)
 		if amount <= 0:
