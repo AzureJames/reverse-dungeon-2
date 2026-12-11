@@ -156,7 +156,7 @@ const SPRITES: Dictionary = {
 		# the fighter sheet above: front/down walk row 10, slash row 14, hurt row
 		# 20, idle row 24. The baldric sheet clips were copied from the cleric
 		# row and drew the wrong character; use this sheet's own combat frames.
-		"texture": "res://art/character-spritesheet-tk.png",
+		"texture": "res://art/character-spritesheet-tk (1).png",
 		"frame_size": Vector2(64.0, 64.0),
 		"columns": 18,
 		"frames": [432, 433],
@@ -169,11 +169,16 @@ const SPRITES: Dictionary = {
 				"frames": [180, 181, 182, 183, 184, 185, 186, 187, 188],
 				"fps": 8.0,
 			},
-			# Slash block rows 12–15; row 14 front, cells 252–257.
+			# New tk2 attack sheet: 497x104, 5 columns x 1 row.
 			"attack": {
-				"frames": [252, 253, 254, 255, 256, 257],
+				"texture": "res://art/tk2.png",
+				"frame_size": Vector2(99.0, 104.0),
+				"columns": 5,
+				"frames": [0, 1, 2, 3, 4],
 				"fps": 10.0,
 				"loop": false,
+				"draw_size": Vector2(52.0, 54.0),
+				"offset": Vector2(0.0, -6.0),
 			},
 			# Hurt row 20 (single direction), cells 360–365, held as the death pose.
 			"death": {
@@ -348,6 +353,15 @@ static func draw_size_for(def_id: String) -> Vector2:
 
 static func draw_offset_for(def_id: String) -> Vector2:
 	return _vector(_row(def_id).get("offset", null))
+
+
+## Clip-aware draw size/offset (falls back to base row when clip has no override).
+static func clip_draw_size_for(def_id: String, clip: String) -> Vector2:
+	return draw_size_from_row(_clip_row_or_idle(def_id, clip), HERO_BASELINE_PX)
+
+
+static func clip_draw_offset_for(def_id: String, clip: String) -> Vector2:
+	return _vector(_clip_row_or_idle(def_id, clip).get("offset", null))
 
 
 static func _row(def_id: String) -> Dictionary:

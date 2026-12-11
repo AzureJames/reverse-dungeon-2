@@ -517,10 +517,10 @@ func _draw_hero_sprite(
 	var region: Rect2 = HeroArt.clip_region_for(hero.def_id, clip, frame)
 	if region.size.x <= 0.0 or region.size.y <= 0.0:
 		return
-	var size: Vector2 = HeroArt.draw_size_for(hero.def_id) * scale
+	var size: Vector2 = HeroArt.clip_draw_size_for(hero.def_id, clip) * scale
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var center: Vector2 = position + HeroArt.draw_offset_for(hero.def_id)
+	var center: Vector2 = position + HeroArt.clip_draw_offset_for(hero.def_id, clip)
 	var tint: Color = HERO_COLOR.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	draw_texture_rect_region(texture, Rect2(center - size * 0.5, size), region, tint)
 
