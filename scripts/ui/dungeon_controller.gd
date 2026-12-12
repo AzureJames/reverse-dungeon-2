@@ -86,6 +86,18 @@ const TUTORIALS: Dictionary = {
 	],
 }
 
+const MUSIC_BYRD_SLOW: String = "res://music/byrdslow.mp3"
+const MUSIC_BYRD_SLOW_2: String = "res://music/byrdslow2.mp3"
+const MUSIC_BYRD_COMPLEX: String = "res://music/byrdcomplex.mp3"
+const MUSIC_SCARLATTI_FAST: String = "res://music/scarlatti fast.mp3"
+const MUSIC_FRESCO_1: String = "res://music/fresco1.mp3"
+const MUSIC_FRESCO_2: String = "res://music/fresco2harp.mp3"
+const MUSIC_MODE_NONE: String = ""
+const MUSIC_MODE_STORE: String = "store"
+const MUSIC_MODE_BATTLE: String = "battle"
+const MUSIC_MODE_BOSS: String = "boss"
+
+
 @onready var overlay: BuildOverlay = $BuildOverlay
 @onready var unit_view: UnitView = $UnitView
 @onready var raid_view: RaidView = $RaidView
@@ -113,6 +125,14 @@ var selected_placed_monster: int = -1
 var _sim_accumulator: float = 0.0
 ## 1x or 2.5x raid playback, toggled by the always-visible fast-forward button.
 var raid_speed: float = RAID_SPEED_NORMAL
+## Presentation-only music. Battle music (fresco 1/2) resumes across raids.
+var _music_player: AudioStreamPlayer = null
+var _music_mode: String = MUSIC_MODE_NONE
+var _battle_tracks: Array[String] = [MUSIC_FRESCO_1, MUSIC_FRESCO_2]
+var _battle_track_index: int = 0
+var _battle_position: float = 0.0
+var _boss_tracks: Array[String] = [MUSIC_BYRD_COMPLEX, MUSIC_SCARLATTI_FAST]
+var _boss_track_index: int = 0
 var _results_exiting: bool = false
 ## The results panel waits for an explicit click/Space before the black fade
 ## starts; the flag clears on confirmation so extra clicks cannot restart it.
@@ -189,6 +209,7 @@ func _ready() -> void:
 	hud.menu_continue_pressed.connect(_menu_continue)
 	hud.menu_new_game_pressed.connect(_menu_new_game)
 	hud.menu_quit_pressed.connect(_menu_quit)
+	_setup_music()
 	# No stock card is selected at startup; only an explicit Buy button, tab,
 	# or 1/2/3 hotkey arms a placement.
 	clear_stock_selection()
@@ -212,6 +233,7 @@ func _ready() -> void:
 			_set_status("Place monsters/traps, build room connections")
 			_show_tutorial("welcome")
 	else:
+		_play_store_music()
 		hud.show_start_menu(GameState.has_saved_run())
 		_set_status("Select Continue, New Game, Credits, or Quit.")
 
@@ -1684,6 +1706,120 @@ func _set_status(message: String) -> void:
 	hud.set_status(message)
 
 
+func _setup_music() -> void:
+	if _music_player != null:
+		return
+	_music_player = AudioStreamPlayer.new()
+	_music_player.name = "MusicPlayer"
+	_music_player.bus = "Master"
+	add_child(_music_player)
+	_music_player.finished.connect(_on_music_finished)
+
+
+func _music_can_play() -> bool:
+	return _music_player != null and DisplayServer.get_name() != "headless"
+
+
+func _play_music_stream(path: String, from_position: float = 0.0) -> void:
+	if not _music_can_play():
+		return
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return
+	_music_player.stream = stream
+	_music_player.volume_db = -8.0
+	_music_player.play(maxf(0.0, from_position))
+
+
+func _stop_music() -> void:
+	if _music_player != null:
+		_music_player.stop()
+
+
+func _store_music_path() -> String:
+	if GameState.run != null and not GameState.run.endless:
+		var level: int = GameState.run.level
+		var is_boss_level: bool = level == 5 or WaveSpawner.BOSSES.has(level)
+		if is_boss_level:
+			return MUSIC_BYRD_SLOW_2
+	return MUSIC_BYRD_SLOW
+
+
+func _play_store_music() -> void:
+	var path: String = _store_music_path()
+	if (
+		_music_mode == MUSIC_MODE_STORE
+		and _music_player != null
+		and _music_player.playing
+		and _music_player.stream != null
+		and _music_player.stream.resource_path == path
+	):
+		return
+	_music_mode = MUSIC_MODE_STORE
+	_play_music_stream(path, 0.0)
+
+
+func _raid_is_boss() -> bool:
+	if GameState.raid == null:
+		return false
+	for hero in GameState.raid.heroes:
+		if hero != null and hero.is_boss:
+			return true
+	return false
+
+
+func _start_raid_music() -> void:
+	if _raid_is_boss():
+		_play_boss_music()
+	else:
+		_play_battle_music()
+
+
+func _play_boss_music() -> void:
+	_music_mode = MUSIC_MODE_BOSS
+	if _boss_tracks.is_empty():
+		return
+	_boss_track_index = posmod(_boss_track_index, _boss_tracks.size())
+	_play_music_stream(_boss_tracks[_boss_track_index], 0.0)
+
+
+func _play_battle_music() -> void:
+	_music_mode = MUSIC_MODE_BATTLE
+	if _battle_tracks.is_empty():
+		return
+	_battle_track_index = posmod(_battle_track_index, _battle_tracks.size())
+	_play_music_stream(_battle_tracks[_battle_track_index], _battle_position)
+
+
+func _remember_battle_music_position() -> void:
+	if _music_mode != MUSIC_MODE_BATTLE or _music_player == null:
+		return
+	_battle_position = maxf(0.0, _music_player.get_playback_position())
+	# If we somehow captured the very end, advance to the next track.
+	var stream: AudioStream = _music_player.stream
+	if stream != null and _battle_position >= maxf(0.0, stream.get_length() - 0.05):
+		_battle_position = 0.0
+		_battle_track_index = posmod(_battle_track_index + 1, _battle_tracks.size())
+	_stop_music()
+
+
+func _on_music_finished() -> void:
+	match _music_mode:
+		MUSIC_MODE_STORE:
+			_play_music_stream(_store_music_path(), 0.0)
+		MUSIC_MODE_BOSS:
+			_boss_track_index = posmod(_boss_track_index + 1, _boss_tracks.size())
+			_play_music_stream(_boss_tracks[_boss_track_index], 0.0)
+		MUSIC_MODE_BATTLE:
+			_battle_track_index = posmod(_battle_track_index + 1, _battle_tracks.size())
+			_battle_position = 0.0
+			_play_music_stream(_battle_tracks[_battle_track_index], 0.0)
+		_:
+			pass
+
+
 func _play_sfx(path: String, volume_db: float = -10.0, pitch_scale: float = 1.0) -> void:
 	var sound_node: Node = get_node_or_null("/root/Sound")
 	if sound_node != null and sound_node.has_method("play"):
@@ -1997,7 +2133,7 @@ func _on_room_changed(_room_id: int) -> void:
 	_refresh()
 
 
-func _on_phase_changed(_from_phase: int, to_phase: int) -> void:
+func _on_phase_changed(from_phase: int, to_phase: int) -> void:
 	# The RESULTS hand-off emits BUILD behind the black fade; keep the reveal
 	# state alive there, but clear it on any normal BUILD/RUN_END transition.
 	var preserving_reveal: bool = (
@@ -2015,6 +2151,10 @@ func _on_phase_changed(_from_phase: int, to_phase: int) -> void:
 	if to_phase != GameState.Phase.BUILD:
 		clear_placed_monster_selection()
 		unit_view.clear_sell_target()
+	if from_phase == GameState.Phase.RAID and to_phase != GameState.Phase.RAID:
+		_remember_battle_music_position()
+	if to_phase == GameState.Phase.BUILD or to_phase == GameState.Phase.RUN_END:
+		_play_store_music()
 	_refresh()
 
 
@@ -2364,6 +2504,7 @@ func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
 ## Entrance portal per spawned hero. The wave is already armed by GameState, so
 ## this only hands drawn anchors to the presentation layer.
 func _on_wave_spawned(_count: int) -> void:
+	_start_raid_music()
 	if vfx_layer == null or GameState.raid == null:
 		return
 	if GameState.phase != GameState.Phase.RAID:
