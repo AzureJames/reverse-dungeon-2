@@ -133,6 +133,7 @@ var _battle_track_index: int = 0
 var _battle_position: float = 0.0
 var _boss_tracks: Array[String] = [MUSIC_BYRD_COMPLEX, MUSIC_SCARLATTI_FAST]
 var _boss_track_index: int = 0
+var _boss_positions: Array[float] = [0.0, 0.0]
 var _results_exiting: bool = false
 ## The results panel waits for an explicit click/Space before the black fade
 ## starts; the flag clears on confirmation so extra clicks cannot restart it.
@@ -1777,12 +1778,25 @@ func _start_raid_music() -> void:
 		_play_battle_music()
 
 
+func _boss_track_index_for_current_raid() -> int:
+	# Level 5/10 use byrdcomplex, 15/20 use scarlatti fast.
+	var level: int = 0
+	if GameState.run != null:
+		level = GameState.run.level
+	if level >= 15:
+		return 1
+	return 0
+
+
 func _play_boss_music() -> void:
 	_music_mode = MUSIC_MODE_BOSS
 	if _boss_tracks.is_empty():
 		return
-	_boss_track_index = posmod(_boss_track_index, _boss_tracks.size())
-	_play_music_stream(_boss_tracks[_boss_track_index], 0.0)
+	_boss_track_index = clampi(_boss_track_index_for_current_raid(), 0, _boss_tracks.size() - 1)
+	var pos: float = 0.0
+	if _boss_track_index < _boss_positions.size():
+		pos = maxf(0.0, _boss_positions[_boss_track_index])
+	_play_music_stream(_boss_tracks[_boss_track_index], pos)
 
 
 func _play_battle_music() -> void:
@@ -1793,16 +1807,26 @@ func _play_battle_music() -> void:
 	_play_music_stream(_battle_tracks[_battle_track_index], _battle_position)
 
 
-func _remember_battle_music_position() -> void:
-	if _music_mode != MUSIC_MODE_BATTLE or _music_player == null:
+func _remember_raid_music_position() -> void:
+	if _music_player == null:
 		return
-	_battle_position = maxf(0.0, _music_player.get_playback_position())
-	# If we somehow captured the very end, advance to the next track.
-	var stream: AudioStream = _music_player.stream
-	if stream != null and _battle_position >= maxf(0.0, stream.get_length() - 0.05):
-		_battle_position = 0.0
-		_battle_track_index = posmod(_battle_track_index + 1, _battle_tracks.size())
-	_stop_music()
+	if _music_mode == MUSIC_MODE_BATTLE:
+		_battle_position = maxf(0.0, _music_player.get_playback_position())
+		# If we somehow captured the very end, advance to the next track.
+		var stream: AudioStream = _music_player.stream
+		if stream != null and _battle_position >= maxf(0.0, stream.get_length() - 0.05):
+			_battle_position = 0.0
+			_battle_track_index = posmod(_battle_track_index + 1, _battle_tracks.size())
+		_stop_music()
+		return
+	if _music_mode == MUSIC_MODE_BOSS:
+		var pos: float = maxf(0.0, _music_player.get_playback_position())
+		var stream_b: AudioStream = _music_player.stream
+		if stream_b != null and pos >= maxf(0.0, stream_b.get_length() - 0.05):
+			pos = 0.0
+		if _boss_track_index >= 0 and _boss_track_index < _boss_positions.size():
+			_boss_positions[_boss_track_index] = pos
+		_stop_music()
 
 
 func _on_music_finished() -> void:
@@ -1810,8 +1834,11 @@ func _on_music_finished() -> void:
 		MUSIC_MODE_STORE:
 			_play_music_stream(_store_music_path(), 0.0)
 		MUSIC_MODE_BOSS:
-			_boss_track_index = posmod(_boss_track_index + 1, _boss_tracks.size())
-			_play_music_stream(_boss_tracks[_boss_track_index], 0.0)
+			if _boss_track_index >= 0 and _boss_track_index < _boss_positions.size():
+				_boss_positions[_boss_track_index] = 0.0
+			if not _boss_tracks.is_empty():
+				_boss_track_index = clampi(_boss_track_index, 0, _boss_tracks.size() - 1)
+				_play_music_stream(_boss_tracks[_boss_track_index], 0.0)
 		MUSIC_MODE_BATTLE:
 			_battle_track_index = posmod(_battle_track_index + 1, _battle_tracks.size())
 			_battle_position = 0.0
@@ -2152,7 +2179,7 @@ func _on_phase_changed(from_phase: int, to_phase: int) -> void:
 		clear_placed_monster_selection()
 		unit_view.clear_sell_target()
 	if from_phase == GameState.Phase.RAID and to_phase != GameState.Phase.RAID:
-		_remember_battle_music_position()
+		_remember_raid_music_position()
 	if to_phase == GameState.Phase.BUILD or to_phase == GameState.Phase.RUN_END:
 		_play_store_music()
 	_refresh()
