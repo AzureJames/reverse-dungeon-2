@@ -81,6 +81,27 @@ func _run() -> void:
 	if state.raid == null:
 		_finish()
 		return
+	_check(
+		state.raid.spawn_hold_active(),
+		"the L20 boss wave holds the party for its six-second intro"
+	)
+	_check(
+		controller.get("_music_mode") == "boss",
+		"boss music is selected as soon as the boss wave spawns"
+	)
+	# Fast-forward must not shorten the intro: the six seconds are real time so
+	# the boss track has its full window. One accelerated frame still advances
+	# exactly one fixed tick while the party is held.
+	hud.reset_tutorials()
+	var intro_tick_before: int = int(state.raid.tick)
+	controller.raid_speed = controller.RAID_SPEED_FAST
+	controller._sim_accumulator = 0.0
+	controller._process(1.0 / 30.0)
+	_check(
+		int(state.raid.tick) == intro_tick_before + 1,
+		"fast-forward keeps the boss intro at 1x (one tick per frame)"
+	)
+	controller.raid_speed = controller.RAID_SPEED_NORMAL
 	var final_boss_present: bool = false
 	var final_boss_count: int = 0
 	for hero in state.raid.heroes:

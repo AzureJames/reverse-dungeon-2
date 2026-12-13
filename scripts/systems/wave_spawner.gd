@@ -44,6 +44,18 @@ const BOSSES: Dictionary = {
 	},
 }
 
+
+## True for the regular boss waves: the scripted L5 boss plus L10/L15/L20.
+## Endless levels are never boss waves.
+static func is_boss_level(level: int) -> bool:
+	if BOSSES.has(level):
+		return true
+	for entry in SCRIPTED_WAVES.get(level, []):
+		if bool(entry.get("boss", false)):
+			return true
+	return false
+
+
 ## §10 archetype rarity weights for seeded draws. The five original rows sum to
 ## 100; Turtle Knight adds 10 eligible weight from L12 on (flagged weight).
 const RARITY_TABLE: Array = [

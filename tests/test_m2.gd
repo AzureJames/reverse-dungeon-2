@@ -800,6 +800,15 @@ func _test_perfect_ultimate() -> void:
 		guard += 1
 	_check(sim.ultimate.ready_room() == 1, "the room charges when the hero enters")
 	_check(sim.ultimate.state_for(1) == RhythmUltimateScript.RoomState.READY, "the ready signal is live")
+	var ult_target: HeroState = sim.ultimate_target_for_room(1)
+	_check(
+		ult_target != null and ult_target.id == hero.id,
+		"the ULT target read matches the hero the ultimate would damage"
+	)
+	_check(
+		sim.ultimate_target_for_room(0) == null,
+		"a room with no living hero exposes no ULT target"
+	)
 	var activation_tick: int = sim.tick
 	_check(sim.activate_ultimate(1), "Space/click opens the circle")
 	_check(sim.ultimate.active_room() == 1, "the room is active")

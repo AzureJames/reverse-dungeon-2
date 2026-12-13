@@ -52,6 +52,9 @@ signal key_retrieved(hero_id: int, room_id: int)
 
 const TICKS_PER_SECOND: int = 30
 const SECONDS_PER_TICK: float = 1.0 / float(TICKS_PER_SECOND)
+## Boss waves keep the party at the entrance for six seconds so the boss track
+## can establish itself before combat starts. Flagged first-pass tuning (§10).
+const BOSS_SPAWN_DELAY_TICKS: int = 6 * TICKS_PER_SECOND
 const ARRIVAL_EPSILON: float = 0.01
 ## Wizard lock-pick chance per encounter (§4.1). Every other archetype must
 ## fetch the key.
@@ -79,6 +82,12 @@ var ult_assist: bool = false
 ## base armor/pierce active without any tuned module data.
 var modules: CombatModules = null
 var tick: int = 0
+## Boss waves start with [constant BOSS_SPAWN_DELAY_TICKS] of held time. During
+## the hold only [member tick] advances: heroes sit in [enum HeroState.State.SPAWN]
+## and traps, regen, roamers, combat, and finish checks stay frozen. Zero on
+## every regular wave.
+var spawn_delay_ticks: int = 0
+var spawn_hold_ticks: int = 0
 var theft_total: int = 0
 var bounty_total: int = 0
 var escaped_total: int = 0
@@ -157,6 +166,12 @@ func start() -> bool:
 		last_error = "No corridor path from the entrance to the hoard."
 		return false
 	tick = 0
+	spawn_delay_ticks = (
+		BOSS_SPAWN_DELAY_TICKS
+		if run != null and not run.endless and WaveSpawner.is_boss_level(run.level)
+		else 0
+	)
+	spawn_hold_ticks = spawn_delay_ticks
 	theft_total = 0
 	bounty_total = 0
 	escaped_total = 0
@@ -215,7 +230,9 @@ func start() -> bool:
 		hero.route_index = 0
 		hero.room_id = DungeonGraph.ENTRANCE_ID
 		hero.position_px = graph.room_center_px(DungeonGraph.ENTRANCE_ID)
-		hero.state = HeroState.State.ADVANCE
+		hero.state = (
+			HeroState.State.SPAWN if spawn_hold_ticks > 0 else HeroState.State.ADVANCE
+		)
 		hero.theft_gold = 0
 		hero.target_unit_id = 0
 		hero.target_kind = HeroState.TargetKind.NONE
@@ -247,6 +264,13 @@ func step() -> void:
 	if _finished:
 		return
 	tick += 1
+	# Boss intro: hold every sim rule so the boss music can establish itself.
+	# Only the fixed tick advances; the party leaves SPAWN on the last hold tick.
+	if spawn_hold_ticks > 0:
+		spawn_hold_ticks -= 1
+		if spawn_hold_ticks == 0:
+			_release_spawn_hold()
+		return
 	_advance_ultimate()
 	for hero in heroes:
 		_step_hero(hero)
@@ -258,6 +282,17 @@ func step() -> void:
 	_regen_phase()
 	_monster_phase()
 	_check_finished()
+
+
+## True while a boss wave is still holding the party at the entrance.
+func spawn_hold_active() -> bool:
+	return spawn_hold_ticks > 0
+
+
+func _release_spawn_hold() -> void:
+	for hero in heroes:
+		if hero != null and hero.state == HeroState.State.SPAWN:
+			hero.state = HeroState.State.ADVANCE
 
 
 ## Advances only the deterministic ULT clock while the timing minigame owns
@@ -1178,6 +1213,13 @@ func _lowest_hp_defender(room: RoomState) -> Dictionary:
 			best_id = egg.instance_id
 			best_hp = egg.hp
 	return {"kind": best_kind, "id": best_id, "unit": best_unit}
+
+
+## Read-only ULT targeting for presentation: the hero an ultimate charged or
+## firing in [param room_id] would damage if it resolved now. Mirrors the pick
+## [method tap_ultimate] uses, without mutating any combat state.
+func ultimate_target_for_room(room_id: int) -> HeroState:
+	return _hero_target_for_room(room_id)
 
 
 func _hero_target_for_room(room_id: int) -> HeroState:

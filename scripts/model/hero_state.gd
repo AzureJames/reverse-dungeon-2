@@ -5,7 +5,8 @@ extends RefCounted
 ## [constant ARCHETYPES]; level scaling is applied at spawn (HP and ATK only),
 ## never mid-raid. Non-bosses get the §10 level scalar times a tier multiplier;
 ## bosses replace the level scalar with the §10 table multipliers and then get
-## the same tier multiplier on top (all first-pass numbers, flagged §17).
+## the same tier multiplier plus a global +30% HP / +15% ATK boss buff on top
+## (all first-pass numbers, flagged §17).
 
 enum State { SPAWN, ADVANCE, FIGHT, FLEE, FETCH_KEY, LOOT, EXIT, DOWNED }
 ## Monster and egg instance ids both start at 1, so targeting carries its kind.
@@ -30,6 +31,11 @@ const ENDLESS_SCALE_PER_LEVEL: float = 1.11
 ## L12+ anyway). Flagged tuning.
 const EARLY_WEAKEN_LAST_LEVEL: int = 10
 const EARLY_WEAKEN_MULTIPLIER: float = 0.90
+## Global boss tuning layered on every boss's final HP/ATK, after the §10 table
+## multipliers, tier, and early weaken. A flat buff keeps the per-boss tables as
+## design baselines. Flagged tuning.
+const BOSS_HP_BUFF: float = 1.30
+const BOSS_ATTACK_BUFF: float = 1.15
 
 const PEASANT: String = "h1"
 const FIGHTER: String = "h2"
@@ -189,8 +195,8 @@ static func archetype(
 
 ## Builds a named boss from an archetype. Bosses use the base statline times
 ## their table multipliers instead of the level scalar, then take the level's
-## tier multiplier on top (§10, flagged §17); `p_level` still drives theft and
-## bounty.
+## tier multiplier and the global boss buff on top (§10, flagged §17);
+## `p_level` still drives theft and bounty.
 static func boss(
 	def_id: String,
 	p_level: int,
@@ -206,9 +212,13 @@ static func boss(
 	var weaken: float = 1.0
 	if def_id != TURTLE_KNIGHT:
 		weaken = early_weaken_for(hero.level)
-	hero.max_hp = maxi(1, roundi(float(hero.max_hp) * hp_multiplier * tier * weaken))
+	hero.max_hp = maxi(1, roundi(
+		float(hero.max_hp) * hp_multiplier * tier * weaken * BOSS_HP_BUFF
+	))
 	hero.hp = hero.max_hp
-	hero.attack = maxi(1, roundi(float(hero.attack) * attack_multiplier * tier * weaken))
+	hero.attack = maxi(1, roundi(
+		float(hero.attack) * attack_multiplier * tier * weaken * BOSS_ATTACK_BUFF
+	))
 	return hero
 
 

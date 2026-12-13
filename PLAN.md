@@ -812,10 +812,11 @@ scale):
 Levels 1–3 are the **onboarding window** (§6.2): fully base statlines, so a
 L1 and a L3 peasant hit identically — threat grows by **composition only**.
 A level-20 peasant is ×3.54 (71 HP / 7 ATK); a level-20 dwarf is 230 HP.
-Bosses replace `base(L)` with the multipliers in the level table below, then
-take the same tier multiplier on top (e.g. the L20 fighter final boss is 304
-HP / 34 ATK after its 4.5×/4.5× boss multipliers). **L10's early-tier grouping,
-the boss-after-table application, and the new L11–20 ramp are flagged for
+Bosses replace `base(L)` with the multipliers in the level table below, take
+the same tier multiplier, then apply a global **+30% HP / +15% ATK boss buff**
+on top (e.g. the L20 fighter final boss is 395 HP / 39 ATK after its 4.5×/4.5×
+boss multipliers). **L10's early-tier grouping, the boss-after-table
+application, the new L11–20 ramp, and the boss buff are flagged for
 confirmation (§17)**.
 
 **L1–10 difficulty trim (flagged).** Every hero spawned at level **10 or below**
@@ -825,6 +826,25 @@ change to the scalar itself: L1 peasants are **18 HP / 2 ATK**, an L5 boss is
 weakened, and an L10 boss is weakened. **L11+ is unaffected**, and **Turtle
 Knight is exempt** (it only appears from L12 anyway). Rounded with the usual
 `maxi(1, roundi(...))` floor. Flagged tuning (§17).
+
+**Boss stat buff (flagged).** Every boss takes a global **×1.30 HP / ×1.15
+ATK** multiplier applied **after** its table multipliers, tier multiplier, and
+early weaken, so the per-boss table values stay the design baselines. Current
+results: L5 peasant boss **70 HP / 4 ATK**, L15 dwarf boss **439 HP / 6 ATK**,
+and the L20 fighter final boss **395 HP / 39 ATK**. The constants live on
+`HeroState` (`BOSS_HP_BUFF` / `BOSS_ATTACK_BUFF`) and apply only through
+`HeroState.boss()`, never to regular archetypes or endless waves.
+
+**Boss intro hold (flagged).** A regular boss wave (**5 / 10 / 15 / 20**) keeps
+the party in `HeroState.State.SPAWN` at the Entrance for **6 seconds (180 fixed
+30 Hz ticks)** so the boss track can establish itself before combat starts.
+During the hold **only the deterministic tick advances** — no movement, traps,
+regen, roaming, combat, or finish checks — and the party leaves `SPAWN` on the
+release tick, moving on the next one. The intro runs at **1x even when
+fast-forward is on**, so the six seconds are real wall-clock time. The hold is
+**zero everywhere else** (L1–4, L6–19, and every endless wave);
+`WaveSpawner.is_boss_level()` owns the regular-boss list. Flagged
+presentation-driven tuning (§17).
 
 **Endless stat scaling (settled opt-in).** The L20 statline is the endless
 baseline: L21 pays **×1.11**, L22 **×1.2321**, L23 **×1.367631**, compounding by
@@ -1967,6 +1987,7 @@ run:
   level_advance: "RESULTS->BUILD advances run.level, capped at 20; endless runs keep climbing; BUILD resumes immediately"
   results_exit: "RESULTS stays visible until click/Space with CLICK TO CONTINUE prompt -> 2s fade -> same BUILD board/sidebar returns with next wave armed; no store phase, continue, or back button on RESULTS"
   bosses_on: [5, 10, 15, 20]   # regular run only; endless waves have no fixed bosses
+  boss_intro_hold_seconds: 6   # party waits in SPAWN at the Entrance so boss music can establish; regular boss waves only
   boss_room_breaking: "shelved; bosses keep archetype abilities and stat multipliers, never unlock doors"
   onboarding_levels: [1, 2, 3]   # base hero stats; threat by composition only
   on_end: "any completed regular L20 raid wins (boss downed or escaped) and outranks an empty Hoard; otherwise lose on an empty hoard; breach loss temporarily disabled; award Souls; no Rebirth; VICTORY may opt into endless at L21 with capped rewards"
@@ -2075,7 +2096,7 @@ heroes:
   elite_variants: "L16-19: 25% of non-boss draws, +10 percentage points detect, Elite name prefix (flagged)"
   turtle_knight: "h6 tank from L12; 80 HP / 5 ATK / 1.0s / 2.4 speed / 5% detect (flagged statline); 65 percent base armor (locked); avoid path"
   endless: "opt-in from VICTORY at L21; six seeded non-boss heroes per level from the same rarity table; no bosses or elites; HP/ATK compound x1.11 per level above 20; bounty/theft/Souls stay at L20 values"
-  boss_scaling: "replace level scalar with table multipliers (L5 3x HP/2x ATK; L10 wizard 2x/2x; L15 4x HP; L20 fighter final 4.5x/4.5x, 1.5x the old final multipliers), then apply the hero tier multiplier (flagged)"
+  boss_scaling: "replace level scalar with table multipliers (L5 3x HP/2x ATK; L10 wizard 2x/2x; L15 4x HP; L20 fighter final 4.5x/4.5x, 1.5x the old final multipliers), then apply the hero tier multiplier and a global x1.30 HP / x1.15 ATK boss buff (flagged)"
   detection: "non-dwarf 1-10% (Turtle Knight 5%), dwarf 75%; shared party knowledge; local avoidance"
   path_priorities: {monster: 0.0, avoid_monster: -0.4, nothing: -0.1, trap: -0.1, baited_monster: 0.2, seek_monster: 1.0}
   path_rule: "enter-room cost = 1 - priority; living baited monster (item or innate Mimic lure) overrides monster; lower total wins; ties lowest room id; route chosen at raid start"
@@ -2182,7 +2203,7 @@ decisions:
   - "no Rebirth; opt-in endless continues the same run from VICTORY at L21 with six seeded non-boss heroes and compounding x1.11 HP/ATK per level; all rewards stay at L20 values and no extra Souls are paid; Souls unlock options only, the session-wide vault gates direct stock rows (rows/costs flagged), and never sells flat power or Buy Egg; seed card shares the run seed"
   - "any completed regular L20 raid wins (boss downed or escaped) and that win outranks an empty Hoard; the VICTORY screen always offers NEW RUN and ENDLESS MODE; Souls award on win or loss, carry across session runs, and show in the HUD (flat 21 on win, level - 1 on loss capped at L20 in endless; L1 loss pays 0)"
   - "hero names reused by same-class heroes; no rivals"
-  - "hero late-game retune (flagged, harness retune): keep base x(1+0.08*(L-3)); multiply HP/ATK by tier x1.10 at L6-10, then +0.04 per level from L11 to x1.50 at L20 (was x1.50 at L11-19 and x1.75 at L20); bosses take the tier after table multipliers; L10 shares the early tier"
+  - "hero late-game retune (flagged, harness retune): keep base x(1+0.08*(L-3)); multiply HP/ATK by tier x1.10 at L6-10, then +0.04 per level from L11 to x1.50 at L20 (was x1.50 at L11-19 and x1.75 at L20); bosses take the tier after table multipliers and then a global x1.30 HP / x1.15 ATK boss buff; L10 shares the early tier"
   - "levels 1-10 field 10% weaker enemies: a separate flat x0.90 HP/ATK trim on top of the scalar and boss multipliers; L11+ unaffected; Turtle Knight exempt"
   - "kill bounty 10g x hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft 6g x hero level (playtest retune from 5g); breach = spawned wave"
   - "ranged vs melee: Satan, Magician, Seer, and the Wizard are ranged and hit any target in the same room, even before general combat begins (a ranged hero fires from the tick its token crosses the target room's doorway while still walking to its centre); every other attacker is melee and must close to within 32px (two tiles), spending a tick to step toward the target until in range; RaidSim.MELEE_RANGE_PX plus the shared CombatLayout token row keep sim range checks and UnitView draws on the same points; each ranged hit emits the VFX-only ranged_attacked 6-arg fact for its projectile cue and the sim never reads it"
@@ -2193,7 +2214,7 @@ decisions:
   - "Turtle Knight: hero h6 enters the seeded rarity draw at L12+ with 10 weight (flagged), avoid pathing, 65 percent base armor, and a flagged 80 HP / 5 ATK / 1.0s / 2.4 speed / 5% detect statline"
   - "combat modules: armor_pierce is the only shipped M9 module and is on by default (per-run flags can override); confirmed override rows live in data/combat/armor_pierce.json; base tables are never rewritten and disabling a module restores base fields; other §16.2 modules stay off/unshipped"
   - "armor tuning: armor_pierce layers Fighter 25 / Cleric 2 / Dwarf 25 hero armor and pierce on Wizard, Golem, Spike Pit, and Skullsplitter; Spike Pit and Skullsplitter also carry base trap pierce; the 11 non-piercing monsters each gain +1 ATK while the four piercing rows keep their ATK"
-  - "waves: 20-level table; RESULTS->BUILD advances level; bosses at 5/10/15/20 replace the level scalar; L10 wizard / L15 dwarf / L20 fighter final, with the final boss at 4.5x HP / 4.5x ATK (1.5x the old final multipliers, flagged); Turtle Knight is eligible from L12 only; endless from L21 uses six seeded non-boss heroes, no bosses or elites, and x1.11 compounding HP/ATK per level with L20-capped rewards"
+  - "waves: 20-level table; RESULTS->BUILD advances level; bosses at 5/10/15/20 replace the level scalar; L10 wizard / L15 dwarf / L20 fighter final, with the final boss at 4.5x HP / 4.5x ATK (1.5x the old final multipliers, flagged) and every boss taking a global x1.30 HP / x1.15 ATK buff after table/tier/weaken (flagged); Turtle Knight is eligible from L12 only; endless from L21 uses six seeded non-boss heroes, no bosses or elites, and x1.11 compounding HP/ATK per level with L20-capped rewards"
   - "boss room-breaking shelved: bosses keep archetype abilities + stat multipliers only; no room destruction, lock-picking, or door unlocking"
   - "results exit: stay visible until click/Space with CLICK TO CONTINUE prompt -> 2s fade -> same BUILD board/sidebar returns and fades in with the next wave armed; no store phase, continue, or back button on RESULTS; ENDLESS MODE appears only on the RUN_END VICTORY screen and returns to BUILD at L21"
   - "between-raid cleanup on RESULTS->BUILD: roamer return, slime split, surviving-egg hatch, full-HP monster restore, level advance; endless continuation reuses the same cleanup before jumping to L21"

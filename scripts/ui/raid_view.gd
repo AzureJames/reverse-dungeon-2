@@ -155,6 +155,9 @@ const READY_WHITE: Color = Color(1.0, 1.0, 1.0, 1.0)
 ## Target bracket + boss entrance. All driven by RaidFx time math and read-only
 ## hero state; neither touches combat, targeting, spawning, or phase rules.
 const RETICLE_COLOR: Color = Color(1.0, 0.42, 0.30, 0.95)
+## ULT targeting uses the same bracket shape in warm yellow so it never reads as
+## the red melee-target reticle.
+const ULT_RETICLE_COLOR: Color = Color(1.0, 0.86, 0.30, 0.95)
 const RETICLE_RADIUS: float = 6.0
 const BOSS_AURA_COLOR: Color = Color(0.96, 0.2, 0.16, 1.0)
 const BOSS_AURA_RADIUS: float = 16.0
@@ -283,6 +286,7 @@ func _draw() -> void:
 			_draw_route(hero, visual_position)
 		_draw_hero(hero, visual_position, hit)
 	_draw_target_reticle(raid)
+	_draw_ultimate_target_reticle(raid)
 	_draw_boss_entries(raid)
 	_draw_traps(raid)
 	_draw_ultimate(raid)
@@ -717,10 +721,35 @@ func _draw_target_reticle(raid: RaidSim) -> void:
 		var point: Vector2 = _unit_view.defender_position(hero.target_unit_id, kind)
 		if point == Vector2.ZERO:
 			continue
-		var corners: Array[Vector2] = RaidFx.reticle_corners(point, RETICLE_RADIUS)
-		for index in range(0, corners.size(), 4):
-			draw_line(corners[index], corners[index + 1], RETICLE_COLOR, 1.6, true)
-			draw_line(corners[index + 2], corners[index + 3], RETICLE_COLOR, 1.6, true)
+		_draw_reticle(point, RETICLE_RADIUS, RETICLE_COLOR)
+
+
+## Yellow corner brackets around the hero an active or charged ultimate would
+## damage. Only the ULT's read-only target is read; the sim never sees this.
+func _draw_ultimate_target_reticle(raid: RaidSim) -> void:
+	if raid == null or raid.ultimate == null:
+		return
+	if GameState.phase != GameState.Phase.RAID:
+		return
+	var rooms: Array[int] = raid.ultimate.ready_rooms()
+	var active_room: int = raid.ultimate.active_room()
+	if active_room >= 0 and not rooms.has(active_room):
+		rooms.append(active_room)
+	for room_id in rooms:
+		var hero: HeroState = raid.ultimate_target_for_room(room_id)
+		if hero == null:
+			continue
+		var half: Vector2 = _hero_half_extents(hero, _hero_display_scale(hero))
+		var radius: float = maxf(half.x, half.y) + 1.5
+		_draw_reticle(hero_world_position(hero), radius, ULT_RETICLE_COLOR)
+
+
+## Shared bracket shape: four L-shaped corner pairs from [RaidFx].
+func _draw_reticle(point: Vector2, radius: float, color: Color) -> void:
+	var corners: Array[Vector2] = RaidFx.reticle_corners(point, radius)
+	for index in range(0, corners.size(), 4):
+		draw_line(corners[index], corners[index + 1], color, 1.6, true)
+		draw_line(corners[index + 2], corners[index + 3], color, 1.6, true)
 
 
 ## Bosses enter under a pulsing red aura and a nameplate that slams down to

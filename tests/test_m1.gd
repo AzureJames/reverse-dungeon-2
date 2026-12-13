@@ -253,13 +253,18 @@ func _test_early_weaken() -> void:
 	)
 	var l5_boss: HeroState = WaveSpawnerScript.spawn_for_level(5)[0]
 	_check(
-		l5_boss.max_hp == 54 and l5_boss.attack == 4,
-		"the L5 boss is weakened with its level"
+		l5_boss.max_hp == 70 and l5_boss.attack == 4,
+		"the L5 boss is weakened with its level, then takes the boss buff (70 HP)"
 	)
 	var l15_boss: HeroState = WaveSpawnerScript.spawn_for_level(15)[0]
 	_check(
-		l15_boss.max_hp == 338 and l15_boss.attack == 5,
-		"L15 bosses are not weakened"
+		l15_boss.max_hp == 439 and l15_boss.attack == 6,
+		"L15 bosses are not weakened but do take the boss buff (439 HP / 6 ATK)"
+	)
+	var l20_boss: HeroState = WaveSpawnerScript.spawn_for_level(20)[0]
+	_check(
+		l20_boss.max_hp == 395 and l20_boss.attack == 39,
+		"the final boss takes the +30% HP / +15% ATK boss buff (395 HP / 39 ATK)"
 	)
 
 

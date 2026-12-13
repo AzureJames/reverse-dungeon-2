@@ -218,6 +218,12 @@ rest are queued.
   defender. `RaidView._draw_target_reticle()` anchors on `UnitView`'s token slot
   via `defender_position()` and gets the four symmetric corner pairs from pure
   `RaidFx.reticle_corners()`; hero target fields are read only.
+- [x] **ULT target reticle** — warm-yellow corner brackets on the hero an active
+  or charged ultimate would damage, using the same shape as the red target
+  reticle. `RaidView._draw_ultimate_target_reticle()` reads only
+  `RaidSim.ultimate_target_for_room()` (the lowest-HP living hero in that room)
+  and `hero_world_position()`, sized to the hero's drawn extents; shown while the
+  ready window or the circle/bar minigame is live.
 - [x] **Attack arcs** — slash, bolt, sparkle, and thud ring drawn from four shared
   primitives. `EventBus.hero_attacked` (a VFX-only fact re-emitted by GameState)
   feeds `VfxLayer.spawn_attack_arc()`; `RaidFx.ATTACK_STYLES` keys all six

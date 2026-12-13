@@ -263,9 +263,10 @@ func _process(delta: float) -> void:
 		holds_sim = true
 	if not holds_sim:
 		# Fast-forward scales the wall clock only; every tick is still the same
-		# deterministic 1/30 s sim step. The rhythm minigame stays at 1x.
+		# deterministic 1/30 s sim step. The rhythm minigame stays at 1x, and so
+		# does the boss intro so its six seconds of setup music stay real time.
 		var speed: float = RAID_SPEED_NORMAL
-		if not raid.is_ultimate_active():
+		if not raid.is_ultimate_active() and not raid.spawn_hold_active():
 			speed = raid_speed
 		_sim_accumulator += minf(delta, MAX_FRAME_DELTA) * speed
 		var steps: int = 0
@@ -1742,8 +1743,7 @@ func _stop_music() -> void:
 func _store_music_path() -> String:
 	if GameState.run != null and not GameState.run.endless:
 		var level: int = GameState.run.level
-		var is_boss_level: bool = level == 5 or WaveSpawner.BOSSES.has(level)
-		if is_boss_level:
+		if WaveSpawner.is_boss_level(level):
 			return MUSIC_BYRD_SLOW_2
 	return MUSIC_BYRD_SLOW
 

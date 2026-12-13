@@ -166,7 +166,7 @@ Dungeon (Node2D)              ← dungeon_controller.gd
 ├── Sprite2D                   ← Hoard sprite at (575, 496)
 ├── BuildOverlay (Node2D, z_index=3)  ← build_overlay.gd (room name/status labels hidden during RAID; Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
 ├── UnitView (Node2D, z_index=3)      ← monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite — Dragon Whelp uses the red flying-dragon flap and the `art/` sheets loop idle rows for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin Chief, and Goblin; Golem/Imp register `walk`/`attack`/`death` clip sheets, and the view swaps idle→walk while a raid body steps, one-shots attack from `unit_attacked`, and holds the death clip on a downed body; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
-├── RaidView (Node2D, z_index=4)      ← hero_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the parallel capped registry — all six heroes use front-facing idle strips plus `walk`/`attack`/`death` clips (13-column LPC atlases for peasant/wizard, 18-column expanded atlases for fighter/Turtle Knight, baldric combat sheets for cleric/dwarf) selected from hero state/attack facts/downed state; non-boss hero names hidden by default behind a view-only toggle, hero HP bars riding just over the sprite head, hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
+├── RaidView (Node2D, z_index=4)      ← hero_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the parallel capped registry — all six heroes use front-facing idle strips plus `walk`/`attack`/`death` clips (13-column LPC atlases for peasant/wizard, 18-column expanded atlases for fighter/Turtle Knight, baldric combat sheets for cleric/dwarf) selected from hero state/attack facts/downed state; non-boss hero names hidden by default behind a view-only toggle, hero HP bars riding just over the sprite head, hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, warm-yellow ULT target brackets on the hero an active or charged ultimate would damage, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
 ├── VfxLayer (Node2D, z_index=5) ← vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, ranged projectile trails, hero spawn portals, loot teleport afterimages, monster regen +N pulses, full-HP restore sweeps, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 ├── Camera2D                   ← camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID, easing to a just-fits full-board zoom when two heroes are ~400px apart; tiny event-driven offset shake
 ├── UI (CanvasLayer)
@@ -501,8 +501,9 @@ the dust ring, room-unlock wipe, and reserve-deploy arc from `VfxLayer` effects
 spawned by the controller after the build action has already succeeded. The
 reserve arc reads the card's screen anchor from `hud.reserve_card_screen_position()`
 before the deploy removes it. The raid cues follow the same rule: `RaidView`
-tracks boss entries from `wave_spawned` and draws the reticle from read-only hero
-target fields, while `UnitView` advances a view-only egg clock and `VfxLayer`
+tracks boss entries from `wave_spawned` and draws the red target reticle plus
+the yellow ULT target reticle from read-only hero/ULT target fields, while
+`UnitView` advances a view-only egg clock and `VfxLayer`
 spawns death/no-hatch effects after the sim fact has landed. None of these feeds
 a build, economy, or phase rule; see `VFX_TODOS.md` for the remaining queued
 juice ideas.
@@ -580,7 +581,9 @@ M0 shapes (later fields join with their systems):
   L12+ (endless inherits the gate), with flagged 80 HP / 5 ATK / 1.0 s interval /
   2.4 speed / 5% detect, `avoid` pathing, and locked 65% base armor.
   `HeroState.boss()` swaps the scalar for the level-table
-  multipliers. Endless heroes are built at the L20 baseline and pass through
+  multipliers, then applies the tier and a global **+30% HP / +15% ATK** boss
+  buff (`BOSS_HP_BUFF` / `BOSS_ATTACK_BUFF`, flagged tuning). Endless heroes
+  are built at the L20 baseline and pass through
   `HeroState.apply_endless_scale()`: HP/ATK multiply by
   `1.11^(level - 20)` and all other stats stay fixed. `HeroState.peasant(level)`
   stays the small test helper.
@@ -639,7 +642,9 @@ M0 shapes (later fields join with their systems):
   hatch joins `BuildSystem.reserve`. Destroyed, unhatched, and lost-run eggs
   never hatch. Eggs do not change A* priority or charge the ultimate (flagged).
 - `RaidSim` (M2): `graph`, `run`, `loot`, `heroes`, `ultimate`, `tick`,
-  `theft_total`, `escaped_total`, `kills`, `monsters_downed_total`,
+  `spawn_delay_ticks` / `spawn_hold_ticks` (regular boss waves hold the party in
+  `SPAWN` at the Entrance for 180 ticks so boss music can establish itself; only
+  the fixed tick advances during the hold), `theft_total`, `escaped_total`, `kills`, `monsters_downed_total`,
   `eggs_destroyed_total`, `monster_regen_total`, `monster_heal_total`,
   `hero_heal_total`,
   `lock_blocks_total`, `lock_picks_total`, `keys_fetched_total`, `input_log`,
@@ -942,11 +947,16 @@ tutorial card names the wider first window.
 `GameState.start_raid()` runs `RoomValidator.board_errors`, builds the level
 wave from `WaveSpawner` (L1 = two peasants through L5 = peasant boss + two
 fighters, then seeded L6–20 draws with L16–19 elites), and steps `RaidSim` from
-`dungeon_controller._process` at 30 Hz. Endless runs use
+`dungeon_controller._process` at 30 Hz. A regular boss wave starts held: the
+party waits in `HeroState.State.SPAWN` at the Entrance for 180 ticks (6 s) while
+only the fixed tick advances, so boss music establishes itself before movement;
+the intro stays at 1x even when fast-forward is on, so its six seconds are real
+time. Endless runs use
 `WaveSpawner.spawn_endless()` instead: six seeded non-boss heroes at L21+ with
 compounding ×1.11 HP/ATK and L20-capped rewards. `HeroState.scale_for()` layers the
 flagged late tier multiplier on the base `+8%`/level HP/ATK scalar (bosses take
-it after their table multipliers), and `HeroState.early_weaken_for()` applies the
+it after their table multipliers, then the global ×1.30 HP / ×1.15 ATK boss
+buff), and `HeroState.early_weaken_for()` applies the
 flat L1–10 ×0.90 trim (Turtle Knight exempt). `LootSystem` reads `theft_per_hero_level`,
 `bounty_per_hero_level`, `bounty_reduced_from_level`, and
 `late_bounty_per_hero_level` from `economy.json`; a hero that survives the route
@@ -1169,6 +1179,7 @@ validation, and manual inspection rather than frozen in tests.
 | Trap permanence / Silent Maw (shipped) | `tests/test_m2.gd` (no uses counters, cooldown/re-arm), `tests/test_sell_scene.gd` (refund authority), `tests/test_store_scene.gd` (permanent cards), `tests/test_silent_maw.gd` (two-per-dungeon cap, undetectable, max-HP burst, cooldown/re-arm), `tests/test_souls.gd` / `tests/test_souls_scene.gd` (vault-gated trap) |
 | Item equip flow (shipped) | `tests/test_item_equip_scene.gd` (both click orders buy + equip on the exact monster, one-item limit, armed repeat, room-click fallback, selection cleared by phase/new run) |
 | Sim holds (shipped) | `tests/test_sim_hold.gd` (visible tutorial freezes the whole raid; ULT hold advances only its own clock; `RaidSim.step()` unchanged) |
+| Boss intro hold (shipped) | `tests/test_boss_spawn_delay.gd` (L5/10/15/20 hold 180 ticks in `SPAWN`, only the fixed tick advances, release then movement; regular and endless waves never hold; `WaveSpawner.is_boss_level()` list) + `tests/test_m7_scene.gd` (the L20 raid starts held with boss music selected, and one 3x frame still advances a single tick) |
 | Ranged/melee (shipped) | `tests/test_ranged_melee.gd` (Imp/Magician/Seer/Wizard hit across the room, including doorway shots fired while walking to the room centre before the room entry/FIGHT; melee attackers outside `MELEE_RANGE_PX` step toward the target and spend no pre-FIGHT attack; shared `CombatLayout` positions; ranged emits `ranged_attacked` with style id, melee emits none) + `tests/test_signal_contract.gd` (`ranged_attacked` arity/relay) + updated cleric/shaman/m9 fixtures that pin actors into melee range |
 | Fast-forward (shipped) | `tests/test_raid_speed.gd` (always-visible 1x/2.5x toggle, signal/setter wiring, tick multiplier with float slack, ULT exemption, no sim-rule reads) + `tests/test_hud_contract.gd` (`speed_pressed` / `set_speed_multiplier` / `speed_button`) |
 | Tutorial copy (shipped) | `tests/test_tutorial_scene.gd` (L11→L12 BUILD return shows the one-shot `ARMOR` card with exact copy, dismisses, and does not retrigger) |

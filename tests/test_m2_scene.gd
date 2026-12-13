@@ -94,6 +94,11 @@ func _run() -> void:
 			float(view_constants.get("HP_OFFSET_Y", 99.0)) <= 5.0,
 			"the hero HP bar sits just above the sprite top"
 		)
+		_check(
+			view_constants.get("ULT_RETICLE_COLOR", Color.BLACK)
+			!= view_constants.get("RETICLE_COLOR", Color.WHITE),
+			"the ULT hero reticle uses its own colour"
+		)
 	if gold_label == null or status_label == null or help_label == null:
 		scene.queue_free()
 		_finish()
@@ -202,6 +207,28 @@ func _run() -> void:
 		guard += 1
 	_check(guard < 1000, "the first hero reaches the guarded room")
 	_check(state.raid.ultimate.ready_room() == 1, "the room's zombie is charged")
+	var ult_target: HeroState = state.raid.ultimate_target_for_room(1)
+	var lowest_target_id: int = 1 << 30
+	var lowest_target_hp: int = 1 << 30
+	for candidate in state.raid.heroes:
+		if (
+			candidate == null or candidate.room_id != 1 or not candidate.is_active()
+		):
+			continue
+		if (
+			candidate.hp < lowest_target_hp
+			or (candidate.hp == lowest_target_hp and candidate.id < lowest_target_id)
+		):
+			lowest_target_hp = candidate.hp
+			lowest_target_id = candidate.id
+	_check(
+		ult_target != null and ult_target.id == lowest_target_id,
+		"the ULT target marks the lowest-HP living hero in the charged room"
+	)
+	_check(
+		state.raid.ultimate_target_for_room(0) == null,
+		"the entrance exposes no ULT target"
+	)
 
 	controller.hovered_room = 1
 	controller._handle_click()
