@@ -9,6 +9,7 @@
 [ext_resource type="Script" uid="uid://bap2i28e8y0sd" path="res://scripts/ui/hud.gd" id="8_hud"]
 [ext_resource type="Script" uid="uid://l1lte8t0cxn5" path="res://scripts/ui/camera_rig.gd" id="9_camera"]
 [ext_resource type="Script" uid="uid://c7dir1qtu2atq" path="res://scripts/ui/corridor_sprite_layer.gd" id="10_corridor_layer"]
+[ext_resource type="Script" uid="uid://pni3beoovka6" path="res://scripts/ui/loot_pile.gd" id="11_loot_pile"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_qu0b2"]
 texture = ExtResource("1_6elmv")
@@ -306,6 +307,10 @@ tile_set = SubResource("TileSet_b2g4w")
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=550976600]
 position = Vector2(575, 496)
 texture = SubResource("AtlasTexture_b2g4w")
+
+[node name="LootPile" type="Node2D" parent="." unique_id=1285046719]
+z_index = 2
+script = ExtResource("11_loot_pile")
 
 [node name="BuildOverlay" type="Node2D" parent="." unique_id=1910041814]
 z_index = 3

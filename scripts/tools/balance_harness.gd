@@ -380,18 +380,27 @@ func _fill_expensive_items(data: Node, state: Node) -> void:
 ## return, which is the "double trap" loop the lock + key pair enables.
 func _fill_bait_and_key(data: Node, state: Node) -> void:
 	_try_buy_bait_and_key_lock(data, state)
+	# The double-gauntlet traps are the point of this policy: place them before
+	# any monster spend so a tight BUILD never starves them, and never let a
+	# trap room fall back to monsters when the trap buy fails.
+	for room_id in BAIT_AND_KEY_TRAP_ROOMS:
+		var trap_room: RoomState = state.graph.get_room(room_id)
+		if _can_hold_monsters(trap_room) and trap_room.is_content_empty():
+			_try_place_trap(data, state, room_id)
 	for index in ROOM_ORDER.size():
 		var room_id: int = ROOM_ORDER[index]
+		if BAIT_AND_KEY_TRAP_ROOMS.has(room_id):
+			continue
 		var room: RoomState = state.graph.get_room(room_id)
 		if not _can_hold_monsters(room):
 			continue
-		if room.is_content_empty() and BAIT_AND_KEY_TRAP_ROOMS.has(room_id):
-			if _try_place_trap(data, state, room_id):
-				continue
 		while room.content_slot_count() < RoomValidator.MONSTER_CAP:
 			if not _try_place_mixed_monster(data, state, room_id, index):
 				break
-	_try_bait_room(state, BAIT_AND_KEY_BAIT_ROOM)
+		# Bait the entrance-side guard as soon as its room is stocked so later
+		# rooms cannot spend the bait budget.
+		if room_id == BAIT_AND_KEY_BAIT_ROOM:
+			_try_bait_room(state, BAIT_AND_KEY_BAIT_ROOM)
 
 
 func _try_buy_bait_and_key_lock(data: Node, state: Node) -> bool:

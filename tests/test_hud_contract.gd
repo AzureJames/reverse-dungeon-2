@@ -52,6 +52,14 @@ func _run() -> void:
 	for field_name in NODE_FIELDS:
 		_check(hud.get(field_name) != null, "HUD keeps node field %s" % field_name)
 
+	var ticker_keys: Array = []
+	for stat in ResultsFx.TICKER_STATS:
+		ticker_keys.append(str(stat["key"]))
+	_check(
+		ticker_keys == ["bounty", "escaped", "theft", "downed"],
+		"RESULTS reads earnings, breaches, gold lost, then heroes downed"
+	)
+
 	_check(hud.tab_buttons.size() == 4, "the sidebar registers four stock tabs")
 	_check(hud.tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered beside UNLOCKS")
 	_check(

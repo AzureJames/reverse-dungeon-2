@@ -62,17 +62,20 @@ func _test_module_data_and_base_fields() -> void:
 	_check(golem_def != null, "the base golem def still loads")
 	_check(golem_def != null and int(golem_def.armor) == 0, "base golem armor defaults to 0")
 	_check(golem_def != null and not bool(golem_def.pierce), "base golem pierce defaults to false")
+	# The M9 +1 ATK bump is folded into the live balance table, so these are the
+	# current tuned values: every non-piercing row keeps its base ATK and never
+	# picks up the pierce keyword.
 	var expected_attack: Dictionary = {
-		"slime": 4, "bat": 5, "skeleton": 8, "goblin": 3, "spider": 6,
-		"zombie": 5, "golem": 14, "mimic": 9, "shaman": 5, "imp": 16,
-		"magician": 7,
+		"slime": 3, "bat": 6, "skeleton": 12, "goblin": 2, "spider": 8,
+		"zombie": 8, "golem": 15, "mimic": 13, "shaman": 10, "imp": 20,
+		"magician": 11,
 	}
 	for monster_id in expected_attack:
 		var def = db.get_monster_def(str(monster_id))
 		_check(
 			def != null and int(def.attack) == int(expected_attack[monster_id])
 				and not bool(def.pierce),
-			"%s gains +1 ATK without pierce" % str(monster_id)
+			"%s keeps its tuned ATK without pierce" % str(monster_id)
 		)
 	for monster_id in ["goblin_chief", "seer", "dragon_whelp", "ghost"]:
 		var def = db.get_monster_def(str(monster_id))

@@ -1527,7 +1527,7 @@ func _build_phase_chip() -> void:
 
 ## Fast-forward control: always visible under the phase chip, in every phase and
 ## independent of the F1 dev toggle. The button itself carries no rule; it emits
-## `speed_pressed` and the controller owns the 1x/2.5x multiplier.
+## `speed_pressed` and the controller owns the 1x/3x multiplier.
 func _build_speed_button() -> void:
 	speed_button = _make_compact_button(
 		"1x", "Fast forward: raids run at 1x. Click for 3x.",

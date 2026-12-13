@@ -1,7 +1,7 @@
 extends TestBase
 
 ## Fast-forward checks: the speed control stays visible outside the F1 dev rows,
-## flips 1x / 2.5x on press, and only changes playback pacing. Every step is still
+## flips 1x / 3x on press, and only changes playback pacing. Every step is still
 ## the same fixed 30 Hz sim tick, and the rhythm ULT keeps its 1x clock.
 ## Run: godot --headless --path . --script res://tests/test_raid_speed.gd
 
@@ -44,9 +44,9 @@ func _run() -> void:
 	speed_button.pressed.emit()
 	_check(
 		is_equal_approx(controller.raid_speed, controller.RAID_SPEED_FAST),
-		"the first press selects 2.5x"
+		"the first press selects 3x"
 	)
-	_check(speed_button.text == "2.5x", "the button reads 2.5x when fast")
+	_check(speed_button.text == "3x", "the button reads 3x when fast")
 	_check(
 		is_equal_approx(hud.get("speed_multiplier"), controller.RAID_SPEED_FAST),
 		"the HUD readout follows the controller"
@@ -79,24 +79,24 @@ func _run() -> void:
 		"one 1x frame advances exactly one fixed tick"
 	)
 
-	# 2.5x accumulates 2.5 ticks per frame; two frames therefore consume five.
+	# 3x accumulates 3 ticks per frame; one frame therefore consumes three.
 	controller._sim_accumulator = 0.0
 	controller.raid_speed = controller.RAID_SPEED_FAST
 	var fast_start: int = int(raid.tick)
 	controller._process(FRAME)
 	var after_one: int = int(raid.tick)
 	_check(
-		after_one == fast_start + 2,
-		"one 2.5x frame advances two whole ticks (got %d)" % (after_one - fast_start)
+		after_one == fast_start + 3,
+		"one 3x frame advances three whole ticks (got %d)" % (after_one - fast_start)
 	)
-	# Four accelerated frames carry ten fixed ticks; float accumulation can
+	# Four accelerated frames carry twelve fixed ticks; float accumulation can
 	# leave the last partial step for the next frame, so allow one tick of slack.
 	controller._process(FRAME)
 	controller._process(FRAME)
 	controller._process(FRAME)
 	var fast_ticks: int = int(raid.tick) - fast_start
 	_check(
-		fast_ticks >= 9 and fast_ticks <= 10,
-		"four 2.5x frames advance about ten fixed ticks (got %d)" % fast_ticks
+		fast_ticks >= 11 and fast_ticks <= 12,
+		"four 3x frames advance about twelve fixed ticks (got %d)" % fast_ticks
 	)
-	_finish("Fast-forward checks passed (always visible, 1x/2.5x, fixed ticks).")
+	_finish("Fast-forward checks passed (always visible, 1x/3x, fixed ticks).")

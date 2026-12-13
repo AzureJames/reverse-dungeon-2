@@ -33,6 +33,13 @@ const MONSTER_HOTKEYS: Dictionary = {
 	KEY_2: "bat",
 	KEY_3: "skeleton",
 }
+## The Hoard lesson is shared by two moments: the first paid BUILD purchase and
+## the first drop into the danger band. Both point at the one gold-is-health pool.
+const HOARD_LESSON_TITLE: String = "THE HOARD IS YOUR HEALTH"
+const HOARD_LESSON_BODY: String = (
+	"Your gold is your health. Spend it to build monsters, traps, and rooms — "
+	+ "heroes steal what's left, and an empty hoard ends the run."
+)
 ## One-shot centre-screen hints for the rules that are easy to miss. The HUD
 ## owns the widget/fade; this table only pairs a stable key with short copy.
 const TUTORIALS: Dictionary = {
@@ -80,10 +87,8 @@ const TUTORIALS: Dictionary = {
 		"ULTIMATES",
 		"Most monsters have a two phase ult attack: tap when the circle is almost full, then tap the middle of the bar. Your first ULT each run has a wider window."
 	],
-	"low_hoard": [
-		"THE HOARD IS YOUR HEALTH",
-		"Heroes steal gold and then leave. If they get you under 0 gold, it's over."
-	],
+	"first_purchase": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
+	"low_hoard": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
 }
 
 const MUSIC_BYRD_SLOW: String = "res://music/byrdslow.mp3"
@@ -123,7 +128,7 @@ var selection: BuildSelection = BuildSelection.new()
 ## buys + equips it; an armed item makes the next monster click do the same.
 var selected_placed_monster: int = -1
 var _sim_accumulator: float = 0.0
-## 1x or 2.5x raid playback, toggled by the always-visible fast-forward button.
+## 1x or 3x raid playback, toggled by the always-visible fast-forward button.
 var raid_speed: float = RAID_SPEED_NORMAL
 ## Presentation-only music. Battle music (fresco 1/2) resumes across raids.
 var _music_player: AudioStreamPlayer = null
@@ -162,6 +167,7 @@ func _ready() -> void:
 	add_child(vfx_layer)
 	move_child(vfx_layer, raid_view.get_index() + 1)
 	EventBus.hoard_changed.connect(_on_hoard_changed)
+	EventBus.purchase_made.connect(_on_purchase_made)
 	EventBus.room_unlocked.connect(_on_room_changed)
 	EventBus.corridor_bought.connect(_on_corridor_bought)
 	EventBus.lock_placed.connect(_on_lock_placed)
@@ -342,14 +348,14 @@ func _toggle_debug_buttons() -> void:
 
 
 ## The always-visible fast-forward control flips raid playback between 1x and
-## 2.5x. It never touches a rule: the same fixed 30 Hz ticks just run more often.
+## 3x. It never touches a rule: the same fixed 30 Hz ticks just run more often.
 func _toggle_raid_speed() -> void:
 	raid_speed = (
 		RAID_SPEED_FAST if raid_speed <= RAID_SPEED_NORMAL else RAID_SPEED_NORMAL
 	)
 	if hud != null:
 		hud.set_speed_multiplier(raid_speed)
-	_set_status("Raid speed %s." % ("2.5x" if raid_speed > RAID_SPEED_NORMAL else "1x"))
+	_set_status("Raid speed %s." % ("3x" if raid_speed > RAID_SPEED_NORMAL else "1x"))
 
 
 func _toggle_fullscreen() -> void:
@@ -1596,7 +1602,7 @@ func _update_hover_at(mouse: Vector2) -> void:
 		unit_view.monster_by_id(hovered_monster) if hovered_monster > 0 else null
 	)
 	if hud != null:
-		if stat_monster == null or GameState.phase != GameState.Phase.BUILD:
+		if stat_monster == null: 
 			hud.set_hover_status("")
 		else:
 			hud.set_hover_status(_monster_hover_text(stat_monster))
@@ -2154,6 +2160,18 @@ func _on_hoard_changed(gold: int) -> void:
 	):
 		_show_tutorial("low_hoard")
 	_refresh()
+
+
+## The first paid BUILD purchase teaches the one Hoard/health pool while the
+## player is actually spending it. The HUD's one-shot key makes later purchases
+## silent; a purchase that drops straight into the danger band is left to
+## `_on_hoard_changed`, so the same card never queues twice.
+func _on_purchase_made(_kind: String, _room_id: int, _cost: int) -> void:
+	if GameState.run == null or GameState.phase != GameState.Phase.BUILD:
+		return
+	if GameState.run.gold <= HUD.HOARD_DANGER_GOLD:
+		return
+	_show_tutorial("first_purchase")
 
 
 func _on_room_changed(_room_id: int) -> void:

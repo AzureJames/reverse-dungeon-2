@@ -171,7 +171,7 @@ func _test_seer_rename() -> void:
 	_check(seer != null, "DataDB loads the Seer monster row")
 	if seer != null:
 		_check(seer.display_name == "Seer", "the Seer display name replaced Wraith")
-		_check(seer.cost == 380, "the Seer keeps the same roster price")
+		_check(seer.cost == 400, "the Seer keeps its tuned roster price")
 		_check(seer.ranged, "the Seer is a ranged monster")
 	_check(db.get_monster_def("wraith") == null, "the old wraith monster id is gone")
 

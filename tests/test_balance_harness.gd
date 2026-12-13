@@ -126,7 +126,9 @@ func _test_summary() -> void:
 
 ## The advanced policy must actually assemble its pieces through the real
 ## BuildSystem, not just exist as a CLI token: one lock, two gauntlet traps, a
-## baited guard, and more than one monster id on the board.
+## baited guard, and more than one monster id on the board. The full-run smoke
+## keeps the board legal; the content assertions use one funded BUILD phase,
+## because a real run can end on an empty Hoard before the gauntlet is bought.
 func _test_bait_and_key_policy() -> void:
 	var data = root.get_node_or_null("DataDB")
 	var state = root.get_node_or_null("GameState")
@@ -138,6 +140,11 @@ func _test_bait_and_key_policy() -> void:
 		data, state, 7, "bait_and_key", "none"
 	)
 	_check(result["violations"].is_empty(), "the bait-and-key policy keeps the board legal")
+	state.new_run(7)
+	state.run.gold = 1000
+	var build_violations: Array = []
+	harness._build_phase(data, state, "bait_and_key", 7, 1, build_violations)
+	_check(build_violations.is_empty(), "the funded bait-and-key BUILD stays legal")
 	_check(state.graph.has_lock(), "the policy installs the one lock")
 	_check(
 		state.graph.lock_edge == Harness.BAIT_AND_KEY_LOCK_EDGE,

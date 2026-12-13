@@ -37,6 +37,11 @@ rest are queued.
 - [x] **Hoard plate pulse** — `HUD.pulse_hoard()` flashes the Hoard plate green
   on bounty income and red with a tiny shake on theft; when the Hoard is at or
   below 20g the border pulses red until it recovers.
+- [x] **Hoard coin pile** — the Hoard room holds three stacks of CC0 coin
+  sprites that follow the live gold total: one coin per 10g through 100g, then
+  one coin per 100g past that, capped at 30 sprites. `loot_pile.gd` polls
+  `GameState.run.gold` each frame, pops new coins in with a short overshoot, and
+  hides rows on theft; no rule reads it.
 - [x] **Hit flash + squash/stretch** — monsters, eggs, and heroes flash white and
   do a brief scale punch on hit, driven by `unit_damaged` / `hero_damaged` in
   `UnitView` and `RaidView` (including trap damage, now re-emitted as
@@ -147,7 +152,7 @@ rest are queued.
   appears (after the same 0.5 s delay); disappears cleanly when empty.
 - [x] **Incubation pip tick** — egg count pulse when a raid completes incubation.
 - [x] **Souls count-up** — Souls total rolls upward on win/loss instead of snapping.
-- [x] **Fast-forward toggle** — an always-visible **1x / 2.5x** chevron button
+- [x] **Fast-forward toggle** — an always-visible **1x / 3x** chevron button
   sits under the phase chip, independent of the F1 dev rows. `HUD.speed_pressed`
   and `set_speed_multiplier()` drive the controller's wall-clock step scaling;
   every step is still the same fixed 30 Hz tick and the ULT minigame stays at
@@ -326,7 +331,8 @@ rest are queued.
 
 ## Results / transition juice
 
-- [x] **Results stat tickers** — kills, theft, bounty, breaches count in sequentially.
+- [x] **Results stat tickers** — earnings, breaches, gold lost, kills count in
+  sequentially.
   `ResultsFx.stats_from_summary()`/`ticker_value()` drive four HUD labels on one
   tween clock; the summary is already final, so this only counts readouts in.
 - [x] **Souls award card flip** with purple glow. `HUD.show_souls_award()` flips

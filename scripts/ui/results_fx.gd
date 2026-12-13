@@ -9,12 +9,13 @@ extends RefCounted
 
 ## The four sequential readouts, in the order they count in. `key` is a RaidSim
 ## summary key; the loss rule (breach) is disabled but the readout still shows
-## the escaped count as BREACHES.
+## the escaped count as BREACHES. Earnings lead so the beat opens on the upside,
+## then the raid's costs (breaches, stolen gold) and finally the kill count.
 const TICKER_STATS: Array[Dictionary] = [
-	{"key": "downed", "label": "HEROES DOWNED"},
-	{"key": "theft", "label": "GOLD STOLEN"},
-	{"key": "bounty", "label": "BOUNTY"},
+	{"key": "bounty", "label": "EARNINGS"},
 	{"key": "escaped", "label": "BREACHES"},
+	{"key": "theft", "label": "GOLD LOST"},
+	{"key": "downed", "label": "HEROES DOWNED"},
 ]
 const TICKER_SECONDS: float = 0.24
 const TICKER_GAP_SECONDS: float = 0.04
