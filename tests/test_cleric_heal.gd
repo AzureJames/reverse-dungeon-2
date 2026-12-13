@@ -1,9 +1,10 @@
 extends TestBase
 
 ## Headless check for the cleric's swap: when a living non-cleric ally shares its
-## room, the cleric heals that ally for its ATK instead of attacking. Cap at max
-## HP, no cleric-to-cleric healing, no cross-room healing, and the normal attack
-## cooldown still applies. A lone cleric attacks as before.
+## room, the cleric heals that ally for its ATK instead of damaging a defender.
+## Cap at max HP, no cleric-to-cleric healing, no cross-room healing, and the
+## normal attack cooldown still applies. A lone cleric attacks as before. A heal
+## reuses the attack action cue so the attack clip plays.
 ## Run: godot --headless --path . --script res://tests/test_cleric_heal.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -38,7 +39,7 @@ func _run() -> void:
 	_test_lone_cleric_attacks()
 	_test_room_and_cleric_exclusions()
 	_test_apply_heal_guards()
-	_finish("Cleric heal checks passed (flat ATK, no attack, capped, room-gated).")
+	_finish("Cleric heal checks passed (flat ATK, action cue, capped, room-gated).")
 
 
 func _test_heal_cap_and_cooldown() -> void:
@@ -63,7 +64,13 @@ func _test_heal_cap_and_cooldown() -> void:
 			and int(capture.heals[0]["amount"]) == cleric.attack,
 		"the heal reports the ally's id and actual restored HP"
 	)
-	_check(capture.attacks.is_empty(), "no attack arc fires for a healing tick")
+	# Healing reuses the attack action beat so the cleric plays its attack clip;
+	# only the damage is replaced by the heal.
+	_check(
+		capture.attacks.size() == 1
+			and str(capture.attacks[0]["def_id"]) == HeroStateScript.CLERIC,
+		"a healing tick still emits the cleric's action cue"
+	)
 	_check(
 		cleric.kills == 0 and sim.monsters_downed_total == 0,
 		"the untouched defender records no kill"

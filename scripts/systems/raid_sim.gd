@@ -785,8 +785,11 @@ func _perform_hero_attack(hero: HeroState, room: RoomState, target: Variant) -> 
 ## Hoard as if the lock had never blocked it.
 ## Snap back to the room goal: melee combat can displace a hero toward a target,
 ## which would break center-based key pickup / reroute checks and leave them stuck.
+## Only a hero that was actually fighting here is displaced — a ranged hero that
+## clears the room ahead while still walking in keeps its travel position, or it
+## would teleport backwards to the room it just left.
 func _post_fight_state(hero: HeroState) -> void:
-	if graph != null:
+	if hero.state == HeroState.State.FIGHT and graph != null:
 		hero.position_px = _room_goal_px(hero.room_id)
 	hero.state = (
 		HeroState.State.FETCH_KEY if hero.fetching_key else HeroState.State.ADVANCE

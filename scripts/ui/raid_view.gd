@@ -19,6 +19,12 @@ const HERO_FORMATION_ORIGIN_Y: float = -36.0
 ## In a corridor the lateral stagger tapers away, but heroes still trail the
 ## party leader by this much each so they cannot collapse onto one token.
 const CORRIDOR_FOLLOW_DISTANCE: float = 25.0
+## The stagger holds full spread inside this fraction of the room half-size, so
+## small sim offsets (trap dodge, one combat step) never partly collapse the fan
+## and then snap when a route leg turns.
+const HERO_FORMATION_PLATEAU: float = 0.3
+## A trailed token stops this many px short of the room art's trailing wall.
+const HERO_ROOM_MARGIN: float = 3.0
 const HERO_RADIUS: float = 5.0
 const HERO_COLOR: Color = Color(0.88, 0.95, 1.0, 1.0)
 const HERO_OUTLINE: Color = Color(0.02, 0.03, 0.05, 0.9)
@@ -285,9 +291,11 @@ func _draw() -> void:
 
 
 ## How much of the lateral hero stagger a drawn token keeps at this sim position.
-## Near a room centre it is 1 (full spacing); it tapers to 0 at the room edge and
-## stays 0 in the narrow corridor gaps, where the single-file follow spacing
-## takes over instead. This is view-only — the sim never reads it.
+## Near a room centre it is 1 (full spacing); the inner [constant
+## HERO_FORMATION_PLATEAU] band keeps 1 so tiny offsets do not nibble at the fan.
+## It tapers to 0 at the room edge and stays 0 in the narrow corridor gaps, where
+## the single-file follow spacing takes over instead. View-only; the sim never
+## reads it.
 static func hero_formation_weight(point: Vector2, graph: DungeonGraph) -> float:
 	if graph == null:
 		return 1.0
@@ -303,7 +311,8 @@ static func hero_formation_weight(point: Vector2, graph: DungeonGraph) -> float:
 		closest = minf(closest, maxf(dx, dy))
 	if closest > 1000.0:
 		return 1.0
-	return clampf(1.0 - closest, 0.0, 1.0)
+	var taper: float = maxf(1.0 - HERO_FORMATION_PLATEAU, 0.01)
+	return clampf((1.0 - closest) / taper, 0.0, 1.0)
 
 
 ## Stable view-only slot for a hero index. Three columns keep the largest party
@@ -343,11 +352,48 @@ static func corridor_follow_offset(index: int, direction: Vector2) -> Vector2:
 	return -direction * (CORRIDOR_FOLLOW_DISTANCE * float(index))
 
 
+## Distance from `point` along `direction` to where the ray leaves `rect`.
+## The origin may sit outside the rect (a hero in a corridor gap trails back
+## through the room it came from); the result is the entry-to-exit travel, or 0
+## when the ray never crosses the rect ahead. This is the view-only bound that
+## stops a trailed follower from being flung past a room wall.
+static func ray_rect_exit_distance(
+	point: Vector2, direction: Vector2, rect: Rect2
+) -> float:
+	if (
+		direction.length_squared() <= 0.00001
+		or rect.size.x <= 0.0 or rect.size.y <= 0.0
+	):
+		return 0.0
+	var d: Vector2 = direction.normalized()
+	var enter: float = -INF
+	var exit_t: float = INF
+	if absf(d.x) > 0.00001:
+		var tx1: float = (rect.position.x - point.x) / d.x
+		var tx2: float = (rect.end.x - point.x) / d.x
+		enter = maxf(enter, minf(tx1, tx2))
+		exit_t = minf(exit_t, maxf(tx1, tx2))
+	elif point.x < rect.position.x or point.x > rect.end.x:
+		return 0.0
+	if absf(d.y) > 0.00001:
+		var ty1: float = (rect.position.y - point.y) / d.y
+		var ty2: float = (rect.end.y - point.y) / d.y
+		enter = maxf(enter, minf(ty1, ty2))
+		exit_t = minf(exit_t, maxf(ty1, ty2))
+	elif point.y < rect.position.y or point.y > rect.end.y:
+		return 0.0
+	if exit_t <= 0.0 or enter > exit_t:
+		return 0.0
+	return exit_t
+
+
 ## Authoritative world-space anchor for a drawn hero. Views and VFX callers both
 ## use this, so floating numbers, coins, and attack arcs never drift off-token.
 ## Bosses stay on the raw sim point so their wide nameplate remains in-room;
 ## ordinary heroes fill non-boss slots in party order — that same rank makes the
-## corridor leader deterministic, with followers 25px apart behind it.
+## corridor leader deterministic, with followers 25px apart behind it. The
+## single-file trail is then trimmed to the room art it crosses, so a deep
+## follower never slides through a wall ahead of its sim point.
 func hero_world_position(hero: HeroState) -> Vector2:
 	if hero == null:
 		return Vector2.ZERO
@@ -366,14 +412,69 @@ func hero_world_position(hero: HeroState) -> Vector2:
 		index = maxi(0, hero.id - 1)
 	var graph: DungeonGraph = GameState.graph
 	var spread: float = hero_formation_weight(hero.position_px, graph)
+	var formation: Vector2 = hero_formation_offset(index) * spread
 	var follow: Vector2 = corridor_follow_offset(
 		index, travel_direction(hero, graph)
-	)
-	return (
-		hero.position_px
-		+ hero_formation_offset(index) * spread
-		+ follow * (1.0 - spread)
-	)
+	) * (1.0 - spread)
+	if graph != null and follow != Vector2.ZERO:
+		# The stagger alone already fits inside a room (the plateau guarantees
+		# it); it is the single-file trail that can be flung through a wall. Bound
+		# the trail against the room the hero came from: the ray may start in a
+		# corridor gap and cross that room, but it stops [constant
+		# HERO_ROOM_MARGIN] px short of the far wall. This is continuous across
+		# the doorway, so entering a room never snaps the follower forward.
+		var source_rect: Rect2 = graph.room_rect_px(hero.room_id)
+		if source_rect.size.x > 0.0 and source_rect.size.y > 0.0:
+			var allowance: float = maxf(
+				0.0,
+				ray_rect_exit_distance(hero.position_px, follow, source_rect)
+				- HERO_ROOM_MARGIN
+			)
+			if follow.length() > allowance:
+				follow = (
+					follow.normalized() * allowance
+					if allowance > 0.0 else Vector2.ZERO
+				)
+	if graph != null and formation != Vector2.ZERO:
+		# Trim the last pixel of stagger at a wall too. The plateau already keeps
+		# the fan in-room, so this is normally a no-op and only matters for the
+		# tallest row in the biggest party.
+		for room_id in graph.room_ids():
+			var rect: Rect2 = graph.room_rect_px(room_id)
+			if not rect.has_point(hero.position_px):
+				continue
+			var allowance: float = maxf(
+				0.0,
+				ray_rect_exit_distance(hero.position_px, formation, rect)
+				- HERO_ROOM_MARGIN
+			)
+			if formation.length() > allowance:
+				formation = (
+					formation.normalized() * allowance
+					if allowance > 0.0 else Vector2.ZERO
+				)
+			break
+	if graph != null:
+		# The trail and stagger are each bounded, but their sum can still cross a
+		# near wall by a pixel when the hero is settled in its own room. Trim the
+		# whole vector there; in transit the room id still names the last room, so
+		# the total is left to the component bounds above.
+		var own_rect: Rect2 = graph.room_rect_px(hero.room_id)
+		if own_rect.has_point(hero.position_px):
+			var delta: Vector2 = formation + follow
+			var allowance: float = maxf(
+				0.0,
+				ray_rect_exit_distance(hero.position_px, delta, own_rect)
+				- HERO_ROOM_MARGIN
+			)
+			if delta.length() > allowance:
+				var trimmed: Vector2 = (
+					delta.normalized() * allowance
+					if allowance > 0.0 else Vector2.ZERO
+				)
+				formation = Vector2.ZERO
+				follow = trimmed
+	return hero.position_px + formation + follow
 
 
 ## Id-based form used by controller VFX handlers after the raid has cleared.
