@@ -5,7 +5,7 @@
 ## can be bought with corridors.
 ## Run: godot --headless --path . --script res://tests/test_m0_scene.gd
 
-const STARTING_ROOMS := [0, 1, 2, 3, 7, 11, 15]
+const STARTING_ROOMS := [0, 1, 5, 6, 10, 11, 15]
 
 var _failures: int = 0
 
@@ -32,7 +32,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.BUILD, "the run starts in build")
 	var start_gold: int = state.run.gold
 	_check(state.graph.rooms.size() == 16, "board has 16 rooms")
-	_check(state.graph.corridor_count() == 6, "starting L has six corridors")
+	_check(state.graph.corridor_count() == 6, "starting zigzag has six corridors")
 	for room_id in STARTING_ROOMS:
 		_check(state.graph.get_room(room_id).unlocked, "starting room %d is open" % room_id)
 	_check(not state.graph.get_room(4).unlocked, "room 4 starts locked")
@@ -82,23 +82,23 @@ func _run() -> void:
 	_check(not state.build.buy_corridor(0, 4), "an existing corridor cannot be bought again")
 	_check(state.run.gold == gold_after_first, "a repeat corridor purchase charges nothing")
 
-	controller.hovered_room = 5
+	controller.hovered_room = 2
 	controller.hovered_edge = Vector2i(-1, -1)
 	controller._handle_click()
-	_check(not state.graph.get_room(5).unlocked, "a sealed-room click does not buy")
+	_check(not state.graph.get_room(2).unlocked, "a sealed-room click does not buy")
 	_check(state.run.gold == gold_after_first, "the sealed-room refusal costs nothing")
 
 	controller.hovered_room = -1
-	controller.hovered_edge = Vector2i(4, 5)
+	controller.hovered_edge = Vector2i(4, 8)
 	controller._handle_click()
-	_check(state.graph.get_room(5).unlocked, "click unlocks room 5 from room 4")
-	_check(state.graph.has_corridor(4, 5), "the clicked 4-5 gap is recorded")
+	_check(state.graph.get_room(8).unlocked, "click unlocks room 8 from room 4")
+	_check(state.graph.has_corridor(4, 8), "the clicked 4-8 gap is recorded")
 	_check(state.run.gold < gold_after_first, "the second corridor spends gold")
 
 	hud.new_run_button.pressed.emit()
 	_check(state.run.gold == start_gold, "new run restores starting gold")
 	_check(not state.graph.get_room(4).unlocked, "new run resets the board")
-	_check(state.graph.corridor_count() == 6, "new run restores the starting L")
+	_check(state.graph.corridor_count() == 6, "new run restores the starting zigzag")
 
 	scene.queue_free()
 	_finish()

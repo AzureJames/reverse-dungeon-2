@@ -134,7 +134,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.BUILD, "a new run returns to build")
 	_check(state.run.gold == fresh_gold, "a new run restores the hoard")
 	_check(state.run.level == 1, "a new run restarts at level 1")
-	_check(state.graph.corridor_count() == 6, "a new run restores the starting L")
+	_check(state.graph.corridor_count() == 6, "a new run restores the starting zigzag")
 
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the restarted run can raid again")

@@ -36,7 +36,7 @@ const ALL_STRATEGY: String = "all"
 const BAIT_AND_KEY_RESERVE: int = 150
 const BAIT_AND_KEY_LOCK_EDGE: Vector2i = Vector2i(11, 15)
 const BAIT_AND_KEY_BAIT_ROOM: int = 1
-const BAIT_AND_KEY_TRAP_ROOMS: Array[int] = [7, 11]
+const BAIT_AND_KEY_TRAP_ROOMS: Array[int] = [10, 11]
 ## Curated rotation, not the cheapest-first ladder: each room prefers its own
 ## id and falls back along the rotation when gold cannot cover the first pick.
 const BAIT_AND_KEY_MONSTER_CYCLE: Array[String] = [
@@ -48,12 +48,12 @@ const ULT_GOOD: String = "good"
 
 ## Fixed corridor buy order: unlocks the nine non-starting rooms (4x4 board).
 const CORRIDOR_ORDER: Array[Vector2i] = [
-	Vector2i(0, 4), Vector2i(1, 5), Vector2i(2, 6),
-	Vector2i(4, 8), Vector2i(5, 9), Vector2i(6, 10),
+	Vector2i(0, 4), Vector2i(1, 2), Vector2i(2, 3),
+	Vector2i(3, 7), Vector2i(4, 8), Vector2i(5, 9),
 	Vector2i(8, 12), Vector2i(9, 13), Vector2i(10, 14),
 ]
-## Content placement order: the free L first, then bought rooms.
-const ROOM_ORDER: Array[int] = [1, 2, 3, 7, 11, 4, 5, 6, 8, 9, 10, 12, 13, 14]
+## Content placement order: the free zigzag first, then bought rooms.
+const ROOM_ORDER: Array[int] = [1, 5, 6, 10, 11, 2, 3, 4, 7, 8, 9, 12, 13, 14]
 
 
 func _initialize() -> void:

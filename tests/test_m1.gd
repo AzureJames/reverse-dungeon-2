@@ -13,7 +13,7 @@ const LootSystemScript = preload("res://scripts/systems/loot_system.gd")
 const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 const WaveSpawnerScript = preload("res://scripts/systems/wave_spawner.gd")
 
-const STARTING_ROUTE := [0, 1, 2, 3, 7, 11, 15]
+const STARTING_ROUTE := [0, 1, 5, 6, 10, 11, 15]
 
 var _failures: int = 0
 var _data: Node = null
@@ -41,7 +41,7 @@ func _initialize() -> void:
 func _test_corridor_neighbors() -> void:
 	var graph = DungeonGraphScript.new()
 	_check(graph.corridor_neighbors(0) == [1], "room 0 links only to room 1 at start")
-	_check(graph.corridor_neighbors(2) == [1, 3], "room 2 links to 1 and 3")
+	_check(graph.corridor_neighbors(6) == [5, 10], "room 6 links to 5 and 10 on the zigzag")
 	_check(graph.corridor_neighbors(15) == [11], "the hoard links back to room 11")
 	_check(graph.corridor_neighbors(4).is_empty(), "room 4 has no corridor yet")
 	_check(graph.is_reachable(0, 15), "the hoard is reachable at start")
@@ -53,16 +53,16 @@ func _test_corridor_neighbors() -> void:
 func _test_pathfinder() -> void:
 	var graph = DungeonGraphScript.new()
 	var path: Array[int] = PathfinderScript.find_path(graph, 0, 15)
-	_check(path == STARTING_ROUTE, "A* follows the starting L to the hoard")
+	_check(path == STARTING_ROUTE, "A* follows the starting zigzag to the hoard")
 	var reverse: Array[int] = PathfinderScript.find_path(graph, 15, 0)
-	_check(reverse == [15, 11, 7, 3, 2, 1, 0], "A* walks the route backwards too")
-	var same: Array[int] = PathfinderScript.find_path(graph, 5, 5)
-	_check(same == [5], "a room paths to itself")
+	_check(reverse == [15, 11, 10, 6, 5, 1, 0], "A* walks the route backwards too")
+	var same: Array[int] = PathfinderScript.find_path(graph, 4, 4)
+	_check(same == [4], "a room paths to itself")
 	_check(PathfinderScript.find_path(graph, 0, 99).is_empty(), "missing target has no path")
 	graph.add_corridor(0, 4)
 	graph.get_room(4).unlocked = true
 	var opened: Array[int] = PathfinderScript.find_path(graph, 4, 15)
-	_check(opened == [4, 0, 1, 2, 3, 7, 11, 15], "a new corridor extends the hero route")
+	_check(opened == [4, 0, 1, 5, 6, 10, 11, 15], "a new corridor extends the hero route")
 
 
 func _test_tie_break() -> void:

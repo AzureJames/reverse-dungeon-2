@@ -11,7 +11,7 @@ const BUILD_ZOOM: float = 1.15
 ## Roughly half the 12-room board: about 3 columns by 2.5 rows at 1152x648.
 const RAID_ZOOM: float = 2.0
 ## Store/BUILD framing nudge so the board sits better against the sidebar.
-const STORE_VIEW_OFFSET: Vector2 = Vector2(50.0, -35.0)
+const STORE_VIEW_OFFSET: Vector2 = Vector2(55.0, -20.0)
 ## Any two living heroes this far apart trigger the full-board zoom-out.
 const PARTY_SPREAD_ZOOM_PX: float = 400.0
 const FOLLOW_RATE: float = 8.0

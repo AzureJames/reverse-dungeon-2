@@ -17,7 +17,7 @@ const LootSystemScript = preload("res://scripts/systems/loot_system.gd")
 const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 
 ## Equal-length entrance -> Hoard routes on the 4x4 board; only room weights decide.
-const DIRECT: Array[int] = [0, 1, 2, 3, 7, 11, 15]
+const DIRECT: Array[int] = [0, 1, 5, 6, 10, 11, 15]
 const DETOUR: Array[int] = [0, 4, 8, 9, 10, 11, 15]
 
 var _failures: int = 0
@@ -204,8 +204,9 @@ func _test_sim_assigns_routes() -> void:
 
 func _detour_graph() -> DungeonGraph:
 	var graph: DungeonGraph = DungeonGraphScript.new()
-	# Two equal-length branches from entrance to hoard: top row (1,2,3,7,11) and
-	# left/down then across (4,8,9,10,11). Guarding room 4 makes avoid prefer top.
+	# Two equal-length branches from entrance to hoard: the starting zigzag
+	# (1,5,6,10,11) and left/down then across (4,8,9,10,11). Guarding room 4
+	# makes avoid prefer the zigzag.
 	for edge in [[0, 4], [4, 8], [8, 9], [9, 10], [10, 11]]:
 		graph.add_corridor(edge[0], edge[1])
 	graph.get_room(4).unlocked = true

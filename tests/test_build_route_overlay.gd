@@ -70,12 +70,12 @@ func _run() -> void:
 		state.graph, DungeonGraph.HOARD_ID
 	)
 	_check(
-		hoard_route == [0, 1, 2, 5, 8, 11],
-		"the overlay walks the starting L from Entrance to Hoard"
+		hoard_route == [0, 1, 5, 6, 10, 11, 15],
+		"the overlay walks the starting path from Entrance to Hoard"
 	)
 	# With the one lock installed, the Key Room path avoids the door just like
 	# RoomValidator's sale check; the closed lock cuts the Hoard route entirely.
-	_check(state.build.buy_lock(8, 11), "the route test installs its lock")
+	_check(state.build.buy_lock(10, 11), "the route test installs its lock")
 	var graph: DungeonGraph = state.graph
 	_check(graph.key_room_id == 1, "the key waits in room 1")
 	var corridors_before: int = graph.corridor_count()

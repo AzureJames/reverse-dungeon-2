@@ -7,8 +7,8 @@ extends RefCounted
 ## where purchased corridors sit; every room is orthogonally adjacent to its
 ## lattice neighbours. Room ids are `row * COLUMNS + column`, sorted left to
 ## right, top to bottom: 0 is the Entrance, 15 is the Hoard. The starting
-## layout opens the top row + right column as a free L-path from Entrance to
-## Hoard; the other nine rooms wait for purchased corridors.
+## layout opens a free zigzag stair-step from Entrance to Hoard (right, down,
+## right, down, right, down); the other nine rooms wait for purchased corridors.
 
 const TILE_SIZE: int = 16
 const COLUMNS: int = 4
@@ -21,11 +21,11 @@ const ENTRANCE_ID: int = 0
 const HOARD_ID: int = 15
 const INVALID_EDGE: Vector2i = Vector2i(-1, -1)
 
-## Starting layout: top row (0-1-2-3) + right column (3-7-11-15), already open
-## and linked for free. The L-path runs Entrance -> Hoard.
-const STARTING_ROOM_IDS: Array[int] = [0, 1, 2, 3, 7, 11, 15]
+## Starting layout: a free zigzag stair-step from Entrance to Hoard, starting
+## one room right then alternating down/right. The path runs Entrance -> Hoard.
+const STARTING_ROOM_IDS: Array[int] = [0, 1, 5, 6, 10, 11, 15]
 const STARTING_CORRIDORS: Array[Vector2i] = [
-	Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 3), Vector2i(3, 7), Vector2i(7, 11), Vector2i(11, 15)
+	Vector2i(0, 1), Vector2i(1, 5), Vector2i(5, 6), Vector2i(6, 10), Vector2i(10, 11), Vector2i(11, 15)
 ]
 
 ## Room id -> [RoomState].

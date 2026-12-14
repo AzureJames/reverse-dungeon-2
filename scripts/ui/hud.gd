@@ -1516,10 +1516,10 @@ func _build_hoard() -> void:
 
 func _build_phase_chip() -> void:
 	_phase_panel = _make_panel(
-		self, Rect2(14.0, 80.0, 184.0, 26.0), PANEL_FILL, PHASE_IDLE, 2
+		self, Rect2(14.0, 80.0, 100.0, 26.0), PANEL_FILL, PHASE_IDLE, 2
 	)
 	phase_label = _make_label(
-		_phase_panel, "BUILD · 1", Vector2.ZERO, Vector2(184.0, 26.0), 14, PHASE_BUILD
+		_phase_panel, "BUILD · 1", Vector2.ZERO, Vector2(100.0, 26.0), 14, PHASE_BUILD
 	)
 	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1991,7 +1991,9 @@ func _build_sidebar() -> void:
 
 	action_button = _make_button("START NEXT WAVE", true)
 	action_button.name = "ActionButton"
-	action_button.custom_minimum_size = Vector2(0.0, 48.0)
+	action_button.custom_minimum_size = Vector2(0.0, 36.0)
+	action_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	action_button.add_theme_font_size_override("font_size", 14)
 	action_button.pressed.connect(func() -> void:
 		_play_ui_sfx(UI_SFX_CONFIRM)
 		action_pressed.emit())

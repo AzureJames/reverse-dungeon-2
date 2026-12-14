@@ -80,9 +80,10 @@ Die, keep meta-progression, go deeper.
   unlocks a sealed endpoint for content placement. Buying a gap between two open
   rooms adds a **routing shortcut** instead. You do not need to stock it â€” gold
   is the limiter, so 6â€“9 stocked rooms is a normal mid-run board (Â§4.3, Â§6.1).
-- **Starting layout:** the **top row + right column** (rooms 0, 1, 2, 5, 8, 11)
-  start **open and connected** as a free L-path from the Entrance to the Hoard.
-  The other six rooms start sealed; one 15g gap purchase opens each (Â§4.3, Â§6.1).
+- **Starting layout:** a **zigzag stair-step** (rooms 0, 1, 5, 6, 10, 11, 15)
+  starts **open and connected** as a free path from the Entrance to the Hoard,
+  going one room right, then alternating down/right. The other nine rooms start
+  sealed; one 15g gap purchase opens each (Â§4.3, Â§6.1).
 - The **Entrance** always exists and sits at the **top-left room** of the board
   (fixed position). Heroes spawn there.
 - The **Hoard** (the keeper's loot hoard) always exists and must be reachable
@@ -1266,8 +1267,9 @@ identity in the game is the dungeon.
   loot hoard** â€” not a hero. Heroes steal from it during raids and teleport out;
   **hoard empty = run over** (the level-3+ majority breach is currently disabled
   in the build).
-- **Starting layout:** the top row + right column (0-1-2-3-7-11-15) are open and
-  linked for free; the other six rooms need purchased corridors (M0).
+- **Starting layout:** a zigzag stair-step (0-1-5-6-10-11-15) is open and
+  linked for free, starting one room right then alternating down/right; the other
+  nine rooms need purchased corridors (M0).
 - **Corridor sprite:** the tilemap-baked starting-L connectors have been erased;
   a reusable `CorridorSprites` layer now spawns one square-tile sprite for **every**
   graph corridor, including the five free starting links, at its gap. It reuses
@@ -1362,7 +1364,7 @@ identity in the game is the dungeon.
 
 | M | Deliverable                                        | Done when |
 |---|----------------------------------------------------|-----------|
-| 0 | Board + tilemap render, starting L, corridor unlocks | 16-room (4x4) board exists; starting L open; further rooms behind corridors |
+| 0 | Board + tilemap render, starting zigzag, corridor unlocks | 16-room (4x4) board exists; starting zigzag open; further rooms behind corridors |
 | 1 | Graph + hero pathfind, loot + teleport-out        | a hero walks Entranceâ†’Hoard, loots, teleports out |
 | 2 | Monsters + combat + regen + rhythm ultimate + â‰¤4-cap validator | slime & skeleton kill a hero; a lone slime splits; a circle Ã— bar ultimate lands |
 | 3 | âœ… Gold economy (lose curve, tapered bounties)    | hoard drains; kill bounties = 10g Ã— level through L7, then +5g/level (flagged); hoard-empty ends the run; L3+ majority breach is currently disabled |
@@ -1457,8 +1459,9 @@ return teaches the counter with the one-shot `ARMOR` card.
   with a sealed endpoint **unlocks that room** for content placement, while two
   open endpoints buy a **routing shortcut**. The room slot itself already
   exists, so corridors are the **only board purchase**. The **starting layout**
-  is the top row + right column (0-1-2-3-7-11-15), already open and connected for
-  free; the other six rooms cost one 15g corridor each.
+  is a zigzag stair-step (0-1-5-6-10-11-15), already open and connected for free,
+  starting one room right then alternating down/right; the other nine rooms cost
+  one 15g corridor each.
 - **No general doors:** corridors are the only connections. The single **locked
   door** (Â§4.1) is the only door in the game; there are no normal, one-way, or
   reinforced doors. The board is **12 rooms, fixed for the whole run** â€” gold,
@@ -1923,7 +1926,7 @@ a 30 s sim.
   validate in the harness (Â§13): does ~11k gross actually convert into a
   ~6â€“10k board plus premium traps without the player sitting on idle gold late?
   If not, widen the elite tail further rather than raise bounties.
-- **Free starting L vs. start gold:** the top row + right column are now free (4x4 board),
+- **Free starting zigzag vs. start gold:** the zigzag stair-step (0-1-5-6-10-11-15) is now free (4x4 board),
   so the Â§6.2 bank-first opening is slime + slime (50g) and L1 banks ~70g under
   the shipped 120g start; the carried-over skeleton + slime L2â€“L3 clear line is
   flagged. Validate 120g against the 110â€“125g range in the harness before
@@ -1950,7 +1953,7 @@ display:
 
 core_invariants:
   - "room.contents: monsters<=4 XOR traps==1 (items equip to monsters, 1 per monster; an incubating egg uses a monster slot)"
-  - "board: 16 rooms (4x4), fixed for the whole run; top row + right column start open/connected, other rooms via corridors"
+  - "board: 16 rooms (4x4), fixed for the whole run; zigzag stair-step (0-1-5-6-10-11-15) starts open/connected, other rooms via corridors"
   - "links are purchased corridors only; the single locked door is the only door"
   - "hoard reachable from entrance (top-left); key room reachable without crossing the lock"
   - "at most 1 locked door + 1 key room per dungeon"
@@ -2147,7 +2150,7 @@ board:
   rooms_exist: true      # slots are already on the map; only corridors are bought
   corridor_purchase: "specific gap between adjacent rooms; >=1 endpoint open; sealed endpoint unlocks, open-to-open = routing shortcut"
   corridor_sale: "BUILD-only; 50% refund (15g->7g); refused for the one locked door or when the sale strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
-  starting_layout: "top row + right column open/connected (0-1-2-3-7-11-15), 4x4 board"
+  starting_layout: "zigzag stair-step open/connected (0-1-5-6-10-11-15), starting one room right then down/right, 4x4 board"
   target_filled: "6-9"
   limiter: gold
 
@@ -2186,7 +2189,7 @@ art:
 decisions:
   - "no general doors; corridors only; bought per specific gap between adjacent rooms (>=1 open endpoint); board cap 12 fixed"
   - "rooms already exist on the 16-room (4x4) board; corridors are the only board purchase; sealed endpoint unlocks, open-to-open gap = routing shortcut"
-  - "starting layout: top row + right column (0-1-2-3-7-11-15) open/connected; other rooms via corridors"
+  - "starting layout: zigzag stair-step (0-1-5-6-10-11-15) open/connected, starting one room right then down/right; other rooms via corridors"
   - "locks: max 1 lock+key; 60g pair takes two clicks from the LOCK + KEY card â€” a built corridor for the door, then a player-chosen open non-fixed room on the entrance side reachable without crossing the door (a refused room leaves the corridor staged and costs nothing); the key is a free marker using no slot, so normal room content rules apply; wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
   - "lock/key hover UI: the card expands PLACE LOCK / PLACE KEY steps and wizard copy, an armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged key room draws PLACE KEY IN ROOM on the board; hovering the placed lock echoes the consequence on the board and in the help strip, hovering the Key Room echoes it in the help strip only (no brown hover rect over a keyed room); copy only, no rule change"
   - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"

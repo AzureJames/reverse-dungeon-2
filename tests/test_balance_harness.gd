@@ -148,7 +148,7 @@ func _test_bait_and_key_policy() -> void:
 	_check(state.graph.has_lock(), "the policy installs the one lock")
 	_check(
 		state.graph.lock_edge == Harness.BAIT_AND_KEY_LOCK_EDGE,
-		"the lock sits on the last free-L corridor"
+		"the lock sits on the last starting-zigzag corridor"
 	)
 	_check(state.graph.key_room_id >= 0, "a legal entrance-side key room is chosen")
 	var trap_rooms: int = 0
@@ -176,7 +176,7 @@ func _test_run_scoring() -> void:
 	_check(RunScoringScript.cleared_levels(1, "loss") == 0, "a first-level loss clears nothing")
 	_check(RunScoringScript.rooms_opened(null) == 0, "a missing graph opens no rooms")
 	var graph = DungeonGraphScript.new()
-	_check(RunScoringScript.rooms_opened(graph) == 0, "the starting L adds no rooms beyond the free set")
+	_check(RunScoringScript.rooms_opened(graph) == 0, "the starting zigzag adds no rooms beyond the free set")
 	graph.get_room(4).unlocked = true
 	_check(RunScoringScript.rooms_opened(graph) == 1, "one bought room counts once")
 	_check(

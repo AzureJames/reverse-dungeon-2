@@ -289,8 +289,8 @@ living artifact and follow these rules:
   the one locked door or its removal cuts the only board path to the **Hoard** or
   **Key Room**; the room stays open. The single locked door is the only door.
   Board cap **16 rooms (4x4)**, fixed for the whole run. The **starting layout** opens
-  the top row + right column (0-1-2-5-8-11) for free; the other six rooms cost
-  15g each.
+  a zigzag stair-step (0-1-5-6-10-11-15), starting one room right then alternating
+  down/right, for free; the other nine rooms cost 15g each.
 - **Later combat systems are opt-in modules, M8+.** M9 ships the framework plus
   `armor_pierce`, which is **on by default**; `status_engine`, `slow`, `elements`,
   and `paralysis` remain unshipped/off. `combat.modules.<id> = true` (or the
@@ -348,7 +348,7 @@ living artifact and follow these rules:
   buy that specific 15g corridor â€” a sealed endpoint unlocks, two open endpoints
   add a routing shortcut. In BUILD every legal gap is a **tinted click target**
   with a pulsing dashed seam and a **+15g** plate, so it reads as purchasable
-  before the tutorial hint appears. Every graph gap â€” the five free **starting L** links
+  before the tutorial hint appears. Every graph gap â€” the six free **starting zigzag** links
   included â€” immediately gets a reusable **square-tile connector sprite** (the
   old baked tile halves, with a top lintel row on stacked-room gaps); only bought
   links flash a short gold streak. The baked corridor tiles are gone, so the
