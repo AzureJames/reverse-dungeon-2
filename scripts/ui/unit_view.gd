@@ -649,8 +649,16 @@ func monster_sell_action(monster_id: int) -> String:
 	return "sell"
 
 
+## Read-only token hit test. It resolves live RAID bodies too, so the bottom-left
+## console can report a guard's current stats while the fight is running; the
+## BUILD-only sell/hover affordances gate themselves separately.
 func monster_at_position(position: Vector2) -> MonsterState:
-	if GameState.phase != GameState.Phase.BUILD or GameState.graph == null:
+	if GameState.graph == null:
+		return null
+	if (
+		GameState.phase != GameState.Phase.BUILD
+		and GameState.phase != GameState.Phase.RAID
+	):
 		return null
 	var graph: DungeonGraph = GameState.graph
 	var best: MonsterState = null

@@ -300,6 +300,9 @@ func _process(delta: float) -> void:
 			steps += 1
 	raid_view.queue_redraw()
 	unit_view.queue_redraw()
+	# The hovered body's HP keeps moving while the raid runs, and the camera pans
+	# the board under a still pointer, so re-resolve the console line every frame.
+	_refresh_raid_hover_status()
 
 
 ## Consumes one frame of the presentation-only perfect-hit hold. Returns true
@@ -1596,16 +1599,14 @@ func _update_hover_at(mouse: Vector2) -> void:
 	unit_view.set_hovered_monster(hovered_monster)
 	unit_view.set_hovered_trap(hovered_trap)
 	unit_view.set_hovered_corridor(corridor_edge)
-	# The bottom-left console mirrors a hovered monster's live stats; moving off
-	# the token hands the strip back to its last normal status message.
+	# The bottom-left console mirrors a hovered body's live stats — placed
+	# monsters in BUILD, monsters and heroes once the raid is running. Moving off
+	# hands the strip back to its last normal status message.
 	var stat_monster: MonsterState = (
 		unit_view.monster_by_id(hovered_monster) if hovered_monster > 0 else null
 	)
 	if hud != null:
-		if stat_monster == null: 
-			hud.set_hover_status("")
-		else:
-			hud.set_hover_status(_monster_hover_text(stat_monster))
+		hud.set_hover_status(_resolve_hover_stat_text(mouse, stat_monster))
 	# Runs after the hovered monster is known so the EQUIP hint can target it.
 	_update_build_ghost()
 
@@ -2049,21 +2050,88 @@ func _room_name(room_id: int) -> String:
 
 ## Bottom-left console line for a hovered placed monster. Reload is the current
 ## attack interval, Value is the roster gold value, and Item is the equipped
-## item's display name (or "none"). Live stats include equipped-item boosts.
+## item's display name (or "none"). Live stats include equipped-item boosts. In
+## RAID the HP cell reads current/max so the fight's damage is visible; BUILD is
+## always full HP, so it keeps the shorter single number.
 func _monster_hover_text(monster: MonsterState) -> String:
 	var reload: String = String.num(monster.attack_interval_s, 1).trim_suffix(".0")
 	var item_name: String = "none"
 	if not monster.item_id.is_empty():
 		var item_def: ItemDef = DataDB.get_item_def(monster.item_id)
 		item_name = item_def.display_name if item_def != null else monster.item_id
+	var hp: String = String.num(float(monster.max_hp), 1).trim_suffix(".0")
+	if GameState.phase == GameState.Phase.RAID:
+		hp = "%d/%d" % [monster.hp, monster.max_hp]
 	return "%s: ATK %s HP %s Reload %ss Value %sg Item: %s" % [
 		monster.display_name,
 		String.num(float(monster.attack), 1).trim_suffix(".0"),
-		String.num(float(monster.max_hp), 1).trim_suffix(".0"),
+		hp,
 		reload,
 		monster.cost,
 		item_name,
 	]
+
+
+## Console line for a hovered hero during a raid: live ATK/HP plus the movement
+## and stealth stats that decide how it walks the board. Armor, pierce, and
+## ranged only appear when the archetype actually has them, so common heroes
+## keep a short line.
+func _hero_hover_text(hero: HeroState) -> String:
+	var text: String = "%s L%d: ATK %d HP %d/%d Reload %ss Speed %s Detect %d%%" % [
+		hero.display_name,
+		hero.level,
+		hero.attack,
+		hero.hp,
+		hero.max_hp,
+		String.num(hero.attack_interval_s, 1).trim_suffix(".0"),
+		String.num(hero.speed_tiles, 1).trim_suffix(".0"),
+		roundi(hero.detect * 100.0),
+	]
+	if hero.armor > 0:
+		text += " Armor %d%%" % hero.armor
+	if hero.pierce:
+		text += " Pierce"
+	if hero.ranged:
+		text += " Ranged"
+	return text
+
+
+## Picks the one body under the pointer that owns the console line. `monster_hint`
+## keeps BUILD hover alive while the pointer sits on the forged SELL button above
+## a token; RAID has no forged buttons, so it is null there. A hero and a settled
+## defender can overlap (heroes stand at the room centre, guards just below), so
+## the closer anchor wins.
+func _resolve_hover_stat_text(mouse: Vector2, monster_hint: MonsterState) -> String:
+	var stat_monster: MonsterState = monster_hint
+	if stat_monster == null:
+		stat_monster = unit_view.monster_at_position(mouse)
+	var stat_hero: HeroState = raid_view.hero_at_position(mouse)
+	if stat_monster != null and stat_hero != null:
+		var hero_distance: float = (
+			raid_view.hero_world_position(stat_hero).distance_to(mouse)
+		)
+		var monster_distance: float = unit_view.monster_position(
+			stat_monster.instance_id
+		).distance_to(mouse)
+		if hero_distance < monster_distance:
+			stat_monster = null
+		else:
+			stat_hero = null
+	if stat_hero != null:
+		return _hero_hover_text(stat_hero)
+	if stat_monster != null:
+		return _monster_hover_text(stat_monster)
+	return ""
+
+
+## RAID-only per-frame refresh so the hovered body's line stays live: damage and
+## heals land without mouse motion, and the following camera pans the board under
+## a still pointer. An explicit point lets headless checks drive the same path.
+func _refresh_raid_hover_status(point: Vector2 = Vector2.INF) -> void:
+	if hud == null or GameState.phase != GameState.Phase.RAID:
+		return
+	var mouse: Vector2 = get_global_mouse_position() if point == Vector2.INF else point
+	hud.set_hover_status(_resolve_hover_stat_text(mouse, null))
 
 
 func _summary_text(summary: Dictionary) -> String:
@@ -2196,6 +2264,10 @@ func _on_phase_changed(from_phase: int, to_phase: int) -> void:
 	if to_phase != GameState.Phase.BUILD:
 		clear_placed_monster_selection()
 		unit_view.clear_sell_target()
+	# The hover console only speaks for BUILD and RAID bodies; leaving either
+	# phase drops the override so RESULTS/RUN_END read their own messages.
+	if to_phase != GameState.Phase.BUILD and to_phase != GameState.Phase.RAID:
+		hud.set_hover_status("")
 	if from_phase == GameState.Phase.RAID and to_phase != GameState.Phase.RAID:
 		_remember_raid_music_position()
 	if to_phase == GameState.Phase.BUILD or to_phase == GameState.Phase.RUN_END:

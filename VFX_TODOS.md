@@ -29,6 +29,12 @@ rest are queued.
 - [x] **Status console hover stats** — the bottom-left status strip uses **16px**
   copy in the same rect; hovering a placed monster in BUILD temporarily shows
   `Name: ATK n HP n Reload ns Value ng Item: name` with live item-boosted stats.
+  During a RAID the same line now works on guards (HP reads current/max as the
+  fight runs) and on heroes (`Name Ln: ATK n HP n/m Reload ns Speed n Detect
+  n%`, plus `Armor`/`Pierce`/`Ranged` when the archetype has them). A hero and
+  a defender overlapping resolve to the closer anchor, the controller
+  re-resolves the line every RAID frame so damage stays live, and any hover
+  line outranks the normal event feed until the pointer leaves the body.
   `HUD.set_hover_status()` restores the last normal status on hover exit, and no
   build, economy, or sim rule reads the line.
 

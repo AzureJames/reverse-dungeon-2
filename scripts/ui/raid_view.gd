@@ -493,6 +493,37 @@ func hero_world_position_for_id(hero_id: int, fallback_room: int) -> Vector2:
 	return Vector2.ZERO
 
 
+## Read-only hit test for the RAID console line. It uses the same drawn anchors
+## as the draw pass, so the pointer covers the body that is actually on screen.
+## Downed bodies stay hoverable (their final statline still reads); heroes that
+## already teleported out do not.
+func hero_at_position(position: Vector2) -> HeroState:
+	if GameState.phase != GameState.Phase.RAID:
+		return null
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return null
+	var best: HeroState = null
+	var best_distance: float = 0.0
+	for hero in raid.heroes:
+		if hero == null or hero.state == HeroState.State.EXIT:
+			continue
+		var distance: float = hero_world_position(hero).distance_to(position)
+		if distance > _hero_hover_radius(hero):
+			continue
+		if best == null or distance < best_distance:
+			best = hero
+			best_distance = distance
+	return best
+
+
+## Generous pointer radius: the geometric token, or the sprite's half extents so
+## the tall LPC frames stay hoverable around their whole body.
+func _hero_hover_radius(hero: HeroState) -> float:
+	var half: Vector2 = _hero_half_extents(hero, _hero_display_scale(hero))
+	return maxf(maxf(half.x, half.y) + 2.0, HERO_RADIUS + 4.0)
+
+
 func _draw_route(hero: HeroState, start: Vector2) -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:

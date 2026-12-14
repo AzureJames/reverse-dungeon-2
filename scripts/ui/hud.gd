@@ -86,7 +86,7 @@ const TAB_ICON_FILES: Dictionary = {
 ## stock. Kept short enough to sit above the incubation line without scrolling
 ## the first egg row off-screen on a 720px window.
 const EGG_TAB_DESCRIPTION: String = (
-	"Fragile items that hatch into a free monster after 1–2 completed raids. "
+	"Better value monsters! Fragile items that hatch into a monster after 1–2 raids. "
 	+ "An egg takes a monster slot, never attacks, and is lost forever if "
 	+ "destroyed. "
 )

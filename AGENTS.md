@@ -203,6 +203,7 @@ Common quick map:
 | Build placement, connectivity, corridor sale | `m2`, `m6`, `sell`, `invalid_shake`, `build_route_overlay` |
 | Item buy/equip clicks | `item_equip`, `sell`, `store_scene` |
 | HUD, sidebar, tutorial, buttons | `store_scene`, `tab_wipe`, `card_hover_lift`, `selected_card_sheen`, `button_press_squash`, `tutorial_scene`, `hoard_tutorial` |
+| Hover status console (BUILD + RAID) | `raid_hover`, `sell_scene`, `hud_contract` |
 | Tutorial / rhythm-ULT sim holds | `sim_hold`, `tutorial_scene`, `hoard_tutorial`, `m1_scene`, `m2_scene` |
 | Window / fullscreen | `fullscreen` |
 | Eggs and reserve | `m5`, `egg_ux`, `egg_raid_fx`, `reserve_pop`, `hatched_header`, `egg_status_pulse` |
@@ -444,7 +445,11 @@ living artifact and follow these rules:
   header + `reserve_list` / `reserve_buttons` + **BUY EGGS** divider, lock card,
   Soul cards + seed card, "SOUL
   LOCK" stock cards), `START NEXT WAVE` + run-end buttons, and one short status
-  strip (16px; live monster stats on BUILD hover). Tab changes swap the stock
+  strip (16px; live monster stats on BUILD hover, and during RAID a hovered
+  guard shows current/max HP while a hovered hero adds its own `Name Ln: ATK /
+  HP / Reload / Speed / Detect` line plus `Armor`/`Pierce`/`Ranged` keywords —
+  the hover line outranks raid event messages until the pointer leaves). Tab
+  changes swap the stock
   at once, then sweep a thin gold wipe and fade the incoming list; stock buttons
   and monster rows lift 2px with a warm gold
   glow on hover, then restore on exit (disabled cards do nothing), and the one
