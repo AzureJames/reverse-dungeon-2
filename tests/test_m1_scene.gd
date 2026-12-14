@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 ## Headless M1 scene check: Space starts a raid, the controller plays it out,
 ## the hero's theft hits the Hoard, and the results phase returns to build.
@@ -73,9 +73,9 @@ func _run() -> void:
 	var hero = state.raid.heroes[0]
 	_check(not hero.route.is_empty(), "the hero has a route through the board")
 
-	controller.hovered_room = 3
+	controller.hovered_room = 4
 	controller._handle_click()
-	_check(not state.graph.get_room(3).unlocked, "clicks cannot buy during a raid")
+	_check(not state.graph.get_room(4).unlocked, "clicks cannot buy during a raid")
 	_check(state.run.gold == gold_at_raid_start, "a blocked click costs nothing")
 
 	var guard: int = 0
@@ -126,7 +126,7 @@ func _run() -> void:
 	_check(state.run.level == 3, "the run reaches level 3")
 
 	state.graph.corridors.clear()
-	state.graph.get_room(11).unlocked = false
+	state.graph.get_room(15).unlocked = false
 	controller._handle_space()
 	_check(state.phase == state.Phase.BUILD, "a broken board cannot start a raid")
 	_check(not state.last_error.is_empty(), "the refusal carries a reason")
@@ -134,7 +134,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.BUILD, "a new run returns to build")
 	_check(state.run.gold == fresh_gold, "a new run restores the hoard")
 	_check(state.run.level == 1, "a new run restarts at level 1")
-	_check(state.graph.corridor_count() == 5, "a new run restores the starting L")
+	_check(state.graph.corridor_count() == 6, "a new run restores the starting L")
 
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the restarted run can raid again")

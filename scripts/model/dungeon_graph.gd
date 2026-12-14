@@ -1,31 +1,31 @@
-class_name DungeonGraph
+﻿class_name DungeonGraph
 extends RefCounted
 
-## The fixed 12-room board decoded from `dungeon.tscn` (§13.1 PLAN.md).
+## The fixed 16-room board decoded from `dungeon.tscn` (A13.1 PLAN.md).
 ##
-## Rooms sit in a 3-column x 4-row lattice. The void gaps between them are
+## Rooms sit in a 4-column x 4-row lattice. The void gaps between them are
 ## where purchased corridors sit; every room is orthogonally adjacent to its
 ## lattice neighbours. Room ids are `row * COLUMNS + column`, sorted left to
-## right, top to bottom: 0 is the Entrance, 11 is the Hoard. The starting
+## right, top to bottom: 0 is the Entrance, 15 is the Hoard. The starting
 ## layout opens the top row + right column as a free L-path from Entrance to
-## Hoard; the other six rooms wait for purchased corridors.
+## Hoard; the other nine rooms wait for purchased corridors.
 
 const TILE_SIZE: int = 16
-const COLUMNS: int = 3
+const COLUMNS: int = 4
 const ROWS: int = 4
 const ROOM_SIZE: Vector2i = Vector2i(9, 6)
 const ROOM_ORIGIN: Vector2i = Vector2i(7, 8)
 const ROOM_STEP: Vector2i = Vector2i(11, 7)
 const ROOM_COUNT: int = COLUMNS * ROWS
 const ENTRANCE_ID: int = 0
-const HOARD_ID: int = 11
+const HOARD_ID: int = 15
 const INVALID_EDGE: Vector2i = Vector2i(-1, -1)
 
-## Starting layout: top row (0-1-2) + right column (2-5-8-11), already open
+## Starting layout: top row (0-1-2-3) + right column (3-7-11-15), already open
 ## and linked for free. The L-path runs Entrance -> Hoard.
-const STARTING_ROOM_IDS: Array[int] = [0, 1, 2, 5, 8, 11]
+const STARTING_ROOM_IDS: Array[int] = [0, 1, 2, 3, 7, 11, 15]
 const STARTING_CORRIDORS: Array[Vector2i] = [
-	Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 5), Vector2i(5, 8), Vector2i(8, 11)
+	Vector2i(0, 1), Vector2i(1, 2), Vector2i(2, 3), Vector2i(3, 7), Vector2i(7, 11), Vector2i(11, 15)
 ]
 
 ## Room id -> [RoomState].
@@ -34,7 +34,7 @@ var rooms: Dictionary = {}
 ## Links (starting L + purchased), stored as sorted (low id, high id) pairs.
 var corridors: Array[Vector2i] = []
 
-## The one lock/key pair for the run (§4.1). [member lock_edge] is the corridor
+## The one lock/key pair for the run (Â§4.1). [member lock_edge] is the corridor
 ## carrying the locked door; [member key_room_id] is the room where the key
 ## waits. The lock is closed at the start of every raid and stays open for the
 ## rest of that raid once picked or keyed. [member key_taken] flips true when a
@@ -180,7 +180,7 @@ func set_lock(room_a: int, room_b: int, p_key_room_id: int) -> bool:
 	return true
 
 
-## Re-locks the door for a new raid (§4.1); the key room stays designated.
+## Re-locks the door for a new raid (Â§4.1); the key room stays designated.
 func reset_lock() -> void:
 	lock_open = false
 	key_taken = false

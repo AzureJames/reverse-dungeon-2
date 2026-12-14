@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 ## Headless check for the balance harness CLI helpers: option parsing, strategy
 ## expansion, report paths, the per-level aggregate used for printed rows, and
@@ -177,7 +177,7 @@ func _test_run_scoring() -> void:
 	_check(RunScoringScript.rooms_opened(null) == 0, "a missing graph opens no rooms")
 	var graph = DungeonGraphScript.new()
 	_check(RunScoringScript.rooms_opened(graph) == 0, "the starting L adds no rooms beyond the free set")
-	graph.get_room(3).unlocked = true
+	graph.get_room(4).unlocked = true
 	_check(RunScoringScript.rooms_opened(graph) == 1, "one bought room counts once")
 	_check(
 		RunScoringScript.souls_award(3, "loss")

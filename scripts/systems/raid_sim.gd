@@ -1,8 +1,8 @@
-class_name RaidSim
+﻿class_name RaidSim
 extends RefCounted
 
 ## Fixed-step raid simulation: heroes path Entrance -> Hoard, fight the monsters
-## guarding a room, loot, and teleport out (§7 CODE_PLAN.md).
+## guarding a room, loot, and teleport out (Â§7 CODE_PLAN.md).
 ##
 ## Plain RefCounted, stepped at a fixed 30 Hz; never reads real time. Randomness
 ## comes only from run-seeded RNGs, so explicit seeds still replay. The scene
@@ -53,10 +53,10 @@ signal key_retrieved(hero_id: int, room_id: int)
 const TICKS_PER_SECOND: int = 30
 const SECONDS_PER_TICK: float = 1.0 / float(TICKS_PER_SECOND)
 ## Boss waves keep the party at the entrance for six seconds so the boss track
-## can establish itself before combat starts. Flagged first-pass tuning (§10).
+## can establish itself before combat starts. Flagged first-pass tuning (Â§10).
 const BOSS_SPAWN_DELAY_TICKS: int = 6 * TICKS_PER_SECOND
 const ARRIVAL_EPSILON: float = 0.01
-## Wizard lock-pick chance per encounter (§4.1). Every other archetype must
+## Wizard lock-pick chance per encounter (Â§4.1). Every other archetype must
 ## fetch the key.
 const LOCK_PICK_PERCENT: int = 25
 ## A bat waits this long in a room before choosing its next corridor hop.
@@ -112,7 +112,7 @@ var _finished: bool = false
 var _roam_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _lock_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _ult_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-## Seeded source for the wizard's random route (§10). Consumed in party order so
+## Seeded source for the wizard's random route (Â§10). Consumed in party order so
 ## the same run seed replays the same routes.
 var _path_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Seeded Mimic lure activation roll.
@@ -207,26 +207,13 @@ func start() -> bool:
 	traps.begin_raid(graph, run.run_seed)
 	traps.set_heroes(heroes)
 	_roll_mimic_lures()
-	# Per-archetype routes (§10): peasants/wizards take a seeded random route,
-	# dwarves and Turtle Knights avoid guards, fighters charge monster rooms, and
-	# clerics copy a party member (a random route when fighting alone).
-	var leader_route: Array[int] = []
+	# Fog-of-knowledge (Option B, 1-room peek): heroes do not know the Hoard
+	# location at spawn. They reveal the entrance + adjacent rooms, then pick a
+	# local next step by strategy. Once the Hoard is peeked/entered, they route
+	# to it with A*. This keeps routes deterministic (seeded RNG) without a
+	# global loot magnet.
 	for hero in heroes:
-		if hero.path_strategy == HeroState.STRATEGY_FOLLOW:
-			continue
-		hero.route = _route_for(hero, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID)
-		if leader_route.is_empty():
-			leader_route = hero.route.duplicate()
-	for hero in heroes:
-		if hero.path_strategy != HeroState.STRATEGY_FOLLOW:
-			continue
-		hero.route = (
-			leader_route.duplicate() if not leader_route.is_empty()
-			else Pathfinder.find_random_path(
-				graph, DungeonGraph.ENTRANCE_ID, DungeonGraph.HOARD_ID, _path_rng
-			)
-		)
-	for hero in heroes:
+		hero.route = [DungeonGraph.ENTRANCE_ID]
 		hero.route_index = 0
 		hero.room_id = DungeonGraph.ENTRANCE_ID
 		hero.position_px = graph.room_center_px(DungeonGraph.ENTRANCE_ID)
@@ -241,6 +228,18 @@ func start() -> bool:
 		hero.hp = hero.max_hp
 		hero.fetching_key = false
 		hero.lock_attempts = 0
+		hero.seen_rooms.clear()
+		hero.visited_rooms.clear()
+		_reveal_around(hero, DungeonGraph.ENTRANCE_ID)
+	# Leaders decide first so followers can copy their local next step.
+	for hero in heroes:
+		if hero.path_strategy == HeroState.STRATEGY_FOLLOW:
+			continue
+		_ensure_route(hero)
+	for hero in heroes:
+		if hero.path_strategy != HeroState.STRATEGY_FOLLOW:
+			continue
+		_ensure_route(hero)
 	for room_id in graph.room_ids():
 		var room: RoomState = graph.get_room(room_id)
 		if room == null:
@@ -274,7 +273,7 @@ func step() -> void:
 	_advance_ultimate()
 	for hero in heroes:
 		_step_hero(hero)
-	# Traps resolve between movement and combat (§7.1): detection happens on
+	# Traps resolve between movement and combat (Â§7.1): detection happens on
 	# entry, then vents/poison tick before the monsters act.
 	traps.set_heroes(heroes)
 	traps.step(tick)
@@ -430,7 +429,7 @@ func _step_hero(hero: HeroState) -> void:
 		return
 	# Another hero picked the lock or fetched the key while this one was already
 	# backtracking: head for the Hoard again. Only reroute once the hero is
-	# settled in a room — rerouting mid-corridor would send it diagonally from
+	# settled in a room â€” rerouting mid-corridor would send it diagonally from
 	# its in-between point to the new target, cutting across walls and ignoring
 	# corridors. A mid-transit hero finishes the current corridor at the next
 	# room centre, then resumes on a later tick.
@@ -467,7 +466,11 @@ func _step_hero(hero: HeroState) -> void:
 	if hero.route_index + 1 >= hero.route.size():
 		if hero.room_id == DungeonGraph.HOARD_ID:
 			_loot(hero)
-		return
+			return
+		# Fog route exhausted: pick the next local step from what this hero knows.
+		_ensure_route(hero)
+		if hero.route_index + 1 >= hero.route.size():
+			return
 	var target_id: int = hero.route[hero.route_index + 1]
 	if (
 		graph.has_lock()
@@ -495,10 +498,11 @@ func _step_hero(hero: HeroState) -> void:
 	hero.position_px = target
 	hero.route_index += 1
 	hero.room_id = target_id
+	_reveal_around(hero, target_id)
 	_on_room_entered(hero)
 
 
-## One hero's route for its archetype strategy (§10). A follower copies the
+## One hero's route for its archetype strategy (Â§10). A follower copies the
 ## party's route only at raid start; later legs (key run, Hoard resume) use the
 ## standard avoiding route because the leader may be elsewhere in the dungeon.
 ## 1 mimic = 50% chance to lure, 4+ = guaranteed. Rolled once per raid (seeded).
@@ -522,13 +526,207 @@ func _roll_mimic_lures() -> void:
 		mimic.lure_active = active
 
 
+## Fog-of-knowledge (Option B, 1-room peek): mark the current room and its
+## corridor neighbors as seen. Content of peeked neighbors is "visible" for the
+## next local choice, but the Hoard is only known once peeked/entered.
+func _reveal_around(hero: HeroState, room_id: int) -> void:
+	if hero == null or graph == null:
+		return
+	hero.seen_rooms[room_id] = true
+	hero.visited_rooms[room_id] = true
+	for n in graph.corridor_neighbors(room_id):
+		hero.seen_rooms[n] = true
+
+
+func _hoard_seen(hero: HeroState) -> bool:
+	return hero != null and hero.seen_rooms.has(DungeonGraph.HOARD_ID)
+
+
+func _key_seen(hero: HeroState) -> bool:
+	return hero != null and graph != null and graph.has_lock() and hero.seen_rooms.has(graph.key_room_id)
+
+
+## Ensures the hero has a route to follow. When the Hoard (or key, while
+## fetching) is seen, route by A* to that known target. Otherwise pick one local
+## next room based on 1-room peek visibility and strategy (no global loot pull).
+func _ensure_route(hero: HeroState) -> void:
+	if hero == null or graph == null or not hero.is_active():
+		return
+	# If the current route still has a next step, keep it unless knowledge changed
+	# the goal (handled by callers on lock/key events).
+	if hero.route_index + 1 < hero.route.size():
+		return
+	var from_id: int = hero.room_id
+	var blocked: Vector2i = graph.lock_edge if (graph.has_lock() and not graph.lock_open) else DungeonGraph.INVALID_EDGE
+	var goal_id: int = -1
+	if hero.fetching_key:
+		if graph.lock_open:
+			hero.fetching_key = false
+		elif _key_seen(hero):
+			goal_id = graph.key_room_id
+	else:
+		if _hoard_seen(hero):
+			goal_id = DungeonGraph.HOARD_ID
+	if goal_id >= 0:
+		var path: Array[int] = _route_for(hero, from_id, goal_id, blocked)
+		if path.is_empty() and blocked != DungeonGraph.INVALID_EDGE:
+			# Known goal is behind the locked door: walk to the door, then handle it.
+			var through_lock: Array[int] = _route_for(hero, from_id, goal_id, DungeonGraph.INVALID_EDGE)
+			if through_lock.size() >= 2:
+				var trimmed: Array[int] = [int(through_lock[0])]
+				for i in range(1, through_lock.size()):
+					var a: int = int(through_lock[i - 1])
+					var b: int = int(through_lock[i])
+					trimmed.append(b)
+					var pair := Vector2i(mini(a, b), maxi(a, b))
+					if pair == blocked:
+						break
+				hero.route = trimmed
+				hero.route_index = 0
+				return
+			hero.route = [from_id]
+			hero.route_index = 0
+			return
+		hero.route = path
+		hero.route_index = 0
+		return
+	var next_id: int = _pick_local_next_room(hero, from_id, blocked)
+	if next_id < 0:
+		# Dead end / fully blocked: stay put (fight/loot handlers may resolve it).
+		hero.route = [from_id]
+		hero.route_index = 0
+		return
+	hero.route = [from_id, next_id]
+	hero.route_index = 0
+
+
+## Local 1-peek choice. Candidates are corridor neighbors not blocked by the
+## closed lock. Preference: unseen frontier first, then least-recently visited,
+## with strategy-specific content bias from peeked room contents.
+func _pick_local_next_room(hero: HeroState, from_id: int, blocked: Vector2i) -> int:
+	var options: Array[int] = []
+	for next_id in graph.corridor_neighbors(from_id):
+		if blocked != DungeonGraph.INVALID_EDGE:
+			var pair := Vector2i(mini(from_id, next_id), maxi(from_id, next_id))
+			if pair == blocked:
+				continue
+		options.append(next_id)
+	if options.is_empty():
+		return -1
+	var came_from: int = _came_from_room(hero)
+	if came_from >= 0 and options.size() > 1:
+		var forward: Array[int] = []
+		for option in options:
+			if option != came_from:
+				forward.append(option)
+		if not forward.is_empty():
+			options = forward
+
+	# Strategy-driven pick.
+	if hero.path_strategy == HeroState.STRATEGY_RANDOM:
+		return _pick_weighted_local(graph, options, hero, _path_rng)
+	if hero.path_strategy == HeroState.STRATEGY_FOLLOW:
+		# Follow: copy leader's current next step if valid, else random local.
+		var leader_next: int = _leader_next_room(hero, options)
+		if leader_next >= 0:
+			return leader_next
+		return _pick_weighted_local(graph, options, hero, _path_rng)
+	# seek / avoid: score deterministically, break ties by lowest room id with
+	# a seeded nudge for equal-scored frontiers so runs don't look robotic.
+	var best_id: int = options[0]
+	var best_score: int = -2147483648
+	for option in options:
+		var room: RoomState = graph.get_room(option)
+		var unseen: bool = not hero.visited_rooms.has(option)
+		var score: int = 0
+		# Frontier bias: unseen rooms are strongly preferred.
+		score += 100 if unseen else 0
+		# Content bias from 1-room peek.
+		if room != null:
+			if hero.path_strategy == HeroState.STRATEGY_SEEK:
+				if room.has_living_monsters() or room.has_baited_monster() or room.has_innate_lure_monster():
+					score += 30
+				if room.has_trap():
+					score += -2
+			else:
+				# avoid (and default): dodge guards, accept empty/traps.
+				if room.has_living_monsters():
+					score += -30
+				if room.has_baited_monster() or room.has_innate_lure_monster():
+					score += -10
+				if room.has_trap():
+					score += -2
+		# Small seeded jitter among equals to avoid total lockstep, deterministic.
+		var jitter: int = int(_path_rng.randi() % 3) if unseen else 0
+		var total: int = score + jitter
+		if total > best_score or (total == best_score and option < best_id):
+			best_score = total
+			best_id = option
+	return best_id
+
+
+func _came_from_room(hero: HeroState) -> int:
+	# Best-effort: no explicit history field; use "most recently visited but not current"
+	# by checking the route we just finished. Fall back to -1.
+	if hero.route.size() >= 2 and hero.route_index >= 1:
+		return int(hero.route[hero.route_index - 1])
+	return -1
+
+
+func _leader_next_room(follower: HeroState, options: Array[int]) -> int:
+	for other in heroes:
+		if other == null or other == follower:
+			continue
+		if other.path_strategy == HeroState.STRATEGY_FOLLOW:
+			continue
+		# If leader already has a chosen next room and it's valid here, copy it.
+		if other.route_index + 1 < other.route.size():
+			var candidate: int = int(other.route[other.route_index + 1])
+			if options.has(candidate):
+				return candidate
+		# Or if leader is currently in an adjacent option room, follow there.
+		if options.has(other.room_id):
+			return other.room_id
+	return -1
+
+
+func _pick_weighted_local(
+	g: DungeonGraph, options: Array[int], hero: HeroState, rng: RandomNumberGenerator
+) -> int:
+	var total: int = 0
+	var weights: Array[int] = []
+	for option in options:
+		var room: RoomState = g.get_room(int(option)) if g != null else null
+		var unseen: bool = not hero.visited_rooms.has(option)
+		var weight: int = 3 if unseen else 1
+		if room != null:
+			# Mild content bias for random walkers (they still wander).
+			if room.has_innate_lure_monster():
+				weight += 6
+			elif room.has_baited_monster():
+				weight += 2
+		weights.append(maxi(1, weight))
+		total += maxi(1, weight)
+	var roll: int = rng.randi_range(1, maxi(1, total))
+	var running: int = 0
+	for index in range(options.size()):
+		running += int(weights[index])
+		if roll <= running:
+			return int(options[index])
+	return int(options[options.size() - 1])
+
+
 func _route_for(
 	hero: HeroState,
 	from_id: int,
 	to_id: int,
 	blocked_edge: Vector2i = DungeonGraph.INVALID_EDGE
 ) -> Array[int]:
+	# When routing to a known goal (Hoard seen, or key seen), use A* over the
+	# real graph. Strategy still flavors the cost (seek/avoid/random) so hero
+	# identity remains visible even after discovery.
 	if hero.path_strategy == HeroState.STRATEGY_RANDOM:
+		# Random still wanders, but bounded and must reach the known goal.
 		return Pathfinder.find_random_path(
 			graph, from_id, to_id, _path_rng, blocked_edge
 		)
@@ -540,9 +738,9 @@ func _route_for(
 
 
 ## The hero is at the last room before the locked door. Wizards roll their 25%
-## pick once; a success opens the door for the raid. Everyone else — and a wizard
-## who fails — walks back to the Key Room and then re-runs the gauntlet. Bosses
-## never pick, even when their base archetype is a wizard (§15).
+## pick once; a success opens the door for the raid. Everyone else â€” and a wizard
+## who fails â€” walks back to the Key Room and then re-runs the gauntlet. Bosses
+## never pick, even when their base archetype is a wizard (Â§15).
 func _encounter_lock(hero: HeroState) -> void:
 	lock_blocks_total += 1
 	lock_blocked.emit(hero.id, hero.room_id)
@@ -552,60 +750,78 @@ func _encounter_lock(hero: HeroState) -> void:
 			graph.lock_open = true
 			lock_picks_total += 1
 			lock_picked.emit(hero.id, hero.room_id)
+			# Door opened for the whole party; fetching heroes can resume.
+			for other in heroes:
+				if other == null or not other.is_active():
+					continue
+				if other.fetching_key:
+					other.fetching_key = false
+					other.route = [other.room_id]
+					other.route_index = 0
+			hero.fetching_key = false
+			hero.route = [hero.room_id]
+			hero.route_index = 0
+			_ensure_route(hero)
 			return
-	var key_route: Array[int] = _route_for(
-		hero, hero.room_id, graph.key_room_id, graph.lock_edge
-	)
-	if key_route.is_empty():
-		push_error("RaidSim: the Key Room is unreachable from room %d." % hero.room_id)
-		graph.lock_open = true
-		return
+	# No pick: backtrack/fetch key. Under fog, only route to key if seen.
 	hero.fetching_key = true
 	hero.state = HeroState.State.FETCH_KEY
-	hero.route = key_route
+	hero.route = [hero.room_id]
 	hero.route_index = 0
-	if hero.room_id == graph.key_room_id:
+	if hero.room_id == graph.key_room_id and not graph.key_taken:
 		_retrieve_key(hero)
+		return
+	_ensure_route(hero)
+	# If key is known but unreachable (should not happen on valid board), fail open.
+	if hero.route.size() <= 1 and _key_seen(hero):
+		push_error("RaidSim: the Key Room is unreachable from room %d." % hero.room_id)
+		graph.lock_open = true
+		_resume_advance(hero)
 
 
 ## Picks up the key and turns the hero back toward the Hoard. The lock opens for
 ## the whole party, so other backtrackers resume on their next step.
 func _retrieve_key(hero: HeroState) -> void:
-	if not graph.has_lock() or hero.room_id != graph.key_room_id:
+	if graph == null or hero == null:
 		return
-	if graph.lock_open:
-		# Another hero already took the key (or picked the lock) while this one
-		# was finishing the corridor here: resume without counting a second key.
-		_resume_advance(hero)
-		return
-	hero.fetching_key = false
 	graph.lock_open = true
 	graph.key_taken = true
 	keys_fetched_total += 1
 	key_retrieved.emit(hero.id, hero.room_id)
+	# Refresh everyone who was fetching so they don't keep targeting the key.
+	for other in heroes:
+		if other == null or not other.is_active():
+			continue
+		if other.fetching_key:
+			other.fetching_key = false
+			other.route = [other.room_id]
+			other.route_index = 0
 	_resume_advance(hero)
 	# The key room is not the Hoard, so a valid board always has a route from
-	# here once the door is open.
-	if hero.route.size() <= 1:
+	# here once the door is open (or at least local options exist).
+	if hero.route.size() <= 1 and _hoard_seen(hero):
 		push_error("RaidSim: the Hoard is unreachable from the Key Room.")
 
 
 ## Recomputes a route to the Hoard from the hero's current room. The lock is
 ## treated as passable because the caller only runs after it has opened.
 func _resume_advance(hero: HeroState) -> void:
-	var hoard_route: Array[int] = _route_for(
-		hero, hero.room_id, DungeonGraph.HOARD_ID
-	)
+	# Door is open now. Under fog, only route directly to the Hoard if it has
+	# been seen; otherwise resume local exploration.
 	hero.fetching_key = false
 	hero.state = HeroState.State.ADVANCE
-	hero.route = hoard_route
+	hero.route = [hero.room_id]
 	hero.route_index = 0
+	_reveal_around(hero, hero.room_id)
+	_ensure_route(hero)
 
 
 func _on_room_entered(hero: HeroState) -> void:
 	var room: RoomState = graph.get_room(hero.room_id)
 	if room == null:
 		return
+	# Fog reveal happens on entry (also done by movement step, safe to repeat).
+	_reveal_around(hero, hero.room_id)
 	if traps != null:
 		traps.set_heroes(heroes)
 		traps.on_hero_entered(hero)
@@ -613,7 +829,7 @@ func _on_room_entered(hero: HeroState) -> void:
 		if not hero.is_active():
 			return
 	# A revealed trap never triggers: the hero steps around it locally, inside
-	# the same room, and the graph route is unchanged (§9).
+	# the same room, and the graph route is unchanged (A9).
 	if room.trap != null and room.trap.revealed:
 		hero.position_px = _room_goal_px(room.id)
 	if room.has_living_defenders():
@@ -622,7 +838,7 @@ func _on_room_entered(hero: HeroState) -> void:
 		if room.has_living_defenders():
 			_engage(hero)
 			# Eggs are fragile incubating defenders, not ultimate carriers: only a living guard
-			# charges the rhythm window (§10).
+			# charges the rhythm window (A10).
 			if (
 				ultimate != null
 				and room.has_living_monsters()
@@ -630,11 +846,42 @@ func _on_room_entered(hero: HeroState) -> void:
 			):
 				ultimate_ready.emit(hero.room_id)
 			return
-	if hero.state == HeroState.State.FETCH_KEY and hero.room_id == graph.key_room_id:
+	if hero.state == HeroState.State.FETCH_KEY and hero.room_id == graph.key_room_id and not graph.key_taken:
 		_retrieve_key(hero)
 		return
 	if hero.room_id == DungeonGraph.HOARD_ID:
 		_loot(hero)
+		return
+	# If knowledge now reveals a goal, refresh local routing.
+	if hero.route_index + 1 >= hero.route.size():
+		_ensure_route(hero)
+	elif hero.fetching_key and _key_seen(hero):
+		hero.route = [hero.room_id]
+		hero.route_index = 0
+		_ensure_route(hero)
+	elif not hero.fetching_key and _hoard_seen(hero):
+		# Replan toward known hoard (keeps strategy flavor via _route_for).
+		var blocked: Vector2i = graph.lock_edge if (graph.has_lock() and not graph.lock_open) else DungeonGraph.INVALID_EDGE
+		var path: Array[int] = _route_for(hero, hero.room_id, DungeonGraph.HOARD_ID, blocked)
+		if path.is_empty() and blocked != DungeonGraph.INVALID_EDGE:
+			var through_lock: Array[int] = _route_for(hero, hero.room_id, DungeonGraph.HOARD_ID, DungeonGraph.INVALID_EDGE)
+			if through_lock.size() >= 2:
+				var trimmed: Array[int] = [int(through_lock[0])]
+				for i in range(1, through_lock.size()):
+					var a: int = int(through_lock[i - 1])
+					var b: int = int(through_lock[i])
+					trimmed.append(b)
+					var pair := Vector2i(mini(a, b), maxi(a, b))
+					if pair == blocked:
+						break
+				hero.route = trimmed
+				hero.route_index = 0
+			else:
+				hero.route = [hero.room_id]
+				hero.route_index = 0
+		elif not path.is_empty():
+			hero.route = path
+			hero.route_index = 0
 
 
 func _room_goal_px(room_id: int) -> Vector2:
@@ -820,7 +1067,7 @@ func _perform_hero_attack(hero: HeroState, room: RoomState, target: Variant) -> 
 ## Hoard as if the lock had never blocked it.
 ## Snap back to the room goal: melee combat can displace a hero toward a target,
 ## which would break center-based key pickup / reroute checks and leave them stuck.
-## Only a hero that was actually fighting here is displaced — a ranged hero that
+## Only a hero that was actually fighting here is displaced â€” a ranged hero that
 ## clears the room ahead while still walking in keeps its travel position, or it
 ## would teleport backwards to the room it just left.
 func _post_fight_state(hero: HeroState) -> void:
@@ -831,7 +1078,7 @@ func _post_fight_state(hero: HeroState) -> void:
 	)
 
 
-## Passive self-heal (§5): once per second, every living monster regains its
+## Passive self-heal (Â§5): once per second, every living monster regains its
 ## roster regen, capped at max HP. Fractional HP carries inside MonsterState.
 func _regen_phase() -> void:
 	if tick % TICKS_PER_SECOND != 0:
@@ -1068,7 +1315,7 @@ func _apply_shaman_heal(
 		monster_healed.emit(ally.instance_id, room.id, amount)
 
 
-## A downed hero pays its tapered bounty into the Hoard (§6, L8+ flagged).
+## A downed hero pays its tapered bounty into the Hoard (Â§6, L8+ flagged).
 ## Bounty income lands in the same tick as the kill, so it can cover theft from
 ## the same raid.
 func _down_hero(hero: HeroState) -> void:
@@ -1080,7 +1327,7 @@ func _down_hero(hero: HeroState) -> void:
 	hero.target_unit_id = 0
 	kills += 1
 	# Endless heroes keep their rising level for stats, but rewards stay capped
-	# at the L20 rate like every other endless payout (§6, §11).
+	# at the L20 rate like every other endless payout (Â§6, Â§11).
 	var bounty: int = loot.pay_bounty(run, hero.reward_level())
 	bounty_total += bounty
 	if bounty > 0:
@@ -1122,7 +1369,7 @@ func _on_trap_gold_granted(room_id: int, trap_id: String, hero_id: int, amount: 
 
 
 ## Loot happens the tick the hero reaches the Hoard, then the hero leaves
-## immediately — there is no return trip (§10, §15 PLAN.md).
+## immediately â€” there is no return trip (Â§10, Â§15 PLAN.md).
 func _loot(hero: HeroState) -> void:
 	if hero.state == HeroState.State.EXIT or hero.state == HeroState.State.DOWNED:
 		return

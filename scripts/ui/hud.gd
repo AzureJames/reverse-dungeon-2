@@ -3775,7 +3775,7 @@ func _build_start_menu() -> void:
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 	var subtitle := _make_label(
-		content, "You are the dungeon.", Vector2(20.0, 66.0), Vector2(400.0, 24.0),
+		content, "Rise, dungeonkeeper!", Vector2(20.0, 66.0), Vector2(400.0, 24.0),
 		15, MUTED, _get_body_font()
 	)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

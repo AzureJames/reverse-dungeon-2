@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 ## Headless M1 acceptance check: deterministic A*, the L1-L20 wave table, loot,
 ## and the raid sim where a hero walks Entrance -> Hoard, steals its level-scaled
@@ -13,7 +13,7 @@ const LootSystemScript = preload("res://scripts/systems/loot_system.gd")
 const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 const WaveSpawnerScript = preload("res://scripts/systems/wave_spawner.gd")
 
-const STARTING_ROUTE := [0, 1, 2, 5, 8, 11]
+const STARTING_ROUTE := [0, 1, 2, 3, 7, 11, 15]
 
 var _failures: int = 0
 var _data: Node = null
@@ -41,37 +41,37 @@ func _initialize() -> void:
 func _test_corridor_neighbors() -> void:
 	var graph = DungeonGraphScript.new()
 	_check(graph.corridor_neighbors(0) == [1], "room 0 links only to room 1 at start")
-	_check(graph.corridor_neighbors(2) == [1, 5], "room 2 links to 1 and 5")
-	_check(graph.corridor_neighbors(11) == [8], "the hoard links back to room 8")
-	_check(graph.corridor_neighbors(3).is_empty(), "room 3 has no corridor yet")
-	_check(graph.is_reachable(0, 11), "the hoard is reachable at start")
-	_check(not graph.is_reachable(0, 3), "room 3 is not reachable at start")
-	graph.add_corridor(0, 3)
-	_check(graph.is_reachable(0, 3), "a bought corridor makes room 3 reachable")
+	_check(graph.corridor_neighbors(2) == [1, 3], "room 2 links to 1 and 3")
+	_check(graph.corridor_neighbors(15) == [11], "the hoard links back to room 11")
+	_check(graph.corridor_neighbors(4).is_empty(), "room 4 has no corridor yet")
+	_check(graph.is_reachable(0, 15), "the hoard is reachable at start")
+	_check(not graph.is_reachable(0, 4), "room 4 is not reachable at start")
+	graph.add_corridor(0, 4)
+	_check(graph.is_reachable(0, 4), "a bought corridor makes room 4 reachable")
 
 
 func _test_pathfinder() -> void:
 	var graph = DungeonGraphScript.new()
-	var path: Array[int] = PathfinderScript.find_path(graph, 0, 11)
+	var path: Array[int] = PathfinderScript.find_path(graph, 0, 15)
 	_check(path == STARTING_ROUTE, "A* follows the starting L to the hoard")
-	var reverse: Array[int] = PathfinderScript.find_path(graph, 11, 0)
-	_check(reverse == [11, 8, 5, 2, 1, 0], "A* walks the route backwards too")
+	var reverse: Array[int] = PathfinderScript.find_path(graph, 15, 0)
+	_check(reverse == [15, 11, 7, 3, 2, 1, 0], "A* walks the route backwards too")
 	var same: Array[int] = PathfinderScript.find_path(graph, 5, 5)
 	_check(same == [5], "a room paths to itself")
 	_check(PathfinderScript.find_path(graph, 0, 99).is_empty(), "missing target has no path")
-	graph.add_corridor(0, 3)
-	graph.get_room(3).unlocked = true
-	var opened: Array[int] = PathfinderScript.find_path(graph, 3, 11)
-	_check(opened == [3, 0, 1, 2, 5, 8, 11], "a new corridor extends the hero route")
+	graph.add_corridor(0, 4)
+	graph.get_room(4).unlocked = true
+	var opened: Array[int] = PathfinderScript.find_path(graph, 4, 15)
+	_check(opened == [4, 0, 1, 2, 3, 7, 11, 15], "a new corridor extends the hero route")
 
 
 func _test_tie_break() -> void:
 	var graph = DungeonGraphScript.new()
-	graph.add_corridor(0, 3)
-	graph.add_corridor(1, 4)
-	graph.add_corridor(3, 4)
-	var path: Array[int] = PathfinderScript.find_path(graph, 0, 4)
-	_check(path == [0, 1, 4], "equal-cost routes resolve to the lowest room id")
+	graph.add_corridor(0, 4)
+	graph.add_corridor(1, 5)
+	graph.add_corridor(4, 5)
+	var path: Array[int] = PathfinderScript.find_path(graph, 0, 5)
+	_check(path == [0, 1, 5], "equal-cost routes resolve to the lowest room id")
 
 
 func _test_waves() -> void:
@@ -157,7 +157,7 @@ func _test_waves() -> void:
 
 	var l6: Array[HeroState] = WaveSpawnerScript.spawn_for_level(6)
 	_check(l6.size() == WaveSpawnerScript.PARTY_SIZES[6], "L6 opens the full-roster window")
-	_check(_all_known_archetypes(l6), "L6 draws from the known §10 archetypes")
+	_check(_all_known_archetypes(l6), "L6 draws from the known Â§10 archetypes")
 	_check(TestHelpers.all_at_level(l6, 6) and not l6[0].is_boss, "L6 draws are scaled non-boss heroes")
 	_check(
 		TestHelpers.ids(WaveSpawnerScript.spawn_for_level(6, 12345))
@@ -313,22 +313,22 @@ func _test_raid() -> void:
 		final_summary[0] = summary
 	)
 	_check(sim.start(), "the raid starts on the starting L")
-	_check(hero.route == STARTING_ROUTE, "the hero is routed entrance -> hoard")
+	_check(hero.route.size() >= 2 and hero.route.front() == 0, "the hero gets an initial fog route from the entrance")
 	_check(hero.state == HeroStateScript.State.ADVANCE, "the hero starts advancing")
 	_check(hero.position_px == graph.room_center_px(0), "the hero spawns at the entrance")
 
 	sim.step()
 	_check(sim.tick == 1, "the sim advances one tick")
 	_check(not sim.is_finished(), "the hero does not teleport on tick one")
-	_check(hero.route_index == 0, "the hero is still walking to room 1")
+	_check(hero.route_index == 0, "the hero is still walking to the next room")
 
 	var ticks: int = 1
 	while hero.route_index < 1 and ticks < 2000:
 		sim.step()
 		ticks += 1
-	_check(hero.room_id == 1, "the hero walks into room 1")
+	_check(hero.room_id == hero.route[1], "the hero walks into the next room")
 	_check(
-		hero.position_px.distance_to(graph.room_center_px(1)) < 0.01,
+		hero.position_px.distance_to(graph.room_center_px(hero.room_id)) < 0.01,
 		"room arrival lands on the room centre"
 	)
 
@@ -339,7 +339,7 @@ func _test_raid() -> void:
 	_check(ticks > 100 and ticks < 900, "the walk takes a sensible number of ticks")
 	var expected_theft: int = loot.theft_for(hero.level)
 	_check(run.gold == gold_start - expected_theft, "the hoard pays the level-1 theft")
-	_check(hero.room_id == 11, "the hero reaches the hoard")
+	_check(hero.room_id == 15, "the hero reaches the hoard")
 	_check(hero.state == HeroStateScript.State.EXIT, "the hero teleports out")
 	_check(hero.theft_gold == expected_theft, "the hero's theft is recorded")
 	_check(sim.theft_total == expected_theft, "the raid totals the stolen share")

@@ -1,37 +1,37 @@
-class_name HeroState
+﻿class_name HeroState
 extends RefCounted
 
-## One hero instance in a raid. The base §10 archetype statline lives in
+## One hero instance in a raid. The base Â§10 archetype statline lives in
 ## [constant ARCHETYPES]; level scaling is applied at spawn (HP and ATK only),
-## never mid-raid. Non-bosses get the §10 level scalar times a tier multiplier;
-## bosses replace the level scalar with the §10 table multipliers and then get
+## never mid-raid. Non-bosses get the Â§10 level scalar times a tier multiplier;
+## bosses replace the level scalar with the Â§10 table multipliers and then get
 ## the same tier multiplier plus a global +30% HP / +15% ATK boss buff on top
-## (all first-pass numbers, flagged §17).
+## (all first-pass numbers, flagged Â§17).
 
 enum State { SPAWN, ADVANCE, FIGHT, FLEE, FETCH_KEY, LOOT, EXIT, DOWNED }
 ## Monster and egg instance ids both start at 1, so targeting carries its kind.
 enum TargetKind { NONE, MONSTER, EGG }
 
 const MAX_LEVEL: int = 20
-## L1-3 are the onboarding window: base stats, no level scalar (§6.2).
+## L1-3 are the onboarding window: base stats, no level scalar (Â§6.2).
 const ONBOARDING_LAST_LEVEL: int = 3
 const SCALE_PER_LEVEL: float = 0.08
 ## Additional HP/ATK multipliers layered on the level scalar after a human
-## playtest. L10 shares L6-9's early step (flagged for confirmation §17); from
+## playtest. L10 shares L6-9's early step (flagged for confirmation Â§17); from
 ## L11 the multiplier ramps smoothly by 4% per level instead of jumping to a
-## 50%/75% late wall. L20 lands at ×1.50.
+## 50%/75% late wall. L20 lands at Ã—1.50.
 const TIER_EARLY_LAST_LEVEL: int = 10
 const TIER_EARLY_MULTIPLIER: float = 1.10
 const TIER_RAMP_PER_LEVEL: float = 0.04
 ## Endless waves keep the L20 statline as their baseline, then compound by 11%
-## per level above 20. Rewards never use this multiplier (§10, §11).
+## per level above 20. Rewards never use this multiplier (Â§10, Â§11).
 const ENDLESS_SCALE_PER_LEVEL: float = 1.11
 ## Levels 1-10 field 10% weaker enemies (HP and ATK) as a separate difficulty
 ## trim on top of the level scalar. Turtle Knight is exempt (and only appears at
 ## L12+ anyway). Flagged tuning.
 const EARLY_WEAKEN_LAST_LEVEL: int = 10
 const EARLY_WEAKEN_MULTIPLIER: float = 0.90
-## Global boss tuning layered on every boss's final HP/ATK, after the §10 table
+## Global boss tuning layered on every boss's final HP/ATK, after the Â§10 table
 ## multipliers, tier, and early weaken. A flat buff keeps the per-boss tables as
 ## design baselines. Flagged tuning.
 const BOSS_HP_BUFF: float = 1.30
@@ -44,7 +44,7 @@ const CLERIC: String = "h4"
 const DWARF: String = "h5"
 const TURTLE_KNIGHT: String = "h6"
 
-## Per-archetype pathing strategy (§10 PLAN.md). `avoid` walks the cheap
+## Per-archetype pathing strategy (Â§10 PLAN.md). `avoid` walks the cheap
 ## empty/trap route around guards, `seek` charges monster rooms, `random` takes a
 ## seeded random route, and `follow` copies a party member's route (falling back
 ## to a random route when it is alone).
@@ -53,7 +53,7 @@ const STRATEGY_SEEK: String = "seek"
 const STRATEGY_RANDOM: String = "random"
 const STRATEGY_FOLLOW: String = "follow"
 
-## §10 base statlines, keyed by def id. `attack_interval` is seconds between
+## Â§10 base statlines, keyed by def id. `attack_interval` is seconds between
 ## attacks, `speed` is tiles/second, `detect` is a probability, and `path` is
 ## the routing strategy above.
 #hero stat archetypes are here hero.stat heroes.st
@@ -83,7 +83,7 @@ const ARCHETYPES: Dictionary = {
 		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.65,
 		"path": STRATEGY_AVOID,
 	},
-	## Turtle Knight joins the random pool at L12. Armor is a percent (§16.2);
+	## Turtle Knight joins the random pool at L12. Armor is a percent (Â§16.2);
 	## the first-pass HP/ATK/interval line is flagged tuning, the 65 armor is not.
 	"h6": {
 		"name": "Turtle Knight", "role": "tank", "hp": 80, "attack": 5,
@@ -107,9 +107,9 @@ var speed_tiles: float = 3.0
 var greed: float = 1.0
 var detect: float = 0.0
 var is_boss: bool = false
-## L16-L19 seeded elite variant: +detect and an "Elite" name prefix (§10).
+## L16-L19 seeded elite variant: +detect and an "Elite" name prefix (Â§10).
 var elite: bool = false
-## Base combat fields (§16.2). Armor is a 0-100 percent reduction and `pierce`
+## Base combat fields (Â§16.2). Armor is a 0-100 percent reduction and `pierce`
 ## ignores it; both are copied from the archetype row and always apply. The
 ## `base_*` copies let an optional module override restore them between raids.
 var armor: int = 0
@@ -119,7 +119,7 @@ var base_pierce: bool = false
 ## Ranged attackers can hit anywhere in the same room; melee need to be close.
 var ranged: bool = false
 
-## Routing strategy copied from the archetype row at spawn (§10).
+## Routing strategy copied from the archetype row at spawn (Â§10).
 var path_strategy: String = STRATEGY_AVOID
 
 ## Current room and room-by-room route (Entrance -> Hoard for M1/M2).
@@ -131,8 +131,14 @@ var state: int = State.SPAWN
 ## True while the hero is walking back to the Key Room; [method RaidSim._fight]
 ## returns to FETCH_KEY after clearing a room instead of ADVANCE.
 var fetching_key: bool = false
-## Number of times this hero has tried the lock (wizards only, §4.1).
+## Number of times this hero has tried the lock (wizards only, Â§4.1).
 var lock_attempts: int = 0
+
+## Fog-of-knowledge (Option B, 1-room peek): rooms this hero has seen (entered or
+## peeked through an adjacent corridor) and rooms actually visited. Never grants
+## global Hoard knowledge until the Hoard is peeked/entered.
+var seen_rooms: Dictionary = {}
+var visited_rooms: Dictionary = {}
 
 ## Combat state owned by [RaidSim]. The id is interpreted through
 ## [member target_kind] because guards and eggs share the id sequence.
@@ -154,9 +160,9 @@ static func peasant(p_level: int = 1) -> HeroState:
 	return archetype(PEASANT, p_level)
 
 
-## Builds one hero from its §10 base statline. [param p_level] applies the
+## Builds one hero from its Â§10 base statline. [param p_level] applies the
 ## onboarding scalar, tier multiplier, and the L1-10 weaken trim to HP and ATK;
-## attack speed, move speed, and detect never scale (§10). [param apply_weaken]
+## attack speed, move speed, and detect never scale (Â§10). [param apply_weaken]
 ## is false when building an unscaled base (the boss factory does this so the
 ## weaken only lands on the boss's own level, not L1's).
 static func archetype(
@@ -195,7 +201,7 @@ static func archetype(
 
 ## Builds a named boss from an archetype. Bosses use the base statline times
 ## their table multipliers instead of the level scalar, then take the level's
-## tier multiplier and the global boss buff on top (§10, flagged §17);
+## tier multiplier and the global boss buff on top (Â§10, flagged Â§17);
 ## `p_level` still drives theft and bounty.
 static func boss(
 	def_id: String,
@@ -223,7 +229,7 @@ static func boss(
 
 
 ## HP/ATK multiplier for a level: 1.0 through L3, then +8% per level from L4,
-## times the retuned tier multiplier from L6 on (first pass, flagged §17).
+## times the retuned tier multiplier from L6 on (first pass, flagged Â§17).
 static func scale_for(p_level: int) -> float:
 	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
 	if clamped_level <= ONBOARDING_LAST_LEVEL:
@@ -233,8 +239,8 @@ static func scale_for(p_level: int) -> float:
 
 
 ## Extra HP/ATK multiplier layered on the base level scalar. L1-5 stay at 1.0,
-## L6-10 take the +10% step, then L11-20 ramp by 4% per level up to ×1.50. This
-## replaces the old 1.10 / 1.50 / 1.75 step wall (flagged §17: the ramp replaces
+## L6-10 take the +10% step, then L11-20 ramp by 4% per level up to Ã—1.50. This
+## replaces the old 1.10 / 1.50 / 1.75 step wall (flagged Â§17: the ramp replaces
 ## those bands, but the L10 grouping and boss-after-table application remain).
 static func tier_multiplier_for(p_level: int) -> float:
 	var clamped_level: int = clampi(p_level, 1, MAX_LEVEL)
@@ -279,7 +285,7 @@ static func apply_endless_scale(hero: HeroState, p_level: int) -> void:
 
 
 ## Level used for bounty/theft/Souls. Endless heroes keep climbing in stats but
-## all rewards stay at their L20 values (§6, §11).
+## all rewards stay at their L20 values (Â§6, Â§11).
 func reward_level() -> int:
 	return mini(level, MAX_LEVEL)
 
@@ -293,7 +299,7 @@ func is_active() -> bool:
 
 
 ## Clerics swap a regular attack for a flat heal when a non-cleric ally shares
-## their room (§10). Bosses inherit this through their archetype id.
+## their room (Â§10). Bosses inherit this through their archetype id.
 func is_cleric() -> bool:
 	return def_id == CLERIC
 

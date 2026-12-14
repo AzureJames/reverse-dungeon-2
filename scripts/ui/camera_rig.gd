@@ -7,9 +7,11 @@ extends Camera2D
 ## Nothing here touches the simulation, so replays and fixed-step tests are
 ## unaffected.
 
-const BUILD_ZOOM: float = 1.2
+const BUILD_ZOOM: float = 1.15
 ## Roughly half the 12-room board: about 3 columns by 2.5 rows at 1152x648.
 const RAID_ZOOM: float = 2.0
+## Store/BUILD framing nudge so the board sits better against the sidebar.
+const STORE_VIEW_OFFSET: Vector2 = Vector2(50.0, -35.0)
 ## Any two living heroes this far apart trigger the full-board zoom-out.
 const PARTY_SPREAD_ZOOM_PX: float = 400.0
 const FOLLOW_RATE: float = 8.0
@@ -40,7 +42,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var raiding: bool = GameState.phase == GameState.Phase.RAID
 	var target_zoom: float = _target_zoom(raiding)
-	var target_position: Vector2 = _party_center() if raiding else _board_rect.get_center()
+	var target_position: Vector2 = _party_center() if raiding else _board_rect.get_center() + STORE_VIEW_OFFSET
 	var blend: float = 1.0 - exp(-FOLLOW_RATE * delta)
 	zoom = zoom.lerp(Vector2(target_zoom, target_zoom), blend)
 	position = _clamp_to_board(position.lerp(target_position, blend), zoom.x)
@@ -56,7 +58,7 @@ func _on_phase_changed(_from_phase: int, _to_phase: int) -> void:
 func _snap_to_phase() -> void:
 	var raiding: bool = GameState.phase == GameState.Phase.RAID
 	var target_zoom: float = _target_zoom(raiding)
-	var target_position: Vector2 = _party_center() if raiding else _board_rect.get_center()
+	var target_position: Vector2 = _party_center() if raiding else _board_rect.get_center() + STORE_VIEW_OFFSET
 	zoom = Vector2(target_zoom, target_zoom)
 	position = _clamp_to_board(target_position, target_zoom)
 	_clear_shake()
@@ -185,17 +187,22 @@ static func spread_px(positions: Array[Vector2]) -> float:
 
 
 ## Keeps the frame inside the board (plus a small wall margin). When the board
-## is narrower than the viewport at this zoom, centre that axis instead.
+## is narrower than the viewport at this zoom, keep it on-screen but honour the
+## target offset (e.g. the BUILD store nudge) instead of hard-centering.
 func _clamp_to_board(target: Vector2, zoom_value: float) -> Vector2:
 	var frame: Rect2 = _board_rect.grow(BOARD_MARGIN_PX)
 	var half: Vector2 = get_viewport_rect().size / (2.0 * zoom_value)
 	var result: Vector2 = target
+	var min_x: float = frame.end.x - half.x
+	var max_x: float = frame.position.x + half.x
 	if frame.size.x <= half.x * 2.0:
-		result.x = frame.get_center().x
+		result.x = clampf(target.x, minf(min_x, max_x), maxf(min_x, max_x))
 	else:
 		result.x = clampf(target.x, frame.position.x + half.x, frame.end.x - half.x)
+	var min_y: float = frame.end.y - half.y
+	var max_y: float = frame.position.y + half.y
 	if frame.size.y <= half.y * 2.0:
-		result.y = frame.get_center().y
+		result.y = clampf(target.y, minf(min_y, max_y), maxf(min_y, max_y))
 	else:
 		result.y = clampf(target.y, frame.position.y + half.y, frame.end.y - half.y)
 	return result

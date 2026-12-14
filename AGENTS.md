@@ -1,4 +1,4 @@
-# AGENTS.md
+﻿# AGENTS.md
 
 Onboarding for AI coding agents working in **reverse-dungeon-2**. Start with the
 read order below, then follow the conventions in this file.
@@ -6,54 +6,54 @@ read order below, then follow the conventions in this file.
 ## What this project is
 
 A **Godot 4.7** game: a dungeon manager / tower defense / roguelite where *you
-are the dungeon*. There is **no player character** — interaction is build-mode
+are the dungeon*. There is **no player character** â€” interaction is build-mode
 placement plus watching raids (with one active input, the rhythm ultimate).
 
-**Status: M9 shipped + opt-in endless mode (M8 shipped earlier) — the combat module framework, base `armor`/`pierce` fields, and Turtle Knight landed; `armor_pierce` ships on by default and only layers optional overrides onto raid instances, the other §16.2 modules remain off/unshipped, and Souls row/cost tuning remains flagged (count-up and award-card juice shipped).**
-The board + build layer is in GDScript: the fixed 12-room board (starting
-top-row/right-column L open), corridor-gated unlocks, HUD, and headless checks.
+**Status: M9 shipped + opt-in endless mode (M8 shipped earlier) â€” the combat module framework, base `armor`/`pierce` fields, and Turtle Knight landed; `armor_pierce` ships on by default and only layers optional overrides onto raid instances, the other Â§16.2 modules remain off/unshipped, and Souls row/cost tuning remains flagged (count-up and award-card juice shipped).**
+The board + build layer is in GDScript: the fixed 16-room (4x4) board (starting
+top-row/right-column L open (4x4: 0,1,2,3,7,11,15)), corridor-gated unlocks, HUD, and headless checks.
 M1 adds deterministic A* room routing, Hoard theft, instant teleport-out, and
-raid playback. M2 adds the 16-row monster roster, room content caps (≤4 monster
+raid playback. M2 adds the 16-row monster roster, room content caps (â‰¤4 monster
 slots XOR 1 trap), stationary combat with passive per-second monster regen,
 roaming Bats and Ghosts as the moving exceptions, the
 rhythm ultimate, slime splits between raids, build-mode monster placement,
-`UnitView`, the 2.0× party-follow raid camera, priority-weighted hero routing,
-all six hero archetypes with level scaling, L1–L5 scripted waves (L6–20 seeded
-draws arrived in M7; bosses at 5/10/15/20), and RESULTS→BUILD level advancement. M3 adds the
-Hoard economy: kill bounties paid into the same pool as theft (**10g × hero
-level** through L7, then +**5g × level** from L8, flagged) and an **empty
+`UnitView`, the 2.0Ã— party-follow raid camera, priority-weighted hero routing,
+all six hero archetypes with level scaling, L1â€“L5 scripted waves (L6â€“20 seeded
+draws arrived in M7; bosses at 5/10/15/20), and RESULTSâ†’BUILD level advancement. M3 adds the
+Hoard economy: kill bounties paid into the same pool as theft (**10g Ã— hero
+level** through L7, then +**5g Ã— level** from L8, flagged) and an **empty
 Hoard** loss at any level. The **level-3+ strict majority
 breach** loss is currently **disabled** (the code keeps it commented); the Hoard
 is the only loss condition. RESULTS
 stays visible until a click/Space, then fades for **2 s** and returns to the
 **same BUILD board with the four-stock-tab sidebar** (UNLOCKS drawer closed,
-no Souls tab) — there is no store phase,
+no Souls tab) â€” there is no store phase,
 Continue/Back button, or scene switch. M4 adds the
-six-trap stock (Skullsplitter's `double` is a 2× single-hero burst; Silent Maw
+six-trap stock (Skullsplitter's `double` is a 2Ã— single-hero burst; Silent Maw
 is undetectable, 50%-max-HP, capped at two per dungeon), the
-seven-item shop (four base + three master stat copies at 3× base swing / 25% above the old 2× price),
+seven-item shop (four base + three master stat copies at 3Ã— base swing / 25% above the old 2Ã— price),
 local trap avoidance, and bait-weighted routing. M5 adds
 **eggs**: a depth-gated per-monster pool (`data/eggs.json`) with a **Buy Egg**
 card per monster on its own **EGGS** tab (`min_level` gates it, no deterministic
 offer), eggs
 sharing the room's four monster slots as **fragile destructible defenders**,
-incubation counted at RESULTS→BUILD for survivors only, and hatched monsters
+incubation counted at RESULTSâ†’BUILD for survivors only, and hatched monsters
 deployed **free** from a reserve. A destroyed, unhatched, or lost-run egg never
 hatches. M6 adds the **one 60g lock + Key Room pair**: two clicks from the LOCK +
 KEY card put the lock on an already-built corridor and the key in a player-chosen
 open, non-fixed entrance-side room (a free marker that uses no monster or trap slot),
 wizards roll a seeded **25%** pick, everyone else backtracks for the key with the locked edge blocked in A*,
 and the door re-locks at the next raid. Bosses never pick. M7 starts with
-**seeded L6–20 parties** drawn from the §10 rarity table by `run_seed + level`
+**seeded L6â€“20 parties** drawn from the Â§10 rarity table by `run_seed + level`
 (**Turtle Knight** joins at L12+ with 65% base armor), fixed bosses at
-10/15/20, and **L16–19 elite variants** (seeded 25% of non-boss heroes,
+10/15/20, and **L16â€“19 elite variants** (seeded 25% of non-boss heroes,
 +10 detect, "Elite" name). The **L20 win + Souls core** is in: **any
-completed regular L20 raid wins** — boss downed or escaped — and the win is
+completed regular L20 raid wins** â€” boss downed or escaped â€” and the win is
 checked before an empty Hoard, so **VICTORY** always reaches **NEW RUN** and
-**ENDLESS MODE**; wins award **21 Souls** and losses award **level − 1**, the
+**ENDLESS MODE**; wins award **21 Souls** and losses award **level âˆ’ 1**, the
 total carries across session runs, and the HUD shows it. Each default run rolls
 a **fresh seed** (explicit seeds still replay deterministically). Boss
-room-breaking is **shelved** — bosses keep their
+room-breaking is **shelved** â€” bosses keep their
 archetype abilities and still never unlock doors. The Souls vault layer is in:
 a session-wide vault gates five direct store rows (rows/costs flagged); a gated
 row's first click spends Souls permanently, its second click arms the normal
@@ -68,7 +68,7 @@ instances with confirmed percent-point values; base tables are never rewritten.
 The first L12 BUILD return shows a one-shot **ARMOR** tutorial card. The
 VICTORY screen now offers **ENDLESS MODE**:
 the same run continues at L21 with six seeded non-boss heroes (no fixed boss,
-still only an empty-Hoard loss), compounding **×1.11 HP/ATK per level**,
+still only an empty-Hoard loss), compounding **Ã—1.11 HP/ATK per level**,
 bounty/theft/Souls capped at L20 values, and the L12+ Turtle Knight draw gate
 inherited. The
 design lives in `PLAN.md`, the **single source of truth**; `CODE_PLAN.md` is the
@@ -88,7 +88,7 @@ see details at https://opengameart.org/content/lpc-character-bases
 
 Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
 
-Authors: Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert, MuffinElZangano, Durrani, Pierre Vigier (pvigier), ElizaWy, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+Authors: Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert, MuffinElZangano, Durrani, Pierre Vigier (pvigier), ElizaWy, Matthew Krohn (makrohn), Johannes SjÃ¶lund (wulax), Stephen Challener (Redshrike)
 
 head/heads/human/male/walk.png
 original head by Redshrike, tweaks by BenCreating, modular version by bluecarrot16
@@ -112,7 +112,7 @@ Authors: JaidynReiman, Manuel Riecke (MrBeast)
 dress/kimono/normal/universal/female/walk/blue.png
 Licenses: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
 
-Authors: JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)
+Authors: JaidynReiman, Stephen Challener (Redshrike), Johannes SjÃ¶lund (wulax)
 
 hat/magic/wizard/base/adult/walk/purple.png
 Original Wizard Hat and Recolors by bigbeargames and reemax; split into separate layers with new recolors by JaidynReiman
@@ -126,7 +126,7 @@ edited for v3 bases by bluecarrot16, Jump/Sit/Emote/Run/Revised Combat by Jaidyn
 
 Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0, GPL 3.0
 
-Authors: Nila122, JaidynReiman, Matthew Krohn (makrohn), Johannes Sjölund (wulax)
+Authors: Nila122, JaidynReiman, Matthew Krohn (makrohn), Johannes SjÃ¶lund (wulax)
 
 weapon/magic/simple/foreground/walk/simple.png
 original by DrJamgo, hands switched and split into to layers by bluecarrot16
@@ -139,43 +139,43 @@ Authors: bluecarrot16, Dr. Jamgo
 
 ## Read order
 
-1. `PROMPT.md` — the standing agent pre-prompt (code-quality contract).
-2. `PLAN.md` — the whole game design (§1–§17 + a machine-readable YAML summary).
-3. `CODE_PLAN.md` — the high-level implementation plan (files, systems, build order).
-4. This file — conventions and gotchas.
-5. `CREDITS.md` / `credit.txt` — asset licenses (see "Discrepancies" below).
+1. `PROMPT.md` â€” the standing agent pre-prompt (code-quality contract).
+2. `PLAN.md` â€” the whole game design (Â§1â€“Â§17 + a machine-readable YAML summary).
+3. `CODE_PLAN.md` â€” the high-level implementation plan (files, systems, build order).
+4. This file â€” conventions and gotchas.
+5. `CREDITS.md` / `credit.txt` â€” asset licenses (see "Discrepancies" below).
 
 ## Repo map
 
 | Path | What it is |
 |------|------------|
 | `README.md` | Short human-facing orientation: setup, run, tests, where the design lives. |
-| `run_tests.ps1` | Auto-discovering headless test runner; `-Import`, `-Filter`, `-VerboseOutput`. No args = full suite; agents use `-Filter` for the default targeted loop (see “Test scope for agents”). |
+| `run_tests.ps1` | Auto-discovering headless test runner; `-Import`, `-Filter`, `-VerboseOutput`. No args = full suite; agents use `-Filter` for the default targeted loop (see â€œTest scope for agentsâ€). |
 | `tests/support/test_base.gd` | `TestBase` harness for new scene tests: `_check`, `_finish`, `boot_dungeon`, `at_rest`. |
 | `tests/support/test_helpers.gd` | `TestHelpers` static helpers shared by headless tests: approx, property/error probes, raid stepping, wave ids/levels. |
 | `PLAN.md` | **The design doc.** Prose + tables + a fenced YAML block at the end. |
 | `CODE_PLAN.md` | Implementation map: target tree, systems, data shapes, build order, conventions. |
 | `PROMPT.md` | Standing agent pre-prompt (the code-quality contract, fenced JSON). |
 | `VFX_TODOS.md` | **Source of truth** for the UI/VFX juice checklist: checked = shipped, unchecked = queued. Read it directly; do not mirror the item list here. Presentation-only. |
-| `dungeon.tscn` | Main scene (set in `project.godot`): build + raids + the four-stock-tab sidebar with a closed UNLOCKS drawer (no Souls tab) on the same board. 4×3 room grid = the fixed 12-room board. |
-| `data/economy.json` | §6.1 prices; loaded and validated by `DataDB` at boot. |
-| `data/monsters.json` | §5 16-row monster roster (stats, traits, base `armor`/`pierce`, prices); validated by `DataDB`. |
-| `data/traps.json` | §9 trap stock (four cheap + two masterworks); validated by `DataDB`. |
-| `data/items.json` | §8 seven monster items (bait, ATK, interval, max HP + three master stat copies at 3× base swing / 25% above the old 2× price); validated by `DataDB`. |
-| `data/eggs.json` | §7 depth-gated per-monster egg pool (`min_level`, `incubation_raids`); prices derive from the roster at 50%. |
-| `data/souls.json` | §11 first-pass Souls unlock rows/costs; gates direct store stock only (rows/costs flagged). |
-| `data/combat/` | §16.2 optional module data; `armor_pierce.json` ships with confirmed percent-point overrides for raid instances and never rewrites base tables. |
+| `dungeon.tscn` | Main scene (set in `project.godot`): build + raids + the four-stock-tab sidebar with a closed UNLOCKS drawer (no Souls tab) on the same board. 4Ã—3 room grid = the fixed 16-room (4x4) board. |
+| `data/economy.json` | Â§6.1 prices; loaded and validated by `DataDB` at boot. |
+| `data/monsters.json` | Â§5 16-row monster roster (stats, traits, base `armor`/`pierce`, prices); validated by `DataDB`. |
+| `data/traps.json` | Â§9 trap stock (four cheap + two masterworks); validated by `DataDB`. |
+| `data/items.json` | Â§8 seven monster items (bait, ATK, interval, max HP + three master stat copies at 3Ã— base swing / 25% above the old 2Ã— price); validated by `DataDB`. |
+| `data/eggs.json` | Â§7 depth-gated per-monster egg pool (`min_level`, `incubation_raids`); prices derive from the roster at 50%. |
+| `data/souls.json` | Â§11 first-pass Souls unlock rows/costs; gates direct store stock only (rows/costs flagged). |
+| `data/combat/` | Â§16.2 optional module data; `armor_pierce.json` ships with confirmed percent-point overrides for raid instances and never rewrites base tables. |
 | `scripts/autoload/` | `EventBus` (signals), `DataDB` (JSON + validated optional module data), `GameState` (phase/gold/board/active raid/egg lifecycle/run end + Souls/vault purchases + real run save/resume at `user://run_save.json` + separate debug profile IO + per-run module flags). |
-| `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level + carried Souls + run totals), `HeroState` (six archetypes incl. Turtle Knight, scaling, bosses, per-archetype `path_strategy`, base `armor`/`pierce`), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen + base `armor`/`pierce` + optional `ranged`), `CombatLayout` (shared defender token-row geometry: `RaidSim` melee points and `UnitView` draw positions), `TrapDef`/`TrapState` (module-ready `pierce`), `ItemDef`, `EggDef`/`EggState` (M5 eggs), `SoulUnlockDef` (§11 option row), `RunScoring` (pure Souls award + rooms-opened helpers shared with the harness), `EconomyRules` (pure 50%-rounded-down sell refund shared by monsters, traps, and corridors). |
-| `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection + corridor sale path guards), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair + Soul gating), `Pathfinder` (archetype-strategy A* with priority weights, optional blocked edge, seeded random walk), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection + Skullsplitter double burst), `RaidSim` (30 Hz combat + melee/ranged range checks + lock encounter/pick/key run + ULT-only step for minigame holds + one `damage_calc` hook), `CombatModules` (per-run flags, base-field restore, opt-in raid-instance overrides via one `damage_calc` hook), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1–L5 scripted + seeded L6–20 draws + elites), `SoulVault` (session-wide unlocks). |
-| `scripts/ui/` | `display_mode.gd` (pure fullscreen shortcut + window-mode helpers), `hud.gd` (contained HUD: panels, four-stock-tab sidebar with a closed UNLOCKS drawer (no Souls tab; EGGS tab beside UNLOCKS on the second row), a gold tab-switch wipe, 2px card hover lift/glow, a looping selected-card sheen, press-squash on Buy Monster/Buy Egg/START NEXT WAVE, a gold-bordered hatched reserve list with a 0.5 s delayed bounce pop on new cards, a 0.5 s delayed drop-in HATCHED MONSTERS! header, an incubation-line pulse on hatch, a run-end Souls count-up, and a seed-copy flash with a COPIED card, a debug profile totals card in the UNLOCKS drawer, direct-stock Buy Monster cards with a title row (32px CC0 icon, name, gold coin + price) over two dim stat lines (ATK/HP/SPD then ATK SPD/REGEN), optional PIERCE/RANGED keyword pills, and the roster description at +1 text size, EGGS-tab description + Buy Egg cards with hover-expanded egg warning, stock cards with Souls locks, incubating count + reserve, lock card with hover detail, Soul cards + seed card, centre-screen one-shot tutorial banner with ULT-time pause, an always-visible 1x/3x fast-forward button under the phase chip, START NEXT WAVE action, RESULTS click prompt, status), `dungeon_controller.gd` (clicks/raid stepping with tutorial/ULT sim holds/ultimate/results click-to-fade back to BUILD/egg deploy/lock purchase/Soul purchase/debug profile LOAD-CLEAR/seed copy/egg-room help/one-shot tutorial triggers, plus BUILD VFX triggers: placement stamp, invalid-placement shake, room-unlock wipe, reserve-deploy arc, plus RAID VFX triggers: archetype attack arcs, entrance portals, loot afterimages, regen/heal popups, death puffs/coins, destroyed-egg NO HATCH flash, RESULTS full-HP restore sweeps), `camera_rig.gd` (build framing + raid zoom/follow that pulls back to a just-fits full-board frame when two heroes are ~400px apart + tiny event-driven offset shake), `build_overlay.gd` (room overlays with a breathing warm/cool hover rim + red invalid-placement wobble, room name/status labels hidden during RAID, locked gate with a breathing red pulse + padlock with a periodic glint, Key Room border + bobbing key glyph with pulsing gold halo that hides once a hero grabs the key for that raid, BUILD egg/key/lock hover tooltips, and view-only Hoard/Key corridor-guard routes behind a default-off toggle), `monster_art.gd` (one declarative registry for swapping geometric monster tokens to animated atlas sprites, with a per-axis cap of 64px or double a larger baseline; the red flying dragon for Dragon Whelp plus the `art/` idle loops for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin Chief, and Goblin; optional `walk`/`attack`/`death` clips inherit a row's frame size/columns/draw size and only override the cells they change, with Golem and Imp registering all three sheets), `hero_art.gd` (the parallel hero registry: same row shape, clip schema, and per-axis cap, keyed by hero def id; the peasant, wizard, and cleric ship front-facing idle strips plus `walk`/`attack`/`death` clips, and unwired heroes keep their geometric tokens), `unit_view.gd` (monster/egg tokens + trap glyphs + HP + egg glyphs/pips + BUILD-only hover/click SELL button for monsters, traps, and built corridors, a looping forge gleam on the live SELL button, matching forged PLACE HERE popups for armed Buy Monster/Buy Egg hovers plus an EQUIP hint beside an armed item's hovered monster, a landing squash on placed tokens, view-only animated sprite frames from MonsterArt that swap idle→walk while a raid body moves, one-shot attack from `unit_attacked`, and hold a death clip on a downed body, EggFx-driven shell shimmer/cracks/about-to-hatch ring, and read-only roaming-monster streaks/landing flutter for Bats and Ghosts), `loot_pile.gd` (view-only three-stack coin pile in the Hoard room; one coin per 10g through 100g, then one per 100g past that, 30-sprite cap, follows `run.gold` each frame with a short gain pop), `corridor_sprite.gd` / `corridor_sprite_layer.gd` (reusable square-tile sprite spawned for every graph corridor — free starting L included, with no baked tilemap art — with a stacked-room top lintel and a fading gold purchase streak on bought links only; sales/new runs clear stale sprites), `raid_view.gd` (heroes, optional animated hero sprites from `hero_art.gd` with the same idle/walk/attack/death clip selection (walk from hero movement, attack from `hero_attacked`, death when downed), hero routes hidden by default behind a view-only toggle, living route glow with baited-segment shimmer when shown, ULT circle ring/band marks/2-3 cue + parked preview hold + meter with the circle's opaque shadowed font style + circle/bar verdicts, RaidFx red target reticle + yellow ULT target reticle, boss nameplate/aura, and elite gold rim + ember), `egg_fx.gd` / `raid_fx.gd` (pure presentation envelopes + style registries), `fx_math.gd` / `hit_fx.gd` (shared pulse/fade/ring/loop/particle envelopes and one hit-feedback shape so views and FX modules do not drift), `vfx_layer.gd` (runtime-created floating damage/coin labels, ULT verdicts, egg hatch/shatter + NO HATCH flash, archetype attack arcs, spawn portals, loot afterimages, regen pulses, full-HP restore sweeps, death puffs/coins, and trap activation bursts above the views, below the HUD, plus BUILD placement dust, room-unlock wipe, and reserve-deploy arc). |
-| `scripts/tools/` | `balance_harness.gd` (headless CLI: N seeds × fixed `balanced`/`monsters`/`traps`/`half`/`items`/`expensive_items`/`bait_and_key` policies, optional `--ult=good` estimate → per-level win/breach/theft/gold/ULT rows, JSON report, invariant failures), `validate_data.gd` (standalone JSON-table check: exit 0 when all tables + combat modules validate, non-zero with the error list otherwise). |
-| `tests/` | Headless checks, one file per milestone/system. The per-test coverage table lives in `CODE_PLAN.md` §11; agents default to the relevant filters below, and no-arg `.\run_tests.ps1` still runs everything. Shared helpers are in `tests/support/`. |
-| `dungeon_tiles.png` | 16×16 tileset used by `dungeon.tscn` (23×24 tiles). |
-| `roguelikecreatures.png` | 8×9 @16px creature sheet; also the hoard sprite. |
+| `scripts/model/` | `RoomState`, `DungeonGraph` (fixed 12-room lattice), `DungeonRun` (gold + level + carried Souls + run totals), `HeroState` (six archetypes incl. Turtle Knight, scaling, bosses, per-archetype `path_strategy`, base `armor`/`pierce`), `MonsterDef`/`MonsterState` (M2 monsters + HP/s regen + base `armor`/`pierce` + optional `ranged`), `CombatLayout` (shared defender token-row geometry: `RaidSim` melee points and `UnitView` draw positions), `TrapDef`/`TrapState` (module-ready `pierce`), `ItemDef`, `EggDef`/`EggState` (M5 eggs), `SoulUnlockDef` (Â§11 option row), `RunScoring` (pure Souls award + rooms-opened helpers shared with the harness), `EconomyRules` (pure 50%-rounded-down sell refund shared by monsters, traps, and corridors). |
+| `scripts/systems/` | `RoomValidator` (board + content invariants + lock legality/Key Room selection + corridor sale path guards), `BuildSystem` (corridors + monsters + traps + items + eggs/reserve + the lock pair + Soul gating), `Pathfinder` (archetype-strategy A* with priority weights, optional blocked edge, seeded random walk), `LootSystem` (theft + kill bounties), `TrapSystem` (triggers + detection + Skullsplitter double burst), `RaidSim` (30 Hz combat + melee/ranged range checks + lock encounter/pick/key run + ULT-only step for minigame holds + one `damage_calc` hook), `CombatModules` (per-run flags, base-field restore, opt-in raid-instance overrides via one `damage_calc` hook), `RhythmUltimate` (charge/meter/bands), `WaveSpawner` (L1â€“L5 scripted + seeded L6â€“20 draws + elites), `SoulVault` (session-wide unlocks). |
+| `scripts/ui/` | `display_mode.gd` (pure fullscreen shortcut + window-mode helpers), `hud.gd` (contained HUD: panels, four-stock-tab sidebar with a closed UNLOCKS drawer (no Souls tab; EGGS tab beside UNLOCKS on the second row), a gold tab-switch wipe, 2px card hover lift/glow, a looping selected-card sheen, press-squash on Buy Monster/Buy Egg/START NEXT WAVE, a gold-bordered hatched reserve list with a 0.5 s delayed bounce pop on new cards, a 0.5 s delayed drop-in HATCHED MONSTERS! header, an incubation-line pulse on hatch, a run-end Souls count-up, and a seed-copy flash with a COPIED card, a debug profile totals card in the UNLOCKS drawer, direct-stock Buy Monster cards with a title row (32px CC0 icon, name, gold coin + price) over two dim stat lines (ATK/HP/SPD then ATK SPD/REGEN), optional PIERCE/RANGED keyword pills, and the roster description at +1 text size, EGGS-tab description + Buy Egg cards with hover-expanded egg warning, stock cards with Souls locks, incubating count + reserve, lock card with hover detail, Soul cards + seed card, centre-screen one-shot tutorial banner with ULT-time pause, an always-visible 1x/3x fast-forward button under the phase chip, START NEXT WAVE action, RESULTS click prompt, status), `dungeon_controller.gd` (clicks/raid stepping with tutorial/ULT sim holds/ultimate/results click-to-fade back to BUILD/egg deploy/lock purchase/Soul purchase/debug profile LOAD-CLEAR/seed copy/egg-room help/one-shot tutorial triggers, plus BUILD VFX triggers: placement stamp, invalid-placement shake, room-unlock wipe, reserve-deploy arc, plus RAID VFX triggers: archetype attack arcs, entrance portals, loot afterimages, regen/heal popups, death puffs/coins, destroyed-egg NO HATCH flash, RESULTS full-HP restore sweeps), `camera_rig.gd` (build framing + raid zoom/follow that pulls back to a just-fits full-board frame when two heroes are ~400px apart + tiny event-driven offset shake), `build_overlay.gd` (room overlays with a breathing warm/cool hover rim + red invalid-placement wobble, room name/status labels hidden during RAID, locked gate with a breathing red pulse + padlock with a periodic glint, Key Room border + bobbing key glyph with pulsing gold halo that hides once a hero grabs the key for that raid, BUILD egg/key/lock hover tooltips, and view-only Hoard/Key corridor-guard routes behind a default-off toggle), `monster_art.gd` (one declarative registry for swapping geometric monster tokens to animated atlas sprites, with a per-axis cap of 64px or double a larger baseline; the red flying dragon for Dragon Whelp plus the `art/` idle loops for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin Chief, and Goblin; optional `walk`/`attack`/`death` clips inherit a row's frame size/columns/draw size and only override the cells they change, with Golem and Imp registering all three sheets), `hero_art.gd` (the parallel hero registry: same row shape, clip schema, and per-axis cap, keyed by hero def id; the peasant, wizard, and cleric ship front-facing idle strips plus `walk`/`attack`/`death` clips, and unwired heroes keep their geometric tokens), `unit_view.gd` (monster/egg tokens + trap glyphs + HP + egg glyphs/pips + BUILD-only hover/click SELL button for monsters, traps, and built corridors, a looping forge gleam on the live SELL button, matching forged PLACE HERE popups for armed Buy Monster/Buy Egg hovers plus an EQUIP hint beside an armed item's hovered monster, a landing squash on placed tokens, view-only animated sprite frames from MonsterArt that swap idleâ†’walk while a raid body moves, one-shot attack from `unit_attacked`, and hold a death clip on a downed body, EggFx-driven shell shimmer/cracks/about-to-hatch ring, and read-only roaming-monster streaks/landing flutter for Bats and Ghosts), `loot_pile.gd` (view-only three-stack coin pile in the Hoard room; one coin per 10g through 100g, then one per 100g past that, 30-sprite cap, follows `run.gold` each frame with a short gain pop), `corridor_sprite.gd` / `corridor_sprite_layer.gd` (reusable square-tile sprite spawned for every graph corridor â€” free starting L included, with no baked tilemap art â€” with a stacked-room top lintel and a fading gold purchase streak on bought links only; sales/new runs clear stale sprites), `raid_view.gd` (heroes, optional animated hero sprites from `hero_art.gd` with the same idle/walk/attack/death clip selection (walk from hero movement, attack from `hero_attacked`, death when downed), hero routes hidden by default behind a view-only toggle, living route glow with baited-segment shimmer when shown, ULT circle ring/band marks/2-3 cue + parked preview hold + meter with the circle's opaque shadowed font style + circle/bar verdicts, RaidFx red target reticle + yellow ULT target reticle, boss nameplate/aura, and elite gold rim + ember), `egg_fx.gd` / `raid_fx.gd` (pure presentation envelopes + style registries), `fx_math.gd` / `hit_fx.gd` (shared pulse/fade/ring/loop/particle envelopes and one hit-feedback shape so views and FX modules do not drift), `vfx_layer.gd` (runtime-created floating damage/coin labels, ULT verdicts, egg hatch/shatter + NO HATCH flash, archetype attack arcs, spawn portals, loot afterimages, regen pulses, full-HP restore sweeps, death puffs/coins, and trap activation bursts above the views, below the HUD, plus BUILD placement dust, room-unlock wipe, and reserve-deploy arc). |
+| `scripts/tools/` | `balance_harness.gd` (headless CLI: N seeds Ã— fixed `balanced`/`monsters`/`traps`/`half`/`items`/`expensive_items`/`bait_and_key` policies, optional `--ult=good` estimate â†’ per-level win/breach/theft/gold/ULT rows, JSON report, invariant failures), `validate_data.gd` (standalone JSON-table check: exit 0 when all tables + combat modules validate, non-zero with the error list otherwise). |
+| `tests/` | Headless checks, one file per milestone/system. The per-test coverage table lives in `CODE_PLAN.md` Â§11; agents default to the relevant filters below, and no-arg `.\run_tests.ps1` still runs everything. Shared helpers are in `tests/support/`. |
+| `dungeon_tiles.png` | 16Ã—16 tileset used by `dungeon.tscn` (23Ã—24 tiles). |
+| `roguelikecreatures.png` | 8Ã—9 @16px creature sheet; also the hoard sprite. |
 | `egg.png`, `wolf_pup.png`, `painting-16.jpg` | Loose assets, not yet wired into scenes. |
 | `isometric-parts-02/`, `496_RPG_icons_cc0/`, `rpg_sound_pack/` | Third-party asset packs (see `CREDITS.md`). |
-| `MedievalSharp-Regular.ttf` | Project font, imported at **2× glyph oversampling** for crisp small UI/VFX text; the HUD's serif body `SystemFont` uses the same oversampling. |
+| `MedievalSharp-Regular.ttf` | Project font, imported at **2Ã— glyph oversampling** for crisp small UI/VFX text; the HUD's serif body `SystemFont` uses the same oversampling. |
 | `project.godot` | Godot 4.7, GL Compatibility renderer, main scene = `dungeon.tscn`, `combat.modules/armor_pierce=true` (shipped module on by default; per-run flags can override). |
 | `CREDITS.md`, `credit.txt` | License/attribution lines. |
 
@@ -188,7 +188,7 @@ uncommitted. Don't commit, push, or open PRs unless asked.
 
 **Default: run only the tests related to the code you modified.** AI agents
 must not make the full suite their default; start from the per-test coverage
-table in `CODE_PLAN.md` §11 (the source of truth) and run
+table in `CODE_PLAN.md` Â§11 (the source of truth) and run
 `.\run_tests.ps1 -Filter <filename-substring>` once per named test (or shared
 substring). `-Filter` is a literal filename substring, not a regex or OR list.
 The no-argument runner still runs all tests; keep that for the final batch check,
@@ -237,28 +237,28 @@ living artifact and follow these rules:
   scratch. When a table already exists, edit cells/rows rather than replacing it.
 - **Keep it human *and* machine readable.** Prose + tables for humans, plus the
   fenced ```yaml summary at the very end for agents. **Every rule change must be
-  reflected in both places** (and in §15 "Design Decisions (locked)" when it's a
+  reflected in both places** (and in Â§15 "Design Decisions (locked)" when it's a
   decision).
 - **State your interpretation and flag ambiguity.** The user's phrasing is
   terse ("maybe fast, low atk goblin"). Say what you took it to mean, and mark
   anything uncertain (e.g. "flagged for confirmation") rather than silently
   guessing.
-- **Prefer targeted edits.** Match existing style: markdown tables, `×` for
-  multiplication, em dashes, **bold** key terms, `§N` cross-references. Keep
-  `§N` references valid when sections move.
-- **Don't re-litigate locked decisions.** §15 and the YAML `decisions:` list are
+- **Prefer targeted edits.** Match existing style: markdown tables, `Ã—` for
+  multiplication, em dashes, **bold** key terms, `Â§N` cross-references. Keep
+  `Â§N` references valid when sections move.
+- **Don't re-litigate locked decisions.** Â§15 and the YAML `decisions:` list are
   settled; build on them unless the user explicitly reopens one.
 - **YAML summary:** use **2-space nesting and valid YAML** (parse it after
-  editing). Keep it trimmed — prose/tables are the detail, the block is the
+  editing). Keep it trimmed â€” prose/tables are the detail, the block is the
   machine index; don't duplicate per-unit numbers that already live in tables.
 - After a batch of edits, **sanity-check for stale references** (grep for the
   old term you replaced) and re-run any numbers the change affects.
 
 ## Hard invariants (never break these)
 
-- **Room cap:** ≤4 **monster slots** (monsters + incubating eggs) **OR** exactly
-  1 trap per room — never both, never 5 bodies. Enforced by a single
-  `RoomValidator` (§4.1, §13).
+- **Room cap:** â‰¤4 **monster slots** (monsters + incubating eggs) **OR** exactly
+  1 trap per room â€” never both, never 5 bodies. Enforced by a single
+  `RoomValidator` (Â§4.1, Â§13).
 - **No player character.** The dungeon is the character.
 - **The Hoard = the player's gold = the health bar.** One pool. Looted heroes
   **teleport out instantly** (no post-loot return trip).
@@ -266,21 +266,21 @@ living artifact and follow these rules:
   from the **LOCK + KEY** card: first an **already-built corridor** for the door,
   then a player-chosen open, non-fixed room on the entrance side that is reachable
   from the Entrance without crossing the door. A refused key room leaves the
-  corridor staged and costs nothing. The key is a **free marker** — it uses no
-  monster or trap slot — so
-  the room keeps the normal **≤4 monsters XOR 1 trap** content rules. Only a
+  corridor staged and costs nothing. The key is a **free marker** â€” it uses no
+  monster or trap slot â€” so
+  the room keeps the normal **â‰¤4 monsters XOR 1 trap** content rules. Only a
   **wizard** can pick it (**25%**, seeded from the run seed, one attempt);
   everyone else backtracks to the key and re-walks the gauntlet. A picked or
   keyed door opens **party-wide for that raid**; locks **regenerate after every
   raid**. Bosses never unlock doors.
-- **No trap disarming** — detection only lets a hero step around a trap. Shared reveals clear at raid end; cooldown/vent state resets at the next raid start.
+- **No trap disarming** â€” detection only lets a hero step around a trap. Shared reveals clear at raid end; cooldown/vent state resets at the next raid start.
 - **One real scene, one BUILD board:** `dungeon.tscn` owns build, raid, results,
   and the four-stock-tab sidebar that returns with the board after the results
   fade (UNLOCKS drawer closed; no Souls tab). There is no STORE phase or BACK
   step; raid sim / meta UI are overlays and
   `store.tscn` is gone. Corridors remain the only board purchase, bought on
   specific room gaps.
-- **No general doors** — corridors are the only links and are what open a room
+- **No general doors** â€” corridors are the only links and are what open a room
   for content placement; rooms already exist, so corridors are the **only board
   purchase**. A corridor is bought in the **specific gap between two adjacent
   rooms** at 15g; at least one endpoint must already be open (the other unlocks,
@@ -288,7 +288,7 @@ living artifact and follow these rules:
   7g (50%)** with the same hover/pin button as monsters and traps, unless it is
   the one locked door or its removal cuts the only board path to the **Hoard** or
   **Key Room**; the room stays open. The single locked door is the only door.
-  Board cap **12 rooms**, fixed for the whole run. The **starting layout** opens
+  Board cap **16 rooms (4x4)**, fixed for the whole run. The **starting layout** opens
   the top row + right column (0-1-2-5-8-11) for free; the other six rooms cost
   15g each.
 - **Later combat systems are opt-in modules, M8+.** M9 ships the framework plus
@@ -298,13 +298,13 @@ living artifact and follow these rules:
   `GameState.new_run` also accepts per-run flags that override config, and
   `RaidSim` exposes one hook (`damage_calc` here). Base `armor`/`pierce` fields
   **always apply** even with every module off: armor is an integer percent
-  (0–100), pierce ignores it, and a positive hit floors at 1 after rounding. The
+  (0â€“100), pierce ignores it, and a positive hit floors at 1 after rounding. The
   module only layers confirmed overrides onto raid instances; base tables are
   never rewritten.
 - **Heroes do not level up mid-raid.**
-- **Monsters and traps do not level** — no XP/veteran pips; sell either in BUILD
-  for **50% of its base price** (rounded down, 1g floor: monster 25g → 12g,
-  90g → 45g; trap 25g → 12g, 35g → 17g, 90g → 45g, 75g → 37g) and buy a bigger
+- **Monsters and traps do not level** â€” no XP/veteran pips; sell either in BUILD
+  for **50% of its base price** (rounded down, 1g floor: monster 25g â†’ 12g,
+  90g â†’ 45g; trap 25g â†’ 12g, 35g â†’ 17g, 90g â†’ 45g, 75g â†’ 37g) and buy a bigger
   body or change the room's role. Equipped items are lost, eggs are not sellable, and
   every trap is permanent/cooldown-gated with no uses or re-arm fees. Every
   placed monster **restores to 100% HP next build phase**, downed or wounded
@@ -313,14 +313,14 @@ living artifact and follow these rules:
   **Souls** unlock options, never flat power. Opt-in **endless mode** is the one
   post-win continuation: the same run advances past 20 with harder waves and
   **L20-capped rewards**, never a reset, a second currency, or bought power.
-- **L20 always ends in VICTORY.** Any completed regular L20 raid wins — final
-  boss downed **or** escaped — and the win is checked **before** an empty Hoard,
+- **L20 always ends in VICTORY.** Any completed regular L20 raid wins â€” final
+  boss downed **or** escaped â€” and the win is checked **before** an empty Hoard,
   so the run end always offers **NEW RUN** and **ENDLESS MODE**. Endless waves
   have no fixed boss and lose only on an empty Hoard.
-- **Breach majority = of the wave as spawned**, not survivors — killing heroes
+- **Breach majority = of the wave as spawned**, not survivors â€” killing heroes
   never tightens it, and exactly 50% is not a majority. The breach loss is
-  **currently disabled in the build** (code kept commented). **L1–3 are the
-  onboarding window** (base hero stats, no scalar; start 120g; §6.2).
+  **currently disabled in the build** (code kept commented). **L1â€“3 are the
+  onboarding window** (base hero stats, no scalar; start 120g; Â§6.2).
 
 ## Build, combat & systems quick reference
 
@@ -341,18 +341,18 @@ living artifact and follow these rules:
   fresh run), hold for 7 s, queue overlapping hints, advance on click/Space,
   pause while a live ULT owns screen centre, and never eat board clicks. The
   **Hoard-is-health** card fires on the first paid BUILD purchase and again when
-  the Hoard first drops to ≤20g, teaching the spend-and-steal rule early. The
+  the Hoard first drops to â‰¤20g, teaching the spend-and-steal rule early. The
   first L12 BUILD return adds the one-shot `ARMOR` card, and the first egg hatch
   adds the `egg_hatched` card pointing at the top of the EGGS tab. Click an open room to
   place a picked stock card. Click the **gap between two adjacent rooms** to
-  buy that specific 15g corridor — a sealed endpoint unlocks, two open endpoints
+  buy that specific 15g corridor â€” a sealed endpoint unlocks, two open endpoints
   add a routing shortcut. In BUILD every legal gap is a **tinted click target**
   with a pulsing dashed seam and a **+15g** plate, so it reads as purchasable
-  before the tutorial hint appears. Every graph gap — the five free **starting L** links
-  included — immediately gets a reusable **square-tile connector sprite** (the
+  before the tutorial hint appears. Every graph gap â€” the five free **starting L** links
+  included â€” immediately gets a reusable **square-tile connector sprite** (the
   old baked tile halves, with a top lintel row on stacked-room gaps); only bought
   links flash a short gold streak. The baked corridor tiles are gone, so the
-  entrance→Hoard path is checked in graph data; a sale or new run clears stale
+  entranceâ†’Hoard path is checked in graph data; a sale or new run clears stale
   sprites.
   Hover a **built** corridor gap for the forged SELL
   button (click the gap to pin it); the button is grey and inert when the sale
@@ -394,11 +394,11 @@ living artifact and follow these rules:
   (**`N SOULS`**, not `NS`) until bought, while Buy Egg is never gated.
   The action button reads **START NEXT WAVE** and starts the raid immediately.
   Hovering a **Buy Egg** card grows that card and expands a warning under it
-  led by **FRAGILE. INCUBATES FOR 1–2 RAIDS.**, then its HP/no-attacks line and
-  **NO REFUND · DESTROYED = NO HATCH**; the tooltip repeats it, and a BUILD hover
+  led by **FRAGILE. INCUBATES FOR 1â€“2 RAIDS.**, then its HP/no-attacks line and
+  **NO REFUND Â· DESTROYED = NO HATCH**; the tooltip repeats it, and a BUILD hover
   over an egg-holding room draws the same warning plus matching help copy. The **LOCK + KEY** card likewise expands a hover detail
   with **PLACE LOCK** / **PLACE KEY** steps (wizard-only pick); an
-  armed card hovering a built corridor draws **PLACE LOCK HERE · CLICK TO STAGE
+  armed card hovering a built corridor draws **PLACE LOCK HERE Â· CLICK TO STAGE
   THE KEY**, a staged key room draws **PLACE KEY IN ROOM**,
   hovering the placed lock echoes the pick/backtrack consequence on the board
   and in the help strip, and hovering the Key Room echoes it in the help strip.
@@ -408,9 +408,9 @@ living artifact and follow these rules:
   sells for 50% of the base price. A corridor whose sale would cut the only
   Hoard/Key Room path (or the locked door) draws a grey disabled button and never
   sells. Eggs draw no sell button, traps use their room id as the sale identity,
-  corridor sales remove only the link and leave rooms open — an isolated room
+  corridor sales remove only the link and leave rooms open â€” an isolated room
   keeps its old contents but refuses new placements and items until a corridor
-  reconnects it — and the affordance clears outside BUILD. With a **Buy Monster**
+  reconnects it â€” and the affordance clears outside BUILD. With a **Buy Monster**
   card armed, hovering a room instead pops a forged **PLACE HERE** button above
   that stock's ghost (token slot for monsters, room-centre shell for eggs),
   reusing the SELL style (grey when the room is illegal); it is purely a hint,
@@ -420,12 +420,12 @@ living artifact and follow these rules:
   it buys + equips on that exact monster.
   Items equip with **two clicks in either order**: click a placed monster (gold
   selection ring; its SELL button stays pinned) then an item card, or click the
-  item card then that monster — both **buy + equip** on that exact token. A room
+  item card then that monster â€” both **buy + equip** on that exact token. A room
   click still equips the first empty holder; the monster pick clears on
   equip/phase change/sale/new run/another stock pick while the item card stays
   armed for repeat copies. Prices, gold checks, and the one-item limit remain in
   `BuildSystem.buy_item()`.
-- **HUD:** `scripts/ui/hud.gd` owns every overlay widget — a combined
+- **HUD:** `scripts/ui/hud.gd` owns every overlay widget â€” a combined
   Hoard + Souls plate (Souls right-justified), phase chip, a centre-screen
   one-shot tutorial banner (`tutorial_panel` / `tutorial_title` /
   `tutorial_body`, driven by `show_tutorial()` / `dismiss_tutorial()` /
@@ -447,7 +447,7 @@ living artifact and follow these rules:
   LOCK" stock cards), `START NEXT WAVE` + run-end buttons, and one short status
   strip (16px; live monster stats on BUILD hover, and during RAID a hovered
   guard shows current/max HP while a hovered hero adds its own `Name Ln: ATK /
-  HP / Reload / Speed / Detect` line plus `Armor`/`Pierce`/`Ranged` keywords —
+  HP / Reload / Speed / Detect` line plus `Armor`/`Pierce`/`Ranged` keywords â€”
   the hover line outranks raid event messages until the pointer leaves). Tab
   changes swap the stock
   at once, then sweep a thin gold wipe and fade the incoming list; stock buttons
@@ -467,7 +467,7 @@ living artifact and follow these rules:
   `reserve_pressed`, `lock_pressed`, `soul_unlock_pressed`, `seed_copy_pressed`,
   `action_pressed`, `new_run_pressed`, `endless_pressed`, `debug_jump_pressed`,
   `debug_endless_pressed`, `debug_save_load_pressed`, `debug_save_clear_pressed`;
-  the controller never touches raw scene Labels. There is **no CONTINUE or BACK button** — RESULTS is
+  the controller never touches raw scene Labels. There is **no CONTINUE or BACK button** â€” RESULTS is
   a read-only beat that returns to the same BUILD board and sidebar. RUN_END is
   the one exception: a gold **NEW RUN** button sits below the Souls award card on
   either outcome and starts a fresh run via `new_run_pressed` (R still works),
@@ -487,48 +487,48 @@ living artifact and follow these rules:
   button or start screen (the separate real run save below auto-resumes silently).
 - **Waves:** `WaveSpawner` builds the party for every level. L1 = 2 peasants,
   L2 = 3, L3 = dwarf + peasant, L4 = fighter + 2 peasants, L5 = **Peasant Boss**
-  (3× HP, 2× ATK) + 2 fighters; **L6–20** draw non-boss slots from the §10 rarity
+  (3Ã— HP, 2Ã— ATK) + 2 fighters; **L6â€“20** draw non-boss slots from the Â§10 rarity
   table (**peasant 20 / fighter 30 / wizard 20 / cleric 20 / dwarf 10**, plus
   **Turtle Knight 10** from L12 on, flagged), seeded by `run_seed + level`,
-  with the §10 party sizes. Non-boss HP/ATK take the base
-  `+8%`/level scalar times flagged tiers (**×1.10 at L6–10, then +0.04 per level
-  to ×1.50 at L20**, retuned from the old ×1.50/×1.75 steps); bosses sit on 5/10/15/20, **replace the base scalar** with
+  with the Â§10 party sizes. Non-boss HP/ATK take the base
+  `+8%`/level scalar times flagged tiers (**Ã—1.10 at L6â€“10, then +0.04 per level
+  to Ã—1.50 at L20**, retuned from the old Ã—1.50/Ã—1.75 steps); bosses sit on 5/10/15/20, **replace the base scalar** with
   their table multipliers, then take the same tier multiplier plus a global
-  **×1.30 HP / ×1.15 ATK boss buff** (L10 shares the early tier, all flagged). A
+  **Ã—1.30 HP / Ã—1.15 ATK boss buff** (L10 shares the early tier, all flagged). A
   regular **boss wave holds the party at the Entrance for 6 s (180 fixed ticks)**
   before movement so the boss track can establish itself; only the deterministic
   tick advances, heroes sit in `SPAWN`, and `RaidSim.spawn_hold_active()` reports
   it. The hold applies to L5/10/15/20 only, never endless, and it stays at
   **1x** even when fast-forward is on so its six seconds are real time.
-  **L1–10 heroes take a separate flat ×0.90 HP/ATK
-  trim** layered on top (Turtle Knight exempt; L11+ unaffected; flagged). **L16–19 elites** are a
+  **L1â€“10 heroes take a separate flat Ã—0.90 HP/ATK
+  trim** layered on top (Turtle Knight exempt; L11+ unaffected; flagged). **L16â€“19 elites** are a
   seeded **25%** of non-boss heroes: **+10 detect** and an "Elite" name prefix
-  (numbers flagged). **RESULTS→BUILD advances `run.level`** (capped at 20 in a
+  (numbers flagged). **RESULTSâ†’BUILD advances `run.level`** (capped at 20 in a
   regular run, uncapped in endless); the next BUILD phase arms the next wave,
-  the phase chip shows `BUILD · 2`, and theft/bounty use the hero's capped reward
+  the phase chip shows `BUILD Â· 2`, and theft/bounty use the hero's capped reward
   level. **Endless waves** start at L21 from the VICTORY screen: six seeded
   non-boss heroes from the same rarity table (L12+ Turtle Knight gate included),
-  no bosses or elites, HP/ATK compounding by **×1.11 per level above 20**, and
+  no bosses or elites, HP/ATK compounding by **Ã—1.11 per level above 20**, and
   L20-capped rewards. **L20 win:** **any** completed regular L20 raid enters
-  `RUN_END` with reason `win` — final boss downed or escaped — and the win is
+  `RUN_END` with reason `win` â€” final boss downed or escaped â€” and the win is
   checked **before** an empty Hoard, so the phase chip reads `VICTORY`, no
   results fade runs, and **NEW RUN** / **ENDLESS MODE** stay reachable. **Souls**
-  are awarded on win or loss (**21** on win, **level − 1** on loss capped at L20
+  are awarded on win or loss (**21** on win, **level âˆ’ 1** on loss capped at L20
   in endless), carried across in-session runs, and shown in the HUD chip.
-- **Results → BUILD:** when the raid ends, the results screen stays fully visible
+- **Results â†’ BUILD:** when the raid ends, the results screen stays fully visible
   until a click/Space (with a **CLICK TO CONTINUE** prompt), then a full-screen
   black overlay fades in over **2 s**, then the same board and four-stock-tab
   sidebar (UNLOCKS drawer closed) fade back in over **0.4 s** with START NEXT
   WAVE armed (no
   scene switch, store phase, or Back button). `GameState.finish_results()`
-  owns the between-raid cleanup (**lock re-lock → roamer return → slime splits →
-  surviving-egg advance/hatch → full-HP monster restore → level advance**) behind
+  owns the between-raid cleanup (**lock re-lock â†’ roamer return â†’ slime splits â†’
+  surviving-egg advance/hatch â†’ full-HP monster restore â†’ level advance**) behind
   the fade; `GameState.continue_endless()` reuses the same cleanup before jumping
   to L21 without a fresh run or extra Souls. The sidebar shows the live Hoard and
   the next raid level; placement spends gold in BUILD, except a reserve deploy
   which is free.
 - **Camera:** `scripts/ui/camera_rig.gd` is presentation-only. BUILD/RESULTS
-  show the whole board at **1.2×**; RAID zooms to **2.0×** (about half the
+  show the whole board at **1.2Ã—**; RAID zooms to **2.0Ã—** (about half the
   board) and follows the **centroid of living heroes**, clamped to the board.
   It snaps on phase changes, then smooth-follows during RAID; the 30 Hz sim
   never reads camera state. A tiny **0.18 s offset shake** fires on hero/unit
@@ -541,7 +541,7 @@ living artifact and follow these rules:
   controller spawns short-lived floating numbers (white monster/egg hits, red
   hero hits, orange traps, gold ultimate) and `+Ng`/`-Ng` coins that arc into
   `HUD.hoard_screen_position()` while `HUD.pulse_hoard()` flashes the plate
-  (green income, red shake on theft, red pulse at ≤20g). `trap_activated` also
+  (green income, red shake on theft, red pulse at â‰¤20g). `trap_activated` also
   spawns a short trap burst (rising spikes, blooming gas, or a boulder that drops
   in and rolls to the corridor edge), and `RaidView` draws the ULT **fully opaque circle ring** (red/yellow/lime/
   bright-green peak/maroon overshoot bands, opaque CIRCLE / TAP / SPACE label with a hard 2px font shadow (no plate), halfway cue) and the
@@ -551,7 +551,7 @@ living artifact and follow these rules:
   snapshotted at `ultimate_ready`, so style glyph particles alternate with the
   band colour (perfect bright green + gold, good yellow, baseline off-white;
   a miss emits none) and the count rises for perfect/high-ATK carriers from the
-  pure `UltimateFx.particle_recipe()` (flagged ≥13 / ≥40 ATK cutoffs, capped 28).
+  pure `UltimateFx.particle_recipe()` (flagged â‰¥13 / â‰¥40 ATK cutoffs, capped 28).
   The ring, bar, and both result stamps use `VfxLayer.center_local()` to keep
   their **y at the viewport centre** through RAID pans/shakes while their **x
   tracks the ultimate carrier's token**; the flashing ULT
@@ -577,34 +577,34 @@ living artifact and follow these rules:
   hero an active/charged ultimate would damage, breathes a living route glow with
   gold baited-segment shimmer, hides non-boss hero names by default (bosses keep
   the slammed nameplate) and rides each HP bar just over the sprite head, slams
-  boss nameplates/aura, and draws the L16–19
+  boss nameplates/aura, and draws the L16â€“19
   elite gold rim + ember from `wave_spawned` + read-only hero state; `UnitView`
   runs the `EggFx` shell shimmer/cracks/about-to-hatch ring and reads roaming
   state for roaming-monster streak/landing-flutter cues (Bats and Ghosts) on a
   view-only clock. `GameState`'s
   `monsters_restored` VFX-only fact drives a green sweep per occupied token row at
-  RESULTS→BUILD. The sim never reads any of it; remaining ideas are tracked in
+  RESULTSâ†’BUILD. The sim never reads any of it; remaining ideas are tracked in
   `VFX_TODOS.md`.
 - **Hero pathing:** `Pathfinder` is priority-weighted A*. Entering a room costs
   `1 - priority`: monster **0.0**, nothing **-0.1**, trap **-0.1**, baited
   monster **+0.2**; an **avoid** hero (Dwarf/Turtle Knight) pays **-0.4** for a
   guard and a **seek** hero (Fighter) treats one as **+1.0**. A guard is mildly
   attractive for baseline heroes (cost 1.0 vs an empty room's 1.1) so plain
-  monster builds actually engage. A living baited monster — item-baited or an
-  innate Mimic lure — overrides the guard row; lower total wins, ties go to the lowest
+  monster builds actually engage. A living baited monster â€” item-baited or an
+  innate Mimic lure â€” overrides the guard row; lower total wins, ties go to the lowest
   room id. Traps stay graph-neutral because avoidance is local. Routes are
   chosen at raid start; the item shop equips `hero_bait` on a placed monster via
   `MonsterState.item_id`, and `data/monsters.json` gives the Mimic the same lure
   for free via `draws_heroes`. The key run
   passes the locked edge as `blocked_edge`, so the backtrack cannot tunnel
   through the door.
-  **Archetype strategies (§10):** `HeroState.ARCHETYPES.path` sets
+  **Archetype strategies (Â§10):** `HeroState.ARCHETYPES.path` sets
   `HeroState.path_strategy`; **Peasant and Wizard** use `random` (seeded walk
   over corridor-linked rooms that can still reach the Hoard, capped at
   shortest **+4 rooms**), **Dwarf and Turtle Knight** use `avoid` (empty/trapped
   halls toward loot, around monsters; Dwarf's 75% detect vs Turtle Knight's 5%),
   **Fighter** uses `seek` (monster room
-  entry is free — guards first, then loot), **Cleric** uses `follow` (copies a party member's
+  entry is free â€” guards first, then loot), **Cleric** uses `follow` (copies a party member's
   raid-start route; random when alone). All strategies still end at the Hoard;
   bosses inherit theirs. Key-run/resume legs reuse the strategy except a
   follower, which falls back to `avoid`.
@@ -620,8 +620,8 @@ living artifact and follow these rules:
   **25%** pick when it reaches the door; a success opens the door party-wide, and
   a miss or any other archetype backtracks for the key. When the door opens,
   allies already backtracking finish the corridor they are on and resume toward
-  the Hoard only at a room centre — never mid-corridor, which would cut across
-  walls — and a delayed ally never counts a second key run. `RaidSim.start()` and
+  the Hoard only at a room centre â€” never mid-corridor, which would cut across
+  walls â€” and a delayed ally never counts a second key run. `RaidSim.start()` and
   `GameState.finish_results()` both re-lock the door, so it is closed for every
   raid. Bosses never pick, even wizard-archetype bosses.
 - **Combat:** monsters are stationary guards. Heroes act before monsters each
@@ -629,7 +629,7 @@ living artifact and follow these rules:
   lowest-HP egg), monsters the lowest-HP hero in the room. A **cleric** sharing a room with a
   living non-cleric hero spends its attack tick healing **every such ally for
   its current ATK** (capped at max HP) instead of damaging a defender; clerics
-  never heal clerics, and a lone cleric attacks normally (scope flagged §17).
+  never heal clerics, and a lone cleric attacks normally (scope flagged Â§17).
   A **shaman** mirrors that on the monster side: with a living non-shaman
   monster in its room it heals **every such ally for its ATK** (capped at max
   HP) instead of attacking; shamans never heal shamans, and a lone shaman
@@ -660,32 +660,32 @@ living artifact and follow these rules:
   re-engages when one lands in its room. A roamer **never passes a hero in a
   corridor**: a settled roamer holds its hop while a hero walks an incident
   corridor, and an in-flight roamer aborts back to its room if a hero enters
-  that corridor, so the fight resolves in the room. At RESULTS→BUILD every
+  that corridor, so the fight resolves in the room. At RESULTSâ†’BUILD every
   roamer **returns to its lair** before slime splitting/full-HP restore, keeping
   `RoomValidator` legal.
-- **Slime split:** at RESULTS→BUILD, a **living** slime that was the only
+- **Slime split:** at RESULTSâ†’BUILD, a **living** slime that was the only
   monster in its room splits into a free second slime, **before** every monster
   restores to full HP. A downed slime never splits.
 - **Eggs & reserve (M5):** `data/eggs.json` is one depth-gated per-monster pool
   gated by `min_level`; each row is priced at **50% of its monster** (rounded, 1g floor)
-  and incubates **1–2 completed raids**. The **EGGS** tab's **Buy Egg** cards
+  and incubates **1â€“2 completed raids**. The **EGGS** tab's **Buy Egg** cards
   buy that monster's egg whenever `run.level >= min_level` (repeatable, never
   Souls-gated); there is no deterministic offer. Hovering **Buy Egg** grows the
-  card and expands a warning led by **FRAGILE. INCUBATES FOR 1–2 RAIDS.**, then
+  card and expands a warning led by **FRAGILE. INCUBATES FOR 1â€“2 RAIDS.**, then
   HP/no-attacks and no-refund/no-hatch copy, and a BUILD hover over an
   egg room repeats it on the board. An egg occupies a monster slot
-  (same ≤4 cap and trap XOR) and is a fragile incubating defender with
-  `max(5, roundi(0.5 × base monster HP))` HP: heroes target it, `RaidSim` routes
+  (same â‰¤4 cap and trap XOR) and is a fragile incubating defender with
+  `max(5, roundi(0.5 Ã— base monster HP))` HP: heroes target it, `RaidSim` routes
   hits through `damage_calc`, and a destroyed egg is erased from `room.eggs`
   immediately with **no refund, hatch, bounty, `kills`, or `monsters_fielded`
-  credit**. `BuildSystem.advance_eggs()` runs at RESULTS→BUILD **after** slime
+  credit**. `BuildSystem.advance_eggs()` runs at RESULTSâ†’BUILD **after** slime
   splits and **before** the full-HP monster restore, so only surviving eggs
   hatch and a lost run never hatches. Hatches join `BuildSystem.reserve` and
   deploy free via `place_reserve()` (`last_hatched` records each hatch's name and
   room). The egg glyph shows one pip per remaining raid, an HP bar during
   RAID/RESULTS, and a gold ring when ready.
 - **Souls spend (M7/options only):** `data/souls.json` defines five first-pass
-  unlocks — **Boulder 8 Souls**, **Gas Vent 10 Souls**, **Seer 20 Souls**,
+  unlocks â€” **Boulder 8 Souls**, **Gas Vent 10 Souls**, **Seer 20 Souls**,
   **Mimic 18 Souls**, **Blue Dragon 21 Souls**
   (rows/costs flagged). `GameState.soul_vault` survives `new_run()` in memory;
   `buy_soul_unlock()` spends Souls in BUILD only after the vault accepts the
@@ -696,7 +696,7 @@ living artifact and follow these rules:
   normal stock signal so the second click arms the gold purchase (flagged
   interpretation); the following room/monster click spends gold through
   `BuildSystem`. The closed UNLOCKS drawer shows the `UNLOCKS` header, the
-  `SEED · <n>` COPY card, the last-run outcome/award, the vault cards, and the
+  `SEED Â· <n>` COPY card, the last-run outcome/award, the vault cards, and the
   debug profile totals card. A **debug-only disk profile** at
   `user://souls_debug.json` silently saves Souls, vault ids, and the lifetime
   sum of the four RESULTS stats (`downed` / `theft` / `bounty` / `escaped`) plus
@@ -706,7 +706,7 @@ living artifact and follow these rules:
   starts a fresh game (flagged debug convenience), and malformed files fail
   closed. Separately, the **real
   run save** at `user://run_save.json` silently snapshots the whole live run
-  between BUILD levels (on `new_run`, RESULTS→BUILD, endless continuation, every
+  between BUILD levels (on `new_run`, RESULTSâ†’BUILD, endless continuation, every
   successful BUILD buy/refund or Souls spend, module flips, debug jumps, and
   RESULTS/RUN_END) and **auto-resumes on boot**, skipping the welcome tutorial
   and showing a resume status line. It stores seed/level/endless/gold/Souls/
@@ -720,14 +720,14 @@ living artifact and follow these rules:
   **4 s ready window**; a beveled **ULT! button flashes gold/white** over the
   room. Space/click holds the **fully opaque** colour-coded ring still for a
   **0.5 s lead-in** (taps ignored so the bands read), then starts a seeded
-  **20–30 tick (0.67–1 s) circle** (x1 / x1.5 / x2 / x2.5 by fill; red / yellow /
+  **20â€“30 tick (0.67â€“1 s) circle** (x1 / x1.5 / x2 / x2.5 by fill; red / yellow /
   lime / bright-green peak / maroon overshoot bands, an opaque
   **CIRCLE / TAP / SPACE** label with a hard 2px font shadow (no plate) that switches at halfway;
   100% is too late x1 and the bar still runs); the first tap locks that band,
   then a **0.6 s parked preview** (the marker waits at the start and only pulses)
   and a **1 s sweep** (perfect centre at 0.5 s) take the second tap. Taps during
   the lead-in and preview are ignored. Bar bands: perfect **175%** / good **115%** /
-  baseline **100%**; damage is `round(ATK × 3 × circle × band)`. Once per room
+  baseline **100%**; damage is `round(ATK Ã— 3 Ã— circle Ã— band)`. Once per room
   per raid; a lapsed ready window or sweep is a miss (a late circle is not).
   The ring/bar and both result stamps keep their **y at the viewport centre**
   (shared `VfxLayer.center_local()`) while their **x sits over the monster that
@@ -741,7 +741,7 @@ living artifact and follow these rules:
   are resolution-only. Both taps and the circle roll are logged in
   `RaidSim.input_log`; circle rolls come from the run seed so explicit seeds
   still replay. The **first activation of each run** is a flagged **practice
-  rep**: its circle fills **50% slower** (30–45 ticks) and its good band gains
+  rep**: its circle fills **50% slower** (30â€“45 ticks) and its good band gains
   **4 ticks** (clamped), while the perfect window and payouts stay normal. It is
   spent at activation and stored on `DungeonRun.ult_assist_used` (round-trips
   through the run save); direct `RhythmUltimate`/`RaidSim` constructions default
@@ -752,7 +752,7 @@ living artifact and follow these rules:
   `MonsterDef`/`MonsterState` and `HeroState`, with `pierce` also on `TrapState`
   (defaults 0/false except the four base monster piercers and Spike Pit /
   Skullsplitter; the raid-state classes keep `base_*` copies for module restore).
-  Armor is an integer **percent** reduction (0–100, clamped); pierce ignores
+  Armor is an integer **percent** reduction (0â€“100, clamped); pierce ignores
   armor entirely; positive hits floor at 1 after rounding. Every hit routes
   through the one `scripts/systems/combat_modules.gd` `damage_calc()` hook in
   hero attacks, monster attacks, traps, and the ultimate, even with every module
@@ -761,9 +761,9 @@ living artifact and follow these rules:
   optional overrides onto raid instances. `armor_pierce` ships on by default
   (`combat.modules/armor_pierce=true` in `project.godot`), while direct
   `CombatModules.new({}, false)` stays module-free for tests. It uses
-  `data/combat/armor_pierce.json` for confirmed percent-point overrides — Golem
+  `data/combat/armor_pierce.json` for confirmed percent-point overrides â€” Golem
   4, Mimic 3, Zombie 0 monster armor; Fighter 25, Cleric 2, Dwarf 25 hero armor;
-  pierce on Wizard, Golem, Spike Pit, and Skullsplitter — never rewriting the
+  pierce on Wizard, Golem, Spike Pit, and Skullsplitter â€” never rewriting the
   base JSON tables. The M9 armor pass gave the 11 non-piercing monsters **+1
   ATK**; later playtest tuning sets the current values (Skeleton 8, Spider 6,
   Zombie 5), and
@@ -796,48 +796,48 @@ living artifact and follow these rules:
 
 ## Economy / balance quick reference
 
-All prices live in §6.1 (`data/economy.json` in the plan). Key numbers:
+All prices live in Â§6.1 (`data/economy.json` in the plan). Key numbers:
 start **120g**, corridor **15g** (fixed; one specific gap between adjacent rooms
-— the only board purchase, since room slots already exist; the starting
+â€” the only board purchase, since room slots already exist; the starting
 top-row/right-column L is free), lock+key **60g**, monsters
-**10–2500g** (16-row wide ladder = late-game sink; Dragon Whelp is egg-only,
+**10â€“2500g** (16-row wide ladder = late-game sink; Dragon Whelp is egg-only,
 Blue Dragon is Souls-gated direct stock),
-items **20–113g per copy** (no
-purchase cap, 1 per monster; master stat copies at 3× base swing / 25% above the
-old 2× price: +75% ATK, −60% interval, +75% max HP for 75/113/88g),
+items **20â€“113g per copy** (no
+purchase cap, 1 per monster; master stat copies at 3Ã— base swing / 25% above the
+old 2Ã— price: +75% ATK, âˆ’60% interval, +75% max HP for 75/113/88g),
 **monster sell = 50% of roster price**,
 **trap sell = 50% of base price**, and **corridor sell = 50% of its 15g price
-(7g)** (rounded down, 1g floor: Slime 25g → 12g, Skeleton 90g → 45g; Spike pit
-25g → 12g, Choke vent 35g → 17g, Boulder 90g → 45g, Gas vent 75g → 37g;
-corridor 15g → 7g; items
+(7g)** (rounded down, 1g floor: Slime 25g â†’ 12g, Skeleton 90g â†’ 45g; Spike pit
+25g â†’ 12g, Choke vent 35g â†’ 17g, Boulder 90g â†’ 45g, Gas vent 75g â†’ 37g;
+corridor 15g â†’ 7g; items
 lost, eggs refused; corridor sales refused if they cut the only Hoard/Key Room
 path or hit the locked door),
 **eggs = 50% of the monster** they hatch into (rounded, 1g floor: Slime egg 13g,
-Dragon Whelp egg 1000g), incubating **1–2 completed raids** in a monster slot.
+Dragon Whelp egg 1000g), incubating **1â€“2 completed raids** in a monster slot.
 Traps **25/35/90/75g** (spike/choke/boulder/gas) and **320/250g** masterworks
 (Silent Maw/Skullsplitter); every trap is permanent and cooldown-gated with no
-uses or re-arm fees. Kill bounty = `10g × hero level` through L7, then
-`10g × 7 + 5g × (L − 7)` from L8 (**135g at L20**, flagged). Theft =
-`6g × hero level` per looting hero. Run = **20 levels**, bosses at
+uses or re-arm fees. Kill bounty = `10g Ã— hero level` through L7, then
+`10g Ã— 7 + 5g Ã— (L âˆ’ 7)` from L8 (**135g at L20**, flagged). Theft =
+`6g Ã— hero level` per looting hero. Run = **20 levels**, bosses at
 **5/10/15/20**.
 
 **Run-end rules (M3/M7 + endless):** the Hoard is the health bar, so `gold == 0`
-at raid end ends the run at **any** level, including endless — except that a
+at raid end ends the run at **any** level, including endless â€” except that a
 completed regular L20 raid always wins first (below). The **level-3+
 strict-majority breach** loss is currently **disabled** by directive
-(`escaped × 2 > spawned` stays commented out); levels 1–2 were always exempt.
+(`escaped Ã— 2 > spawned` stays commented out); levels 1â€“2 were always exempt.
 Checks run when the raid ends, after same-raid bounty income. A loss enters
 `RUN_END` (no store fade). On **L20** of a regular run, **any completed raid
-wins** (`end_reason == "win"`, `VICTORY` chip, no store fade) — final boss
-downed **or** escaped — and the win is checked **before** the empty-Hoard loss,
+wins** (`end_reason == "win"`, `VICTORY` chip, no store fade) â€” final boss
+downed **or** escaped â€” and the win is checked **before** the empty-Hoard loss,
 so **NEW RUN** and **ENDLESS MODE** stay reachable; an escaped boss no longer
 leaves level 20 retryable. Endless waves have no fixed boss and end only on an
 empty Hoard. Both outcomes award **Souls**
-flat: **21** on a win, **level − 1** on a loss (floored at 0, L20-capped in
+flat: **21** on a win, **level âˆ’ 1** on a loss (floored at 0, L20-capped in
 endless), and `new_run()` carries the total forward. On VICTORY, **ENDLESS MODE**
 keeps the same run/seed/Hoard/Souls and starts L21 instead of resetting: six
 seeded non-boss heroes,
-×1.11 compounding HP/ATK per level, and bounty/theft/Souls capped at their L20
+Ã—1.11 compounding HP/ATK per level, and bounty/theft/Souls capped at their L20
 values (so a later endless loss still pays **19 Souls**); entering endless pays
 no second award. **R** or NEW RUN starts a fresh run with a new seed; passing an
 explicit non-negative seed still replays deterministically.
@@ -848,7 +848,7 @@ explicit non-negative seed still replays deterministically.
 - **Engine:** Godot **4.7**, GL Compatibility renderer.
 - **Godot binary:** set `$env:GODOT` to the **console** build
   (`C:\Users\azure\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe`
-  here — the `.exe`-named item is a **directory**; the console build is not on
+  here â€” the `.exe`-named item is a **directory**; the console build is not on
   PATH). `run_tests.ps1` also checks that fallback path and `godot`/`godot4` on
   PATH, so no per-command `$godot` variable is needed.
 - Prefer the pre-approved temp dir for scratch files:
@@ -873,7 +873,7 @@ do **not** edit any command list. It exits non-zero if any test fails.
 New tests should `extends TestBase` (`tests/support/test_base.gd`) instead of
 `SceneTree`. It supplies `_failures`, `_check()`, `_finish(message)`, the
 deferred `_run()` start, `await boot_dungeon()` (fresh run + scene + `state` /
-`data` / `dungeon` / `hud`), and `at_rest()` — see
+`data` / `dungeon` / `hud`), and `at_rest()` â€” see
 `tests/test_build_contract.gd` or `tests/test_item_equip_scene.gd`.
 Older tests still `extends SceneTree` and define their own harness; both work.
 Keep helpers in `tests/support/` so the runner does not discover them as tests.
@@ -893,7 +893,7 @@ Keep helpers in `tests/support/` so the runner does not discover them as tests.
 1. **Creature-sheet license.** `roguelikecreatures.png` is wired and credited to
    Joe Williamson (@JoeCreates), but no license line is recorded locally and the
    listing did not expose one. Confirm before commercial distribution.
-2. **Art direction is settled for now.** The board still uses the 16×16
+2. **Art direction is settled for now.** The board still uses the 16Ã—16
    top-down sheets; `monster_art.gd` wires the bundled red flying-dragon sprites
    for Dragon Whelp/Blue Dragon plus the `art/` idle loops for Slime, Bat,
    Skeleton, Ghost, Seer, Golem, Satan, Spider, Shaman, Mimic, Zombie, Hyenafolk,
@@ -911,5 +911,5 @@ Keep helpers in `tests/support/` so the runner does not discover them as tests.
    design or code; `CREDITS.md` no longer claims a keeper sprite. Confirm only if
    the user reopens that scope.
 
-When in doubt, ask the user rather than guessing — they move fast and correct
+When in doubt, ask the user rather than guessing â€” they move fast and correct
 the doc directly.
