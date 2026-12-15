@@ -81,7 +81,8 @@
 	  "pierce": true,
 	  "regen": 1.5,
 	  "single_ult": false,
-	  "desc": "Extremely rabid melee beast."
+	  "hp_bar_offset_y": 16,
+	  "desc": "Extremely vicious melee beast."
 	},
 	{
 	  "id": "spider",
@@ -113,6 +114,7 @@
 	  "pierce": false,
 	  "regen": 4.5,
 	  "single_ult": false,
+	  "hp_bar_offset_y": 8,
 	  "desc": "Very tough assembled monster."
 	},
 	{
@@ -136,7 +138,7 @@
 	  "id": "golem",
 	  "name": "Golem",
 	  "role": "tank",
-	  "hp": 310,
+	  "hp": 330,
 	  "attack": 15,
 	  "speed": "slow",
 	  "attack_interval": 1.2,
@@ -144,7 +146,7 @@
 	  "cost": 600,
 	  "armor": 0,
 	  "pierce": false,
-	  "regen": 2.5,
+	  "regen": 3.5,
 	  "single_ult": false,
 	  "desc": "Giant tough, slow brawler."
 	},
@@ -196,7 +198,8 @@
 	  "pierce": false,
 	  "regen": 1.5,
 	  "single_ult": false,
-	  "desc": "Heals fellow monsters instead of attacking."
+	  "desc": "Heals fellow monsters instead of attacking.",
+	  "hp_bar_offset_y": 10,
 	},
 	{
 	  "id": "imp",
@@ -213,6 +216,7 @@
 	  "regen": 1.5,
 	  "single_ult": false,
 	  "ranged": true,
+	  "hp_bar_offset_y": 10,
 	  "desc": "Ranged spellcaster."
 	},
 	{

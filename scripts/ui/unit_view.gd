@@ -1181,7 +1181,10 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 	):
 		# Atlas sprites are taller than the geometric token, so lift the bar above
 		# the drawn frame instead of painting it over the monster's head.
-		_draw_hp_bar(position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale))
+		_draw_hp_bar(
+			position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale),
+			monster.hp_bar_offset_y
+		)
 
 
 ## The state clip UnitView draws for this token. Death beats attack beats walk;
@@ -1399,11 +1402,13 @@ func _draw_sprite_token(
 	draw_texture_rect_region(texture, rect, region, tint)
 
 
-func _draw_hp_bar(position: Vector2, hp: int, max_hp: int, radius: float = TOKEN_RADIUS) -> void:
+func _draw_hp_bar(
+	position: Vector2, hp: int, max_hp: int, radius: float = TOKEN_RADIUS, y_offset: float = 0.0
+) -> void:
 	if max_hp <= 0:
 		return
 	var ratio: float = clampf(float(hp) / float(max_hp), 0.0, 1.0)
-	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - HP_OFFSET_Y)
+	var top_left := position + Vector2(-HP_WIDTH * 0.5, -radius - HP_OFFSET_Y + y_offset)
 	draw_rect(Rect2(top_left, Vector2(HP_WIDTH, HP_HEIGHT)), HP_BACK, true)
 	if ratio <= 0.0:
 		return

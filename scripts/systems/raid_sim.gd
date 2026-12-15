@@ -1682,6 +1682,18 @@ func cycle_ultimate_target(room_id: int, direction: int) -> int:
 	return selected.id
 
 
+## Sets the ULT target override for a room to a specific living hero.
+## Returns the selected hero id, or 0 when the hero is not a valid target.
+func set_ultimate_target(room_id: int, hero_id: int) -> int:
+	for hero in heroes:
+		if hero == null:
+			continue
+		if hero.id == hero_id and hero.room_id == room_id and hero.is_active():
+			ult_target_overrides[room_id] = hero_id
+			return hero_id
+	return 0
+
+
 func _hero_target_for_room(room_id: int) -> HeroState:
 	var override_id: int = int(ult_target_overrides.get(room_id, 0))
 	if override_id > 0:

@@ -89,7 +89,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"ultimate_window": [
 		"ULTIMATES",
-		"Most monsters have a two phase ult attack: tap when the circle is almost full, then tap the middle of the bar. Your first ULT each run has a wider window. Use left and right arrows to choose target."
+		"Most monsters have a two phase ult attack: tap when the circle is almost full, then tap the middle of the bar. Your first ULT each run has a wider window. Use left and right arrows or click a hero to choose target."
 	],
 	"first_purchase": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
 	"low_hoard": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
@@ -444,7 +444,7 @@ func _handle_click() -> void:
 
 func _handle_click_at(mouse: Vector2) -> void:
 	if GameState.phase == GameState.Phase.RAID:
-		_handle_raid_click()
+		_handle_raid_click(mouse)
 		return
 	if GameState.phase == GameState.Phase.RESULTS:
 		# Any click confirms the read-only recap; it never falls through into a
@@ -1230,6 +1230,38 @@ func _cycle_ult_target(direction: int) -> bool:
 	return true
 
 
+func _ult_target_hero_at(mouse: Vector2, room_id: int) -> HeroState:
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return null
+	var best: HeroState = null
+	var best_dist: float = 24.0
+	for hero in raid.heroes:
+		if hero == null or not hero.is_active() or hero.room_id != room_id:
+			continue
+		var pos: Vector2 = _hero_world_position(hero.id, hero.room_id)
+		var dist: float = pos.distance_to(mouse)
+		if dist <= best_dist:
+			best_dist = dist
+			best = hero
+	return best
+
+
+func _set_ult_target(room_id: int, hero_id: int) -> bool:
+	var raid: RaidSim = GameState.raid
+	if raid == null:
+		return false
+	var selected_id: int = raid.set_ultimate_target(room_id, hero_id)
+	if selected_id <= 0:
+		return false
+	raid_view.queue_redraw()
+	for candidate in raid.heroes:
+		if candidate != null and candidate.id == selected_id:
+			_set_status("ULT target: %s (Ln %d)." % [candidate.display_name, candidate.level])
+			return true
+	return true
+
+
 func _handle_raid_space() -> void:
 	var raid: RaidSim = GameState.raid
 	if raid == null or raid.ultimate == null:
@@ -1244,10 +1276,19 @@ func _handle_raid_space() -> void:
 	_set_status("No ULT ready.")
 
 
-func _handle_raid_click() -> void:
+func _handle_raid_click(mouse: Vector2) -> void:
 	var raid: RaidSim = GameState.raid
 	if raid == null or raid.ultimate == null:
 		return
+	var ult_room: int = raid.ultimate.active_room()
+	if ult_room < 0:
+		ult_room = raid.ultimate.ready_room()
+	# Clicking a hero in the active/ready ULT room selects that target.
+	if ult_room >= 0:
+		var picked: HeroState = _ult_target_hero_at(mouse, ult_room)
+		if picked != null:
+			_set_ult_target(ult_room, picked.id)
+			return
 	if raid.ultimate.active_room() >= 0:
 		_tap_ultimate()
 		return
@@ -2650,6 +2691,11 @@ func _on_bounty_paid(amount: int, room_id: int, hero_id: int) -> void:
 
 func _on_theft_taken(amount: int, room_id: int, hero_id: int) -> void:
 	hud.pulse_hoard(false)
+	_play_sfx_variant([
+		"res://rpg_sound_pack/RPG Sound Pack/inventory/coin.wav",
+		"res://rpg_sound_pack/RPG Sound Pack/inventory/coin2.wav",
+		"res://rpg_sound_pack/RPG Sound Pack/inventory/coin3.wav",
+	], -10.0, 0.96, 1.08)
 	if vfx_layer == null:
 		return
 	var anchor: Vector2 = _hero_world_position(hero_id, room_id)

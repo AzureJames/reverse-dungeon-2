@@ -30,6 +30,8 @@ var single_ult: bool = false
 var draws_heroes: bool = false
 ## Ranged attackers can hit any target in the room; melee must be within a few px.
 var ranged: bool = false
+## Optional visual nudge: lowers the in-room HP bar by this many pixels.
+var hp_bar_offset_y: float = 0.0
 var desc: String = ""
 
 ## Slime-style growth: at the next build phase, a living instance that was
@@ -61,5 +63,6 @@ static func from_dict(data: Dictionary) -> MonsterDef:
 	monster.single_ult = bool(data.get("single_ult", false))
 	monster.draws_heroes = bool(data.get("draws_heroes", false))
 	monster.ranged = bool(data.get("ranged", false))
+	monster.hp_bar_offset_y = maxf(0.0, float(data.get("hp_bar_offset_y", 0.0)))
 	monster.desc = str(data.get("desc", ""))
 	return monster

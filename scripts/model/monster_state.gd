@@ -48,6 +48,8 @@ var draws_heroes: bool = false
 var lure_active: bool = true
 ## Ranged attackers strike anywhere in their room; melee attackers must be close.
 var ranged: bool = false
+## Optional visual nudge: lowers the in-room HP bar by this many pixels.
+var hp_bar_offset_y: float = 0.0
 ## Base combat fields (§16.2): armor is a 0-100 percent reduction and `pierce`
 ## ignores it. Both copy from [MonsterDef] and always apply; the `base_*` copies
 ## let an optional module override restore them between raids.
@@ -100,6 +102,7 @@ func _init(def: MonsterDef, p_room_id: int, p_instance_id: int) -> void:
 	single_ult = def.single_ult
 	draws_heroes = def.draws_heroes
 	ranged = def.ranged
+	hp_bar_offset_y = maxf(0.0, def.hp_bar_offset_y)
 
 
 func is_alive() -> bool:
