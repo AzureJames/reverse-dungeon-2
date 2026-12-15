@@ -1,4 +1,4 @@
-﻿extends TestBase
+extends TestBase
 
 ## Silent Maw acceptance check: the masterwork buys, places, and sells against
 ## its data price, cannot be revealed (even by a guaranteed-detect dwarf), bursts
@@ -115,4 +115,3 @@ func _run() -> void:
 	)
 
 	_finish("Silent Maw checks passed (buy/place, cap of two, undetectable max-HP burst, cooldown, raid reset).")
-

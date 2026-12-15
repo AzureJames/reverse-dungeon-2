@@ -46,7 +46,7 @@ func _run() -> void:
 		is_equal_approx(controller.raid_speed, controller.RAID_SPEED_FAST),
 		"the first press selects 3x"
 	)
-	_check(speed_button.text == "3x", "the button reads 3x when fast")
+	_check(speed_button.text == "spd 3x", "the button reads 3x when fast")
 	_check(
 		is_equal_approx(hud.get("speed_multiplier"), controller.RAID_SPEED_FAST),
 		"the HUD readout follows the controller"
@@ -56,7 +56,7 @@ func _run() -> void:
 		is_equal_approx(controller.raid_speed, controller.RAID_SPEED_NORMAL),
 		"the second press returns to 1x"
 	)
-	_check(speed_button.text == "1x", "the button reads 1x again")
+	_check(speed_button.text == "spd 1x", "the button reads 1x again")
 
 	# Start a raid with no defenders so a few frames cannot end it. Clear the
 	# onboarding card that freezes the sim while visible.

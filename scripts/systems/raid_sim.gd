@@ -220,6 +220,7 @@ func start() -> bool:
 	for hero in heroes:
 		hero.route = [DungeonGraph.ENTRANCE_ID]
 		hero.route_index = 0
+		hero.prev_room_id = -1
 		hero.room_id = DungeonGraph.ENTRANCE_ID
 		hero.position_px = graph.room_center_px(DungeonGraph.ENTRANCE_ID)
 		hero.state = (
@@ -485,13 +486,41 @@ func _step_hero(hero: HeroState) -> void:
 		_encounter_lock(hero)
 		return
 	var target: Vector2 = _room_goal_px(target_id)
+	var move_goal: Vector2 = target
+	var move_goal_room_id: int = target_id
+	var cutting_through: bool = false
+	if (
+		_is_empty_passthrough_room(hero, target_id)
+		and hero.route_index + 2 < hero.route.size()
+	):
+		var after_id: int = int(hero.route[hero.route_index + 2])
+		var after_edge := Vector2i(mini(target_id, after_id), maxi(target_id, after_id))
+		var lock_blocks_after: bool = (
+			graph.has_lock()
+			and not graph.lock_open
+			and after_edge == graph.lock_edge
+		)
+		if not lock_blocks_after:
+			move_goal = _room_goal_px(after_id)
+			move_goal_room_id = after_id
+			cutting_through = true
 	var step_px: float = hero.speed_tiles * DungeonGraph.TILE_SIZE * SECONDS_PER_TICK
-	hero.position_px = hero.position_px.move_toward(target, step_px)
-	if hero.position_px.distance_to(target) > ARRIVAL_EPSILON:
+	hero.position_px = hero.position_px.move_toward(move_goal, step_px)
+	# When cutting straight through an empty room, register entry as soon as the
+	# hero crosses into it so reveal/triggers/room state stay deterministic.
+	if cutting_through and hero.room_id != target_id and graph.room_rect_px(target_id).has_point(hero.position_px):
+		hero.route_index += 1
+		hero.prev_room_id = hero.room_id
+		hero.room_id = target_id
+		_reveal_around(hero, target_id)
+		_on_room_entered(hero)
+		if not hero.is_active() or hero.state != HeroState.State.ADVANCE:
+			return
+	if hero.position_px.distance_to(move_goal) > ARRIVAL_EPSILON:
 		# A ranged hero shares the room geometrically as soon as its token crosses
 		# the doorway, so it opens fire while still walking to the room centre.
 		# Melee heroes wait for the room-centre engagement below.
-		if hero.ranged and hero.room_id != target_id:
+		if not cutting_through and hero.ranged and hero.room_id != target_id:
 			var next_room: RoomState = graph.get_room(target_id)
 			if (
 				next_room != null
@@ -500,8 +529,24 @@ func _step_hero(hero: HeroState) -> void:
 			):
 				_try_ranged_hero_attack(hero, next_room)
 		return
-	hero.position_px = target
+	hero.position_px = move_goal
+	if cutting_through:
+		if hero.room_id != target_id:
+			hero.route_index += 1
+			hero.prev_room_id = hero.room_id
+			hero.room_id = target_id
+			_reveal_around(hero, target_id)
+			_on_room_entered(hero)
+			if not hero.is_active() or hero.state != HeroState.State.ADVANCE:
+				return
+		hero.route_index += 1
+		hero.prev_room_id = hero.room_id
+		hero.room_id = move_goal_room_id
+		_reveal_around(hero, move_goal_room_id)
+		_on_room_entered(hero)
+		return
 	hero.route_index += 1
+	hero.prev_room_id = hero.room_id
 	hero.room_id = target_id
 	_reveal_around(hero, target_id)
 	_on_room_entered(hero)
@@ -538,7 +583,7 @@ func _reveal_around(hero: HeroState, room_id: int) -> void:
 	if hero == null or graph == null:
 		return
 	hero.seen_rooms[room_id] = true
-	hero.visited_rooms[room_id] = true
+	hero.visited_rooms[room_id] = int(hero.visited_rooms.get(room_id, 0)) + 1
 	for n in graph.corridor_neighbors(room_id):
 		hero.seen_rooms[n] = true
 
@@ -595,7 +640,18 @@ func _ensure_route(hero: HeroState) -> void:
 		hero.route = path
 		hero.route_index = 0
 		return
-	var next_id: int = _pick_local_next_room(hero, from_id, blocked)
+	var next_id: int = -1
+	# Option B fog: when the goal is still unknown, walk toward the nearest
+	# unvisited frontier (BFS over seen rooms) instead of bouncing locally.
+	# Follow keeps its copy-leader behavior; frontier is the fallback for others.
+	var goal_unknown: bool = (
+		(hero.fetching_key and not _key_seen(hero))
+		or ((not hero.fetching_key) and not _hoard_seen(hero))
+	)
+	if goal_unknown and hero.path_strategy != HeroState.STRATEGY_FOLLOW:
+		next_id = _frontier_step(hero, from_id, blocked)
+	if next_id < 0:
+		next_id = _pick_local_next_room(hero, from_id, blocked)
 	if next_id < 0:
 		# Dead end / fully blocked: stay put (fight/loot handlers may resolve it).
 		hero.route = [from_id]
@@ -627,6 +683,9 @@ func _pick_local_next_room(hero: HeroState, from_id: int, blocked: Vector2i) -> 
 		if not forward.is_empty():
 			options = forward
 
+	# No unseen frontier ahead: keep came_from out unless it is the only option
+	# (dead end). This prevents immediate A<->B backtracking loops.
+
 	# Strategy-driven pick.
 	if hero.path_strategy == HeroState.STRATEGY_RANDOM:
 		return _pick_weighted_local(graph, options, hero, _path_rng)
@@ -636,43 +695,22 @@ func _pick_local_next_room(hero: HeroState, from_id: int, blocked: Vector2i) -> 
 		if leader_next >= 0:
 			return leader_next
 		return _pick_weighted_local(graph, options, hero, _path_rng)
-	# seek / avoid: score deterministically, break ties by lowest room id with
-	# a seeded nudge for equal-scored frontiers so runs don't look robotic.
-	var best_id: int = options[0]
+	# seek / avoid: score deterministically, break ties by lowest room id.
+	var best_id: int = int(options[0])
 	var best_score: int = -2147483648
 	for option in options:
-		var room: RoomState = graph.get_room(option)
-		var unseen: bool = not hero.visited_rooms.has(option)
-		var score: int = 0
-		# Frontier bias: unseen rooms are strongly preferred.
-		score += 100 if unseen else 0
-		# Content bias from 1-room peek.
-		if room != null:
-			if hero.path_strategy == HeroState.STRATEGY_SEEK:
-				if room.has_living_monsters() or room.has_baited_monster() or room.has_innate_lure_monster():
-					score += 30
-				if room.has_trap():
-					score += -2
-			else:
-				# avoid (and default): dodge guards, accept empty/traps.
-				if room.has_living_monsters():
-					score += -30
-				if room.has_baited_monster() or room.has_innate_lure_monster():
-					score += -10
-				if room.has_trap():
-					score += -2
-		# Small seeded jitter among equals to avoid total lockstep, deterministic.
-		var jitter: int = int(_path_rng.randi() % 3) if unseen else 0
-		var total: int = score + jitter
-		if total > best_score or (total == best_score and option < best_id):
-			best_score = total
-			best_id = option
+		var opt_id: int = int(option)
+		var unseen: bool = not hero.visited_rooms.has(opt_id)
+		var score: int = _local_room_score(hero, opt_id, unseen)
+		if score > best_score or (score == best_score and opt_id < best_id):
+			best_score = score
+			best_id = opt_id
 	return best_id
 
 
 func _came_from_room(hero: HeroState) -> int:
-	# Best-effort: no explicit history field; use "most recently visited but not current"
-	# by checking the route we just finished. Fall back to -1.
+	if hero != null and hero.prev_room_id >= 0:
+		return int(hero.prev_room_id)
 	if hero.route.size() >= 2 and hero.route_index >= 1:
 		return int(hero.route[hero.route_index - 1])
 	return -1
@@ -695,6 +733,118 @@ func _leader_next_room(follower: HeroState, options: Array[int]) -> int:
 	return -1
 
 
+func _edge_blocked(a: int, b: int, blocked: Vector2i) -> bool:
+	if blocked == DungeonGraph.INVALID_EDGE:
+		return false
+	return Vector2i(mini(a, b), maxi(a, b)) == blocked
+
+
+func _has_unseen_neighbor(hero: HeroState, room_id: int, blocked: Vector2i) -> bool:
+	if hero == null or graph == null:
+		return false
+	for n in graph.corridor_neighbors(room_id):
+		if _edge_blocked(room_id, n, blocked):
+			continue
+		if not hero.visited_rooms.has(n):
+			return true
+	return false
+
+
+func _local_room_score(hero: HeroState, option: int, unseen: bool) -> int:
+	var room: RoomState = graph.get_room(option)
+	var visit_count: int = int(hero.visited_rooms.get(option, 0))
+	var score: int = 0
+	if unseen:
+		score += 100
+	else:
+		score -= 40 + 25 * (visit_count - 1)
+		# Light anti-bounce: avoid immediately stepping back unless forced.
+		if hero.prev_room_id == option:
+			score -= 15
+	if room != null:
+		var revealed_trap: bool = room.trap != null and room.trap.revealed
+		if hero.path_strategy == HeroState.STRATEGY_SEEK:
+			if room.has_living_monsters() or room.has_baited_monster() or room.has_innate_lure_monster():
+				score += 30
+			if revealed_trap:
+				score -= 50
+			elif room.has_trap():
+				score -= 2
+		else:
+			# avoid (and default): dodge guards, accept empty/traps.
+			if room.has_living_monsters():
+				score -= 30
+			if room.has_baited_monster() or room.has_innate_lure_monster():
+				score -= 10
+			if revealed_trap:
+				score -= 50
+			elif room.has_trap():
+				score -= 2
+	if unseen:
+		# Small seeded jitter among equals to avoid total lockstep, deterministic.
+		score += int(_path_rng.randi() % 3)
+	return score
+
+
+func _pick_unseen_neighbor(hero: HeroState, from_id: int, blocked: Vector2i) -> int:
+	var options: Array[int] = []
+	for n in graph.corridor_neighbors(from_id):
+		if _edge_blocked(from_id, n, blocked):
+			continue
+		if not hero.visited_rooms.has(n):
+			options.append(n)
+	if options.is_empty():
+		return -1
+	var best_id: int = int(options[0])
+	var best_score: int = -2147483648
+	for option in options:
+		var score: int = _local_room_score(hero, int(option), true)
+		if score > best_score or (score == best_score and int(option) < best_id):
+			best_score = score
+			best_id = int(option)
+	return best_id
+
+
+## BFS over seen rooms to the nearest room bordering an unvisited passable
+## neighbor. Returns the first step from from_id toward that frontier, so fog
+## exploration makes progress instead of oscillating between familiar rooms.
+func _frontier_step(hero: HeroState, from_id: int, blocked: Vector2i) -> int:
+	if hero == null or graph == null:
+		return -1
+	var queue: Array[int] = [from_id]
+	var came: Dictionary = {from_id: -1}
+	var target: int = -1
+	var head: int = 0
+	while head < queue.size():
+		var cur: int = int(queue[head])
+		head += 1
+		if _has_unseen_neighbor(hero, cur, blocked):
+			target = cur
+			break
+		for n in graph.corridor_neighbors(cur):
+			if came.has(n):
+				continue
+			if _edge_blocked(cur, n, blocked):
+				continue
+			# Traverse known/seen rooms; avoid leaking fully unknown layout.
+			if not hero.seen_rooms.has(n) and n != from_id:
+				continue
+			came[n] = cur
+			queue.append(n)
+	if target < 0:
+		return -1
+	if target == from_id:
+		return _pick_unseen_neighbor(hero, from_id, blocked)
+	var cur: int = target
+	var guard: int = 0
+	while int(came.get(cur, -1)) != from_id and int(came.get(cur, -1)) != -1 and guard < 64:
+		cur = int(came[cur])
+		guard += 1
+	if int(came.get(cur, -1)) == from_id:
+		return cur
+	return -1
+
+
 func _pick_weighted_local(
 	g: DungeonGraph, options: Array[int], hero: HeroState, rng: RandomNumberGenerator
 ) -> int:
@@ -702,9 +852,13 @@ func _pick_weighted_local(
 	var weights: Array[int] = []
 	for option in options:
 		var room: RoomState = g.get_room(int(option)) if g != null else null
-		var unseen: bool = not hero.visited_rooms.has(option)
-		var weight: int = 3 if unseen else 1
+		var visit_count: int = int(hero.visited_rooms.get(option, 0))
+		var unseen: bool = visit_count <= 0
+		var weight: int = 4 if unseen else maxi(1, 2 - visit_count)
 		if room != null:
+			# Discovered traps are strongly avoided; backtracking stays possible.
+			if room.trap != null and room.trap.revealed:
+				weight -= 3
 			# Mild content bias for random walkers (they still wander).
 			if room.has_innate_lure_monster():
 				weight += 6
@@ -909,6 +1063,26 @@ func _engage(hero: HeroState) -> void:
 
 func _is_at_room_center(hero: HeroState, room: RoomState) -> bool:
 	return hero.position_px.distance_to(_room_goal_px(room.id)) <= ARRIVAL_EPSILON
+
+
+## Empty rooms can be crossed in a straight line (no center stop/spread) as long
+## as they have no defender/trap and are not a destination the hero must stop in.
+func _is_empty_passthrough_room(hero: HeroState, room_id: int) -> bool:
+	if hero == null or graph == null:
+		return false
+	var room: RoomState = graph.get_room(room_id)
+	if room == null:
+		return false
+	if room_id == DungeonGraph.HOARD_ID:
+		return false
+	if hero.state == HeroState.State.FETCH_KEY and room_id == graph.key_room_id:
+		return false
+	if room.has_living_defenders():
+		return false
+	# Keep trapped rooms on the normal center path so reveal/trigger/dodge stays stable.
+	if room.trap != null:
+		return false
+	return true
 
 
 func _fight(hero: HeroState) -> void:

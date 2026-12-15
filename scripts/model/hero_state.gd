@@ -1,4 +1,4 @@
-﻿class_name HeroState
+class_name HeroState
 extends RefCounted
 
 ## One hero instance in a raid. The base Â§10 archetype statline lives in
@@ -60,34 +60,34 @@ const STRATEGY_FOLLOW: String = "follow"
 const ARCHETYPES: Dictionary = {
 	"h1": {
 		"name": "Peasant", "role": "fodder", "hp": 20, "attack": 2,
-		"attack_interval": 1.2, "speed": 3.0, "greed": 1.0, "detect": 0.01,
+		"attack_interval": 1.2, "speed": 3.7, "greed": 1.0, "detect": 0.01,
 		"path": STRATEGY_RANDOM,
 	},
 	"h2": {
 		"name": "Fighter", "role": "bruiser", "hp": 45, "attack": 5,
-		"attack_interval": 1.0, "speed": 3.0, "greed": 1.0, "detect": 0.01,
+		"attack_interval": 1.0, "speed": 3.7, "greed": 1.0, "detect": 0.01,
 		"path": STRATEGY_SEEK,
 	},
 	"h3": {
 		"name": "Wizard", "role": "glass_cannon", "hp": 18, "attack": 10,
-		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.10,
+		"attack_interval": 0.7, "speed": 3.7, "greed": 1.0, "detect": 0.10,
 		"path": STRATEGY_RANDOM, "ranged": true,
 	},
 	"h4": {
 		"name": "Cleric", "role": "healer", "hp": 30, "attack": 5,
-		"attack_interval": 0.7, "speed": 3.0, "greed": 1.0, "detect": 0.01,
+		"attack_interval": 0.7, "speed": 3.7, "greed": 1.0, "detect": 0.01,
 		"path": STRATEGY_FOLLOW,
 	},
 	"h5": {
 		"name": "Dwarf", "role": "tank", "hp": 65, "attack": 4,
-		"attack_interval": 0.8, "speed": 3.0, "greed": 1.0, "detect": 0.65,
+		"attack_interval": 0.8, "speed": 3.7, "greed": 1.0, "detect": 0.65,
 		"path": STRATEGY_AVOID,
 	},
 	## Turtle Knight joins the random pool at L12. Armor is a percent (Â§16.2);
 	## the first-pass HP/ATK/interval line is flagged tuning, the 65 armor is not.
 	"h6": {
 		"name": "Turtle Knight", "role": "tank", "hp": 80, "attack": 5,
-		"attack_interval": 1.0, "speed": 2.4, "greed": 1.0, "detect": 0.05,
+		"attack_interval": 1.0, "speed": 3.5, "greed": 1.0, "detect": 0.05,
 		"path": STRATEGY_AVOID, "armor": 65, "pierce": false,
 	},
 }
@@ -124,6 +124,7 @@ var path_strategy: String = STRATEGY_AVOID
 
 ## Current room and room-by-room route (Entrance -> Hoard for M1/M2).
 var room_id: int = -1
+var prev_room_id: int = -1
 var route: Array[int] = []
 var route_index: int = 0
 var position_px: Vector2 = Vector2.ZERO

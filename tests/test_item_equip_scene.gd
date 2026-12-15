@@ -1,4 +1,4 @@
-﻿extends TestBase
+extends TestBase
 
 ## Headless BUILD check for the two-click item flow:
 ##   1. click a placed monster, then an item card â€” that item is bought and
@@ -162,4 +162,3 @@ func _run() -> void:
 	)
 
 	_finish("Item two-click flow checks passed.")
-

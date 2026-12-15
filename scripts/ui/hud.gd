@@ -749,7 +749,7 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 			text = "RESULTS"
 			color = PHASE_RESULTS
 		GameState.Phase.RUN_END:
-			text = "VICTORY" if won else "RUN OVER"
+			text = "VICTORY" if won else "GAME OVER"
 			color = GOLD if won else PHASE_IDLE
 		_:
 			text = "BUILD"
@@ -1092,7 +1092,7 @@ func _finish_level_banner() -> void:
 func show_souls_award(award: int, won: bool = false) -> void:
 	if award_panel == null:
 		return
-	award_label.text = ("VICTORY · " if won else "RUN OVER · ") + "+%d SOULS" % maxi(award, 0)
+	award_label.text = ("VICTORY · " if won else "GAME OVER · ") + "+%d SOULS" % maxi(award, 0)
 	if _award_tween != null and _award_tween.is_valid():
 		_award_tween.kill()
 	award_panel.visible = true
@@ -1530,7 +1530,7 @@ func _build_phase_chip() -> void:
 ## `speed_pressed` and the controller owns the 1x/3x multiplier.
 func _build_speed_button() -> void:
 	speed_button = _make_compact_button(
-		"1x", "Fast forward: raids run at 1x. Click for 3x.",
+		"spd 1x", "Fast forward: raids run at 1x. Click for 3x.",
 		14.0, DEBUG_BUTTON_WIDTH, "SpeedButton", SPEED_BUTTON_Y
 	)
 	speed_button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1564,7 +1564,7 @@ func set_speed_multiplier(multiplier: float) -> void:
 	if speed_button == null:
 		return
 	var fast: bool = multiplier > 1.0
-	speed_button.text = "3x" if fast else "1x"
+	speed_button.text = "spd 3x" if fast else "spd 1x"
 	speed_button.tooltip_text = (
 		"Fast forward: raids run at 3x. Click for 1x." if fast
 		else "Fast forward: raids run at 1x. Click for 3x."
@@ -1849,7 +1849,7 @@ func _build_results() -> void:
 	award_panel.visible = false
 
 	# Run-end actions. R still restarts, but a visible button makes each
-	# out-of-run choice discoverable on the VICTORY / RUN OVER screen. ENDLESS
+	# out-of-run choice discoverable on the VICTORY / GAME OVER screen. ENDLESS
 	# MODE is wired to the controller's continuation handler and victory-only.
 	endless_button = _make_button("ENDLESS MODE", true)
 	endless_button.name = "EndlessButton"

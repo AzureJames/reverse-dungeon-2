@@ -433,7 +433,7 @@ func _handle_space() -> void:
 		if GameState.end_reason == "win":
 			_set_status("Victory — ENDLESS MODE continues; NEW RUN or R restarts.")
 		else:
-			_set_status("Run over — click NEW RUN or press R.")
+			_set_status("Game over — click NEW RUN or press R.")
 		return
 	_set_status("Not available.")
 
@@ -1745,7 +1745,7 @@ func _help_text() -> String: #usually unnecc.
 	if GameState.phase == GameState.Phase.RUN_END:
 		if GameState.end_reason == "win":
 			return "Victory — ENDLESS MODE continues at L21; NEW RUN or R restarts"
-		return "Run over — click NEW RUN or press R for a fresh run"
+		return "Game over — click NEW RUN or press R for a fresh run"
 	return "New run ready"
 
 
@@ -2229,12 +2229,12 @@ func _run_over_text(summary: Dictionary) -> String:
 			+ "ENDLESS MODE continues; NEW RUN or R restarts."
 		) % award
 	if GameState.end_reason == "hoard_empty":
-		return "Run over — the hoard is empty. +%d Souls. Click NEW RUN or press R." % award
+		return "Game over — the hoard is empty. +%d Souls. Click NEW RUN or press R." % award
 	if GameState.end_reason == "breach":
-		return "Run over — %d of %d heroes breached. +%d Souls. Click NEW RUN or press R." % [
+		return "Game over — %d of %d heroes breached. +%d Souls. Click NEW RUN or press R." % [
 			escaped, spawned, award
 		]
-	return "Run over. +%d Souls. Click NEW RUN or press R." % award
+	return "Game over. +%d Souls. Click NEW RUN or press R." % award
 
 
 func _plural(count: int, singular: String, plural: String) -> String:
@@ -2261,7 +2261,8 @@ func _party_text(heroes: Array[HeroState]) -> String:
 func _on_hoard_changed(gold: int) -> void:
 	if (
 		GameState.run != null
-		and GameState.phase != GameState.Phase.RUN_END
+		and GameState.phase == GameState.Phase.BUILD
+		and gold > 0
 		and gold <= HUD.HOARD_DANGER_GOLD
 	):
 		_show_tutorial("low_hoard")
