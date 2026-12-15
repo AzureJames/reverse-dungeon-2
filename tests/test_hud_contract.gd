@@ -3,6 +3,16 @@ extends TestBase
 ## Phase 0 characterization: HUD's public surface is the façade contract that
 ## the later HUD split must preserve — signals, setters, and test-visible nodes.
 
+const NEW_ITEM_ICONS: Dictionary = {
+	"Crab Armor": "A_Armour01.png",
+	"Spellbook": "W_Book07.png",
+	"Brimstone Flames": "S_Fire01.png",
+	"Vampire Pentagram": "S_Magic01.png",
+	"Glass Cannon": "I_Cannon01.png",
+	"Thirsting Collar": "Ac_Necklace01.png",
+	"Light Prism": "I_Crystal02.png",
+}
+
 const SIGNALS: Array[String] = [
 	"monster_pressed", "trap_pressed", "item_pressed", "egg_pressed",
 	"reserve_pressed", "lock_pressed", "soul_unlock_pressed",
@@ -140,6 +150,23 @@ func _run() -> void:
 			item_def != null and item_subtitle != null
 				and item_subtitle.text == item_def.trait_text,
 			"item %s shows its trait copy as the card description" % item_id
+		)
+
+	for display_name in NEW_ITEM_ICONS:
+		var matched_id: String = ""
+		for item_id in item_defs:
+			var candidate: ItemDef = item_defs[item_id] as ItemDef
+			if candidate != null and candidate.display_name == str(display_name):
+				matched_id = str(item_id)
+				break
+		var item_card: Button = hud.item_buttons.get(matched_id, null) as Button
+		var icon: TextureRect = null
+		if item_card != null:
+			icon = item_card.get_node_or_null("Icon") as TextureRect
+		_check(
+			item_card != null and icon != null and icon.texture != null
+				and icon.texture.resource_path.ends_with(str(NEW_ITEM_ICONS[display_name])),
+			"%s uses its display-name CC0 icon" % display_name
 		)
 	_check(
 		slime_stats != null

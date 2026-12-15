@@ -88,32 +88,32 @@
 	{
 	  "id": "brimstone_flames",
 	  "name": "Brimstone Flames",
-	  "price": 350,
+	  "price": 600,
 	  "effects": [
 		{"effect": "aoe_basic", "value": 0.0}
 	  ],
-	  "trait": "Basic attacks target the whole room"
+	  "trait": "Basic attacks target\nthe whole room"
 	},
 	{
 	  "id": "vampire_pentagram",
 	  "name": "Vampire Pentagram",
 	  "price": 70,
 	  "effects": [
-		{"effect": "regen_flat", "value": 3.5}
+		{"effect": "regen_flat", "value": 4}
 	  ],
-	  "trait": "+3.5 regen"
+	  "trait": "+4 regen"
 	},
 	{
 	  "id": "glass_cannon",
 	  "name": "Glass Cannon",
-	  "price": 110,
+	  "price": 95,
 	  "effects": [
-		{"effect": "attack_mult", "value": 2.5},
-		{"effect": "attack_interval_mult", "value": 1.2},
-		{"effect": "max_hp_mult", "value": 0.75},
-		{"effect": "regen_mult", "value": 0.75}
+		{"effect": "attack_mult", "value": 3.0},
+		{"effect": "attack_interval_mult", "value": 1.25},
+		{"effect": "max_hp_mult", "value": 0.70},
+		{"effect": "regen_mult", "value": 0.50}
 	  ],
-	  "trait": "x2.5 ATK but -20% atk spd,\n -25% HP, -25% regen"
+	  "trait": "x3 ATK but -25% atk spd,\n-30% HP, -50% regen"
 	},
 	{
 	  "id": "thirsting_collar",
@@ -123,7 +123,7 @@
 		{"effect": "lifesteal", "value": 0.40},
 		{"effect": "regen_mult", "value": 0.0}
 	  ],
-	  "trait": "40% lifesteal on basic attacks,\n but 0 regen"
+	  "trait": "40% lifesteal on basic\nattacks but 0 regen"
 	},
 	{
 	  "id": "stonify",
@@ -134,7 +134,7 @@
 		{"effect": "attack_mult", "value": 0.75},
 		{"effect": "attack_interval_mult", "value": 1.25}
 	  ],
-	  "trait":"Basic attacks target whole room\nbut -25% ATK and atk spd"
+	  "trait":"Basic attacks target\nwhole room, but\n-25% ATK and atk spd"
 	}
   ]
 }

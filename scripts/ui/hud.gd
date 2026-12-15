@@ -121,6 +121,18 @@ const STOCK_ICON_FILES: Dictionary = {
 	"vitality_totem": "P_Medicine01.png",
 	"master_vitality_totem": "P_Medicine02.png",
 }
+## New item chips are keyed by their data display name, so a rename can pick a
+## different picture without renumbering the stock id. Existing rows still fall
+## back to the id-keyed table above. All files come from the credited CC0 pack.
+const ITEM_ICON_FILES_BY_NAME: Dictionary = {
+	"Crab Armor": "A_Armour01.png",
+	"Spellbook": "W_Book07.png",
+	"Brimstone Flames": "S_Fire01.png",
+	"Vampire Pentagram": "S_Magic01.png",
+	"Glass Cannon": "I_Cannon01.png",
+	"Thirsting Collar": "Ac_Necklace01.png",
+	"Light Prism": "I_Crystal02.png",
+}
 const MONSTER_ICON_FILES: Dictionary = {
 	"slime": "P_Green03.png",
 	"bat": "I_BatWing.png",
@@ -2284,12 +2296,16 @@ func _build_item_rows() -> void:
 	)
 	for item_id in ids:
 		var def: ItemDef = defs[item_id]
+		var icon_file: String = str(
+			ITEM_ICON_FILES_BY_NAME.get(def.display_name, STOCK_ICON_FILES.get(item_id, ""))
+		)
 		var card: Button = _make_stock_card(
 			item_id,
 			def.display_name,
 			"%dg" % def.price,
 			def.trait_text,
-			def.trait_text
+			def.trait_text,
+			icon_file
 		)
 		card.pressed.connect(func() -> void:
 			_play_ui_sfx(UI_SFX_CLICK)
