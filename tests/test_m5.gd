@@ -253,10 +253,10 @@ func _test_incubation_and_hatch() -> void:
 	var build = parts[2]
 	var start_gold: int = run.gold
 	_check(build.place_egg(1, "slime_egg"), "the incubation test buys a short egg")
-	_check(build.place_egg(2, "zombie_egg"), "the incubation test buys a deeper egg")
+	_check(build.place_egg(6, "zombie_egg"), "the incubation test buys a deeper egg")
 	_check(build.incubating_count() == 2, "two eggs are incubating")
 	var slime_egg: EggState = graph.get_room(1).eggs[0]
-	var zombie_egg: EggState = graph.get_room(2).eggs[0]
+	var zombie_egg: EggState = graph.get_room(6).eggs[0]
 	_check(slime_egg.hp == slime_egg.max_hp, "the cheap egg is untouched at full HP")
 	_check(zombie_egg.hp == zombie_egg.max_hp, "the deep egg is untouched at full HP")
 	_check(
@@ -298,7 +298,7 @@ func _test_incubation_and_hatch() -> void:
 		"the second raid hatches the deep egg"
 	)
 	_check(
-		zombie_egg.hp == zombie_egg.max_hp and not graph.get_room(2).eggs.has(zombie_egg),
+		zombie_egg.hp == zombie_egg.max_hp and not graph.get_room(6).eggs.has(zombie_egg),
 		"the untouched deep egg also hatches whole"
 	)
 	_check(build.incubating_count() == 0, "no eggs are left incubating")
@@ -418,15 +418,15 @@ func _test_game_state_cleanup_and_loss() -> void:
 	state.run.gold = cleanup_cost + 1
 	_check(state.build.place_egg(1, "slime_egg"), "the run buys a level-1 egg")
 	_check(state.build.place_monster(5, "slime"), "a lone slime waits in room 5")
-	_check(state.build.place_monster(2, "bat"), "a bat waits in room 2")
-	_check(state.build.place_monster(8, "skeleton"), "a downed guard waits in room 8")
-	var skeleton: MonsterState = state.graph.get_room(8).monsters[0]
+	_check(state.build.place_monster(6, "bat"), "a bat waits in room 6")
+	_check(state.build.place_monster(10, "skeleton"), "a downed guard waits in room 10")
+	var skeleton: MonsterState = state.graph.get_room(10).monsters[0]
 	skeleton.take_damage(skeleton.max_hp)
-	var bat: MonsterState = state.graph.get_room(2).monsters[0]
-	state.graph.get_room(2).monsters.erase(bat)
+	var bat: MonsterState = state.graph.get_room(6).monsters[0]
+	state.graph.get_room(6).monsters.erase(bat)
 	state.graph.get_room(5).monsters.append(bat)
 	bat.room_id = 5
-	_check(state.graph.set_lock(1, 2, 1), "the cleanup test installs the one lock")
+	_check(state.graph.set_lock(1, 5, 1), "the cleanup test installs the one lock")
 	_check(state.start_raid(), "the egg raid starts")
 	# start() re-locks the door; open it now so cleanup has to reset it.
 	state.graph.lock_open = true
@@ -454,7 +454,7 @@ func _test_game_state_cleanup_and_loss() -> void:
 	_check(not state.graph.lock_open, "cleanup re-locks the door first")
 	_check(
 		bat.room_id == bat.home_room_id
-		and state.graph.get_room(2).monsters.has(bat)
+		and state.graph.get_room(6).monsters.has(bat)
 		and not state.graph.get_room(5).monsters.has(bat),
 		"roaming bats return to their lair"
 	)
@@ -471,7 +471,7 @@ func _test_game_state_cleanup_and_loss() -> void:
 	# Top up so the wipe-test egg is affordable at its configured price.
 	var wipe_egg: EggDef = _data.get_egg_def("slime_egg")
 	state.run.gold = wipe_egg.price + 1 if wipe_egg != null else 0
-	_check(state.build.place_egg(2, "slime_egg"), "the post-build run buys another egg")
+	_check(state.build.place_egg(6, "slime_egg"), "the post-build run buys another egg")
 	_check(state.build.incubating_count() == 1, "the wipe-test egg incubates")
 	var level_before_wipe: int = state.run.level
 	state.run.gold = 0
@@ -482,7 +482,7 @@ func _test_game_state_cleanup_and_loss() -> void:
 	state.raid.step()
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard ends the run")
 	_check(state.end_reason == "hoard_empty", "the run ends on the Hoard loss")
-	_check(state.graph.get_room(2).eggs.size() == 1, "a lost run never hatches its eggs")
+	_check(state.graph.get_room(6).eggs.size() == 1, "a lost run never hatches its eggs")
 	_check(state.build.reserve.size() == 1, "the loss leaves the old reserve alone")
 	_check(state.last_hatched.is_empty(), "a lost run clears the hatch record")
 	_check(state.run.level == level_before_wipe, "a loss never advances the level")

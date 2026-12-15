@@ -24,7 +24,7 @@ const MAX_FRAME_DELTA: float = 0.25
 ## ticks run, just more of them per real second. The rhythm ULT stays at 1x so
 ## its circle/bar windows remain playable.
 const RAID_SPEED_NORMAL: float = 1.0
-const RAID_SPEED_FAST: float = 3.5
+const RAID_SPEED_FAST: float = 3.5 #3.5
 const RESULTS_FADE_SECONDS: float = 2.0
 ## Fade back in after the results fade reaches black and the build board returns.
 const BOARD_REVEAL_SECONDS: float = 0.4
@@ -59,6 +59,10 @@ const TUTORIALS: Dictionary = {
 		"ARMOR",
 		"Turtle Knights are heavily armored, make sure you have something with armor penetration..."
 	],
+	"level_20_warning": [
+		"FINAL WAVE",
+		"Prepare for the strongest heroes yet! Best of luck..."
+	],
 	"egg_gamble": [
 		"EGGS ARE FRAGILE",
 		"They incubate for 1–2 raids, but heroes can smash them first."
@@ -85,7 +89,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"ultimate_window": [
 		"ULTIMATES",
-		"Most monsters have a two phase ult attack: tap when the circle is almost full, then tap the middle of the bar. Your first ULT each run has a wider window."
+		"Most monsters have a two phase ult attack: tap when the circle is almost full, then tap the middle of the bar. Your first ULT each run has a wider window. Use left and right arrows to choose target."
 	],
 	"first_purchase": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
 	"low_hoard": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
@@ -397,6 +401,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_handle_space()
 		elif key_event.keycode == NEW_RUN_KEY:
 			_start_new_run()
+		elif key_event.keycode == KEY_LEFT or key_event.keycode == KEY_RIGHT:
+			var dir: int = -1 if key_event.keycode == KEY_LEFT else 1
+			_cycle_ult_target(dir)
 
 
 ## Space: BUILD -> start the next wave, RAID -> ultimate, RESULTS -> confirm the
@@ -1015,6 +1022,9 @@ func _finish_results() -> void:
 	# the next BUILD board is armed. The HUD keys this one-shot by "armor".
 	if GameState.run != null and not GameState.run.endless and GameState.run.level == 12:
 		_show_tutorial("armor")
+	# Level 20 is the final regular boss wave: warn before the player starts it.
+	if GameState.run != null and not GameState.run.endless and GameState.run.level == DungeonRun.MAX_LEVEL:
+		_show_tutorial("level_20_warning")
 	_refresh()
 	# Presentation only: pulse the incubation line when this raid hatched eggs.
 	if not GameState.last_hatched.is_empty():
@@ -1191,6 +1201,33 @@ func _update_build_ghost() -> void:
 				equip_id, selected_item_id
 			).is_empty()
 	unit_view.set_equip_hint(equip_id, equip_valid)
+
+
+## Left/right during RAID cycles which living hero the active/ready ULT targets.
+func _cycle_ult_target(direction: int) -> bool:
+	if GameState.phase != GameState.Phase.RAID:
+		return false
+	var raid: RaidSim = GameState.raid
+	if raid == null or raid.ultimate == null:
+		return false
+	var room_id: int = raid.ultimate.active_room()
+	if room_id < 0:
+		room_id = raid.ultimate.ready_room()
+	if room_id < 0:
+		return false
+	var hero_id: int = raid.cycle_ultimate_target(room_id, direction)
+	if hero_id <= 0:
+		_set_status("No living hero to target in %s." % _room_name(room_id))
+		return false
+	raid_view.queue_redraw()
+	var hero: HeroState = null
+	for candidate in raid.heroes:
+		if candidate != null and candidate.id == hero_id:
+			hero = candidate
+			break
+	if hero != null:
+		_set_status("ULT target: %s (Ln %d)." % [hero.display_name, hero.level])
+	return true
 
 
 func _handle_raid_space() -> void:
@@ -1470,6 +1507,7 @@ func _debug_jump_to_final() -> void:
 		_set_status(GameState.last_error)
 		return
 	_debug_clear_selection()
+	_show_tutorial("level_20_warning")
 	_set_status(
 		"Debug — level %d · %dg." % [
 			GameState.run.level, GameState.run.gold
@@ -2341,9 +2379,14 @@ func _on_raid_ended(summary: Dictionary) -> void:
 func _on_hero_downed(hero_id: int, room_id: int) -> void:
 	# Death puff + coin spray are decorative; bounty and theft were already
 	# settled by their own signals. spawn_death_puff adds the coins for heroes.
+	if randi()%2==1: _play_sfx_variant([
+		"res://sound/michelbaradari-human/player/deathh.wav",
+		"res://sound/michelbaradari-human/player/die1.wav",
+		"res://sound/michelbaradari-human/player/die2.wav",
+	], -12.0, 0.94, 1.04)
 	if vfx_layer != null:
 		vfx_layer.spawn_death_puff(_hero_world_position(hero_id, room_id), "hero")
-	_set_status("Hero down — %s." % _room_name(room_id))
+	_set_status("Hero down - %s." % _room_name(room_id))
 
 
 func _on_unit_downed(unit_id: int, room_id: int) -> void:

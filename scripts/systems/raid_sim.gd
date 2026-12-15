@@ -105,6 +105,10 @@ var input_log: Array[Dictionary] = []
 var last_ultimate: Dictionary = {}
 ## Most recent circle outcome (tap or too-late timeout), for view feedback.
 var last_circle: Dictionary = {}
+## Optional per-room ULT target override selected by player input (left/right).
+## Overrides the default lowest-HP pick while the chosen hero remains a valid
+## living target in that room; invalid overrides fall back to the default.
+var ult_target_overrides: Dictionary = {}
 var last_error: String = ""
 
 var _downed_hero_ids: Dictionary = {}
@@ -188,6 +192,7 @@ func start() -> bool:
 	input_log.clear()
 	last_ultimate = {}
 	last_circle = {}
+	ult_target_overrides.clear()
 	_downed_hero_ids.clear()
 	# Same seed + same inputs => the same bat path, lock-pick rolls, and
 	# ultimate circles. Every raid starts with bats in their lairs and the lock
@@ -789,13 +794,17 @@ func _retrieve_key(hero: HeroState) -> void:
 	keys_fetched_total += 1
 	key_retrieved.emit(hero.id, hero.room_id)
 	# Refresh everyone who was fetching so they don't keep targeting the key.
+	# Mid-corridor heroes keep their current corridor leg and reroute only once
+	# they reach the next room centre (see _step_hero) to avoid cutting walls.
 	for other in heroes:
-		if other == null or not other.is_active():
+		if other == null or not other.is_active() or not other.fetching_key:
 			continue
-		if other.fetching_key:
-			other.fetching_key = false
-			other.route = [other.room_id]
-			other.route_index = 0
+		other.fetching_key = false
+		var other_room: RoomState = graph.get_room(other.room_id)
+		if other_room != null and not _is_at_room_center(other, other_room):
+			continue
+		other.route = [other.room_id]
+		other.route_index = 0
 	_resume_advance(hero)
 	# The key room is not the Hoard, so a valid board always has a route from
 	# here once the door is open (or at least local options exist).
@@ -1469,7 +1478,43 @@ func ultimate_target_for_room(room_id: int) -> HeroState:
 	return _hero_target_for_room(room_id)
 
 
+## Living heroes in a room in stable id order (the cycle order for ULT target).
+func ult_target_heroes(room_id: int) -> Array[HeroState]:
+	var targets: Array[HeroState] = []
+	for hero in heroes:
+		if hero != null and hero.room_id == room_id and hero.is_active():
+			targets.append(hero)
+	targets.sort_custom(func(a: HeroState, b: HeroState) -> bool: return a.id < b.id)
+	return targets
+
+
+## Cycles the ULT target override for a room left/right across living heroes.
+## Returns the selected hero id, or 0 when the room has no valid target.
+func cycle_ultimate_target(room_id: int, direction: int) -> int:
+	var targets: Array[HeroState] = ult_target_heroes(room_id)
+	if targets.is_empty():
+		ult_target_overrides.erase(room_id)
+		return 0
+	var step: int = -1 if direction < 0 else 1
+	var current: HeroState = _hero_target_for_room(room_id)
+	var index: int = 0
+	for i in range(targets.size()):
+		if current != null and targets[i].id == current.id:
+			index = i
+			break
+	var next_index: int = posmod(index + step, targets.size())
+	var selected: HeroState = targets[next_index]
+	ult_target_overrides[room_id] = selected.id
+	return selected.id
+
+
 func _hero_target_for_room(room_id: int) -> HeroState:
+	var override_id: int = int(ult_target_overrides.get(room_id, 0))
+	if override_id > 0:
+		for hero in heroes:
+			if hero != null and hero.id == override_id and hero.room_id == room_id and hero.is_active():
+				return hero
+		ult_target_overrides.erase(room_id)
 	var best: HeroState = null
 	for hero in heroes:
 		if hero.room_id != room_id or not hero.is_active():

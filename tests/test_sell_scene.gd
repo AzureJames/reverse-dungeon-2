@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 ## Headless BUILD-sell check: hovering a placed monster, trap, or built corridor
 ## arms a forged SELL button, clicking the token/glyph/gap pins it, and clicking
@@ -260,7 +260,7 @@ func _run() -> void:
 	controller._handle_click_at(button_center)
 	_check(room.monsters.is_empty(), "clicking the button removes the monster")
 	_check(
-		hud.status_label.text == "Monster sold — +%dg refunded (50%%)." % monster_refund,
+		hud.status_label.text == "Monster sold â€” +%dg refunded (50%%)." % monster_refund,
 		"selling the hovered monster clears its stale console stat line"
 	)
 	_check(
@@ -284,8 +284,8 @@ func _run() -> void:
 	state.run.earn(500)
 	var item_price: int = data.get_item_def("whetstone").price
 	controller.select_stock("monster", "skeleton")
-	var equipped_room: RoomState = state.graph.get_room(2)
-	var equipped_center: Vector2 = state.graph.room_center_px(2)
+	var equipped_room: RoomState = state.graph.get_room(6)
+	var equipped_center: Vector2 = state.graph.room_center_px(6)
 	controller._update_hover_at(equipped_center)
 	controller._handle_click_at(equipped_center)
 	_check(equipped_room.monsters.size() == 1, "a second skeleton is placed")
@@ -387,37 +387,37 @@ func _run() -> void:
 	# the sale identity and the refund uses the trap's base price.
 	state.run.earn(500)
 	controller.select_stock("trap", "spike_pit")
-	var trap_room: RoomState = state.graph.get_room(8)
-	var trap_room_center: Vector2 = state.graph.room_center_px(8)
+	var trap_room: RoomState = state.graph.get_room(10)
+	var trap_room_center: Vector2 = state.graph.room_center_px(10)
 	var spike_price: int = data.get_trap_price("spike_pit")
 	var gold_before_trap: int = state.run.gold
 	controller._update_hover_at(trap_room_center)
 	controller._handle_click_at(trap_room_center)
-	_check(trap_room.trap != null, "a spike pit is placed in room 8")
+	_check(trap_room.trap != null, "a spike pit is placed in room 10")
 	_check(state.run.gold == gold_before_trap - spike_price, "placement charges the trap's data price")
 	if trap_room.trap == null:
 		_finish()
 		return
-	var trap_spot: Vector2 = unit_view.trap_position(8)
+	var trap_spot: Vector2 = unit_view.trap_position(10)
 	_check(trap_spot != Vector2.ZERO, "the trap has a glyph position")
 	_check(unit_view.trap_at_position(trap_spot) == trap_room.trap, "the trap glyph is hit-testable")
 	_check(not unit_view.has_sell_button(), "no trap sell button shows before hover")
 
 	controller._update_hover_at(trap_spot)
 	_check(unit_view.has_sell_button(), "hovering the trap arms the sell button")
-	_check(unit_view.active_sell_trap_room() == 8, "the hovered trap owns it")
-	var trap_refund: int = unit_view.trap_sell_refund(8)
+	_check(unit_view.active_sell_trap_room() == 10, "the hovered trap owns it")
+	var trap_refund: int = unit_view.trap_sell_refund(10)
 	_check(_half_refund(trap_refund, spike_price), "the trap button quotes half its base price")
-	var trap_button: Rect2 = unit_view.trap_sell_button_rect(8)
+	var trap_button: Rect2 = unit_view.trap_sell_button_rect(10)
 	_check(
 		trap_room.trap != null and state.run.gold == gold_before_trap - spike_price,
 		"hovering the trap only shows the button"
 	)
 
 	controller._handle_click_at(trap_spot)
-	_check(unit_view.pinned_trap_room == 8, "clicking the trap glyph pins the button")
+	_check(unit_view.pinned_trap_room == 10, "clicking the trap glyph pins the button")
 	controller._update_hover_at(trap_button.get_center())
-	_check(unit_view.active_sell_trap_room() == 8, "the pinned trap button survives the pointer move")
+	_check(unit_view.active_sell_trap_room() == 10, "the pinned trap button survives the pointer move")
 	_check(
 		unit_view.sell_button_target_at_position(trap_button.get_center()).get("kind", "") == "trap",
 		"the trap target is routed as a trap"
@@ -428,9 +428,9 @@ func _run() -> void:
 	_check(state.run.gold == gold_before_trap_sale + trap_refund, "the hoard gains the quoted trap refund")
 	_check(not unit_view.has_sell_button(), "the trap button clears once the glyph is gone")
 	_check(unit_view.pinned_trap_room == -1, "the trap pin clears after a sale")
-	_check(traps_sold.size() == 1 and traps_sold[0] == [8, trap_refund], "trap_sold fires once")
-	_check(refunded[-1] == ["trap", 8, trap_refund], "purchase_refunded reports the trap sale")
-	_check(not state.build.sell_trap(8), "a room without a trap cannot be sold")
+	_check(traps_sold.size() == 1 and traps_sold[0] == [10, trap_refund], "trap_sold fires once")
+	_check(refunded[-1] == ["trap", 10, trap_refund], "purchase_refunded reports the trap sale")
+	_check(not state.build.sell_trap(10), "a room without a trap cannot be sold")
 	_check(state.run.gold == gold_before_trap_sale + trap_refund, "the failed trap resale pays nothing")
 
 	# Leave a trap in place to prove RAID hides and blocks the affordance.
@@ -442,7 +442,7 @@ func _run() -> void:
 		trap_room.trap != null and trap_room.trap.def_id == "choke_vent",
 		"a choke vent is placed for the RAID check"
 	)
-	var raid_trap_spot: Vector2 = unit_view.trap_position(8)
+	var raid_trap_spot: Vector2 = unit_view.trap_position(10)
 
 	# The affordance belongs to BUILD only.
 	controller._handle_space()
@@ -491,3 +491,4 @@ func _check(condition: bool, message: String) -> void:
 		return
 	_failures += 1
 	push_error("FAIL: %s" % message)
+

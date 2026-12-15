@@ -17,7 +17,7 @@ const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 
 const COSTS := {"corridor": 15}
 const LAIR_ROOM: int = 5
-const HERO_ROOM: int = 2
+const HERO_ROOM: int = 6
 
 
 func _run() -> void:
@@ -64,9 +64,9 @@ func _test_in_flight_hop_aborts_for_incoming_hero() -> void:
 	var hero: HeroState = fixture.hero
 	var sim = fixture.sim
 	var graph: DungeonGraph = fixture.graph
-	# Put the bat at the start of the 5 -> 2 hop; without the guard its first
+	# Put the bat at the start of the 5 -> 6 hop; without the guard its first
 	# movement step would carry it toward the hero in that same corridor.
-	bat.roam_last_room = 8
+	bat.roam_last_room = 1
 	bat.roam_target_room = HERO_ROOM
 	bat.position_px = graph.room_center_px(LAIR_ROOM)
 

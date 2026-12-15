@@ -1119,7 +1119,10 @@ func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
 		draw_polyline(
 			EggFx.crack_points(position, rx, ry, cracks), EggFx.CRACK_COLOR, 1.0, true
 		)
-	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
+	if (
+		egg.is_alive()
+		and (GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS)
+	):
 		_draw_hp_bar(position, egg.hp, egg.max_hp, ry)
 	var pips: int = egg.raids_left
 	# A zero-day frame never exists (advance_eggs hatches at once), so the gold
@@ -1172,7 +1175,10 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 		_draw_item_mark(position, scale)
 	if not monster.is_alive() and not MonsterArt.has_clip(monster.def_id, "death"):
 		_draw_downed_mark(position, scale)
-	if GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS:
+	if (
+		monster.is_alive()
+		and (GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS)
+	):
 		# Atlas sprites are taller than the geometric token, so lift the bar above
 		# the drawn frame instead of painting it over the monster's head.
 		_draw_hp_bar(position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale))

@@ -25,14 +25,14 @@ func _run() -> void:
 	hud.reset_tutorials()
 	_check(not hud.is_tutorial_visible(), "no tutorial is live before the first purchase")
 
-	_check(state.build.buy_corridor(0, 3), "the first purchase buys a corridor")
+	_check(state.build.buy_corridor(0, 4), "the first purchase buys a corridor")
 	_check(hud.is_tutorial_visible(), "the first paid purchase shows the Hoard lesson")
 	_check(hud.tutorial_title.text == HOARD_TITLE, "the purchase card is titled THE HOARD IS YOUR HEALTH")
 	_check(hud.tutorial_body.text == HOARD_BODY, "the purchase card explains spending and theft")
 	hud.dismiss_tutorial()
 	_check(not hud.is_tutorial_visible(), "the purchase card can be dismissed")
 
-	_check(state.build.buy_corridor(3, 4), "a second purchase is legal")
+	_check(state.build.buy_corridor(4, 8), "a second purchase is legal")
 	_check(not hud.is_tutorial_visible(), "the first-purchase card does not repeat")
 
 	# Spend down into the danger band: the same lesson returns at the warning moment.
@@ -51,7 +51,7 @@ func _run() -> void:
 	# A fresh run re-arms both moments through the normal new-run reset.
 	dungeon._start_new_run()
 	_check(not hud.is_tutorial_visible(), "a fresh run starts with no live card")
-	_check(state.build.buy_corridor(0, 3), "the fresh run can make its first purchase")
+	_check(state.build.buy_corridor(0, 4), "the fresh run can make its first purchase")
 	_check(hud.is_tutorial_visible(), "a fresh run re-arms the first-purchase lesson")
 	_check(hud.tutorial_title.text == HOARD_TITLE, "the re-armed card keeps the Hoard title")
 

@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 ## Headless M5 scene check: the EGGS tab carries the egg description, the egg
 ## status, the reserve, and Buy Egg cards (no Buy Monster control); the Monsters
@@ -291,10 +291,10 @@ func _run() -> void:
 	state.run.gold = data.get_egg_def("slime_egg").price
 	# A lost run never reaches the fade: its egg stays put until R wipes the run.
 	var status_before_wipe_egg: String = egg_status_label.text
-	controller.hovered_room = 2
+	controller.hovered_room = 6
 	hud.monster_egg_buttons["slime"].pressed.emit()
 	controller._handle_click()
-	_check(state.graph.get_room(2).eggs.size() == 1, "the wipe-test egg is placed")
+	_check(state.graph.get_room(6).eggs.size() == 1, "the wipe-test egg is placed")
 	_check(egg_status_label.text != status_before_wipe_egg, "the tab counts the wipe-test egg")
 	state.run.gold = 0
 	controller._handle_space()
@@ -302,7 +302,7 @@ func _run() -> void:
 	_down_heroes(state.raid)
 	state.raid.step()
 	_check(state.phase == state.Phase.RUN_END, "an empty hoard ends the run")
-	_check(state.graph.get_room(2).eggs.size() == 1, "a lost run leaves its egg unhatched")
+	_check(state.graph.get_room(6).eggs.size() == 1, "a lost run leaves its egg unhatched")
 	_check(state.build.reserve.size() == reserve_before, "a lost run does not hatch into the reserve")
 	_check(state.last_hatched.is_empty(), "a lost run clears the hatch record")
 	_check(state.run.level == 3, "a loss never advances the level")
@@ -311,7 +311,7 @@ func _run() -> void:
 	_check(state.phase == state.Phase.BUILD, "R starts a fresh run")
 	_check(state.run.level == 1, "the fresh run restarts at level 1")
 	_check(state.run.gold == fresh_gold, "the fresh run refills the hoard")
-	_check(state.graph.get_room(2).eggs.is_empty(), "the fresh run drops unhatched eggs")
+	_check(state.graph.get_room(6).eggs.is_empty(), "the fresh run drops unhatched eggs")
 	_check(state.build.reserve.is_empty(), "the fresh run drops the reserve")
 	_check(state.build.incubating_count() == 0, "the fresh run has nothing incubating")
 	_check(egg_status_label.text == status_empty, "the tab resets")
@@ -341,3 +341,4 @@ func _check(condition: bool, message: String) -> void:
 		return
 	_failures += 1
 	push_error("FAIL: %s" % message)
+

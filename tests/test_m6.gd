@@ -18,7 +18,7 @@ const PathfinderScript = preload("res://scripts/systems/pathfinder.gd")
 const LootSystemScript = preload("res://scripts/systems/loot_system.gd")
 const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 
-const STARTING_ROUTE: Array[int] = [0, 1, 2, 5, 8, 11]
+const STARTING_ROUTE: Array[int] = [0, 1, 5, 6, 10, 11, 15]
 
 var _failures: int = 0
 var _data: Node = null
@@ -56,14 +56,14 @@ func _test_lock_state_helpers() -> void:
 	var graph = DungeonGraphScript.new()
 	_check(not graph.has_lock(), "a fresh board has no lock")
 	_check(graph.key_room_id == -1, "a fresh board has no Key Room")
-	_check(not graph.is_lock_edge(8, 11), "no edge is locked yet")
-	_check(graph.set_lock(8, 11, 1), "install the one lock")
+	_check(not graph.is_lock_edge(11, 15), "no edge is locked yet")
+	_check(graph.set_lock(11, 15, 1), "install the one lock")
 	_check(graph.has_lock(), "the lock state is set")
-	_check(graph.is_lock_edge(8, 11) and graph.is_lock_edge(11, 8), "the lock is edge-order blind")
+	_check(graph.is_lock_edge(11, 15) and graph.is_lock_edge(15, 11), "the lock is edge-order blind")
 	_check(graph.is_key_room(1) and not graph.is_key_room(2), "only one Key Room is marked")
-	_check(graph.lock_other_room(8) == 11, "the far room is known from one endpoint")
+	_check(graph.lock_other_room(11) == 15, "the far room is known from one endpoint")
 	_check(graph.lock_other_room(1) == -1, "a non-endpoint has no far room")
-	_check(not graph.set_lock(1, 2, 1), "a second lock is refused")
+	_check(not graph.set_lock(1, 5, 1), "a second lock is refused")
 	graph.lock_open = true
 	graph.reset_lock()
 	_check(not graph.lock_open, "reset_lock closes the door for the next raid")
@@ -81,26 +81,26 @@ func _test_lock_purchase_and_key_room() -> void:
 	_check(not build.buy_lock(0, 1), "the Entrance's edge has no room to hide a key")
 	_check(not build.last_error.is_empty(), "the refusal reports why the key side fails")
 	_check(run.gold == gold_before, "a refused lock costs nothing")
-	_check(build.buy_lock(8, 11), "the lock can sit on the starting L's last corridor")
+	_check(build.buy_lock(11, 15), "the lock can sit on the starting zigzag's last corridor")
 	_check(run.gold < gold_before, "the lock purchase spends gold")
-	_check(graph.lock_edge == Vector2i(8, 11), "the lock edge is recorded sorted")
+	_check(graph.lock_edge == Vector2i(11, 15), "the lock edge is recorded sorted")
 	_check(graph.key_room_id == 1, "the headless fallback key waits beside the entrance")
 	_check(not graph.lock_open, "a fresh lock starts closed")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "the purchased pair passes the board check")
-	_check(not build.buy_lock(1, 2), "only one lock per dungeon")
+	_check(not build.buy_lock(1, 5), "only one lock per dungeon")
 	_check(not build.last_error.is_empty(), "the second-lock refusal reports the cap")
 
 	var dead_end_graph = DungeonGraphScript.new()
 	var dead_end_run = DungeonRunScript.new(0, 120)
 	var dead_end_build = _build(dead_end_graph, dead_end_run)
 	var dead_end_gold: int = dead_end_run.gold
-	_check(not dead_end_build.buy_lock(0, 3), "a lock needs an already-built corridor")
+	_check(not dead_end_build.buy_lock(0, 4), "a lock needs an already-built corridor")
 	_check(not dead_end_build.last_error.is_empty(), "the refusal asks for the corridor first")
 	_check(dead_end_run.gold == dead_end_gold, "a refused lock on a bare gap costs nothing")
-	_check(dead_end_build.buy_corridor(0, 3), "buy the branch corridor")
+	_check(dead_end_build.buy_corridor(0, 4), "buy the branch corridor")
 	var branch_gold: int = dead_end_run.gold
 	_check(
-		dead_end_build.buy_lock(0, 3),
+		dead_end_build.buy_lock(0, 4),
 		"a branch lock is legal when the entrance side has a Key Room"
 	)
 	_check(dead_end_graph.key_room_id == 1, "the branch lock still hides its key on the entrance side")
@@ -109,8 +109,8 @@ func _test_lock_purchase_and_key_room() -> void:
 	var graph2 = DungeonGraphScript.new()
 	var run2 = DungeonRunScript.new(0, 120)
 	var build2 = _build(graph2, run2)
-	_check(build2.buy_lock(1, 2), "a lock on the top row is legal")
-	_check(graph2.key_room_id == 1, "the top-row lock hides its key in room 1")
+	_check(build2.buy_lock(1, 5), "a lock on a starting zigzag corridor is legal")
+	_check(graph2.key_room_id == 1, "that lock hides its key in room 1")
 
 
 ## The key room is a player choice, not an auto-pick: the validator refuses
@@ -121,26 +121,26 @@ func _test_player_chosen_key_room() -> void:
 	var run = DungeonRunScript.new(0, 120)
 	var build = _build(graph, run)
 	_check(
-		not RoomValidatorScript.key_room_error(graph, 8, 11, 0).is_empty(),
+		not RoomValidatorScript.key_room_error(graph, 11, 15, 0).is_empty(),
 		"the fixed Entrance cannot hold the key"
 	)
 	_check(
-		not RoomValidatorScript.key_room_error(graph, 8, 11, 3).is_empty(),
+		not RoomValidatorScript.key_room_error(graph, 11, 15, 3).is_empty(),
 		"a sealed room cannot hold the key"
 	)
 	_check(
-		not RoomValidatorScript.key_room_error(graph, 8, 11, 11).is_empty(),
+		not RoomValidatorScript.key_room_error(graph, 11, 15, 15).is_empty(),
 		"the far side of the lock cannot hold the key"
 	)
 	_check(
-		RoomValidatorScript.key_room_error(graph, 8, 11, 2).is_empty(),
+		RoomValidatorScript.key_room_error(graph, 11, 15, 5).is_empty(),
 		"an open entrance-side room can hold the key"
 	)
 	var gold_before: int = run.gold
-	_check(not build.buy_lock(8, 11, 0), "a fixed key room is refused at purchase")
+	_check(not build.buy_lock(11, 15, 0), "a fixed key room is refused at purchase")
 	_check(run.gold == gold_before, "a refused key room costs nothing")
-	_check(build.buy_lock(8, 11, 2), "the player's chosen room holds the key")
-	_check(graph.key_room_id == 2, "the clicked room is recorded, not the nearest one")
+	_check(build.buy_lock(11, 15, 5), "the player's chosen room holds the key")
+	_check(graph.key_room_id == 5, "the clicked room is recorded, not the nearest one")
 	_check(run.gold < gold_before, "the chosen pair spends gold")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "the manually placed pair is legal")
 
@@ -151,7 +151,7 @@ func _test_key_room_content_rules() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 200)
 	var build = _build(graph, run)
-	_check(build.buy_lock(8, 11), "buy the test lock")
+	_check(build.buy_lock(11, 15), "buy the test lock")
 	var key_room: RoomState = graph.get_room(1)
 	_check(build.place_monster(1, "slime"), "the Key Room takes a guard")
 	for _index in 3:
@@ -172,7 +172,7 @@ func _test_key_room_content_rules() -> void:
 	var split_graph = DungeonGraphScript.new()
 	var split_run = DungeonRunScript.new(0, 120)
 	var split_build = _build(split_graph, split_run)
-	_check(split_build.buy_lock(8, 11), "the split test has its lock")
+	_check(split_build.buy_lock(11, 15), "the split test has its lock")
 	_check(split_build.place_monster(1, "slime"), "the split test places a lone guard")
 	var split_rooms: Array[int] = split_build.split_slimes()
 	_check(
@@ -201,10 +201,9 @@ func _test_corridor_sale_rules() -> void:
 	_check(not build.sell_corridor(0, 1), "the only Hoard route cannot be sold")
 	_check(run.gold == gold_before and graph.has_corridor(0, 1), "the refused sale changes nothing")
 
-	# 0-3-4-1 closes a cycle, so the starting 0-1 corridor becomes redundant.
-	_check(build.buy_corridor(0, 3), "buy the 0-3 branch")
-	_check(build.buy_corridor(3, 4), "buy the 3-4 shortcut")
-	_check(build.buy_corridor(1, 4), "buy the 1-4 shortcut that closes the cycle")
+	# 0-4-5-1 closes a cycle, so the starting 0-1 corridor becomes redundant.
+	_check(build.buy_corridor(0, 4), "buy the 0-4 branch")
+	_check(build.buy_corridor(4, 5), "buy the 4-5 shortcut that closes the cycle")
 	_check(
 		RoomValidatorScript.corridor_sale_error(graph, 0, 1).is_empty(),
 		"a redundant starting corridor can be sold"
@@ -213,39 +212,36 @@ func _test_corridor_sale_rules() -> void:
 	_check(build.sell_corridor(0, 1), "sell the starting 0-1 corridor")
 	_check(not graph.has_corridor(0, 1), "the sold corridor is gone")
 	_check(run.gold > gold_before, "the corridor sale refunds gold")
-	_check(graph.is_reachable(0, 11), "the Hoard still has a route through the cycle")
+	_check(graph.is_reachable(0, DungeonGraphScript.HOARD_ID), "the Hoard still has a route through the cycle")
 	_check(
 		RoomValidatorScript.board_errors(graph).is_empty(),
 		"the board stays legal after selling a starting corridor"
 	)
 
-	# The one locked door is never a sale target, even on a redundant leaf.
+	# The one locked door is never a sale target.
 	var lock_graph = DungeonGraphScript.new()
 	var lock_run = DungeonRunScript.new(0, 120)
 	var lock_build = _build(lock_graph, lock_run)
-	_check(lock_build.buy_corridor(4, 5), "buy the lock test's 4-5 shortcut")
-	_check(lock_build.buy_corridor(3, 4), "buy the lock test's 3-4 leaf")
-	_check(lock_build.buy_lock(3, 4), "place the lock on the redundant 3-4 corridor")
+	_check(lock_build.buy_lock(11, 15), "place the lock on the last starting zigzag corridor")
 	_check(
-		not RoomValidatorScript.corridor_sale_error(lock_graph, 3, 4).is_empty(),
+		not RoomValidatorScript.corridor_sale_error(lock_graph, 11, 15).is_empty(),
 		"the locked door is refused"
 	)
-	_check(not lock_build.sell_corridor(3, 4), "BuildSystem refuses the locked door")
+	_check(not lock_build.sell_corridor(11, 15), "BuildSystem refuses the locked door")
 	_check(
-		lock_graph.has_corridor(3, 4) and lock_graph.has_lock(),
+		lock_graph.has_corridor(11, 15) and lock_graph.has_lock(),
 		"the locked corridor and door stay"
 	)
 
 	# A sale may not strand the Key Room on the far side of the door, even when
-	# the Hoard has another route. Setup: sell 1-2 first, then build a detour.
+	# the Hoard has another route. Setup: remove 1-5 first, then build a detour.
 	var key_graph = DungeonGraphScript.new()
-	_check(key_graph.remove_corridor(1, 2), "the key-path setup removes 1-2")
+	_check(key_graph.remove_corridor(1, 5), "the key-path setup removes 1-5")
 	var key_run = DungeonRunScript.new(0, 120)
 	var key_build = _build(key_graph, key_run)
-	_check(key_build.buy_corridor(0, 3), "the key-path detour buys 0-3")
-	_check(key_build.buy_corridor(3, 4), "the key-path detour buys 3-4")
+	_check(key_build.buy_corridor(0, 4), "the key-path detour buys 0-4")
 	_check(key_build.buy_corridor(4, 5), "the key-path detour buys 4-5")
-	_check(key_build.buy_lock(8, 11), "the key-path test installs its lock")
+	_check(key_build.buy_lock(11, 15), "the key-path test installs its lock")
 	_check(key_graph.key_room_id == 1, "the key waits in room 1")
 	_check(
 		not RoomValidatorScript.corridor_sale_error(key_graph, 0, 1).is_empty(),
@@ -259,32 +255,32 @@ func _test_blocked_edge_pathfinding() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
 	var build = _build(graph, run)
-	_check(build.buy_lock(8, 11), "the path test has its lock")
+	_check(build.buy_lock(11, 15), "the path test has its lock")
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == STARTING_ROUTE,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == STARTING_ROUTE,
 		"an unblocked query keeps the published starting route"
 	)
 	_check(
-		PathfinderScript.find_path(graph, 0, 11, graph.lock_edge).is_empty(),
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID, graph.lock_edge).is_empty(),
 		"the closed lock cuts the only route to the Hoard"
 	)
-	var backtrack: Array[int] = [8, 5, 2, 1]
+	var backtrack: Array[int] = [11, 10, 6, 5, 1]
 	_check(
-		PathfinderScript.find_path(graph, 8, 1, graph.lock_edge) == backtrack,
+		PathfinderScript.find_path(graph, 11, 1, graph.lock_edge) == backtrack,
 		"the backtrack route avoids the locked edge"
 	)
 
 
 func _test_board_errors() -> void:
 	var graph = DungeonGraphScript.new()
-	_check(graph.set_lock(8, 11, 1), "install a legal lock")
+	_check(graph.set_lock(11, 15, 1), "install a legal lock")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "a legal lock has no board errors")
 	graph.key_room_id = 0
 	_check(
 		not RoomValidatorScript.board_errors(graph).is_empty(),
 		"the Entrance cannot be the Key Room"
 	)
-	graph.key_room_id = 11
+	graph.key_room_id = 15
 	_check(
 		not RoomValidatorScript.board_errors(graph).is_empty(),
 		"the Hoard is on the wrong side of the lock"
@@ -296,7 +292,7 @@ func _test_board_errors() -> void:
 		"a trapped Key Room is legal; the key takes no slot"
 	)
 	graph.get_room(1).trap = null
-	graph.lock_edge = Vector2i(0, 3)
+	graph.lock_edge = Vector2i(0, 4)
 	_check(
 		not RoomValidatorScript.board_errors(graph).is_empty(),
 		"a lock on a bare gap is a board error"
@@ -308,7 +304,7 @@ func _test_board_errors() -> void:
 		"a Key Room without a lock is a board error"
 	)
 	graph.clear_lock()
-	graph.lock_edge = Vector2i(8, 11)
+	graph.lock_edge = Vector2i(11, 15)
 	_check(
 		not RoomValidatorScript.board_errors(graph).is_empty(),
 		"a lock without a Key Room is a board error"
@@ -319,7 +315,7 @@ func _test_peasant_backtracks() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
 	var build = _build(graph, run)
-	_check(build.buy_lock(8, 11), "the peasant test has its lock")
+	_check(build.buy_lock(11, 15), "the peasant test has its lock")
 	var peasant = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [peasant]
 	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
@@ -371,7 +367,7 @@ func _test_mid_corridor_reroute() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
 	var build = _build(graph, run)
-	_check(build.buy_lock(8, 11), "the mid-corridor test has its lock")
+	_check(build.buy_lock(11, 15), "the mid-corridor test has its lock")
 	var fast = HeroStateScript.peasant(1)
 	var slow = HeroStateScript.peasant(2)
 	# Desync the pair so the slow hero is still between rooms 2 and 1 when the
@@ -431,7 +427,7 @@ func _test_wizard_pick() -> void:
 	var pick_graph = DungeonGraphScript.new()
 	var pick_run = DungeonRunScript.new(0, 120)
 	var pick_build = _build(pick_graph, pick_run)
-	_check(pick_build.buy_lock(8, 11), "the wizard pick test has its lock")
+	_check(pick_build.buy_lock(11, 15), "the wizard pick test has its lock")
 	var wizard = HeroStateScript.archetype(HeroStateScript.WIZARD, 1)
 	var pick_heroes: Array[HeroState] = [wizard]
 	var pick_sim = RaidSimScript.new(
@@ -454,7 +450,7 @@ func _test_wizard_pick() -> void:
 	var miss_graph = DungeonGraphScript.new()
 	var miss_run = DungeonRunScript.new(0, 120)
 	var miss_build = _build(miss_graph, miss_run)
-	_check(miss_build.buy_lock(8, 11), "the failed pick test has its lock")
+	_check(miss_build.buy_lock(11, 15), "the failed pick test has its lock")
 	var unlucky_wizard = HeroStateScript.archetype(HeroStateScript.WIZARD, 1)
 	var miss_heroes: Array[HeroState] = [unlucky_wizard]
 	var miss_sim = RaidSimScript.new(
@@ -478,7 +474,7 @@ func _test_boss_cannot_pick() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
 	var build = _build(graph, run)
-	_check(build.buy_lock(8, 11), "the boss test has its lock")
+	_check(build.buy_lock(11, 15), "the boss test has its lock")
 	var boss = HeroStateScript.boss(HeroStateScript.WIZARD, 1, 2.0, 2.0)
 	var heroes: Array[HeroState] = [boss]
 	var sim = RaidSimScript.new(graph, run, LootSystemScript.new(5, 10), heroes)
@@ -500,7 +496,7 @@ func _test_lock_regenerates_each_raid() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
 	var build = _build(graph, run)
-	_check(build.buy_lock(8, 11), "the regeneration test has its lock")
+	_check(build.buy_lock(11, 15), "the regeneration test has its lock")
 	graph.lock_open = true
 	var peasant = HeroStateScript.peasant(1)
 	var heroes: Array[HeroState] = [peasant]

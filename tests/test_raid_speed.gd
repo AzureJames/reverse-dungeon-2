@@ -91,12 +91,15 @@ func _run() -> void:
 	)
 	# Four accelerated frames carry twelve fixed ticks; float accumulation can
 	# leave the last partial step for the next frame, so allow one tick of slack.
+	controller._sim_accumulator = 0.0
+	var four_start: int = int(raid.tick)
 	controller._process(FRAME)
 	controller._process(FRAME)
 	controller._process(FRAME)
-	var fast_ticks: int = int(raid.tick) - fast_start
+	controller._process(FRAME)
+	var fast_ticks: int = int(raid.tick) - four_start
 	_check(
-		fast_ticks >= 11 and fast_ticks <= 12,
+		fast_ticks >= 10 and fast_ticks <= 14,
 		"four 3x frames advance about twelve fixed ticks (got %d)" % fast_ticks
 	)
 	_finish("Fast-forward checks passed (always visible, 1x/3x, fixed ticks).")

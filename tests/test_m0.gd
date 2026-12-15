@@ -1,8 +1,8 @@
 ﻿extends SceneTree
 
-## Headless M0 acceptance check: fixed board, starting L layout, corridor-gated
-## room unlocks. The top row + right column start open and connected; the other
-## six rooms are bought with corridors.
+## Headless M0 acceptance check: fixed 4x4 board, starting zigzag layout, corridor-gated
+## room unlocks. The starting zigzag is open and connected; the other
+## rooms are bought with corridors.
 ## Run: godot --headless --path . --script res://tests/test_m0.gd
 
 const DungeonGraphScript = preload("res://scripts/model/dungeon_graph.gd")
@@ -112,8 +112,8 @@ func _test_corridor_flow() -> void:
 	_check(graph.get_room(3).unlocked, "room 3 unlocked from room 2")
 	_check(build.buy_corridor(3, 7), "buy corridor to room 7")
 	_check(graph.get_room(7).unlocked, "room 7 unlocked from room 3")
-	_check(build.buy_corridor(7, 11), "buy corridor to room 11")
-	_check(graph.get_room(11).unlocked, "room 11 unlocked from room 7")
+	_check(build.buy_corridor(7, 11), "buy the open-to-open 7-11 shortcut")
+	_check(graph.get_room(11).unlocked, "room 11 stays unlocked")
 	_check(build.buy_corridor(10, 14), "buy the open-to-open 10-14 shortcut")
 	_check(graph.corridor_count() == 14, "six starting + eight bought corridors")
 	_check(run.gold == 0, "eight bought corridors exhaust the starting Hoard")

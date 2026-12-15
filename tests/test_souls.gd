@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 ## Headless Souls spend check: DataDB loads the options table, SoulVault gates
 ## only the listed store rows, and GameState spends Souls without touching gold
@@ -142,7 +142,7 @@ func _test_purchase(data: Node, state: Node) -> void:
 		state.run.gold == gold_before_placement - boulder_price,
 		"the unlocked trap still costs its gold price"
 	)
-	_check(not state.build.place_monster(2, "seer"), "a Souls-locked monster is refused")
+	_check(not state.build.place_monster(5, "seer"), "a Souls-locked monster is refused")
 
 	state.run.souls = seer_option.cost - 1
 	var souls_short: int = state.run.souls
@@ -167,11 +167,11 @@ func _test_purchase(data: Node, state: Node) -> void:
 	# A missing vault in BuildSystem must keep gated stock unavailable.
 	var live_build_vault = state.build.soul_vault
 	state.build.soul_vault = null
-	_check(not state.build.can_place_monster(2, "seer").is_empty(), "a missing vault keeps gated stock locked")
-	_check(not state.build.place_monster(2, "seer"), "a missing vault refuses gated placement")
+	_check(not state.build.can_place_monster(5, "seer").is_empty(), "a missing vault keeps gated stock locked")
+	_check(not state.build.place_monster(5, "seer"), "a missing vault refuses gated placement")
 	_check(state.run.gold == gold_after_topup, "a missing-vault refusal spends no gold")
 	state.build.soul_vault = live_build_vault
-	_check(state.build.place_monster(2, "seer"), "an unlocked monster can be bought")
+	_check(state.build.place_monster(5, "seer"), "an unlocked monster can be bought")
 	_check(
 		state.run.gold == gold_after_topup - seer_price,
 		"the unlocked monster costs its roster price"
@@ -192,3 +192,4 @@ func _check(condition: bool, message: String) -> void:
 		return
 	_failures += 1
 	push_error("FAIL: %s" % message)
+

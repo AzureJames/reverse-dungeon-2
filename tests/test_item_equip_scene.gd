@@ -1,9 +1,9 @@
-extends TestBase
+﻿extends TestBase
 
 ## Headless BUILD check for the two-click item flow:
-##   1. click a placed monster, then an item card — that item is bought and
+##   1. click a placed monster, then an item card â€” that item is bought and
 ##      equipped on that exact monster;
-##   2. click an item card first, then the placed monster — same purchase.
+##   2. click an item card first, then the placed monster â€” same purchase.
 ## A room click still equips the first empty holder, the pick clears on phase
 ## changes/new runs, and the item card stays armed for repeat buys. All price
 ## and one-item checks stay in BuildSystem.
@@ -123,7 +123,7 @@ func _run() -> void:
 	# The armed card can equip another monster in one more click. Top up so the
 	# extra placement and purchase have funds.
 	state.run.earn(30)
-	_check(state.build.place_monster(2, "bat"), "a bat is placed in room 2")
+	_check(state.build.place_monster(6, "bat"), "a bat is placed in room 2")
 	var bat_room: RoomState = state.graph.get_room(2)
 	if not bat_room.monsters.is_empty():
 		var bat: MonsterState = bat_room.monsters[0]
@@ -162,3 +162,4 @@ func _run() -> void:
 	)
 
 	_finish("Item two-click flow checks passed.")
+

@@ -1,4 +1,4 @@
-extends TestBase
+﻿extends TestBase
 
 ## Run save/resume checks: an explicit save round-trips the board, gold, Souls,
 ## vault/module flags, and instance counters; a RESULTS save resumes on the next
@@ -26,11 +26,11 @@ func _run() -> void:
 	# corridors, monsters, items, eggs, and traps.
 	state.run.souls = 77
 	state.run.ult_assist_used = true
-	_check(state.build.buy_corridor(0, 3), "test buys a corridor")
+	_check(state.build.buy_corridor(0, 4), "test buys a corridor")
 	_check(state.build.place_monster(1, "slime"), "test places a slime")
 	_check(state.build.buy_item(1, "hero_bait"), "test equips a bait item")
 	_check(state.build.place_egg(5, "slime_egg"), "test places an egg")
-	_check(state.build.place_trap(2, "spike_pit"), "test places a trap")
+	_check(state.build.place_trap(6, "spike_pit"), "test places a trap")
 
 	var saved_seed: int = state.run.run_seed
 	var saved_gold: int = state.run.gold
@@ -54,8 +54,8 @@ func _run() -> void:
 	_check(state.run.souls == 77, "Souls round-trip with the run")
 	_check(state.run.ult_assist_used, "the spent practice ULT rep round-trips")
 	_check(state.phase == state.Phase.BUILD, "a BUILD save resumes in BUILD")
-	_check(state.graph.has_corridor(0, 3), "the purchased corridor round-trips")
-	_check(state.graph.get_room(3).unlocked, "the unlocked room stays open")
+	_check(state.graph.has_corridor(0, 4), "the purchased corridor round-trips")
+	_check(state.graph.get_room(4).unlocked, "the unlocked room stays open")
 	var slime: MonsterState = null
 	if state.graph.get_room(1).monsters.size() == 1:
 		slime = state.graph.get_room(1).monsters[0]
@@ -66,8 +66,8 @@ func _run() -> void:
 		"equipped-item stats round-trip"
 	)
 	_check(
-		state.graph.get_room(2).trap != null
-			and state.graph.get_room(2).trap.def_id == "spike_pit",
+		state.graph.get_room(6).trap != null
+			and state.graph.get_room(6).trap.def_id == "spike_pit",
 		"the placed trap round-trips"
 	)
 	_check(
@@ -134,3 +134,4 @@ func _write(path: String, text: String) -> void:
 func _remove(path: String) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+

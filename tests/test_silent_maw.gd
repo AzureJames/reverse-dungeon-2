@@ -1,9 +1,9 @@
-extends TestBase
+﻿extends TestBase
 
 ## Silent Maw acceptance check: the masterwork buys, places, and sells against
 ## its data price, cannot be revealed (even by a guaranteed-detect dwarf), bursts
 ## for a share of max HP, re-arms each raid, and is limited to two per dungeon
-## as §9/§16.1 require.
+## as Â§9/Â§16.1 require.
 ## Run: godot --headless --path . --script res://tests/test_silent_maw.gd
 
 const HeroStateScript = preload("res://scripts/model/hero_state.gd")
@@ -61,11 +61,11 @@ func _run() -> void:
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "one Silent Maw is a legal board")
 
 	gold_before = state.run.gold
-	var second_refusal: String = state.build.can_place_trap(2, "silent_maw")
+	var second_refusal: String = state.build.can_place_trap(6, "silent_maw")
 	_check(second_refusal.is_empty(), "a second Silent Maw is allowed")
-	_check(state.build.place_trap(2, "silent_maw"), "the second purchase succeeds")
+	_check(state.build.place_trap(6, "silent_maw"), "the second purchase succeeds")
 	_check(state.run.gold == gold_before - trap_price, "the second placement charges its data price once")
-	_check(state.graph.get_room(2).trap != null, "room 2 holds the second trap")
+	_check(state.graph.get_room(6).trap != null, "room 6 holds the second trap")
 	_check(RoomValidatorScript.board_errors(state.graph).is_empty(), "two Silent Maws are a legal board")
 
 	gold_before = state.run.gold
@@ -115,3 +115,4 @@ func _run() -> void:
 	)
 
 	_finish("Silent Maw checks passed (buy/place, cap of two, undetectable max-HP burst, cooldown, raid reset).")
+

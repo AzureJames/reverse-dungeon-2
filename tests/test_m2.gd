@@ -237,7 +237,7 @@ func _test_placement_and_caps() -> void:
 	_check(run.gold == gold_before, "the rejected monster costs nothing")
 	_check(not build.last_error.is_empty(), "the cap is explained")
 	_check(RoomValidatorScript.board_errors(graph).is_empty(), "placed content passes the board check")
-	_check(not build.place_monster(2, "dragon_whelp"), "egg-only monsters cannot be bought directly")
+	_check(not build.place_monster(5, "dragon_whelp"), "egg-only monsters cannot be bought directly")
 
 	var graph2 = DungeonGraphScript.new()
 	graph2.get_room(1).trap = TrapStateScript.new(_trap_def("spike_pit"), 1)
@@ -358,48 +358,51 @@ func _test_traps_reset_when_raid_ends() -> void:
 
 func _test_priority_pathfinding() -> void:
 	var graph = DungeonGraphScript.new()
-	# An equal-length alternate route: 0-3-6-7-10-11. Equal length means only
+	# An equal-length alternate route: 0-4-8-9-10-11-15. Equal length means only
 	# room priorities can decide which way the hero goes.
-	for edge in [[0, 3], [3, 6], [6, 7], [7, 10], [10, 11]]:
+	for edge in [[0, 4], [4, 8], [8, 9], [9, 10], [10, 11]]:
 		graph.add_corridor(edge[0], edge[1])
-	graph.get_room(3).unlocked = true
-	var direct: Array[int] = [0, 1, 2, 5, 8, 11]
-	var detour: Array[int] = [0, 3, 6, 7, 10, 11]
+	graph.get_room(4).unlocked = true
+	graph.get_room(8).unlocked = true
+	graph.get_room(9).unlocked = true
+	graph.get_room(10).unlocked = true
+	var direct: Array[int] = [0, 1, 5, 6, 10, 11, 15]
+	var detour: Array[int] = [0, 4, 8, 9, 10, 11, 15]
 	var run = DungeonRunScript.new(0, 200)
 	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == direct,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == direct,
 		"equal-cost routes prefer the lower-id path"
 	)
 	_check(
 		PathfinderScript.priority_for(graph.get_room(1)) == PathfinderScript.PRIORITY_EMPTY,
 		"an empty room carries the empty priority"
 	)
-	_check(build.place_monster(3, "slime"), "place a slime on the detour")
-	var slime: MonsterState = graph.get_room(3).monsters[0]
+	_check(build.place_monster(4, "slime"), "place a slime on the detour")
+	var slime: MonsterState = graph.get_room(4).monsters[0]
 	_check(
-		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_AVOID_MONSTER,
+		PathfinderScript.priority_for(graph.get_room(4)) == PathfinderScript.PRIORITY_AVOID_MONSTER,
 		"a monster room carries the avoiding guard penalty"
 	)
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == direct,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == direct,
 		"heroes avoid a monster room on an equal-length route"
 	)
 
 	slime.item_id = "hero_bait"
 	slime.item_effect = ItemDefScript.EFFECT_HERO_BAIT
 	_check(
-		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_BAITED_MONSTER,
+		PathfinderScript.priority_for(graph.get_room(4)) == PathfinderScript.PRIORITY_BAITED_MONSTER,
 		"a baited monster carries the bait priority"
 	)
 	_check(
-		PathfinderScript.step_cost_for(graph.get_room(3))
+		PathfinderScript.step_cost_for(graph.get_room(4))
 			== PathfinderScript.STEP_COST - PathfinderScript.PRIORITY_BAITED_MONSTER,
 		"a bait item room is a medium-cost lure entry"
 	)
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == detour,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == detour,
 		"bait bends the hero route onto the detour"
 	)
 	var hero = HeroStateScript.peasant(1)
@@ -408,57 +411,64 @@ func _test_priority_pathfinding() -> void:
 		graph, DungeonRunScript.new(1, 120), _loot(), heroes
 	)
 	_check(sim.start(), "a priority-routed raid starts")
-	# Peasants roll a seeded random route (weighted by room lure/priority).
+	# Peasants roll a seeded local route under fog (Option B); it starts at the
+	# entrance and is a valid corridor path.
 	_check(
-		hero.route.size() >= 2 and hero.route.front() == 0 and hero.route.back() == 11,
-		"RaidSim assigns a valid seeded random route to the peasant"
+		hero.route.size() >= 1 and hero.route.front() == 0,
+		"RaidSim assigns a valid seeded starting route to the peasant"
 	)
+	var route_ok: bool = true
+	for i in range(1, hero.route.size()):
+		if not graph.has_corridor(hero.route[i - 1], hero.route[i]):
+			route_ok = false
+			break
+	_check(route_ok, "the peasant route follows corridors")
 
 	slime.state = MonsterStateScript.State.DOWNED
 	_check(
-		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_EMPTY,
+		PathfinderScript.priority_for(graph.get_room(4)) == PathfinderScript.PRIORITY_EMPTY,
 		"a downed baited monster stops luring"
 	)
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == direct,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == direct,
 		"a dead baited monster does not bend the route"
 	)
 
 	# The Mimic's innate chest lure uses the same bait weight without an item.
-	graph.get_room(3).monsters.clear()
-	var mimic: MonsterState = MonsterStateScript.new(_defs()["mimic"], 3, 420)
-	graph.get_room(3).monsters.append(mimic)
+	graph.get_room(4).monsters.clear()
+	var mimic: MonsterState = MonsterStateScript.new(_defs()["mimic"], 4, 420)
+	graph.get_room(4).monsters.append(mimic)
 	_check(
 		mimic.draws_heroes and mimic.is_baited() and mimic.item_id.is_empty(),
 		"a mimic lures without consuming an item slot"
 	)
 	_check(
-		PathfinderScript.priority_for(graph.get_room(3))
+		PathfinderScript.priority_for(graph.get_room(4))
 			== PathfinderScript.PRIORITY_INNATE_LURE,
 		"a mimic room reads as a strong innate lure for A*"
 	)
 	_check(
-		PathfinderScript.step_cost_for(graph.get_room(3)) == PathfinderScript.MIN_STEP_COST,
+		PathfinderScript.step_cost_for(graph.get_room(4)) == PathfinderScript.MIN_STEP_COST,
 		"a mimic room is the cheapest entry"
 	)
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == detour,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == detour,
 		"the innate lure bends the hero route like hero bait"
 	)
 	mimic.state = MonsterStateScript.State.DOWNED
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == direct,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == direct,
 		"a downed mimic stops luring"
 	)
 
-	graph.get_room(3).monsters.clear()
-	graph.get_room(3).trap = TrapStateScript.new(_trap_def("spike_pit"), 3)
+	graph.get_room(4).monsters.clear()
+	graph.get_room(4).trap = TrapStateScript.new(_trap_def("spike_pit"), 4)
 	_check(
-		PathfinderScript.priority_for(graph.get_room(3)) == PathfinderScript.PRIORITY_TRAP,
+		PathfinderScript.priority_for(graph.get_room(4)) == PathfinderScript.PRIORITY_TRAP,
 		"a trap room carries the trap priority"
 	)
 	_check(
-		PathfinderScript.find_path(graph, 0, 11) == direct,
+		PathfinderScript.find_path(graph, 0, DungeonGraphScript.HOARD_ID) == direct,
 		"trap avoidance stays local instead of rerouting the graph"
 	)
 
@@ -491,12 +501,12 @@ func _test_monster_regen() -> void:
 	_check(bat.apply_regen_second() == 0, "a zero-regen monster never heals")
 
 	# Integration: one second of sim time (30 ticks) applies exactly one tick of
-	# regen. The hero is pinned at the entrance so room 8's guard stays untouched.
+	# regen. The hero is pinned at the entrance so room 6's guard stays untouched.
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
 	var build = BuildSystemScript.new(graph, run, _costs, _defs())
-	_check(build.place_monster(8, "skeleton"), "the regen test places a skeleton in room 8")
-	var skeleton: MonsterState = graph.get_room(8).monsters[0]
+	_check(build.place_monster(6, "skeleton"), "the regen test places a skeleton in room 6")
+	var skeleton: MonsterState = graph.get_room(6).monsters[0]
 	var regen_amount: int = int(skeleton.regen)
 	var wounded_hp: int = 20
 	skeleton.hp = wounded_hp
@@ -516,7 +526,7 @@ func _test_monster_regen() -> void:
 	sim.step()
 	_check(skeleton.hp == wounded_hp + regen_amount, "one second heals the regen rate")
 	_check(
-		regen_events == [[skeleton.instance_id, 8, regen_amount]],
+		regen_events == [[skeleton.instance_id, 6, regen_amount]],
 		"regen emits the monster's instance id"
 	)
 	_check(
@@ -1021,7 +1031,7 @@ func _test_first_ult_assist() -> void:
 	var run = DungeonRunScript.new(0, 120)
 	var build = BuildSystemScript.new(graph, run, _costs, _defs())
 	_check(build.place_monster(1, "skeleton"), "assist test places a skeleton")
-	_check(build.place_monster(2, "skeleton"), "assist test places a second skeleton")
+	_check(build.place_monster(5, "skeleton"), "assist test places a second skeleton")
 	var rng_a: RandomNumberGenerator = RandomNumberGenerator.new()
 	var rng_b: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng_a.seed = 9090
@@ -1082,16 +1092,16 @@ func _test_first_ult_assist() -> void:
 	)
 	_check(edge_distance > normal_good, "the tap really is outside the normal band")
 	# The second room is a normal ULT: normal circle bounds and normal windows.
-	_check(assist.charge(2, bar_tick), "the second room charges")
-	_check(assist.activate(2, bar_tick), "the second room activates normally")
-	_check(not assist.is_assist_room(2), "only the first rep gets the assist")
+	_check(assist.charge(5, bar_tick), "the second room charges")
+	_check(assist.activate(5, bar_tick), "the second room activates normally")
+	_check(not assist.is_assist_room(5), "only the first rep gets the assist")
 	_check(
-		assist.circle_ticks(2) >= RhythmUltimateScript.CIRCLE_MIN_TICKS
-			and assist.circle_ticks(2) <= RhythmUltimateScript.CIRCLE_MAX_TICKS,
+		assist.circle_ticks(5) >= RhythmUltimateScript.CIRCLE_MIN_TICKS
+			and assist.circle_ticks(5) <= RhythmUltimateScript.CIRCLE_MAX_TICKS,
 		"later circles use the normal tick bounds"
 	)
 	_check(
-		int(assist.room_info(2).get("good_half", 0)) == normal_good,
+		int(assist.room_info(5).get("good_half", 0)) == normal_good,
 		"later bars keep the normal good half"
 	)
 

@@ -299,6 +299,8 @@ Licenses: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
 
 Authors: JaidynReiman
 
+scream-human https://opengameart.org/content/11-male-human-paindeath-sounds
+
 weapon/blunt/waraxe/behind/walk/waraxe.png
 Licenses: CC-BY-SA 3.0, GPL 3.0
 

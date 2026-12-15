@@ -1,8 +1,8 @@
-extends TestBase
+﻿extends TestBase
 
 ## Phase 0 characterization: fixed-seed replays must stay byte-identical while
 ## the Phase 1 refactors move selection, signal relay, validation, and module
-## injection code around. No behavior is changed here — just recorded facts.
+## injection code around. No behavior is changed here â€” just recorded facts.
 
 const SEEDS: Array[int] = [17, 4242]
 
@@ -27,7 +27,7 @@ func _replay(state: Node, seed_value: int) -> String:
 	state.new_run(seed_value)
 	_check(state.build.place_monster(1, "slime"), "seed %d places the slime" % seed_value)
 	_check(state.build.place_monster(5, "bat"), "seed %d places the bat" % seed_value)
-	_check(state.build.place_trap(2, "spike_pit"), "seed %d places the trap" % seed_value)
+	_check(state.build.place_trap(6, "spike_pit"), "seed %d places the trap" % seed_value)
 	_check(state.start_raid(), "seed %d starts the raid" % seed_value)
 	var raid: RaidSim = state.raid
 	if raid == null:
@@ -55,3 +55,4 @@ func _replay(state: Node, seed_value: int) -> String:
 		"phase": state.phase,
 		"gold": state.run.gold,
 	})
+

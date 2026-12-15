@@ -179,10 +179,10 @@ func _run() -> void:
 	_check(state.run.gold < gold_after_first, "the second placement spends gold")
 	var gold_after_second: int = state.run.gold
 
-	controller.hovered_room = 2
+	controller.hovered_room = 6
 	controller._select_monster("slime")
 	controller._handle_click()
-	_check(state.graph.get_room(2).monsters.size() == 1, "a lone slime is placed in room 3")
+	_check(state.graph.get_room(6).monsters.size() == 1, "a lone slime is placed in room 6")
 	_check(state.run.gold < gold_after_second, "the side placement spends gold")
 	var gold_after_third: int = state.run.gold
 
@@ -343,11 +343,11 @@ func _run() -> void:
 		"a downed guard restores at full HP"
 	)
 	_check(
-		state.last_split_rooms.size() == 1 and state.last_split_rooms[0] == 2,
+		state.last_split_rooms.size() == 1 and state.last_split_rooms[0] == 6,
 		"the untouched side-room slime splits"
 	)
-	_check(state.graph.get_room(2).monsters.size() == 2, "the split adds a second slime")
-	for monster in state.graph.get_room(2).monsters:
+	_check(state.graph.get_room(6).monsters.size() == 2, "the split adds a second slime")
+	for monster in state.graph.get_room(6).monsters:
 		_check(monster.is_alive(), "the split slimes are alive")
 		_check(monster.hp == monster.max_hp, "the split slimes are at full HP")
 	_check(state.graph.get_room(1).monsters.size() == 2, "the paired slime does not split")

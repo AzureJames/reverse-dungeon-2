@@ -1,4 +1,4 @@
-extends TestBase
+﻿extends TestBase
 
 ## Phase 0 characterization: every EventBus fact keeps its declared name and
 ## arity, and real raid facts still reach the bus through GameState's relays.
@@ -83,7 +83,7 @@ func _run() -> void:
 	_connect_all(bus, capture)
 	state.new_run(17)
 	_check(state.build.place_monster(1, "slime"), "signal run places a slime")
-	_check(state.build.place_trap(2, "spike_pit"), "signal run places a trap")
+	_check(state.build.place_trap(5, "spike_pit"), "signal run places a trap")
 	_check(state.start_raid(), "signal run starts the raid")
 	var raid: RaidSim = state.raid
 	if raid != null:
@@ -127,3 +127,4 @@ func _seen(capture: Capture, signal_name: String) -> bool:
 		if str(event["signal"]) == signal_name:
 			return true
 	return false
+

@@ -157,8 +157,9 @@ const READY_WHITE: Color = Color(1.0, 1.0, 1.0, 1.0)
 const RETICLE_COLOR: Color = Color(1.0, 0.42, 0.30, 0.95)
 ## ULT targeting uses the same bracket shape in warm yellow so it never reads as
 ## the red melee-target reticle.
-const ULT_RETICLE_COLOR: Color = Color(1.0, 0.86, 0.30, 0.95)
+const ULT_RETICLE_COLOR: Color = Color(1.0, 0.92, 0.18, 0.98)
 const RETICLE_RADIUS: float = 6.0
+const ULT_RETICLE_RADIUS: float = 6.0
 const BOSS_AURA_COLOR: Color = Color(0.96, 0.2, 0.16, 1.0)
 const BOSS_AURA_RADIUS: float = 16.0
 const BOSS_NAME_COLOR: Color = Color(1.0, 0.86, 0.5, 1.0)
@@ -770,9 +771,7 @@ func _draw_ultimate_target_reticle(raid: RaidSim) -> void:
 		var hero: HeroState = raid.ultimate_target_for_room(room_id)
 		if hero == null:
 			continue
-		var half: Vector2 = _hero_half_extents(hero, _hero_display_scale(hero))
-		var radius: float = maxf(half.x, half.y) + 1.5
-		_draw_reticle(hero_world_position(hero), radius, ULT_RETICLE_COLOR)
+		_draw_reticle(hero_world_position(hero), ULT_RETICLE_RADIUS, ULT_RETICLE_COLOR)
 
 
 ## Shared bracket shape: four L-shaped corner pairs from [RaidFx].
