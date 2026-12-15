@@ -7,7 +7,7 @@
 	  "price": 20,
 	  "effect": "hero_bait",
 	  "value": 0.0,
-	  "trait": "Holder gains taunt: heroes prefer its room (+0.2 routing priority)"
+	  "trait": "Holder draws heroes \nto its room"
 	},
 	{
 	  "id": "whetstone",
@@ -31,7 +31,7 @@
 	  "price": 50,
 	  "effect": "attack_interval_mult",
 	  "value": 0.7,
-	  "trait": "-30% attack interval"
+	  "trait": "+30% attack speed"
 	},
 	{
 	  "id": "master_quickening_charm",
@@ -39,7 +39,7 @@
 	  "price": 200,
 	  "effect": "attack_interval_mult",
 	  "value": 0.35,
-	  "trait": "-65% attack interval"
+	  "trait": "+65% attack speed"
 	},
 	{
 	  "id": "vitality_totem",
@@ -52,10 +52,10 @@
 	{
 	  "id": "master_vitality_totem",
 	  "name": "Master Vitality",
-	  "price": 90,
+	  "price": 110,
 	  "effect": "max_hp_mult",
-	  "value": 1.75,
-	  "trait": "+75% max HP"
+	  "value": 2.0,
+	  "trait": "x2 max HP"
 	},
 	{
 	  "id": "combat_lure",
@@ -63,78 +63,78 @@
 	  "price": 40,
 	  "effect": "combat_lure",
 	  "value": 0.0,
-	  "trait": "Heroes target this monster first"
+	  "trait": "Heroes target this \nmonster first"
 	},
 	{
 	  "id": "tankmaster",
-	  "name": "Tankmaster",
-	  "price": 200,
+	  "name": "Crab Armor",
+	  "price": 250,
 	  "effects": [
 		{"effect": "max_hp_mult", "value": 1.5},
-		{"effect": "regen_flat", "value": 2.0},
+		{"effect": "regen_flat", "value": 5.0},
 		{"effect": "combat_lure", "value": 0.0}
 	  ],
-	  "trait": "+50% HP, +2 regen, combat bait (heroes target it first)"
+	  "trait": "+50% HP, +5 regen\n EDIBLE (heroes target it first)"
 	},
 	{
 	  "id": "spellbook",
 	  "name": "Spellbook",
-	  "price": 200,
+	  "price": 250,
 	  "effects": [
 		{"effect": "double_ult", "value": 0.0}
 	  ],
-	  "trait": "ULT fires twice in a row"
+	  "trait": "ULT fires twice in a row\nif on highest ATK monster"
 	},
 	{
 	  "id": "brimstone_flames",
 	  "name": "Brimstone Flames",
-	  "price": 200,
+	  "price": 350,
 	  "effects": [
 		{"effect": "aoe_basic", "value": 0.0}
 	  ],
-	  "trait": "Basic attacks splash the whole room"
+	  "trait": "Basic attacks target the whole room"
 	},
 	{
 	  "id": "vampire_pentagram",
 	  "name": "Vampire Pentagram",
-	  "price": 20,
+	  "price": 70,
 	  "effects": [
-		{"effect": "regen_flat", "value": 1.0}
+		{"effect": "regen_flat", "value": 3.5}
 	  ],
-	  "trait": "+1 regen"
+	  "trait": "+3.5 regen"
 	},
 	{
 	  "id": "glass_cannon",
-	  "name": "Glass Cannon (cursed)",
-	  "price": 200,
+	  "name": "Glass Cannon",
+	  "price": 110,
 	  "effects": [
-		{"effect": "attack_mult", "value": 2.0},
+		{"effect": "attack_mult", "value": 2.5},
 		{"effect": "attack_interval_mult", "value": 1.2},
 		{"effect": "max_hp_mult", "value": 0.75},
 		{"effect": "regen_mult", "value": 0.75}
 	  ],
-	  "trait": "x2 ATK, -20% rof, -25% HP, -25% regen"
+	  "trait": "x2.5 ATK but -20% atk spd,\n -25% HP, -25% regen"
 	},
 	{
 	  "id": "thirsting_collar",
-	  "name": "Thirsting Collar (cursed)",
-	  "price": 100,
+	  "name": "Thirsting Collar",
+	  "price": 200,
 	  "effects": [
-		{"effect": "lifesteal", "value": 0.35},
+		{"effect": "lifesteal", "value": 0.40},
 		{"effect": "regen_mult", "value": 0.0}
 	  ],
-	  "trait": "35% lifesteal on basic attacks, but 0 regen"
+	  "trait": "40% lifesteal on basic attacks,\n but 0 regen"
 	},
 	{
 	  "id": "stonify",
-	  "name": "Stonify (cursed)",
-	  "price": 100,
+	  "name": "Light Prism",
+	  "price": 170,
 	  "effects": [
-		{"effect": "max_hp_mult", "value": 2.0},
-		{"effect": "attack_mult", "value": 0.8},
-		{"effect": "attack_interval_mult", "value": 1.2}
+		{"effect": "aoe_basic", "value": 0.0},
+		{"effect": "attack_mult", "value": 0.75},
+		{"effect": "attack_interval_mult", "value": 1.25}
 	  ],
-	  "trait": "x2 HP, -20% ATK, -20% rof"
+	  "trait":"Basic attacks target whole room\nbut -25% ATK and atk spd"
 	}
   ]
 }

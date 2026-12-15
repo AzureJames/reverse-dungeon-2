@@ -128,6 +128,19 @@ func _run() -> void:
 		slime_stats != null and slime_def != null and slime_stats.text == slime_def.desc,
 		"the footer is the roster description alone"
 	)
+
+	var item_defs: Dictionary = data.get_item_defs()
+	for item_id in item_defs:
+		var item_def: ItemDef = item_defs[item_id] as ItemDef
+		var item_card: Button = hud.item_buttons.get(item_id, null) as Button
+		var item_subtitle: Label = null
+		if item_card != null:
+			item_subtitle = item_card.find_child("Subtitle", true, false) as Label
+		_check(
+			item_def != null and item_subtitle != null
+				and item_subtitle.text == item_def.trait_text,
+			"item %s shows its trait copy as the card description" % item_id
+		)
 	_check(
 		slime_stats != null
 			and slime_stats.get_theme_font_size("font_size") == hud.MIN_TEXT_SIZE + 1,

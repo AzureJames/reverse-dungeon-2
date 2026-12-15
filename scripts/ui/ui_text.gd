@@ -4,7 +4,7 @@ extends RefCounted
 ## view script can use it before autoloads or the main scene are compiled. Hidden
 ## metadata labels are exempt; no build, phase, or combat rule reads this.
 
-const MIN_SIZE: int = 12
+const MIN_SIZE: int = 13
 
 
 static func clamp_size(requested: int) -> int:

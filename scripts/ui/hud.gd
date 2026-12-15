@@ -2268,7 +2268,8 @@ func _build_trap_rows() -> void:
 			trap_buttons[trap_id] = card
 
 
-## Item stock: one card per §8 item, cheapest first.
+## Item stock: one card per §8 item, cheapest first. The card description is
+## the row's `trait` copy, not a number rebuilt from the effect fields.
 func _build_item_rows() -> void:
 	var defs: Dictionary = DataDB.get_item_defs()
 	var ids: Array[String] = []
@@ -2287,7 +2288,7 @@ func _build_item_rows() -> void:
 			item_id,
 			def.display_name,
 			"%dg" % def.price,
-			_item_effect_line(def),
+			def.trait_text,
 			def.trait_text
 		)
 		card.pressed.connect(func() -> void:
@@ -2540,22 +2541,6 @@ func _apply_gate_to_card(
 		card.tooltip_text = "%s — %s" % [
 			name_label.text if name_label != null else card.name, effect_text
 		]
-
-
-func _item_effect_line(def: ItemDef) -> String:
-	match def.effect:
-		ItemDef.EFFECT_ATTACK_MULT:
-			return "+%d%% ATK" % roundi((def.value - 1.0) * 100.0)
-		ItemDef.EFFECT_INTERVAL_MULT:
-			return "-%d%% interval" % roundi((1.0 - def.value) * 100.0)
-		ItemDef.EFFECT_MAX_HP_MULT:
-			return "+%d%% max HP" % roundi((def.value - 1.0) * 100.0)
-		ItemDef.EFFECT_HERO_BAIT:
-			return "holder lures heroes"
-		ItemDef.EFFECT_COMBAT_LURE:
-			return "higher combat target priority"
-		_:
-			return def.trait_text
 
 
 ## Monsters tab: only direct stock. Egg-only monsters (Dragon Whelp) live in the

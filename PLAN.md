@@ -1,4 +1,4 @@
-﻿# REVERSE DUNGEON 2 â€” Game Plan
+# REVERSE DUNGEON 2 â€” Game Plan
 
 > A dungeon manager / tower defense / roguelite where YOU are the dungeon.
 > There is no player character. Heroes invade your dungeon and you kill them with it.
@@ -2107,8 +2107,8 @@ traps:
   whole_room_less_each: [t2_choke_vent, t4_gas_vent]
   hits: {t1: 25, t2: "6/s x3s", t3: 45, t4: "10/s x3s"}
   masterworks:
-    silent_maw: {flag: "stealth+", price: 320, effect: "50% max HP, single hero"}
-    skullsplitter: {flag: double, price: 250, effect: "2x base trap hit, single hero"}
+	silent_maw: {flag: "stealth+", price: 320, effect: "50% max HP, single hero"}
+	skullsplitter: {flag: double, price: 250, effect: "2x base trap hit, single hero"}
   stealth_plus_cap: 2
   base_pierce: [spike_pit, skullsplitter]   # ignore hero armor even with every module off
   disarming: false
