@@ -30,12 +30,14 @@ const TRAP_TRIGGERS: PackedStringArray = [
 ]
 const TRAP_TIERS: PackedStringArray = [TrapDef.TIER_CHEAP, TrapDef.TIER_MASTERWORK]
 const ITEM_FIELDS: PackedStringArray = [
-	"id", "name", "price", "effect", "value", "trait",
+	"id", "name", "price", "effect", "value", "effects", "trait",
 ]
 const ITEM_EFFECTS: PackedStringArray = [
 	ItemDef.EFFECT_HERO_BAIT, ItemDef.EFFECT_ATTACK_MULT,
 	ItemDef.EFFECT_INTERVAL_MULT, ItemDef.EFFECT_MAX_HP_MULT,
-	ItemDef.EFFECT_COMBAT_LURE,
+	ItemDef.EFFECT_COMBAT_LURE, ItemDef.EFFECT_REGEN_FLAT,
+	ItemDef.EFFECT_REGEN_MULT, ItemDef.EFFECT_LIFESTEAL,
+	ItemDef.EFFECT_AOE_BASIC, ItemDef.EFFECT_DOUBLE_ULT,
 ]
 const EGG_FIELDS: PackedStringArray = [
 	"monster", "incubation_raids",
@@ -438,23 +440,61 @@ func _validate_item_entry(entry: Dictionary, where: String) -> bool:
 		valid = false
 	if not _require_non_empty_strings(entry, ["id", "name", "trait"], where):
 		valid = false
-	var effect: String = str(entry.get("effect", ""))
-	if not ITEM_EFFECTS.has(effect):
-		_errors.append("DataDB: %s.effect is not a known item effect" % where)
-		valid = false
 	if not _require_positive_numbers(entry, ["price"], where):
 		valid = false
-	if not _is_number(entry.get("value", null)):
-		_errors.append("DataDB: %s.value must be a number" % where)
-		valid = false
-	elif (
-		effect != ItemDef.EFFECT_HERO_BAIT
-		and effect != ItemDef.EFFECT_COMBAT_LURE
-		and float(entry["value"]) <= 0.0
-	):
-		_errors.append("DataDB: %s.value must be positive for a stat item" % where)
-		valid = false
+	var has_effects: bool = entry.has("effects")
+	if has_effects:
+		var raw_effects: Variant = entry.get("effects", null)
+		if raw_effects is not Array or (raw_effects as Array).is_empty():
+			_errors.append("DataDB: %s.effects must be a non-empty array" % where)
+			valid = false
+		else:
+			for i in (raw_effects as Array).size():
+				var raw: Variant = (raw_effects as Array)[i]
+				var ewhere: String = "%s.effects[%d]" % [where, i]
+				if raw is not Dictionary:
+					_errors.append("DataDB: %s must be an object" % ewhere)
+					valid = false
+					continue
+				var eff: Dictionary = raw
+				for key in eff.keys():
+					if not ["effect", "value"].has(str(key)):
+						_errors.append("DataDB: %s has unknown key '%s'" % [ewhere, str(key)])
+						valid = false
+				var effect: String = str(eff.get("effect", ""))
+				if not ITEM_EFFECTS.has(effect):
+					_errors.append("DataDB: %s.effect is not a known item effect" % ewhere)
+					valid = false
+				if not _is_number(eff.get("value", null)):
+					_errors.append("DataDB: %s.value must be a number" % ewhere)
+					valid = false
+				elif not _item_effect_value_ok(effect, float(eff.get("value", 0.0))):
+					_errors.append("DataDB: %s.value is invalid for effect '%s'" % [ewhere, effect])
+					valid = false
+	else:
+		var effect: String = str(entry.get("effect", ""))
+		if not ITEM_EFFECTS.has(effect):
+			_errors.append("DataDB: %s.effect is not a known item effect" % where)
+			valid = false
+		if not _is_number(entry.get("value", null)):
+			_errors.append("DataDB: %s.value must be a number" % where)
+			valid = false
+		elif not _item_effect_value_ok(effect, float(entry.get("value", 0.0))):
+			_errors.append("DataDB: %s.value must be positive for a stat item" % where)
+			valid = false
 	return valid
+
+
+func _item_effect_value_ok(effect: String, value: float) -> bool:
+	match effect:
+		ItemDef.EFFECT_HERO_BAIT, ItemDef.EFFECT_COMBAT_LURE, ItemDef.EFFECT_AOE_BASIC, ItemDef.EFFECT_DOUBLE_ULT:
+			return true
+		ItemDef.EFFECT_REGEN_MULT:
+			return value >= 0.0
+		ItemDef.EFFECT_REGEN_FLAT:
+			return true
+		_:
+			return value > 0.0
 
 
 ## Builds typed [EggDef]s from the depth-gated per-monster pool (§7). Prices are

@@ -143,11 +143,11 @@ func _run() -> void:
 			"the title row carries the monster name"
 		)
 		_check(
-			slime_card.get_node_or_null("Actions/PriceBox/Price") != null,
+			slime_card.get_node_or_null("Actions/PriceBox/PriceRow/Price") != null,
 			"the title row carries the gold price"
 		)
 		_check(
-			slime_card.get_node_or_null("Actions/PriceBox/GoldIcon") != null,
+			slime_card.get_node_or_null("Actions/PriceBox/PriceRow/GoldIcon") != null,
 			"the price carries a gold coin icon"
 		)
 		_check_roster_stats(hud, slime_card, slime_def)
@@ -187,11 +187,16 @@ func _run() -> void:
 			"a locked monster card shows its Souls price in the title row"
 		)
 		var gated_coin: Control = gated_card.get_node_or_null(
-			"Actions/PriceBox/GoldIcon"
+			"Actions/PriceBox/PriceRow/GoldIcon"
 		) as Control
 		_check(
 			gated_coin != null and not gated_coin.visible,
 			"the gold coin hides behind a Souls price"
+		)
+		var gated_gold_cost: Label = gated_card.find_child("GoldCost", true, false) as Label
+		_check(
+			gated_gold_cost != null and gated_gold_cost.visible and gated_gold_cost.text.ends_with("g"),
+			"a locked card shows its gold cost under the Souls price"
 		)
 	_finish("HUD contract checks passed (signals, API, nodes, selection mirrors, lock hover, console hover, monster card layout).")
 

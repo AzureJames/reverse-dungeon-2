@@ -22,7 +22,7 @@
 	  "kind": "monster",
 	  "ref_id": "seer",
 	  "name": "Seer",
-	  "cost": 20,
+	  "cost": 15,
 	  "subtitle": "fast glass cannon · 50% dodge"
 	},
 	{
@@ -30,7 +30,7 @@
 	  "kind": "monster",
 	  "ref_id": "mimic",
 	  "name": "Mimic",
-	  "cost": 18,
+	  "cost": 10,
 	  "subtitle": "trap-chest lure · mid-cost bruiser"
 	},
 	{
@@ -38,8 +38,16 @@
 	  "kind": "monster",
 	  "ref_id": "blue_dragon",
 	  "name": "Blue Dragon",
-	  "cost": 21,
+	  "cost": 30,
 	  "subtitle": "Ultraboss"
+	},
+	{
+	  "id": "unlock_flesh_golem",
+	  "kind": "monster",
+	  "ref_id": "flesh_golem",
+	  "name": "Flesh Golem",
+	  "cost": 21,
+	  "subtitle": "Heavy regenerating tank"
 	}
   ]
 }

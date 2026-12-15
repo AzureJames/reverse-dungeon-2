@@ -49,11 +49,11 @@ const TUTORIALS: Dictionary = {
 	],
 	"pick_first": [
 		"PICK A MONSTER FIRST",
-		"Buy Monster, or open the EGGS tab for Buy Egg. Then click an open room to place it."
+		"Buy Monster, or open the EGGS tab for a longer investment. Then click an open room to place it."
 	],
 	"corridor_gaps": [
 		"CONNECTING ROOMS",
-		"Click the gap between two rooms for 15g. Then you'll have more room for monsters or making hard choices for heroes."
+		"Click the gap between two rooms to bridge them. Then you'll have more room for monsters or making hard choices for heroes."
 	],
 	"armor": [
 		"ARMOR",
@@ -69,7 +69,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"egg_hatched": [
 		"HATCHED MONSTERS!",
-		"Your new monster is waiting at the top of the EGGS tab. Click its card, then an open room, to deploy it free."
+		"Your new monster is waiting at the top of the EGGS tab. Click its card, then an open room to deploy."
 	],
 	"lock_key": [
 		"LOCK + KEY NEEDS A BUILT CORRIDOR",
@@ -89,7 +89,9 @@ const TUTORIALS: Dictionary = {
 	],
 	"ultimate_window": [
 		"ULTIMATES",
-		"Most monsters have a two phase ult attack: tap when the circle is almost full, then tap the middle of the bar. Your first ULT each run has a wider window. Use left and right arrows or click a hero to choose target."
+		"-Arrows to select target, space/click to start attack
+		-Strong monsters have a double ult 
+		-Click or space when the circle is almost full, then tap the middle of the bar."
 	],
 	"first_purchase": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
 	"low_hoard": [HOARD_LESSON_TITLE, HOARD_LESSON_BODY],
@@ -2602,10 +2604,17 @@ func _on_ultimate_resolved(room_id: int, band: String, damage: int) -> void:
 	_ult_freeze_frames = UltimateFx.freeze_frames(band)
 	var room_name: String = _room_name(room_id)
 	var verdict: String = UltimateFx.verdict_text(band, circle_mult)
+	var status: String
 	if band == RhythmUltimate.BAND_MISS:
-		_set_status("ULT lapsed in %s." % room_name)
+		status = "ULT lapsed in %s." % room_name
 	else:
-		_set_status("%s — %s, %d dmg." % [verdict, room_name, damage])
+		status = "%s — %s, %d dmg." % [verdict, room_name, damage]
+	if (
+		GameState.raid != null
+		and bool(GameState.raid.last_ultimate.get("rearmed", false))
+	):
+		status += " Spellbook: ULT ready again."
+	_set_status(status)
 
 
 func _on_lock_blocked(hero_id: int, _room_id: int) -> void:

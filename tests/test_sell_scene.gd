@@ -260,7 +260,7 @@ func _run() -> void:
 	controller._handle_click_at(button_center)
 	_check(room.monsters.is_empty(), "clicking the button removes the monster")
 	_check(
-		hud.status_label.text == "Monster sold â€” +%dg refunded (50%%)." % monster_refund,
+		hud.status_label.text == "Monster sold — +%dg refunded (50%%)." % monster_refund,
 		"selling the hovered monster clears its stale console stat line"
 	)
 	_check(

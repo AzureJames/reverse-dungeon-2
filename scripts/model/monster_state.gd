@@ -61,6 +61,7 @@ var item_id: String = ""
 ## Effect id copied from [ItemDef] so routing can read the bait flag without a
 ## data lookup. Empty when no item is equipped.
 var item_effect: String = ""
+var item_effects: Array[Dictionary] = []
 var state: int = State.ALIVE
 var attack_cooldown_ticks: int = 0
 
@@ -135,30 +136,60 @@ func is_roaming() -> bool:
 	return roams_between_rooms and roam_target_room >= 0
 
 
+func has_item_effect(effect: String) -> bool:
+	for entry in item_effects:
+		if str(entry.get("effect", "")) == effect:
+			return true
+	return item_effect == effect
+
+
+func get_item_effect_value(effect: String, default_value: float = 0.0) -> float:
+	for entry in item_effects:
+		if str(entry.get("effect", "")) == effect:
+			return float(entry.get("value", default_value))
+	return default_value
+
+
 ## True when the room should read as a lure for routing (§8, §10): an innate
 ## Mimic draw or the hero-bait item. Both use the same A* weight; a lure only
 ## matters while the holder is alive (and settled, for roaming monsters).
 func is_baited() -> bool:
-	return (draws_heroes and lure_active) or item_effect == ItemDef.EFFECT_HERO_BAIT
+	return (draws_heroes and lure_active) or has_item_effect(ItemDef.EFFECT_HERO_BAIT)
 
 
-## Equips one item. One item per monster; stat multipliers are applied to the
-## current statline, and the bait item only sets the routing flag.
+## Equips one item. One item per monster; effects are applied to the current
+## statline. Multi-effect (cursed) items apply in order.
 func equip_item(def: ItemDef) -> bool:
 	if def == null or not item_id.is_empty():
 		return false
 	item_id = def.id
 	item_effect = def.effect
-	match def.effect:
-		ItemDef.EFFECT_ATTACK_MULT:
-			attack = maxi(1, roundi(float(attack) * def.value))
-		ItemDef.EFFECT_INTERVAL_MULT:
-			attack_interval_s = maxf(0.1, attack_interval_s * def.value)
-		ItemDef.EFFECT_MAX_HP_MULT:
-			var bonus: int = maxi(1, roundi(float(max_hp) * (def.value - 1.0)))
-			max_hp += bonus
-			hp += bonus
+	item_effects = def.effects.duplicate(true)
+	for entry in item_effects:
+		_apply_item_effect(str(entry.get("effect", "")), float(entry.get("value", 0.0)))
 	return true
+
+
+func _apply_item_effect(effect: String, value: float) -> void:
+	match effect:
+		ItemDef.EFFECT_ATTACK_MULT:
+			attack = maxi(1, roundi(float(attack) * value))
+		ItemDef.EFFECT_INTERVAL_MULT:
+			attack_interval_s = maxf(0.1, attack_interval_s * value)
+		ItemDef.EFFECT_MAX_HP_MULT:
+			var old_max: int = max_hp
+			max_hp = maxi(1, roundi(float(old_max) * value))
+			hp = clampi(hp + max_hp - old_max, 1, max_hp)
+		ItemDef.EFFECT_REGEN_FLAT:
+			regen = maxf(0.0, regen + value)
+			regen_milli_per_second = roundi(regen * 1000.0)
+		ItemDef.EFFECT_REGEN_MULT:
+			regen = maxf(0.0, regen * value)
+			regen_milli_per_second = roundi(regen * 1000.0)
+		_:
+			# Flag effects (combat_lure, hero_bait, lifesteal, aoe_basic, double_ult)
+			# are read by has_item_effect()/get_item_effect_value() at runtime.
+			pass
 
 
 ## Removes the equipped item and restores base stats. One item max means the
@@ -168,19 +199,23 @@ func unequip_item(item_def: ItemDef, monster_def: MonsterDef) -> bool:
 		return false
 	if item_id != item_def.id:
 		return false
-	match item_effect:
-		ItemDef.EFFECT_ATTACK_MULT:
-			attack = monster_def.attack
-		ItemDef.EFFECT_INTERVAL_MULT:
-			attack_interval_s = monster_def.attack_interval_s
-		ItemDef.EFFECT_MAX_HP_MULT:
-			var bonus: int = maxi(1, roundi(float(monster_def.max_hp) * (item_def.value - 1.0)))
-			max_hp = monster_def.max_hp
-			hp = clampi(hp - bonus, 1, max_hp) if is_alive() else 0
-		_:
-			pass
+	var old_max_hp: int = max_hp
+	attack = monster_def.attack
+	attack_interval_s = monster_def.attack_interval_s
+	regen = maxf(0.0, monster_def.regen)
+	regen_milli_per_second = roundi(regen * 1000.0)
+	max_hp = monster_def.max_hp
+	if is_alive():
+		# Preserve the wound ratio so cursed -HP items do not turn into a full
+		# heal when unequipped, and grown pools shrink back proportionally.
+		hp = clampi(
+			roundi(float(hp) / float(maxi(1, old_max_hp)) * float(max_hp)), 1, max_hp
+		)
+	else:
+		hp = 0
 	item_id = ""
 	item_effect = ""
+	item_effects.clear()
 	return true
 
 

@@ -64,6 +64,77 @@
 	  "effect": "combat_lure",
 	  "value": 0.0,
 	  "trait": "Heroes target this monster first"
+	},
+	{
+	  "id": "tankmaster",
+	  "name": "Tankmaster",
+	  "price": 200,
+	  "effects": [
+		{"effect": "max_hp_mult", "value": 1.5},
+		{"effect": "regen_flat", "value": 2.0},
+		{"effect": "combat_lure", "value": 0.0}
+	  ],
+	  "trait": "+50% HP, +2 regen, combat bait (heroes target it first)"
+	},
+	{
+	  "id": "spellbook",
+	  "name": "Spellbook",
+	  "price": 200,
+	  "effects": [
+		{"effect": "double_ult", "value": 0.0}
+	  ],
+	  "trait": "ULT fires twice in a row"
+	},
+	{
+	  "id": "brimstone_flames",
+	  "name": "Brimstone Flames",
+	  "price": 200,
+	  "effects": [
+		{"effect": "aoe_basic", "value": 0.0}
+	  ],
+	  "trait": "Basic attacks splash the whole room"
+	},
+	{
+	  "id": "vampire_pentagram",
+	  "name": "Vampire Pentagram",
+	  "price": 20,
+	  "effects": [
+		{"effect": "regen_flat", "value": 1.0}
+	  ],
+	  "trait": "+1 regen"
+	},
+	{
+	  "id": "glass_cannon",
+	  "name": "Glass Cannon (cursed)",
+	  "price": 200,
+	  "effects": [
+		{"effect": "attack_mult", "value": 2.0},
+		{"effect": "attack_interval_mult", "value": 1.2},
+		{"effect": "max_hp_mult", "value": 0.75},
+		{"effect": "regen_mult", "value": 0.75}
+	  ],
+	  "trait": "x2 ATK, -20% rof, -25% HP, -25% regen"
+	},
+	{
+	  "id": "thirsting_collar",
+	  "name": "Thirsting Collar (cursed)",
+	  "price": 100,
+	  "effects": [
+		{"effect": "lifesteal", "value": 0.35},
+		{"effect": "regen_mult", "value": 0.0}
+	  ],
+	  "trait": "35% lifesteal on basic attacks, but 0 regen"
+	},
+	{
+	  "id": "stonify",
+	  "name": "Stonify (cursed)",
+	  "price": 100,
+	  "effects": [
+		{"effect": "max_hp_mult", "value": 2.0},
+		{"effect": "attack_mult", "value": 0.8},
+		{"effect": "attack_interval_mult", "value": 1.2}
+	  ],
+	  "trait": "x2 HP, -20% ATK, -20% rof"
 	}
   ]
 }

@@ -1461,13 +1461,38 @@ func _step_monster(monster: MonsterState, room: RoomState) -> void:
 			"monster", monster.instance_id, room.id, "hero", target.id,
 			monster.def_id
 		)
-	var damage: int = monster.attack if modules == null else modules.damage_calc(
-		monster.attack, monster, target, "monster_attack"
+	# Brimstone Flames makes a basic attack hit every living hero in the room
+	# (including a ranged target that has crossed the doorway but is not yet
+	# settled). Without it this is the ordinary single-target hit.
+	var targets: Array[HeroState] = []
+	if monster.has_item_effect(ItemDef.EFFECT_AOE_BASIC):
+		targets = ult_target_heroes(room.id)
+		if target != null and not targets.has(target):
+			targets.append(target)
+	else:
+		targets.append(target)
+	var dealt: int = 0
+	for hit_target in targets:
+		if hit_target == null or not hit_target.is_active():
+			continue
+		var damage: int = monster.attack if modules == null else modules.damage_calc(
+			monster.attack, monster, hit_target, "monster_attack"
+		)
+		var target_downed: bool = hit_target.take_damage(damage)
+		hero_damaged.emit(hit_target.id, room.id, damage, "monster")
+		dealt += damage
+		if target_downed:
+			_down_hero(hit_target)
+	# Thirsting Collar heals its wearer for a share of the damage just dealt.
+	# This is basic-attack only: ults, traps and shaman heals never leech.
+	var lifesteal: float = monster.get_item_effect_value(
+		ItemDef.EFFECT_LIFESTEAL, 0.0
 	)
-	var target_downed: bool = target.take_damage(damage)
-	hero_damaged.emit(target.id, room.id, damage, "monster")
-	if target_downed:
-		_down_hero(target)
+	if dealt > 0 and lifesteal > 0.0:
+		var healed: int = monster.apply_heal(roundi(float(dealt) * lifesteal))
+		if healed > 0:
+			monster_heal_total += healed
+			monster_healed.emit(monster.instance_id, room.id, healed)
 
 
 ## Every living non-shaman monster in the shaman's room. Excludes the shaman
@@ -1619,7 +1644,7 @@ func _lowest_hp_defender(room: RoomState) -> Dictionary:
 	for monster in room.monsters:
 		if monster == null or not monster.is_alive() or monster.is_roaming():
 			continue
-		var lure: bool = monster.item_effect == ItemDef.EFFECT_COMBAT_LURE
+		var lure: bool = monster.has_item_effect(ItemDef.EFFECT_COMBAT_LURE)
 		var better: bool = best_unit == null
 		if not better:
 			if lure != best_lure:

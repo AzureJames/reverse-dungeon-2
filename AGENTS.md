@@ -31,7 +31,7 @@ no Souls tab) â€” there is no store phase,
 Continue/Back button, or scene switch. M4 adds the
 six-trap stock (Skullsplitter's `double` is a 2Ã— single-hero burst; Silent Maw
 is undetectable, 50%-max-HP, capped at two per dungeon), the
-seven-item shop (four base + three master stat copies at 3Ã— base swing / 25% above the old 2Ã— price),
+fourteen-item shop (seven base/master + seven added sustain, ULT, AoE, lifesteal and cursed rows; master copies at 3Ã— base swing / 25% above the old 2Ã— price),
 local trap avoidance, and bait-weighted routing. M5 adds
 **eggs**: a depth-gated per-monster pool (`data/eggs.json`) with a **Buy Egg**
 card per monster on its own **EGGS** tab (`min_level` gates it, no deterministic
@@ -802,7 +802,7 @@ start **120g**, corridor **15g** (fixed; one specific gap between adjacent rooms
 top-row/right-column L is free), lock+key **60g**, monsters
 **10â€“2500g** (16-row wide ladder = late-game sink; Dragon Whelp is egg-only,
 Blue Dragon is Souls-gated direct stock),
-items **20â€“113g per copy** (no
+items **20â€“200g per copy** (no
 purchase cap, 1 per monster; master stat copies at 3Ã— base swing / 25% above the
 old 2Ã— price: +75% ATK, âˆ’60% interval, +75% max HP for 75/113/88g),
 **monster sell = 50% of roster price**,

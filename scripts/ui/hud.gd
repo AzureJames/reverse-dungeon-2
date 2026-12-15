@@ -2249,10 +2249,23 @@ func _build_trap_rows() -> void:
 			return a < b
 		return a_cost < b_cost
 	)
+	var normal: Array[String] = []
+	var unlockable: Array[String] = []
 	for trap_id in ids:
+		if _has_soul_gate(SoulUnlockDef.KIND_TRAP, trap_id):
+			unlockable.append(trap_id)
+		else:
+			normal.append(trap_id)
+	for trap_id in normal:
 		var card: Button = _make_trap_row(trap_id)
 		trap_list.add_child(card)
 		trap_buttons[trap_id] = card
+	if not unlockable.is_empty():
+		trap_list.add_child(_section_label("UNLOCKABLE"))
+		for trap_id in unlockable:
+			var card: Button = _make_trap_row(trap_id)
+			trap_list.add_child(card)
+			trap_buttons[trap_id] = card
 
 
 ## Item stock: one card per §8 item, cheapest first.
@@ -2513,9 +2526,14 @@ func _apply_gate_to_card(
 		var gold_icon: Control = visible_price.get_node_or_null("../GoldIcon") as Control
 		if gold_icon != null:
 			gold_icon.visible = not locked
+	var gold_cost: Label = card.find_child("GoldCost", true, false) as Label
+	if gold_cost != null:
+		gold_cost.text = unlocked_price
+		gold_cost.visible = locked
+		gold_cost.add_theme_color_override("font_color", GOLD)
 	if locked:
-		card.tooltip_text = "%s — click to unlock permanently for %d Souls; then buy with gold." % [
-			effect_text, soul_cost
+		card.tooltip_text = "%s — click to unlock permanently for %d Souls; then buy with gold (%s)." % [
+			effect_text, soul_cost, unlocked_price
 		]
 	else:
 		var name_label: Label = _stock_title_label(card, "Name")
@@ -2544,13 +2562,35 @@ func _item_effect_line(def: ItemDef) -> String:
 ## EGGS tab, so this list is the cheapest-first roster of Buy Monster cards. Each
 ## card leads with its 32px CC0 icon, name, and gold price, then the roster
 ## description alone at one size larger than the sidebar floor.
+func _has_soul_gate(kind: String, ref_id: String) -> bool:
+	var defs: Dictionary = DataDB.get_soul_unlocks()
+	for unlock_id in defs:
+		var unlock: SoulUnlockDef = defs[unlock_id] as SoulUnlockDef
+		if unlock != null and unlock.kind == kind and unlock.ref_id == ref_id:
+			return true
+	return false
+
+
 func _build_monster_rows(card_list: VBoxContainer) -> void:
 	var defs: Dictionary = DataDB.get_monster_defs()
-	for id in _monster_ids_by_cost(defs):
-		var def: MonsterDef = defs[id]
+	var ids: Array = _monster_ids_by_cost(defs)
+	var normal: Array[String] = []
+	var unlockable: Array[String] = []
+	for id in ids:
+		var def: MonsterDef = defs.get(id, null)
 		if def != null and def.egg_only:
 			continue
-		card_list.add_child(_make_monster_row(str(id)))
+		var sid: String = str(id)
+		if _has_soul_gate(SoulUnlockDef.KIND_MONSTER, sid):
+			unlockable.append(sid)
+		else:
+			normal.append(sid)
+	for id in normal:
+		card_list.add_child(_make_monster_row(id))
+	if not unlockable.is_empty():
+		card_list.add_child(_section_label("UNLOCKABLE"))
+		for id in unlockable:
+			card_list.add_child(_make_monster_row(id))
 
 
 ## EGGS tab: what an egg is, how many are incubating, any hatched reserve, then
@@ -2717,22 +2757,34 @@ func _make_monster_row(def_id: String) -> Button:
 	title_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	actions.add_child(title_name)
 
-	var price_box := HBoxContainer.new()
+	var price_box := VBoxContainer.new()
 	price_box.name = "PriceBox"
-	price_box.add_theme_constant_override("separation", 2)
+	price_box.add_theme_constant_override("separation", 0)
 	price_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	price_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	actions.add_child(price_box)
 
+	var price_row := HBoxContainer.new()
+	price_row.name = "PriceRow"
+	price_row.add_theme_constant_override("separation", 2)
+	price_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price_box.add_child(price_row)
+
 	var coin := _make_icon("I_GoldCoin.png", "GoldIcon", 14.0)
 	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	price_box.add_child(coin)
+	price_row.add_child(coin)
 
 	var title_price := _small_label("%dg" % cost, MIN_TEXT_SIZE, GOLD)
 	title_price.name = "Price"
 	title_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	price_box.add_child(title_price)
+	price_row.add_child(title_price)
 	monster_price_labels[def_id] = title_price
+
+	var gold_cost := _small_label("%dg" % cost, 9, MUTED)
+	gold_cost.name = "GoldCost"
+	gold_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gold_cost.visible = false
+	price_box.add_child(gold_cost)
 
 	# Stats: two dim-caption / bright-value rows so the numbers read as columns.
 	var stats := VBoxContainer.new()
@@ -2903,22 +2955,34 @@ func _make_trap_row(trap_id: String) -> Button:
 	title_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	actions.add_child(title_name)
 
-	var price_box := HBoxContainer.new()
+	var price_box := VBoxContainer.new()
 	price_box.name = "PriceBox"
-	price_box.add_theme_constant_override("separation", 2)
+	price_box.add_theme_constant_override("separation", 0)
 	price_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	price_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	actions.add_child(price_box)
 
+	var price_row := HBoxContainer.new()
+	price_row.name = "PriceRow"
+	price_row.add_theme_constant_override("separation", 2)
+	price_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price_box.add_child(price_row)
+
 	var coin := _make_icon("I_GoldCoin.png", "GoldIcon", 14.0)
 	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	price_box.add_child(coin)
+	price_row.add_child(coin)
 
 	var title_price := _small_label("%dg" % price, MIN_TEXT_SIZE, GOLD)
 	title_price.name = "Price"
 	title_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	price_box.add_child(title_price)
+	price_row.add_child(title_price)
 	trap_price_labels[trap_id] = title_price
+
+	var gold_cost := _small_label("%dg" % price, 9, MUTED)
+	gold_cost.name = "GoldCost"
+	gold_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gold_cost.visible = false
+	price_box.add_child(gold_cost)
 
 	var stats := VBoxContainer.new()
 	stats.name = "Stats"

@@ -150,6 +150,7 @@ func _init(
 			"circle_mult": 1.0,
 			"perfect_half": perfect_half_ticks(monster.cost),
 			"good_half": good_half_ticks(monster.cost),
+			"extra_ult_used": false,
 		}
 
 
@@ -341,28 +342,34 @@ func tap(now: int) -> Dictionary:
 		return _circle_resolution(room_id, band, now)
 	_meter_room = -1
 	entry["state"] = RoomState.SPENT
+	var result: Dictionary
 	if monster == null or not monster.is_alive():
 		misses += 1
-		return _resolution(room_id, BAND_MISS, 0, now)
-	var elapsed: int = now - int(entry["meter_tick"]) - PREVIEW_TICKS
-	if elapsed < 0 or elapsed >= METER_TICKS:
-		misses += 1
-		return _resolution(room_id, BAND_MISS, 0, now)
-	var distance: int = absi(elapsed - METER_CENTER_TICKS)
-	var band: String = BAND_BASELINE
-	if distance == 0 and not bool(entry.get("single_ult", false)):
-		band = BAND_CRITICAL
-		perfects += 1
-	elif distance <= int(entry["perfect_half"]):
-		band = BAND_PERFECT
-		perfects += 1
-	elif distance <= int(entry["good_half"]):
-		band = BAND_GOOD
-	hits += 1
-	var damage: int = damage_for(
-		monster.attack, band, float(entry.get("circle_mult", 1.0))
-	)
-	return _resolution(room_id, band, damage, now)
+		result = _resolution(room_id, BAND_MISS, 0, now)
+	else:
+		var elapsed: int = now - int(entry["meter_tick"]) - PREVIEW_TICKS
+		if elapsed < 0 or elapsed >= METER_TICKS:
+			misses += 1
+			result = _resolution(room_id, BAND_MISS, 0, now)
+		else:
+			var distance: int = absi(elapsed - METER_CENTER_TICKS)
+			var band: String = BAND_BASELINE
+			if distance == 0 and not bool(entry.get("single_ult", false)):
+				band = BAND_CRITICAL
+				perfects += 1
+			elif distance <= int(entry["perfect_half"]):
+				band = BAND_PERFECT
+				perfects += 1
+			elif distance <= int(entry["good_half"]):
+				band = BAND_GOOD
+			hits += 1
+			var damage: int = damage_for(
+				monster.attack, band, float(entry.get("circle_mult", 1.0))
+			)
+			result = _resolution(room_id, band, damage, now)
+	if _maybe_rearm(room_id, now):
+		result["rearmed"] = true
+	return result
 
 
 ## Expires ready windows and meters that were not used, and reports a circle
@@ -416,7 +423,10 @@ func advance(now: int) -> Array[Dictionary]:
 				entry["state"] = RoomState.SPENT
 				_meter_room = -1
 				misses += 1
-				events.append(_miss_event(room_id, now))
+				var miss_event: Dictionary = _miss_event(room_id, now)
+				if meter_expired and _maybe_rearm(room_id, now):
+					miss_event["rearmed"] = true
+				events.append(miss_event)
 	return events
 
 
@@ -534,6 +544,29 @@ func _next_circle_ticks(assist: bool = false) -> int:
 	if assist:
 		ticks = ceili(float(ticks) * ASSIST_CIRCLE_SCALE)
 	return ticks
+
+
+## Spellbook's "ULT twice in a row": a room whose ultimate carrier wears the
+## `double_ult` item gets exactly one extra ready window per raid, opened as
+## soon as the first activation resolves (hit or missed bar). A ready window
+## that simply lapses does not spend the extra rep; the player never fired.
+func _maybe_rearm(room_id: int, now: int) -> bool:
+	if not _entries.has(room_id):
+		return false
+	var entry: Dictionary = _entries[room_id]
+	if bool(entry.get("extra_ult_used", false)):
+		return false
+	var monster: MonsterState = entry["monster"]
+	if (
+		monster == null
+		or not monster.is_alive()
+		or not monster.has_item_effect(ItemDef.EFFECT_DOUBLE_ULT)
+	):
+		return false
+	entry["extra_ult_used"] = true
+	entry["state"] = RoomState.READY
+	entry["ready_tick"] = now
+	return true
 
 
 func _resolution(room_id: int, band: String, damage: int, now: int) -> Dictionary:

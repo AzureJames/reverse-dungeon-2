@@ -387,7 +387,7 @@ Single source of truth for prices. Numbers are targets, not final.
 | Lock + key (pair) | 60g | the one allowed lock + its Key Room |
 | Monster | **10â€“2500g** | per-monster column in Â§5; the wide ladder is the late-game sink (Â§6.3) |
 | Egg | **50% of the monster it hatches into** (rounded, 1g floor) | bought from its **Buy Egg** card on the EGGS tab (`min_level` gates it); occupies a **monster slot** and is a fragile, destructible defender for 1â€“2 raids (Â§7) |
-| Item | **20â€“113g per copy** | 1 per monster, no purchase cap; master stat copies at 3Ã— swing and a 25% price bump over their old 2Ã— tier (Â§8) |
+| Item | **20â€“200g per copy** | 1 per monster, no purchase cap; master stat copies at 3Ã— swing and a 25% price bump over their old 2Ã— tier (Â§8) |
 | Trap: Spike pit (t1) | 25g | permanent, single-hero |
 | Trap: Choke vent (t2) | 35g | permanent, whole-room â€” the **cheap gas** |
 | Trap: Boulder (t3) | 90g | permanent, single-hero, corridor-facing |
@@ -489,7 +489,7 @@ instead. Three levers do that:
    Seer 380g, Satan 300g, Shaman 265g, Mimic 190g) are the second half of the
    run's shopping. The cheapest row stays 10g, the middle is retuned, and the
    ceiling is the 2500g Souls-gated Blue Dragon.
-2. **Repeatable items.** Items cost **20â€“113g per copy** with **no purchase cap**
+2. **Repeatable items.** Items cost **20â€“200g per copy** with **no purchase cap**
    (base stat rows 30/45/35g, master rows 75/113/88g) â€” one per monster, so a
    fully stocked board holds up to **40 copies**
    (10 placeable rooms Ã— 4 monster slots, Â§8). Item
@@ -563,6 +563,13 @@ up, and killing the holder drops nothing.
 | i5 | Master Whetstone | 75g | **+75% ATK** (2Ã— base price +25%, 3Ã— the bonus)   |
 | i6 | Master Quickening | 113g | **âˆ’60% attack interval** (2Ã— base price +25%, 3Ã— the bonus) |
 | i7 | Master Vitality | 88g | **+75% max HP** (2Ã— base price +25%, 3Ã— the bonus) |
+| i8 | Tankmaster | 200g | **+50% max HP, +2 regen, combat bait** (heroes target it first) |
+| i9 | Spellbook | 200g | **ULT fires twice in a row** (one extra ready window per raid) |
+| i10 | Brimstone Flames | 200g | **basic attacks splash every hero in the room** |
+| i11 | Vampire Pentagram | 20g | **+1 regen** |
+| i12 | Glass Cannon (cursed) | 200g | **2Ã— ATK, âˆ’20% rate of fire, âˆ’25% max HP, âˆ’25% regen** |
+| i13 | Thirsting Collar (cursed) | 100g | **35% lifesteal on basic attacks, 0 regen** |
+| i14 | Stonify (cursed) | 100g | **2Ã— max HP, âˆ’20% ATK, âˆ’20% rate of fire** |
 
 - Items never count against the monster/trap cap â€” they ride on a monster.
 - **Two-click equip in BUILD:** click a placed monster to select it (gold
@@ -583,9 +590,11 @@ up, and killing the holder drops nothing.
    (75/113/88g, nearest gold). Same effects, one-item limit, and two-click equip
    flow as the base rows â€” no new effect types and no extra gating, just a
    stronger late-game gold sink.
-- **Hero bait is the routing item**; the other three are the stat items (ATK,
-  attack speed, HP). The old gold-pile lure and heal-potion regen are cut: no
-  item generates gold or sustain, so every item slot is a *defensive* choice.
+- **Hero bait is the routing item**; the base three are stat items (ATK,
+  attack speed, HP). The new rows add **sustain and cursed trades** (i8â€“i14):
+  +regen, lifesteal, a second ULT, room-wide basic attacks, and paired
+  penalties. No item generates gold, so every item slot remains a *defensive*
+  choice. A cursed item's regen/HP cuts are flagged first-pass tuning.
 - Items are the routing layer: a **baited monster** bends hero pathing without
   blocking it. No item exists without a monster to hold it.
 - **Trap chests are not items.** They are openable props: a hero that reaches
@@ -1293,7 +1302,7 @@ identity in the game is the dungeon.
   above the floor. The **EGGS** tab leads with a short description of what eggs
   are, then the incubation count, the **HATCHED MONSTERS!** free reserve, and one
   **Buy Egg** card per egg row cheapest-first (no Buy Monster control). Traps
-  lists the six Â§6.1 trap cards; Items lists the four Â§8 items, and each
+  lists the six Â§6.1 trap cards; Items lists the fourteen Â§8 items, and each
   trap/item card carries a **32px CC0 icon right-justified** beside its price
   and subtitle (the LOCK + KEY card gets one too). The four tab labels carry
   **14px nearest-filtered chips**: `Ac_Medal04` / `I_Crystal03` / `S_Buff12` for
@@ -1612,7 +1621,7 @@ return teaches the counter with the one-shot `ARMOR` card.
   from the egg stock. With no hatched monsters the whole reserve section stays
   hidden. Clicking a reserve card then an open room still deploys free.
   Layout/copy only â€” egg rules are unchanged.
-- **Buyable depth:** monster prices span **10â€“2500g**; items cost **20â€“113g per
+- **Buyable depth:** monster prices span **10â€“2500g**; items cost **20â€“200g per
   copy with no purchase cap** (max 1 per monster, so up to 40 copies). Late
   income always has a home â€” a bigger body, another item copy, a premium trap,
   or an egg. The 16-room cap limits *space*, never the wallet
@@ -1764,11 +1773,16 @@ return teaches the counter with the one-shot `ARMOR` card.
 - **Hero names:** per-class name pools, cosmetic only. A used name **may be
   reused** by a later same-class hero. No rivals, no portraits, no grudges, no
   returning nemesis.
-- **Items:** 7 monster-equipped items (1 per monster), not room loot â€” **hero
+- **Items:** 14 monster-equipped items (1 per monster), not room loot â€” **hero
   bait** (taunt/routing), **+25% ATK**, **âˆ’20% attack interval**, **+25% max
   HP**, plus master copies of the three stat items at **3Ã— the base swing** and
   **25% above the old 2Ã— master price** (75/113/88g; +75% ATK, âˆ’60% interval,
-  +75% max HP). Heroes never pick them up and kills drop nothing.
+  +75% max HP). The seven added rows are **Tankmaster** (+50% HP, +2 regen,
+  combat bait), **Spellbook** (one extra ULT per raid), **Brimstone Flames**
+  (room-wide basic attacks), **Vampire Pentagram** (+1 regen), and the cursed
+  **Glass Cannon** (2Ã— ATK, âˆ’20% rof, âˆ’25% HP/regen), **Thirsting Collar**
+  (35% basic-attack lifesteal, 0 regen), **Stonify** (2Ã— HP, âˆ’20% ATK/rof).
+  Heroes never pick them up and kills drop nothing.
 - **Trap chests:** openable props (e.g. the Poison chest) â€” heroes **do** open
   these and eat the payload. Distinct from monster equipment. The Mimic
   disguises itself as one.
@@ -1922,7 +1936,7 @@ a 30 s sim.
   Strong band is a flagged read of "green is the peak" â€” confirm whether that
   ramp step should stay lime, go orange, or be dropped.
 - **Buyable depth:** Â§6.3 answers the fixed-board surplus (10â€“2500g monster
-  ladder, repeatable 20â€“113g items, permanently priced premium traps). Still to
+  ladder, repeatable 20â€“200g items, permanently priced premium traps). Still to
   validate in the harness (Â§13): does ~11k gross actually convert into a
   ~6â€“10k board plus premium traps without the player sitting on idle gold late?
   If not, widen the elite tail further rather than raise bounties.
@@ -1982,7 +1996,7 @@ economy:
   lock_and_key: 60
   egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
   monsters: "10-2500 (see monsters.prices)"
-  items: "20-113 per copy; no purchase cap; master stat copies 3x base swing, price 25% above the old 2x tier"
+  items: "20-200 per copy; no purchase cap; master stat copies 3x base swing, price 25% above the old 2x tier; seven added sustain/cursed rows"
   traps: {spike_pit: 25, choke_vent: 35, boulder: 90, gas_vent: 75, silent_maw: 320, skullsplitter: 250}
   buyable_depth: "widened monster ladder + repeatable items + premium permanent traps absorb late bounty income; board size limits space, not spend"
 
@@ -2034,6 +2048,13 @@ items:   # 1 per monster, monster-equipped, not room loot; repeatable copies
   master_quickening_charm: {price: 113, effect: "-60% attack interval"}
   master_vitality_totem: {price: 88, effect: "+75% max HP"}
   master_tier: "3x base stat swing; price 25% above old 2x tier (nearest gold); no new effects or gating"
+  tankmaster: {price: 200, effect: "+50% max HP, +2 regen, combat bait"}
+  spellbook: {price: 200, effect: "one extra ULT ready window per raid"}
+  brimstone_flames: {price: 200, effect: "basic attacks splash every living hero in the room"}
+  vampire_pentagram: {price: 20, effect: "+1 regen"}
+  glass_cannon: {price: 200, effect: "cursed: 2x ATK, -20% rate of fire, -25% max HP, -25% regen"}
+  thirsting_collar: {price: 100, effect: "cursed: 35% lifesteal on basic attacks, 0 regen"}
+  stonify: {price: 100, effect: "cursed: 2x max HP, -20% ATK, -20% rate of fire"}
   purchase_cap: none   # max 1 per monster -> up to 40 copies on a stocked board
   equip_ui: "BUILD: click placed monster then item card, or item card then monster, to buy + equip; room click equips first empty holder; pick clears on equip/phase change/sale/new run; card stays armed for repeat copies"
 
@@ -2195,10 +2216,10 @@ decisions:
   - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"
   - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open but an isolated room refuses new placements and items until reconnected"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
-  - "buyable depth: monster prices 10-2500g + repeatable items (20-113g, no cap; master stat copies 3x base swing, price 25% above the old 2x tier) + premium permanent traps absorb late income"
+  - "buyable depth: monster prices 10-2500g + repeatable items (20-200g, no cap; master stat copies 3x base swing, price 25% above the old 2x tier) + premium permanent traps absorb late income"
   - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"
   - "all traps permanent: cheap 25/35/90/75g + masterworks 320/250g; cooldown-gated only, no uses/raid or re-arm fees; sell refunds 50% of those base prices"
-  - "items: hero bait + ATK/attack-speed/HP plus master copies of the three stat items (3x base swing; prices 75/113/88g, 25% above the old 2x tier; flagged retune)"
+  - "items: hero bait + ATK/attack-speed/HP plus master copies of the three stat items (3x base swing; prices 75/113/88g, 25% above the old 2x tier; flagged retune); added Tankmaster (+50% HP/+2 regen/combat bait), Spellbook (one extra ULT per raid), Brimstone Flames (room-wide basic attacks), Vampire Pentagram (+1 regen), and cursed Glass Cannon/Thirsting Collar/Stonify; 20-200g per copy"
   - "eggs: 50% price, share the 4 monster slots, bought per monster via Buy Egg cards on the EGGS tab (min_level gated, Souls never gates, no offer), fragile destructible defenders at max(5, roundi(0.5 * base HP)), surviving eggs hatch at RESULTS->BUILD into a free-deploy reserve; destroyed/unhatched/lost-run eggs never hatch"
   - "egg targeting (flagged): heroes target eggs like monsters; eggs do not change A* priority or charge the ultimate"
   - "egg risk UI: Buy Egg card hover expands FRAGILE. INCUBATES FOR 1-2 RAIDS. / HP + no attacks / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"

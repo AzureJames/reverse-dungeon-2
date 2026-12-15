@@ -27,7 +27,7 @@ func _run() -> void:
 	_check(speed_button.get_parent() == hud, "the speed button lives at HUD level")
 	_check(speed_button.visible, "the speed button is visible in BUILD")
 	_check(
-		speed_button.text == "1x",
+		speed_button.text == "spd 1x",
 		"raids start at 1x"
 	)
 	_check(
