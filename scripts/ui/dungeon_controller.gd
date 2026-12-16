@@ -146,6 +146,7 @@ var _boss_tracks: Array[String] = [MUSIC_BYRD_COMPLEX, MUSIC_SCARLATTI_FAST]
 var _boss_track_index: int = 0
 var _boss_positions: Array[float] = [0.0, 0.0]
 var _results_exiting: bool = false
+var _pause_menu: bool = false
 ## The results panel waits for an explicit click/Space before the black fade
 ## starts; the flag clears on confirmation so extra clicks cannot restart it.
 var _results_waiting_for_click: bool = false
@@ -252,6 +253,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if hud != null and hud.is_start_menu_visible():
+		_sim_accumulator = 0.0
+		return
 	# The results hold/fade and the board reveal are presentation-only; they run
 	# across the RESULTS -> BUILD change on the same scene.
 	if _results_exiting:
@@ -341,6 +345,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey:
 		var key_event: InputEventKey = event
+		if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			_toggle_pause_menu()
+			return
 		if key_event.pressed and not key_event.echo and key_event.keycode == DEBUG_TOGGLE_KEY:
 			get_viewport().set_input_as_handled()
 			_toggle_debug_buttons()
@@ -485,6 +493,12 @@ func _handle_click_at(mouse: Vector2) -> void:
 		# Item -> monster: an armed item buys and equips on this exact token.
 		if selected_kind == HUD.SELECT_ITEM:
 			_equip_item_on_monster(placed, selected_item_id)
+			return
+		# Clicking an equipped monster with no item armed unequips it directly.
+		# This keeps the whole monster token clickable, not just the small button.
+		if not placed.item_id.is_empty():
+			_select_placed_monster(placed)
+			_unequip_monster_item(placed.instance_id)
 			return
 		# Monster first: select it so the next item click can equip it.
 		_select_placed_monster(placed)
@@ -1458,6 +1472,11 @@ func _select_reserve(monster_id: int) -> void:
 
 
 func _menu_continue() -> void:
+	if _pause_menu:
+		_pause_menu = false
+		hud.hide_start_menu()
+		_set_status("Paused - resumed.")
+		return
 	_sim_accumulator = 0.0
 	_clear_ult_presentation()
 	_reset_results_exit()
@@ -1489,6 +1508,7 @@ func _menu_continue() -> void:
 
 
 func _menu_new_game() -> void:
+	_pause_menu = false
 	hud.hide_start_menu()
 	_start_new_run()
 	_show_tutorial("welcome")
@@ -1496,6 +1516,23 @@ func _menu_new_game() -> void:
 
 func _menu_quit() -> void:
 	get_tree().quit()
+
+
+func _toggle_pause_menu() -> void:
+	if hud == null:
+		return
+	if hud.is_credits_visible():
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
+		hud.hide_credits_panel()
+		return
+	if hud.is_start_menu_visible():
+		_pause_menu = false
+		hud.hide_start_menu()
+		_set_status("Paused - resumed.")
+		return
+	_pause_menu = true
+	hud.show_start_menu(true)
+	_set_status("Paused - Esc or Continue to resume.")
 
 
 func _start_new_run() -> void:

@@ -118,12 +118,12 @@
 	{
 	  "id": "thirsting_collar",
 	  "name": "Thirsting Collar",
-	  "price": 200,
+	  "price": 185,
 	  "effects": [
-		{"effect": "lifesteal", "value": 0.40},
+		{"effect": "lifesteal", "value": 0.45},
 		{"effect": "regen_mult", "value": 0.0}
 	  ],
-	  "trait": "40% lifesteal on basic\nattacks but 0 regen"
+	  "trait": "45% lifesteal on basic\nattacks but 0 regen"
 	},
 	{
 	  "id": "stonify",
@@ -134,7 +134,7 @@
 		{"effect": "attack_mult", "value": 0.75},
 		{"effect": "attack_interval_mult", "value": 1.25}
 	  ],
-	  "trait":"Basic attacks target\nwhole room, but\n-25% ATK and atk spd"
+	  "trait":"Basic attacks hit whole\nroom, but -25% ATK & atk spd"
 	}
   ]
 }

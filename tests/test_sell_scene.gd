@@ -313,10 +313,9 @@ func _run() -> void:
 		"the hover line reports item-boosted stats and the equipped item"
 	)
 	_check(unit_view.monster_sell_action(equipped_id) == "unequip", "equipped monster shows unequip action")
+	# Clicking the equipped monster body should unequip directly (no tiny button required).
+	controller._update_hover_at(unit_view.monster_position(equipped_id))
 	controller._handle_click_at(unit_view.monster_position(equipped_id))
-	var unequip_button: Vector2 = unit_view.sell_button_rect(equipped_id).get_center()
-	controller._update_hover_at(unequip_button)
-	controller._handle_click_at(unequip_button)
 	_check(equipped_room.monsters.size() == 1, "unequip keeps the monster placed")
 	_check(equipped.item_id == "", "unequip removes the item")
 	_check(

@@ -48,6 +48,54 @@
 	  "name": "Flesh Golem",
 	  "cost": 21,
 	  "subtitle": "Heavy regenerating tank"
+	},
+	{
+	  "id": "unlock_thirsting_collar",
+	  "kind": "item",
+	  "ref_id": "thirsting_collar",
+	  "name": "Thirsting Collar",
+	  "cost": 5,
+	  "subtitle": "Lifesteal on basics, but no regen"
+	},
+	{
+	  "id": "unlock_glass_cannon",
+	  "kind": "item",
+	  "ref_id": "glass_cannon",
+	  "name": "Glass Cannon",
+	  "cost": 9,
+	  "subtitle": "Huge ATK tradeoff for fragile stats"
+	},
+	{
+	  "id": "unlock_light_prism",
+	  "kind": "item",
+	  "ref_id": "stonify",
+	  "name": "Light Prism",
+	  "cost": 13,
+	  "subtitle": "Room-wide basics at lower damage"
+	},
+	{
+	  "id": "unlock_spellbook",
+	  "kind": "item",
+	  "ref_id": "spellbook",
+	  "name": "Spellbook",
+	  "cost": 17,
+	  "subtitle": "Extra ULT for your strongest attacker"
+	},
+	{
+	  "id": "unlock_crab_armor",
+	  "kind": "item",
+	  "ref_id": "tankmaster",
+	  "name": "Crab Armor",
+	  "cost": 21,
+	  "subtitle": "Tank stats plus combat lure"
+	},
+	{
+	  "id": "unlock_brimstone_flames",
+	  "kind": "item",
+	  "ref_id": "brimstone_flames",
+	  "name": "Brimstone Flames",
+	  "cost": 25,
+	  "subtitle": "Room-wide basic attacks"
 	}
   ]
 }

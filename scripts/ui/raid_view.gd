@@ -272,20 +272,46 @@ func _draw() -> void:
 	if raid == null:
 		return
 	# Draw downed heroes first so living heroes/HP bars stay readable on top.
+	# Sort by Y within each pass so lower bodies render over higher ones.
+	var downed: Array[Dictionary] = []
 	for hero in raid.heroes:
 		if hero == null or hero.state != HeroState.State.DOWNED:
 			continue
 		var visual_position: Vector2 = hero_world_position(hero)
+		downed.append({"hero": hero, "pos": visual_position, "y": visual_position.y, "id": hero.id})
+	downed.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a.get("y", 0.0)), float(b.get("y", 0.0))):
+			return float(a.get("y", 0.0)) < float(b.get("y", 0.0))
+		return int(a.get("id", 0)) < int(b.get("id", 0))
+	)
+	for item in downed:
+		var hero: HeroState = item["hero"]
 		var hit: Dictionary = _hero_hits.get(hero.id, {})
-		_draw_downed_hero(visual_position, HitFx.scale(hit) * _hero_display_scale(hero), hero)
+		_draw_downed_hero(item["pos"], HitFx.scale(hit) * _hero_display_scale(hero), hero)
+
+	var living: Array[Dictionary] = []
 	for hero in raid.heroes:
 		if hero == null or hero.state == HeroState.State.EXIT or hero.state == HeroState.State.DOWNED:
 			continue
 		var visual_position: Vector2 = hero_world_position(hero)
+		living.append({"hero": hero, "pos": visual_position, "y": visual_position.y, "id": hero.id})
+	living.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a.get("y", 0.0)), float(b.get("y", 0.0))):
+			return float(a.get("y", 0.0)) < float(b.get("y", 0.0))
+		return int(a.get("id", 0)) < int(b.get("id", 0))
+	)
+	if hero_routes_visible:
+		for item in living:
+			var hero: HeroState = item["hero"]
+			_draw_route(hero, item["pos"])
+	for item in living:
+		var hero: HeroState = item["hero"]
+		var visual_position: Vector2 = item["pos"]
 		var hit: Dictionary = _hero_hits.get(hero.id, {})
-		if hero_routes_visible:
-			_draw_route(hero, visual_position)
-		_draw_hero(hero, visual_position, hit)
+		_draw_hero(hero, visual_position, hit, false)
+	for item in living:
+		var hero: HeroState = item["hero"]
+		_draw_hp_bar(item["pos"], hero, _hero_half_extents(hero, HitFx.scale(_hero_hits.get(hero.id, {})) * _hero_display_scale(hero)).y)
 	_draw_target_reticle(raid)
 	_draw_ultimate_target_reticle(raid)
 	_draw_boss_entries(raid)
@@ -577,7 +603,7 @@ func _hero_display_scale(hero: HeroState) -> float:
 	return 1.1 if hero != null and hero.is_boss else 1.0
 
 
-func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> void:
+func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}, draw_hp_bar: bool = true) -> void:
 	var scale: float = HitFx.scale(hit) * _hero_display_scale(hero)
 	var flash: float = HitFx.flash_alpha(hit)
 	var r: float = HERO_RADIUS * scale
@@ -613,7 +639,8 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}) -> voi
 			LABEL_SIZE,
 			Color(1.0, 1.0, 1.0, 0.9)
 		)
-	_draw_hp_bar(position, hero, half.y)
+	if draw_hp_bar:
+		_draw_hp_bar(position, hero, half.y)
 
 
 ## Non-boss inline names are opt-in; bosses always keep their nameplate.

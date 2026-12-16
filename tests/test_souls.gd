@@ -42,7 +42,9 @@ func _test_data(data: Node) -> void:
 		if def == null:
 			continue
 		_check(
-			def.kind == SoulUnlockDef.KIND_TRAP or def.kind == SoulUnlockDef.KIND_MONSTER,
+			def.kind == SoulUnlockDef.KIND_TRAP
+				or def.kind == SoulUnlockDef.KIND_MONSTER
+				or def.kind == SoulUnlockDef.KIND_ITEM,
 			"%s targets a valid stock kind" % unlock_id
 		)
 		_check(not def.ref_id.is_empty(), "%s names a store row" % unlock_id)
@@ -52,6 +54,8 @@ func _test_data(data: Node) -> void:
 			ref_def = data.get_monster_def(def.ref_id)
 		elif def.kind == SoulUnlockDef.KIND_TRAP:
 			ref_def = data.get_trap_def(def.ref_id)
+		elif def.kind == SoulUnlockDef.KIND_ITEM:
+			ref_def = data.get_item_def(def.ref_id)
 		_check(ref_def != null, "%s has a real store row" % unlock_id)
 	_check(
 		data.get_monster_def("blue_dragon") != null

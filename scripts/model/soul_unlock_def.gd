@@ -6,6 +6,7 @@ extends RefCounted
 
 const KIND_MONSTER: String = "monster"
 const KIND_TRAP: String = "trap"
+const KIND_ITEM: String = "item"
 
 var id: String = ""
 var kind: String = ""

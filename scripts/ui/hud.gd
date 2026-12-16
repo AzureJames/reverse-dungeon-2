@@ -813,7 +813,10 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 		var display_name: String = (
 			str(id).capitalize() if monster_def == null else monster_def.display_name
 		)
-		egg_button.tooltip_text = _egg_tooltip(egg_def, display_name)
+		if egg_def == null:
+			egg_button.tooltip_text = display_name
+		else:
+			egg_button.tooltip_text = "Buy %s for %dg" % [egg_def.display_name, egg_def.price]
 	for id in trap_buttons:
 		var trap_card: Button = trap_buttons[id]
 		trap_card.disabled = not sidebar_visible
@@ -1747,7 +1750,7 @@ func _build_tutorial() -> void:
 	tutorial_body = _make_label(
 		panel, "", Vector2(16.0, 34.0),
 		Vector2(TUTORIAL_WIDTH - 32.0, TUTORIAL_HEIGHT - 56.0),
-		14, TEXT, _get_body_font()
+		16, TEXT, _get_body_font()
 	)
 	tutorial_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tutorial_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1959,6 +1962,7 @@ func _build_sidebar() -> void:
 		"Permanent Souls unlocks, run seed, and last-run award"
 	)
 	unlock_layer_button.pressed.connect(toggle_soul_layer)
+	unlock_layer_button.visible = false
 	egg_unlock_row.add_child(unlock_layer_button)
 
 	store_level_label = _section_label("NEXT RAID · LEVEL 1")
@@ -1996,7 +2000,7 @@ func _build_sidebar() -> void:
 	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	help_label.add_theme_font_override("font", _get_body_font())
-	help_label.add_theme_font_size_override("font_size", 13)
+	help_label.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	help_label.add_theme_color_override("font_color", MUTED)
 	help_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(help_label)
@@ -2005,7 +2009,7 @@ func _build_sidebar() -> void:
 	action_button.name = "ActionButton"
 	action_button.custom_minimum_size = Vector2(0.0, 36.0)
 	action_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	action_button.add_theme_font_size_override("font_size", 14)
+	action_button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	action_button.pressed.connect(func() -> void:
 		_play_ui_sfx(UI_SFX_CONFIRM)
 		action_pressed.emit())
@@ -2074,7 +2078,7 @@ func _add_tab(parent: HBoxContainer, tab_id: String, text: String) -> void:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size = Vector2(0.0, TAB_HEIGHT)
 	button.add_theme_font_override("font", UI_FONT)
-	button.add_theme_font_size_override("font_size", 15) #tab font txt size
+	button.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.pressed.connect(_select_tab.bind(tab_id))
 	if TAB_ICON_FILES.has(tab_id):
@@ -2229,16 +2233,8 @@ func _apply_soul_layer_state() -> void:
 ## cheapest first. The lock + key pair sits above them; it is the one board
 ## defense that is not a trap.
 func _build_trap_rows() -> void:
-	lock_button = _make_stock_card(
-		"lock",
-		"LOCK + KEY",
-		"%dg" % DataDB.get_cost("lock_and_key"),
-		"one per dungeon · regenerates each raid\nclick a built corridor, then a room",
-		_lock_tooltip()
-	)
-	lock_button.pressed.connect(func() -> void:
-		_play_ui_sfx(UI_SFX_CLICK)
-		lock_pressed.emit())
+	lock_button = _make_lock_row()
+	trap_list.add_child(lock_button)
 	lock_detail_label = _small_label(
 		_lock_detail_text(), MIN_TEXT_SIZE, MUTED, _get_body_font()
 	)
@@ -2248,7 +2244,6 @@ func _build_trap_rows() -> void:
 	lock_detail_label.visible = false
 	lock_button.mouse_entered.connect(func() -> void: _set_lock_detail_visible(true))
 	lock_button.mouse_exited.connect(func() -> void: _set_lock_detail_visible(false))
-	trap_list.add_child(lock_button)
 	trap_list.add_child(lock_detail_label)
 	var defs: Dictionary = DataDB.get_trap_defs()
 	var ids: Array[String] = []
@@ -2278,8 +2273,6 @@ func _build_trap_rows() -> void:
 			var card: Button = _make_trap_row(trap_id)
 			trap_list.add_child(card)
 			trap_buttons[trap_id] = card
-
-
 ## Item stock: one card per §8 item, cheapest first. The card description is
 ## the row's `trait` copy, not a number rebuilt from the effect fields.
 func _build_item_rows() -> void:
@@ -2294,24 +2287,39 @@ func _build_item_rows() -> void:
 			return a < b
 		return a_def.price < b_def.price
 	)
+	var normal: Array[String] = []
+	var unlockable: Array[String] = []
 	for item_id in ids:
-		var def: ItemDef = defs[item_id]
-		var icon_file: String = str(
-			ITEM_ICON_FILES_BY_NAME.get(def.display_name, STOCK_ICON_FILES.get(item_id, ""))
-		)
-		var card: Button = _make_stock_card(
-			item_id,
-			def.display_name,
-			"%dg" % def.price,
-			def.trait_text,
-			def.trait_text,
-			icon_file
-		)
-		card.pressed.connect(func() -> void:
-			_play_ui_sfx(UI_SFX_CLICK)
-			item_pressed.emit(item_id))
-		items_list.add_child(card)
-		item_buttons[item_id] = card
+		if _has_soul_gate(SoulUnlockDef.KIND_ITEM, item_id):
+			unlockable.append(item_id)
+		else:
+			normal.append(item_id)
+	for item_id in normal:
+		_add_item_row(item_id)
+	if not unlockable.is_empty():
+		items_list.add_child(_section_label("UNLOCKABLE"))
+		for item_id in unlockable:
+			_add_item_row(item_id)
+
+
+func _add_item_row(item_id: String) -> void:
+	var def: ItemDef = DataDB.get_item_def(item_id)
+	if def == null:
+		return
+	var icon_file: String = str(
+		ITEM_ICON_FILES_BY_NAME.get(def.display_name, STOCK_ICON_FILES.get(item_id, ""))
+	)
+	var card: Button = _make_stock_card(
+		item_id,
+		def.display_name,
+		"%dg" % def.price,
+		def.trait_text,
+		def.trait_text,
+		icon_file
+	)
+	card.pressed.connect(_on_item_stock_pressed.bind(item_id))
+	items_list.add_child(card)
+	item_buttons[item_id] = card
 
 
 ## The UNLOCKS layer is options only: it never sells stats. Each card spends
@@ -2330,7 +2338,7 @@ func _build_soul_rows() -> void:
 	run_card.add_theme_stylebox_override("panel", _style(CARD_FILL, SOULS, 2))
 	soul_list.add_child(run_card)
 
-	seed_card_label = _small_label_at("SEED · 0", "SeedLabel", 10.0, 6.0, 210.0, 22.0, 15, GOLD)
+	seed_card_label = _small_label_at("SEED · 0", "SeedLabel", 10.0, 6.0, 210.0, 22.0, MIN_TEXT_SIZE, GOLD)
 	seed_card_label.tooltip_text = "Share this seed to replay L6+ draws and seeded events."
 	run_card.add_child(seed_card_label)
 	last_run_label = _small_label_at(
@@ -2387,7 +2395,7 @@ func _build_soul_rows() -> void:
 	)
 	for unlock_id in ids:
 		var def: SoulUnlockDef = defs[unlock_id]
-		var kind_label: String = "monster" if def.kind == SoulUnlockDef.KIND_MONSTER else "trap"
+		var kind_label: String = def.kind
 		var card: Button = _make_stock_card(
 			unlock_id,
 			def.display_name,
@@ -2430,6 +2438,15 @@ func _on_trap_stock_pressed(trap_id: String) -> void:
 	trap_pressed.emit(trap_id)
 
 
+func _on_item_stock_pressed(item_id: String) -> void:
+	_play_ui_sfx(UI_SFX_CLICK)
+	var gate_id: String = _locked_gate_id(SoulUnlockDef.KIND_ITEM, item_id)
+	if not gate_id.is_empty():
+		soul_unlock_pressed.emit(gate_id)
+		return
+	item_pressed.emit(item_id)
+
+
 func _locked_gate_id(kind: String, ref_id: String) -> String:
 	var gate_id: String = str(_soul_gates.get("%s:%s" % [kind, ref_id], ""))
 	if gate_id.is_empty() or _soul_vault == null or _soul_vault.is_unlocked(gate_id):
@@ -2469,7 +2486,7 @@ func _refresh_soul_cards() -> void:
 			price_label.add_theme_color_override(
 				"font_color", MUTED if owned else SOULS
 			)
-		var kind_label: String = "monster" if def.kind == SoulUnlockDef.KIND_MONSTER else "trap"
+		var kind_label: String = def.kind
 		card.tooltip_text = (
 			"%s — %s\n%s" % [
 				def.display_name,
@@ -2513,6 +2530,21 @@ func _refresh_soul_cards() -> void:
 			"" if trap_def == null else trap_def.trait_text,
 			0 if trap_gate_def == null else trap_gate_def.cost,
 			trap_price_labels.get(trap_id, null)
+		)
+	for item_id in item_buttons:
+		var item_gate_id: String = str(_soul_gates.get("item:%s" % str(item_id), ""))
+		if item_gate_id.is_empty():
+			continue
+		var item_card: Button = item_buttons[item_id]
+		var item_def: ItemDef = DataDB.get_item_def(str(item_id))
+		var item_unlocked: bool = _soul_vault != null and _soul_vault.is_unlocked(item_gate_id)
+		var item_gate_def: SoulUnlockDef = DataDB.get_soul_unlock(item_gate_id)
+		_apply_gate_to_card(
+			item_card,
+			not item_unlocked,
+			"%dg" % (0 if item_def == null else item_def.price),
+			"" if item_def == null else item_def.trait_text,
+			0 if item_gate_def == null else item_gate_def.cost
 		)
 
 
@@ -2599,7 +2631,7 @@ func _build_monster_rows(card_list: VBoxContainer) -> void:
 ## Buy Monster control here, and the tab never sells the hatched monster.
 func _build_egg_rows() -> void:
 	egg_description_label = _small_label(
-		EGG_TAB_DESCRIPTION, 12, MUTED, _get_body_font()
+		EGG_TAB_DESCRIPTION, MIN_TEXT_SIZE, MUTED, _get_body_font()
 	)
 	egg_description_label.name = "EggDescription"
 	egg_description_label.custom_minimum_size = Vector2(0.0, 108.0)
@@ -2781,7 +2813,7 @@ func _make_monster_row(def_id: String) -> Button:
 	price_row.add_child(title_price)
 	monster_price_labels[def_id] = title_price
 
-	var gold_cost := _small_label("%dg" % cost, 9, MUTED)
+	var gold_cost := _small_label("%dg" % cost, MIN_TEXT_SIZE, MUTED)
 	gold_cost.name = "GoldCost"
 	gold_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	gold_cost.visible = false
@@ -2910,6 +2942,118 @@ func _monster_keyword_pill(
 	return pill
 
 
+## Lock + key card: same layout family as trap rows so it doesn't read like a
+## different store system. Detail text is a separate hover label added by the
+## trap list builder.
+func _make_lock_row() -> Button:
+	var display_name: String = "LOCK + KEY"
+	var price: int = DataDB.get_cost("lock_and_key")
+	var description_top: float = _monster_description_top(false)
+
+	var card := Button.new()
+	card.name = "LockKeyCard"
+	card.custom_minimum_size = Vector2(
+		0.0, description_top + MONSTER_DESCRIPTION_HEIGHT + MONSTER_CARD_BOTTOM_PAD
+	)
+	card.focus_mode = Control.FOCUS_NONE
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	card.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CLICK)
+		lock_pressed.emit())
+	_connect_button_squash(card)
+	_connect_card_lift(card)
+	card.set_meta("gold_price", true)
+	card.tooltip_text = _lock_tooltip()
+
+	var actions := HBoxContainer.new()
+	actions.name = "Actions"
+	actions.anchor_right = 1.0
+	actions.offset_left = 4.0
+	actions.offset_right = -4.0
+	actions.offset_top = 3.0
+	actions.offset_bottom = 3.0 + CARD_HEIGHT
+	actions.add_theme_constant_override("separation", MONSTER_ICON_GAP)
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(actions)
+
+	var icon_file: String = str(STOCK_ICON_FILES.get("lock", ""))
+	if not icon_file.is_empty():
+		var icon := _make_icon(icon_file, "DescriptionIcon")
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		actions.add_child(icon)
+
+	var title_name := _small_label(display_name, MIN_TEXT_SIZE, TEXT)
+	title_name.name = "Name"
+	title_name.clip_text = true
+	title_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	actions.add_child(title_name)
+
+	var price_box := VBoxContainer.new()
+	price_box.name = "PriceBox"
+	price_box.add_theme_constant_override("separation", 0)
+	price_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(price_box)
+
+	var price_row := HBoxContainer.new()
+	price_row.name = "PriceRow"
+	price_row.add_theme_constant_override("separation", 2)
+	price_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price_box.add_child(price_row)
+
+	var coin := _make_icon("I_GoldCoin.png", "GoldIcon", 14.0)
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	price_row.add_child(coin)
+
+	var title_price := _small_label("%dg" % price, MIN_TEXT_SIZE, GOLD)
+	title_price.name = "Price"
+	title_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	price_row.add_child(title_price)
+
+	var gold_cost := _small_label("%dg" % price, MIN_TEXT_SIZE, MUTED)
+	gold_cost.name = "GoldCost"
+	gold_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gold_cost.visible = false
+	price_box.add_child(gold_cost)
+
+	var stats := VBoxContainer.new()
+	stats.name = "Stats"
+	stats.anchor_right = 1.0
+	stats.offset_left = 4.0
+	stats.offset_right = -4.0
+	stats.offset_top = MONSTER_STAT_TOP
+	stats.offset_bottom = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT * 2.0
+	stats.add_theme_constant_override("separation", 0)
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(stats)
+	stats.add_child(_monster_stat_line([["TYPE", "LOCK"], ["LIMIT", "1"], ["RESET", "RAID"]]))
+	stats.add_child(_monster_stat_line([["PLACE", "CORRIDOR"], ["THEN", "KEY ROOM"]]))
+
+	var description := _small_label(
+		"one per dungeon — regenerates each raid\nclick a built corridor, then a room",
+		MIN_TEXT_SIZE + 1, MUTED, _get_body_font()
+	)
+	description.name = "Description"
+	description.anchor_right = 1.0
+	description.anchor_bottom = 1.0
+	description.offset_left = 4.0
+	description.offset_right = -4.0
+	description.offset_top = description_top
+	description.offset_bottom = -MONSTER_CARD_BOTTOM_PAD
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.add_theme_constant_override("line_spacing", 0)
+	description.clip_text = true
+	card.add_child(description)
+
+	_apply_card_style(card, false)
+	return card
+
+
 ## One trap card: same layout as a monster roster card. Stats show DMG / DMG/S /
 ## CD then TARGET / DUR; keyword pills mark PIERCE / MULTI-TARGET / UNDETECTABLE.
 func _make_trap_row(trap_id: String) -> Button:
@@ -2931,7 +3075,7 @@ func _make_trap_row(trap_id: String) -> Button:
 	_connect_button_squash(card)
 	_connect_card_lift(card)
 	card.set_meta("gold_price", true)
-	card.tooltip_text = "%s — %s" % [display_name, ("" if def == null else def.trait_text)]
+	card.tooltip_text = "%s — %dg" % [display_name, price]
 
 	var actions := HBoxContainer.new()
 	actions.name = "Actions"
@@ -2979,7 +3123,7 @@ func _make_trap_row(trap_id: String) -> Button:
 	price_row.add_child(title_price)
 	trap_price_labels[trap_id] = title_price
 
-	var gold_cost := _small_label("%dg" % price, 9, MUTED)
+	var gold_cost := _small_label("%dg" % price, MIN_TEXT_SIZE, MUTED)
 	gold_cost.name = "GoldCost"
 	gold_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	gold_cost.visible = false
@@ -3099,9 +3243,8 @@ func _make_egg_row(egg_id: String) -> void:
 		_play_ui_sfx(UI_SFX_CLICK)
 		egg_pressed.emit(egg_id))
 	_connect_button_squash(card)
-	_connect_card_lift(card)
 	card.set_meta("gold_price", true)
-	card.tooltip_text = _egg_tooltip(egg_def, egg_def.monster_name)
+	card.tooltip_text = "Buy %s for %dg" % [display_name, cost]
 
 	var actions := HBoxContainer.new()
 	actions.name = "Actions"
@@ -3425,7 +3568,7 @@ func _make_stock_card(
 ) -> Button:
 	var card := Button.new()
 	card.name = "%sCard" % display_name.replace(" ", "")
-	card.custom_minimum_size = Vector2(0.0, 65.0)
+	card.custom_minimum_size = Vector2(0.0, 82.0)
 	card.focus_mode = Control.FOCUS_NONE
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -3439,7 +3582,7 @@ func _make_stock_card(
 	# even the longest Souls price ("10 SOULS") fits beside the name. Iconless
 	# cards keep the original wide title/price layout.
 	var name_width: float = STOCK_ICON_NAME_WIDTH if has_icon else 122.0
-	var name_size: int = 13 if has_icon else 16
+	var name_size: int = MIN_TEXT_SIZE
 	var name_label: Label = _small_label_at(
 		display_name, "Name", 10.0, 4.0, name_width, 20.0, name_size, TEXT
 	)
@@ -3456,7 +3599,7 @@ func _make_stock_card(
 	card.add_child(name_label)
 	var price_x: float = 128.0 if has_icon else 138.0
 	var price_width: float = STOCK_ICON_PRICE_WIDTH if has_icon else 78.0
-	var price_size: int = MIN_TEXT_SIZE if has_icon else 14
+	var price_size: int = MIN_TEXT_SIZE
 	var price_label: Label = _small_label_at(
 		price_text, "Price", price_x, 5.0, price_width, 18.0, price_size, GOLD
 	)
@@ -3480,24 +3623,25 @@ func _make_stock_card(
 		var clip := Control.new()
 		clip.name = "SubtitleClip"
 		clip.position = Vector2(10.0, 25.0)
-		clip.custom_minimum_size = Vector2(sub_width, 49.0)
-		clip.size = Vector2(sub_width, 49.0)
+		clip.custom_minimum_size = Vector2(sub_width, 52.0)
+		clip.size = Vector2(sub_width, 52.0)
 		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip.clip_children = Control.CLIP_CHILDREN_ONLY
 		card.add_child(clip)
 		var sub_label: Label = _small_label(subtitle, MIN_TEXT_SIZE, MUTED, _get_body_font())
 		sub_label.name = "Subtitle"
 		sub_label.position = Vector2.ZERO
-		# Two lines fit when a stock subtitle needs a second line; one-line
-		# trap/item subtitles stay top-aligned.
-		sub_label.custom_minimum_size = Vector2(sub_width, 34.0)
+		sub_label.custom_minimum_size = Vector2(sub_width, 50.0)
+		sub_label.size = Vector2(sub_width, 50.0)
+		sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub_label.clip_text = true
 		sub_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		clip.add_child(sub_label)
 	else:
 		var sub_label: Label = _small_label_at(
-			subtitle, "Subtitle", 10.0, 25.0, sub_width, 34.0, 12, MUTED, _get_body_font()
+			subtitle, "Subtitle", 10.0, 25.0, sub_width, 50.0, MIN_TEXT_SIZE, MUTED, _get_body_font()
 		)
+		sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub_label.clip_text = true
 		card.add_child(sub_label)
 	_attach_stock_icon_file(card, resolved_icon)
@@ -3534,7 +3678,7 @@ func _small_label(
 ) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_override("font", UI_FONT if font == null else font)
+	label.add_theme_font_override("font", _get_body_font() if font == null else font)
 	label.add_theme_font_size_override(
 		"font_size", font_size if allow_below_min else text_size(font_size)
 	)
@@ -3842,8 +3986,8 @@ func _build_start_menu() -> void:
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 	var subtitle := _make_label(
-		content, "Rise, dungeonkeeper!", Vector2(20.0, 66.0), Vector2(400.0, 24.0),
-		15, MUTED, _get_body_font()
+		content, "Rise, dungeonkeeper!", Vector2(20.0, 64.0), Vector2(400.0, 28.0),
+		16, MUTED, _get_body_font()
 	)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -3926,22 +4070,27 @@ func _build_credits_panel(parent: Control) -> void:
 	)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	var body_text := "Design & development: reverse-dungeon-2 project\n\n"
-	body_text += "LPC character sprites:\n"
-	body_text += "Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert,\n"
-	body_text += "MuffinElZangano, Durrani, Pierre Vigier, ElizaWy, Matthew Krohn,\n"
-	body_text += "Johannes Sjolund (wulax), Stephen Challener (Redshrike),\n"
-	body_text += "JaidynReiman, Michael Whitlock (bigbeargames), Tuomo Untinen (reemax),\n"
-	body_text += "Nila122, Dr. Jamgo, Manuel Riecke (MrBeast)\n\n"
-	body_text += "Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0/3.0, CC-BY 3.0+, CC0\n"
-	body_text += "See CREDITS.md and credit.txt for full attribution."
+	var scroll := ScrollContainer.new()
+	scroll.name = "CreditsScroll"
+	scroll.position = Vector2(24.0, 62.0)
+	scroll.size = Vector2(592.0, 360.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	content.add_child(scroll)
 
-	var body := _make_label(
-		content, body_text, Vector2(24.0, 62.0), Vector2(592.0, 360.0),
-		14, TEXT, _get_body_font()
-	)
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var body := Label.new()
+	body.name = "CreditsBody"
+	body.text = _load_credits_text()
+	body.custom_minimum_size = Vector2(560.0, 0.0)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_override("font", _get_body_font())
+	body.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
+	body.add_theme_color_override("font_color", TEXT)
+	body.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	body.add_theme_constant_override("outline_size", 2)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll.add_child(body)
 
 	var back := _make_button("BACK", true)
 	back.position = Vector2(220.0, 438.0)
@@ -3951,6 +4100,16 @@ func _build_credits_panel(parent: Control) -> void:
 		_hide_credits_panel()
 	)
 	content.add_child(back)
+
+
+func _load_credits_text() -> String:
+	var path: String = "res://CREDITS.md"
+	if not FileAccess.file_exists(path):
+		return "CREDITS.md not found."
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return "CREDITS.md could not be read."
+	return file.get_as_text()
 
 
 func show_start_menu(can_continue: bool) -> void:
@@ -3976,6 +4135,14 @@ func is_start_menu_visible() -> bool:
 	return start_menu_blocker != null and start_menu_blocker.visible
 
 
+func is_credits_visible() -> bool:
+	return credits_panel != null and credits_panel.visible
+
+
+func hide_credits_panel() -> void:
+	_hide_credits_panel()
+
+
 func _show_credits_panel() -> void:
 	if start_menu_panel != null:
 		start_menu_panel.visible = false
@@ -3997,7 +4164,7 @@ func _make_button(text: String, primary: bool) -> Button:
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", UI_FONT)
-	button.add_theme_font_size_override("font_size", 18 if primary else 14)
+	button.add_theme_font_size_override("font_size", 18 if primary else MIN_TEXT_SIZE)
 	button.add_theme_color_override("font_color", INK if primary else TEXT)
 	button.add_theme_color_override("font_hover_color", INK if primary else GOLD)
 	button.add_theme_color_override("font_pressed_color", INK if primary else GOLD)
@@ -4020,7 +4187,7 @@ func _section_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_override("font", UI_FONT)
-	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_font_size_override("font_size", MIN_TEXT_SIZE)
 	label.add_theme_color_override("font_color", GOLD)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label

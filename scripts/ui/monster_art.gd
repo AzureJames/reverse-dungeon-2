@@ -137,9 +137,9 @@ const SPRITES: Dictionary = {
 				"fps": 10.0,
 				"loop": false,
 			},
-			# Hurt row 20, cells 260-265, held as death pose.
+			# In-pieces death row ~30% down (row 16), held on the last frame.
 			"death": {
-				"frames": [260, 261, 262, 263, 264, 265],
+				"frames": [208, 209, 210, 211, 212, 213],
 				"fps": 8.0,
 				"loop": false,
 			},
@@ -167,9 +167,8 @@ const SPRITES: Dictionary = {
 				"fps": 10.0,
 				"loop": false,
 			},
-			# Hurt row 20, cells 260-265, held as death pose.
 			"death": {
-				"frames": [260, 261, 262, 263, 264, 265],
+				"frames": [208, 209, 210, 211, 212, 213],
 				"fps": 8.0,
 				"loop": false,
 			},

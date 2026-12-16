@@ -45,7 +45,9 @@ const EGG_FIELDS: PackedStringArray = [
 const SOUL_FIELDS: PackedStringArray = [
 	"id", "kind", "ref_id", "name", "cost", "subtitle",
 ]
-const SOUL_KINDS: PackedStringArray = [SoulUnlockDef.KIND_MONSTER, SoulUnlockDef.KIND_TRAP]
+const SOUL_KINDS: PackedStringArray = [
+	SoulUnlockDef.KIND_MONSTER, SoulUnlockDef.KIND_TRAP, SoulUnlockDef.KIND_ITEM,
+]
 ## Optional combat modules (§16.2). Data is always validated; the registry and
 ## armor bounds live in [CombatModules], so validation cannot drift from the
 ## per-run framework. Whether a module applies is still decided per run.
@@ -587,6 +589,10 @@ func _validate_souls(table: Dictionary) -> void:
 			if not _trap_defs.has(ref_id):
 				_errors.append("DataDB: %s.ref_id '%s' is not a trap" % [where, ref_id])
 				continue
+		elif def.kind == SoulUnlockDef.KIND_ITEM:
+			if not _item_defs.has(ref_id):
+				_errors.append("DataDB: %s.ref_id '%s' is not an item" % [where, ref_id])
+				continue
 		var ref_key: String = "%s:%s" % [def.kind, ref_id]
 		if seen_refs.has(ref_key):
 			_errors.append("DataDB: %s repeats unlock for '%s'" % [where, ref_key])
@@ -602,7 +608,7 @@ func _validate_soul_entry(entry: Dictionary, where: String) -> bool:
 	if not _require_non_empty_strings(entry, ["id", "kind", "ref_id", "name", "subtitle"], where):
 		valid = false
 	if not SOUL_KINDS.has(str(entry.get("kind", ""))):
-		_errors.append("DataDB: %s.kind must be monster or trap" % where)
+		_errors.append("DataDB: %s.kind must be monster, trap, or item" % where)
 		valid = false
 	if not _require_positive_numbers(entry, ["cost"], where):
 		valid = false

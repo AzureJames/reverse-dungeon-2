@@ -360,25 +360,57 @@ func _draw() -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
 		return
+	var dead: Array[Dictionary] = []
+	var alive: Array[Dictionary] = []
 	for room_id in graph.room_ids():
 		var room: RoomState = graph.get_room(room_id)
 		if room == null:
 			continue
 		if not room.monsters.is_empty() or not room.eggs.is_empty():
-			var slot_infos: Array[Dictionary] = _room_slot_infos(graph, room)
-			# Draw downed bodies first so living bodies/HP bars render on top.
-			for pass_alive in [false, true]:
-				for slot_info in slot_infos:
-					if slot_info["kind"] == "monster":
-						var monster: MonsterState = slot_info["slot"]
-						if monster.is_alive() != pass_alive:
-							continue
-						_draw_monster(slot_info["position"], monster, _monster_hits.get(monster.instance_id, {}))
-					elif pass_alive:
-						var egg: EggState = slot_info["slot"]
-						_draw_egg(slot_info["position"], egg, _egg_hits.get(egg.instance_id, {}))
+			for slot_info in _room_slot_infos(graph, room):
+				slot_info["y"] = (slot_info["position"] as Vector2).y
+				if slot_info["kind"] == "monster":
+					var monster: MonsterState = slot_info["slot"]
+					slot_info["id"] = monster.instance_id
+					if monster.is_alive():
+						alive.append(slot_info)
+					else:
+						dead.append(slot_info)
+				else:
+					var egg: EggState = slot_info["slot"]
+					slot_info["id"] = egg.instance_id
+					alive.append(slot_info)
 		if room.trap != null:
 			_draw_trap(graph, room)
+	# Y-sort so lower bodies draw over higher ones; dead first, then living.
+	dead.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a.get("y", 0.0)), float(b.get("y", 0.0))):
+			return float(a.get("y", 0.0)) < float(b.get("y", 0.0))
+		return int(a.get("id", 0)) < int(b.get("id", 0))
+	)
+	alive.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a.get("y", 0.0)), float(b.get("y", 0.0))):
+			return float(a.get("y", 0.0)) < float(b.get("y", 0.0))
+		return int(a.get("id", 0)) < int(b.get("id", 0))
+	)
+	for item in dead:
+		var monster: MonsterState = item["slot"]
+		_draw_monster(item["position"], monster, _monster_hits.get(monster.instance_id, {}), false)
+	for item in alive:
+		if item["kind"] == "monster":
+			var monster: MonsterState = item["slot"]
+			_draw_monster(item["position"], monster, _monster_hits.get(monster.instance_id, {}), false)
+		else:
+			var egg: EggState = item["slot"]
+			_draw_egg(item["position"], egg, _egg_hits.get(egg.instance_id, {}), false)
+	# HP bars in a second pass so a lower body never hides an upper body's bar.
+	for item in alive:
+		if item["kind"] == "monster":
+			var monster: MonsterState = item["slot"]
+			_draw_monster_hp_bar(item["position"], monster, _monster_hits.get(monster.instance_id, {}))
+		else:
+			var egg: EggState = item["slot"]
+			_draw_egg_hp_bar(item["position"], egg, _egg_hits.get(egg.instance_id, {}))
 	_draw_sell_affordance()
 	_draw_place_here_affordance()
 	_draw_equip_hint_affordance()
@@ -741,20 +773,23 @@ func sell_button_rect(monster_id: int) -> Rect2:
 ## (or the locked door) still draws a grey button but never returns a target.
 func sell_button_target_at_position(position: Vector2) -> Dictionary:
 	var target: Dictionary = _active_sell_target()
-	if target.is_empty():
-		return {}
-	var kind: String = str(target["kind"])
-	var button: Rect2 = Rect2()
-	if kind == "monster":
-		button = sell_button_rect(int(target["id"]))
-	elif kind == "trap":
-		button = trap_sell_button_rect(int(target["id"]))
-	else:
-		var edge: Vector2i = target["edge"]
-		if not corridor_sell_enabled(edge):
-			return {}
-		button = corridor_sell_button_rect(edge)
-	return target if button.has_point(position) else {}
+	if not target.is_empty():
+		var kind: String = str(target["kind"])
+		var button: Rect2 = Rect2()
+		if kind == "monster":
+			button = sell_button_rect(int(target["id"]))
+		elif kind == "trap":
+			button = trap_sell_button_rect(int(target["id"]))
+		else:
+			var edge: Vector2i = target["edge"]
+			if corridor_sell_enabled(edge):
+				button = corridor_sell_button_rect(edge)
+		if not button.size.is_zero_approx() and button.has_point(position):
+			return target
+	# Fallback: pinned/selected monster button must stay clickable even when a
+	# hovered corridor/trap steals active-target priority.
+	var pinned: Dictionary = _pinned_sell_target_at_position(position)
+	return pinned
 
 
 func sell_button_at_position(position: Vector2) -> int:
@@ -762,6 +797,38 @@ func sell_button_at_position(position: Vector2) -> int:
 	if str(target.get("kind", "")) != "monster":
 		return -1
 	return int(target.get("id", -1))
+
+
+## Hit-test pinned/selected affordances even when they are not the active hover
+## target (e.g. a nearby corridor hover steals priority). Keeps unequip/sell
+## buttons clickable.
+func _pinned_sell_target_at_position(position: Vector2) -> Dictionary:
+	if GameState.phase != GameState.Phase.BUILD:
+		return {}
+	var monster_ids: Array[int] = []
+	if pinned_monster_id > 0:
+		monster_ids.append(pinned_monster_id)
+	if selected_monster_id > 0 and selected_monster_id != pinned_monster_id:
+		monster_ids.append(selected_monster_id)
+	for monster_id in monster_ids:
+		if _find_monster_info(monster_id).is_empty():
+			continue
+		var button: Rect2 = sell_button_rect(monster_id)
+		if button.has_point(position):
+			return {"kind": "monster", "id": monster_id}
+	if pinned_trap_room >= 0 and not _find_trap_info(pinned_trap_room).is_empty():
+		var trap_button: Rect2 = trap_sell_button_rect(pinned_trap_room)
+		if trap_button.has_point(position):
+			return {"kind": "trap", "id": pinned_trap_room}
+	if (
+		pinned_corridor != DungeonGraph.INVALID_EDGE
+		and not _find_corridor_info(pinned_corridor).is_empty()
+		and corridor_sell_enabled(pinned_corridor)
+	):
+		var corridor_button: Rect2 = corridor_sell_button_rect(pinned_corridor)
+		if corridor_button.has_point(position):
+			return {"kind": "corridor", "edge": pinned_corridor}
+	return {}
 
 
 func _sell_button_rect(label: String, anchor: Vector2, radius: float) -> Rect2:
@@ -1088,7 +1155,7 @@ func _draw_equip_hint_affordance() -> void:
 ## one dark pip per completed raid still required. Heroes can damage it during a
 ## raid, so it also shows an HP bar; a gold ring means it hatches at the next
 ## RESULTS -> BUILD transition if it survives.
-func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
+func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}, draw_hp_bar: bool = true) -> void:
 	var scale: float = HitFx.scale(hit)
 	var flash: float = HitFx.flash_alpha(hit)
 	var rx: float = EGG_RADIUS_X * scale
@@ -1119,11 +1186,8 @@ func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
 		draw_polyline(
 			EggFx.crack_points(position, rx, ry, cracks), EggFx.CRACK_COLOR, 1.0, true
 		)
-	if (
-		egg.is_alive()
-		and (GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS)
-	):
-		_draw_hp_bar(position, egg.hp, egg.max_hp, ry)
+	if draw_hp_bar:
+		_draw_egg_hp_bar(position, egg)
 	var pips: int = egg.raids_left
 	# A zero-day frame never exists (advance_eggs hatches at once), so the gold
 	# ring reads as "about to hatch" during the final incubation raid instead.
@@ -1140,6 +1204,16 @@ func _draw_egg(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
 		draw_circle(position + Vector2(start_x + float(index) * 3.6, ry + 3.0), 1.1, EGG_PIP)
 
 
+func _draw_egg_hp_bar(position: Vector2, egg: EggState, hit: Dictionary = {}) -> void:
+	if (
+		egg == null or not egg.is_alive()
+		or (GameState.phase != GameState.Phase.RAID and GameState.phase != GameState.Phase.RESULTS)
+	):
+		return
+	var scale: float = HitFx.scale(hit)
+	_draw_hp_bar(position, egg.hp, egg.max_hp, EGG_RADIUS_Y * scale)
+
+
 func _ellipse_points(
 	center: Vector2, radius_x: float, radius_y: float, segments: int
 ) -> PackedVector2Array:
@@ -1150,7 +1224,7 @@ func _ellipse_points(
 	return points
 
 
-func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {}) -> void:
+func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {}, draw_hp_bar: bool = true) -> void:
 	var scale: float = HitFx.scale(hit)
 	var flash: float = HitFx.flash_alpha(hit)
 	var squash: float = placement_squash(float(_placement_stamps.get(monster.instance_id, 0.0)))
@@ -1175,16 +1249,23 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 		_draw_item_mark(position, scale)
 	if not monster.is_alive() and not MonsterArt.has_clip(monster.def_id, "death"):
 		_draw_downed_mark(position, scale)
+	if draw_hp_bar:
+		_draw_monster_hp_bar(position, monster, hit)
+
+
+func _draw_monster_hp_bar(position: Vector2, monster: MonsterState, hit: Dictionary = {}) -> void:
 	if (
-		monster.is_alive()
-		and (GameState.phase == GameState.Phase.RAID or GameState.phase == GameState.Phase.RESULTS)
+		monster == null or not monster.is_alive()
+		or (GameState.phase != GameState.Phase.RAID and GameState.phase != GameState.Phase.RESULTS)
 	):
-		# Atlas sprites are taller than the geometric token, so lift the bar above
-		# the drawn frame instead of painting it over the monster's head.
-		_draw_hp_bar(
-			position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale),
-			monster.hp_bar_offset_y
-		)
+		return
+	var scale: float = HitFx.scale(hit)
+	# Atlas sprites are taller than the geometric token, so lift the bar above
+	# the drawn frame instead of painting it over the monster's head.
+	_draw_hp_bar(
+		position, monster.hp, monster.max_hp, _monster_hp_radius(monster, scale),
+		monster.hp_bar_offset_y
+	)
 
 
 ## The state clip UnitView draws for this token. Death beats attack beats walk;

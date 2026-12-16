@@ -278,6 +278,8 @@ func can_buy_item(monster_id: int, item_id: String, report_data_errors: bool = f
 		if report_data_errors:
 			push_error("BuildSystem: items.json has no '%s'." % item_id)
 		return "That item is not in the stock."
+	if _is_content_locked(KIND_ITEM, item_id):
+		return "%s is locked — unlock it with Souls." % def.display_name
 	var found: Dictionary = _find_monster(monster_id)
 	if found.is_empty():
 		return "That monster is no longer on the board."
