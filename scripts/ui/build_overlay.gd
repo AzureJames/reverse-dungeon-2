@@ -1,6 +1,14 @@
 class_name BuildOverlay
 extends Node2D
 
+
+class _RoomLabelNode extends Node2D:
+	var overlay: Node2D = null
+
+	func _draw() -> void:
+		if overlay != null and overlay.has_method("_draw_label_layer"):
+			overlay.call("_draw_label_layer")
+
 ## M0 build affordances drawn above the tilemap: room ownership tints (BUILD
 ## only), purchased corridor links, purchasable corridor gaps, and the hovered
 ## room/edge outlines. Reads GameState directly; the controller only requests
@@ -94,6 +102,16 @@ var _shake_start: float = -1.0
 var ghost_kind: String = ""
 var ghost_id: String = ""
 var ghost_valid: bool = false
+var _label_node: _RoomLabelNode = null
+
+
+func _ready() -> void:
+	_label_node = _RoomLabelNode.new()
+	_label_node.overlay = self
+	_label_node.name = "RoomLabels"
+	_label_node.z_as_relative = false
+	_label_node.z_index = 4
+	add_child(_label_node)
 
 
 func _process(delta: float) -> void:
@@ -111,6 +129,8 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
+		if _label_node != null:
+			_label_node.queue_redraw()
 		return
 	# Room fills are a BUILD affordance. Hide the tint during raids so combat
 	# reads against the raw tilemap, then restore it when the build phase returns.
@@ -136,8 +156,8 @@ func _draw() -> void:
 				_draw_key_marker(rect, _time)
 		if room_id == hovered_room:
 			_draw_room_hover_rim(rect, room, _time)
-		if show_room_fills:
-			_draw_room_labels(rect, room)
+		# Room content/name labels are drawn by _label_node (higher z) so units
+		# do not cover them.
 		if room_id == hovered_room and show_room_fills:
 			_draw_ghost_preview(graph, room_id)
 			_draw_room_egg_tooltip(room_id)
@@ -148,6 +168,8 @@ func _draw() -> void:
 		_draw_lock_edge_tooltip()
 	if validation_routes_visible and show_room_fills:
 		_draw_validation_routes(graph)
+	if _label_node != null:
+		_label_node.queue_redraw()
 
 
 func _draw_corridors(graph: DungeonGraph) -> void:
@@ -501,6 +523,20 @@ func corridor_price_text() -> String:
 ## dropped ("Room 2", "open", content labels, "· key") so combat reads against
 ## the tile art; the key glyph hides once a hero grabs the key, and the lock gate
 ## still draws. RESULTS restores them.
+func _draw_label_layer() -> void:
+	var graph: DungeonGraph = GameState.graph
+	if graph == null:
+		return
+	# Labels are a BUILD affordance (room_label_texts also hides during RAID).
+	if GameState.phase != GameState.Phase.BUILD:
+		return
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room == null:
+			continue
+		_draw_room_labels(graph.room_rect_px(room_id), room)
+
+
 func room_label_texts(room: RoomState, phase: int) -> PackedStringArray:
 	if phase == GameState.Phase.RAID:
 		return PackedStringArray()

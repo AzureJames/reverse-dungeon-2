@@ -32,6 +32,7 @@ signal action_pressed()
 signal new_run_pressed()
 signal endless_pressed()
 signal speed_pressed()
+signal music_pressed()
 signal debug_jump_pressed()
 signal debug_endless_pressed()
 signal debug_save_load_pressed()
@@ -243,6 +244,7 @@ const RUN_END_BUTTON_GAP_X: float = 12.0
 ## its label still uses the shared 12px visible-text floor. The MedievalSharp
 ## line box gives a 31px minimum height at that floor, so the nominal bound is 32.
 const DEBUG_BUTTON_WIDTH: float = 78.0
+const MUSIC_BUTTON_WIDTH: float = 30.0
 const DEBUG_ENDLESS_BUTTON_WIDTH: float = 116.0
 const DEBUG_SAVE_BUTTON_WIDTH: float = 56.0
 const DEBUG_BUTTON_HEIGHT: float = 32.0
@@ -333,6 +335,8 @@ var endless_button: Button
 var speed_button: Button
 var speed_multiplier: float = 1.0
 var _speed_icon_polys: Array[Polygon2D] = []
+var music_button: Button
+var _music_muted: bool = false
 var debug_button: Button
 var debug_endless_button: Button
 var debug_save_load_button: Button
@@ -487,6 +491,7 @@ func _ready() -> void:
 	_build_hoard()
 	_build_phase_chip()
 	_build_speed_button()
+	_build_music_button()
 	_build_debug_buttons()
 	_build_status_strip()
 	_build_sidebar()
@@ -1588,6 +1593,34 @@ func set_speed_multiplier(multiplier: float) -> void:
 	for poly in _speed_icon_polys:
 		if is_instance_valid(poly):
 			poly.color = icon_color
+
+
+func _build_music_button() -> void:
+	music_button = _make_compact_button(
+		"♫", "Music: on. Click to mute.",
+		14.0 + DEBUG_BUTTON_WIDTH + DEBUG_BUTTON_ROW_GAP,
+		MUSIC_BUTTON_WIDTH,
+		"MusicButton",
+		SPEED_BUTTON_Y
+	)
+	music_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	music_button.pressed.connect(func() -> void:
+		_play_ui_sfx(UI_SFX_CLICK)
+		music_pressed.emit())
+	set_music_muted(_music_muted)
+
+
+func set_music_muted(muted: bool) -> void:
+	_music_muted = muted
+	if music_button == null:
+		return
+	music_button.text = "♫"
+	music_button.tooltip_text = "Music: off. Click to unmute." if muted else "Music: on. Click to mute."
+	var color: Color = MUTED if muted else GOLD
+	music_button.add_theme_color_override("font_color", color)
+	music_button.add_theme_color_override("font_hover_color", color.lightened(0.15))
+	music_button.add_theme_color_override("font_pressed_color", color.lightened(0.25))
+	music_button.add_theme_color_override("font_focus_color", color)
 
 
 ## Dev shortcuts kept off the play screen under the phase chip. They never live

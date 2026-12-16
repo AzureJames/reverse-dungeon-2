@@ -52,6 +52,33 @@ const SPRITES: Dictionary = {
 			#},
 		#},
 	},
+	"silent_maw": {
+		"texture": "res://art/silent.png",
+		# 5 frames in a 125x21 strip (21x21 frames with 1px gaps / left padding).
+		"frame_rects": [
+			Rect2(0.0, 0.0, 128.0, 128.0),
+			Rect2(128.0, 0.0, 128.0, 128.0),
+			Rect2(256.0, 0.0, 128.0, 128.0),
+			Rect2(0.0, 128.0, 128.0, 128.0),
+			Rect2(128.0, 128.0, 128.0, 128.0),
+			Rect2(256.0, 128.0, 128.0, 128.0),
+			Rect2(0.0, 256.0, 128.0, 128.0),
+			Rect2(128.0, 256.0, 128.0, 128.0),
+			Rect2(256.0, 256.0, 128.0, 128.0),
+	
+		],
+		"frames": [8],
+		"fps": 1.0,
+		"draw_size": Vector2(128.0, 128.0),
+		"offset": Vector2(0.0, -17.0),
+		"clips": {
+			"activate": {
+				"frames": [8,7,6,5, 4, 3, 2, 1, 0,3,5,7,4,2,0,1,2,3,4,5,6,7,8],
+				"fps": 15.0,
+				"loop": false,
+			},
+		},
+	},
 	"poisoned_spike_maze": {
 		"texture": "res://art/poison-spike.png",
 		# 12 frames in a 768x64 strip (64x64 frames).

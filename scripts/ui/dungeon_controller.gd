@@ -139,6 +139,7 @@ var raid_speed: float = RAID_SPEED_NORMAL
 ## Presentation-only music. Battle music (fresco 1/2) resumes across raids.
 var _music_player: AudioStreamPlayer = null
 var _music_mode: String = MUSIC_MODE_NONE
+var _music_muted: bool = false
 var _battle_tracks: Array[String] = [MUSIC_FRESCO_1, MUSIC_FRESCO_2]
 var _battle_track_index: int = 0
 var _battle_position: float = 0.0
@@ -216,6 +217,7 @@ func _ready() -> void:
 	hud.new_run_pressed.connect(_start_new_run)
 	hud.endless_pressed.connect(_continue_endless)
 	hud.speed_pressed.connect(_toggle_raid_speed)
+	hud.music_pressed.connect(_toggle_music)
 	hud.debug_jump_pressed.connect(_debug_jump_to_final)
 	hud.debug_endless_pressed.connect(_debug_enter_endless)
 	hud.debug_save_load_pressed.connect(_debug_load_save)
@@ -373,6 +375,22 @@ func _toggle_raid_speed() -> void:
 	if hud != null:
 		hud.set_speed_multiplier(raid_speed)
 	_set_status("Raid speed %s." % ("3x" if raid_speed > RAID_SPEED_NORMAL else "1x"))
+
+
+func _toggle_music() -> void:
+	_music_muted = not _music_muted
+	if hud != null:
+		hud.set_music_muted(_music_muted)
+	if _music_muted:
+		_remember_raid_music_position()
+		_stop_music()
+		_set_status("Music muted.")
+		return
+	if GameState.phase == GameState.Phase.RAID and GameState.raid != null:
+		_start_raid_music()
+	else:
+		_play_store_music()
+	_set_status("Music on.")
 
 
 func _toggle_fullscreen() -> void:
@@ -1848,7 +1866,7 @@ func _music_can_play() -> bool:
 
 
 func _play_music_stream(path: String, from_position: float = 0.0) -> void:
-	if not _music_can_play():
+	if not _music_can_play() or _music_muted:
 		return
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return
@@ -1955,6 +1973,8 @@ func _remember_raid_music_position() -> void:
 
 
 func _on_music_finished() -> void:
+	if _music_muted:
+		return
 	match _music_mode:
 		MUSIC_MODE_STORE:
 			_play_music_stream(_store_music_path(), 0.0)
