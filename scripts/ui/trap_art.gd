@@ -99,7 +99,7 @@ const SPRITES: Dictionary = {
 		"frames": [0],
 		"fps": 6.0,
 		"draw_size": Vector2(64.0, 64.0),
-		"offset": Vector2(0.0, 0.0),
+		"offset": Vector2(0.0, -16.0),
 		"clips": {
 			"activate": {
 				"frames": [0, 1, 3, 5, 7, 9, 10, 11, 12, 11, 9, 7, 5, 3, 5 , 8, 10, 7, 4, 1, 0],
