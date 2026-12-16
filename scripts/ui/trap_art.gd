@@ -34,6 +34,24 @@ const SPRITES: Dictionary = {
 			},
 		},
 	},
+	"mine": {
+		"texture": "res://art/mine.png",
+		# 5 frames in a 125x21 strip (21x21 frames with 1px gaps / left padding).
+		"frame_rects": [
+			Rect2(0.0, 0.0, 134.0, 96.0),
+		],
+		"frames": [0],
+		"fps": 1.0,
+		"draw_size": Vector2(67.0, 48.0),
+		"offset": Vector2(0.0, -10.0),
+		#"clips": {
+			#"activate": {
+				#"frames": [0, 1, 2, 3, 4, 3, 2, 1, 0],
+				#"fps": 18.0,
+				#"loop": false,
+			#},
+		#},
+	},
 	"poisoned_spike_maze": {
 		"texture": "res://art/poison-spike.png",
 		# 12 frames in a 768x64 strip (64x64 frames).

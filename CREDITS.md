@@ -299,6 +299,9 @@ Licenses: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
 
 Authors: JaidynReiman
 
+
+mine "[LPC] Mine" by bluecarrot16, Lanea Zimmerman (Sharm), and Ivan Voirol. License: CC-BY-4.0. Based on: "Liberated Pixel Cup (LPC) Base Assets (sprites & map tiles)" by Lanea Zimmerman (Sharm), CC-BY 3.0+ <https://opengameart.org/comment/18611#comment-18611> <https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles>; "LPC Weapons" by Reemax, CC-BY 4.0 / CC-BY-SA 4.0 / CC-BY-SA 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0 <https://opengameart.org/content/lpc-weapons>; and "Slates [32x32px orthogonal tileset by Ivan Voirol]", CC-BY 4.0 <https://opengameart.org/content/slates-32x32px-orthogonal-tileset-by-ivan-voirol>
+
 scream-human https://opengameart.org/content/11-male-human-paindeath-sounds
 
 weapon/blunt/waraxe/behind/walk/waraxe.png
