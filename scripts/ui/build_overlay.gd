@@ -7,7 +7,7 @@ class _RoomLabelNode extends Node2D:
 
 	func _draw() -> void:
 		if overlay != null and overlay.has_method("_draw_label_layer"):
-			overlay.call("_draw_label_layer")
+			overlay.call("_draw_label_layer", self)
 
 ## M0 build affordances drawn above the tilemap: room ownership tints (BUILD
 ## only), purchased corridor links, purchasable corridor gaps, and the hovered
@@ -523,7 +523,9 @@ func corridor_price_text() -> String:
 ## dropped ("Room 2", "open", content labels, "· key") so combat reads against
 ## the tile art; the key glyph hides once a hero grabs the key, and the lock gate
 ## still draws. RESULTS restores them.
-func _draw_label_layer() -> void:
+func _draw_label_layer(canvas: CanvasItem = null) -> void:
+	if canvas == null:
+		canvas = self
 	var graph: DungeonGraph = GameState.graph
 	if graph == null:
 		return
@@ -534,7 +536,7 @@ func _draw_label_layer() -> void:
 		var room: RoomState = graph.get_room(room_id)
 		if room == null:
 			continue
-		_draw_room_labels(graph.room_rect_px(room_id), room)
+		_draw_room_labels(canvas, graph.room_rect_px(room_id), room)
 
 
 func room_label_texts(room: RoomState, phase: int) -> PackedStringArray:
@@ -543,7 +545,7 @@ func room_label_texts(room: RoomState, phase: int) -> PackedStringArray:
 	return PackedStringArray([room.display_name(), _state_text(room)])
 
 
-func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
+func _draw_room_labels(canvas: CanvasItem, rect: Rect2, room: RoomState) -> void:
 	var labels: PackedStringArray = room_label_texts(room, GameState.phase)
 	if labels.is_empty():
 		return
@@ -562,11 +564,11 @@ func _draw_room_labels(rect: Rect2, room: RoomState) -> void:
 	var state_position := Vector2(
 		center.x - state_size.x * 0.5, name_baseline + STATE_LABEL_SIZE + 3.0
 	)
-	draw_string(
+	canvas.draw_string(
 		font, name_position, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		ROOM_LABEL_SIZE, _name_color(room)
 	)
-	draw_string(
+	canvas.draw_string(
 		font, state_position, state_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		STATE_LABEL_SIZE, Color(0.92, 0.92, 0.92, 0.86)
 	)
