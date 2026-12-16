@@ -15,7 +15,7 @@ const BuildSystemScript = preload("res://scripts/systems/build_system.gd")
 const LootSystemScript = preload("res://scripts/systems/loot_system.gd")
 const RaidSimScript = preload("res://scripts/systems/raid_sim.gd")
 
-const COSTS := {"corridor": 15}
+const COSTS := {"corridor": 10}
 const SHAMAN := "shaman"
 const ZOMBIE := "zombie"
 

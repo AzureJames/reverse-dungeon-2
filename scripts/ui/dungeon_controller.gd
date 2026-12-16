@@ -1510,7 +1510,7 @@ func _menu_continue() -> void:
 func _menu_new_game() -> void:
 	_pause_menu = false
 	hud.hide_start_menu()
-	_start_new_run()
+	_start_new_run(true)
 	_show_tutorial("welcome")
 
 
@@ -1535,13 +1535,13 @@ func _toggle_pause_menu() -> void:
 	_set_status("Paused - Esc or Continue to resume.")
 
 
-func _start_new_run() -> void:
+func _start_new_run(reset_souls: bool = false) -> void:
 	_sim_accumulator = 0.0
 	_clear_ult_presentation()
 	# A fresh run can interrupt an in-flight fade; drop every results/transition
 	# widget before rebuilding the board so no stale card or mote leaks through.
 	_reset_results_exit()
-	GameState.new_run()
+	GameState.new_run(GameState.AUTO_SEED, {}, reset_souls)
 	clear_stock_selection()
 	hud.reset_tutorials()
 	hud.select_tab(HUD.TAB_MONSTERS)
@@ -1635,7 +1635,7 @@ func _debug_clear_save() -> void:
 	if not GameState.clear_run_save():
 		_set_status(GameState.last_run_save_error)
 		return
-	_start_new_run()
+	_start_new_run(true)
 	_set_status("Save cleared — fresh game started.")
 
 

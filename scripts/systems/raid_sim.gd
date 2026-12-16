@@ -121,6 +121,8 @@ var _ult_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _path_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Seeded Mimic lure activation roll.
 var _lure_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## Deterministic tie-break for target selection when defenders are undamaged.
+var _target_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _init(
@@ -202,6 +204,7 @@ func start() -> bool:
 	_ult_rng.seed = (run.run_seed * 1013904223) ^ 0x7A11
 	_path_rng.seed = (run.run_seed * 2246822519) ^ 0x51A7
 	_lure_rng.seed = (run.run_seed * 3266489917) ^ 0x4D1C
+	_target_rng.seed = (run.run_seed * 1597334677) ^ 0xA11C
 	if graph != null:
 		graph.reset_lock()
 	# Base fields are restored and optional overrides copied here, never onto
@@ -1636,29 +1639,56 @@ func _egg_by_id(room: RoomState, egg_id: int) -> EggState:
 ## Combat Lure is targeted before non-lure monsters. Eggs are targetable
 ## defenders but are picked only when no living non-roaming monster remains.
 func _lowest_hp_defender(room: RoomState) -> Dictionary:
+	var monsters: Array[MonsterState] = []
+	for monster in room.monsters:
+		if monster == null or not monster.is_alive() or monster.is_roaming():
+			continue
+		monsters.append(monster)
+	if not monsters.is_empty():
+		var lured: Array[MonsterState] = []
+		for monster in monsters:
+			if monster.has_item_effect(ItemDef.EFFECT_COMBAT_LURE):
+				lured.append(monster)
+		var pool: Array[MonsterState] = lured if not lured.is_empty() else monsters
+		var all_full_hp: bool = true
+		for monster in pool:
+			if monster.hp != monster.max_hp:
+				all_full_hp = false
+				break
+		var picked: MonsterState = null
+		if all_full_hp:
+			# Focus fire: join an existing hero's valid target in this pool so
+			# fresh picks don't spread 1-hit chip across random full-HP monsters.
+			for hero in heroes:
+				if hero == null or not hero.is_active() or hero.room_id != room.id:
+					continue
+				if hero.target_kind != HeroState.TargetKind.MONSTER:
+					continue
+				for monster in pool:
+					if monster.instance_id == hero.target_unit_id:
+						picked = monster
+						break
+				if picked != null:
+					break
+			if picked == null:
+				picked = pool[_target_rng.randi_range(0, pool.size() - 1)]
+		else:
+			for monster in pool:
+				if picked == null or monster.hp < picked.hp or (
+					monster.hp == picked.hp and monster.instance_id < picked.instance_id
+				):
+					picked = monster
+		if picked != null:
+			return {
+				"kind": HeroState.TargetKind.MONSTER,
+				"id": picked.instance_id,
+				"unit": picked,
+			}
+
 	var best_kind: int = HeroState.TargetKind.NONE
 	var best_unit: Variant = null
 	var best_id: int = 1 << 30
 	var best_hp: int = 1 << 30
-	var best_lure: bool = false
-	for monster in room.monsters:
-		if monster == null or not monster.is_alive() or monster.is_roaming():
-			continue
-		var lure: bool = monster.has_item_effect(ItemDef.EFFECT_COMBAT_LURE)
-		var better: bool = best_unit == null
-		if not better:
-			if lure != best_lure:
-				better = lure
-			elif monster.hp < best_hp or (monster.hp == best_hp and monster.instance_id < best_id):
-				better = true
-		if better:
-			best_kind = HeroState.TargetKind.MONSTER
-			best_unit = monster
-			best_id = monster.instance_id
-			best_hp = monster.hp
-			best_lure = lure
-	if best_unit != null:
-		return {"kind": best_kind, "id": best_id, "unit": best_unit}
 	for egg in room.eggs:
 		if egg == null or not egg.is_alive():
 			continue

@@ -817,6 +817,9 @@ func _draw_boss_entries(raid: RaidSim) -> void:
 	for hero in raid.heroes:
 		if hero == null or not hero.is_boss or not _boss_entries.has(hero.id):
 			continue
+		if not hero.is_active():
+			_boss_entries.erase(hero.id)
+			continue
 		var elapsed: float = maxf(0.0, _raid_time - float(_boss_entries[hero.id]))
 		var position: Vector2 = hero_world_position(hero)
 		var aura_radius: float = BOSS_AURA_RADIUS * _hero_display_scale(hero)

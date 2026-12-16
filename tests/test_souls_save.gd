@@ -57,7 +57,7 @@ func _run() -> void:
 	var payload: Dictionary = _read_payload(path)
 	_check(not payload.is_empty(), "the auto-saved profile is JSON")
 	_check(int(payload.get("version", -1)) == int(state.SAVE_SCHEMA_VERSION), "profile version is saved")
-	_check(int(payload.get("souls", -1)) == 0, "the fresh run starts with 0 Souls")
+	_check(int(payload.get("souls", -1)) == int(state.STARTING_SOULS), "the fresh run starts with starting Souls")
 	var saved_stats: Dictionary = payload.get("stats", {})
 	for key in expected:
 		_check(
@@ -104,12 +104,13 @@ func _run() -> void:
 	_check(not state.load_profile(), "an unsupported profile version is refused")
 	_check(int(state.run.souls) == 32, "a bad version does not change Souls")
 
-	# CLEAR deletes the file and zeroes the in-memory debug profile; with no file
-	# left, LOAD reports a clear error instead of restoring stale state.
+	# CLEAR deletes the file and resets the in-memory debug profile to a fresh
+	# game; with no file left, LOAD reports a clear error instead of restoring
+	# stale state.
 	_check(state.save_profile(), "a valid profile is rewritten for CLEAR")
 	hud.debug_save_clear_button.pressed.emit()
 	_check(not state.has_saved_profile(), "CLEAR deletes the save file")
-	_check(int(state.run.souls) == 0, "CLEAR resets Souls")
+	_check(int(state.run.souls) == int(state.STARTING_SOULS), "CLEAR resets to starting Souls")
 	_check(not state.soul_vault.is_unlocked("unlock_boulder"), "CLEAR resets the vault")
 	for key in state.SAVE_STAT_KEYS:
 		_check(int(state.lifetime_stats.get(key, -1)) == 0, "CLEAR zeroes %s" % key)

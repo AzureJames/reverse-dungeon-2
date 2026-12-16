@@ -66,6 +66,7 @@ const SAVE_STAT_KEYS: Array[String] = [
 
 ## Sentinel for [method new_run]: roll a fresh seed instead of replaying one.
 const AUTO_SEED: int = -1
+const STARTING_SOULS: int = 10
 ## Debug HUD jump. Level 20 is the final regular wave; the gold value is a fixed
 ## test stipend, not an economy rule (§6 stays untouched).
 const DEBUG_JUMP_LEVEL: int = DungeonRun.MAX_LEVEL
@@ -95,11 +96,11 @@ func _ready() -> void:
 ## Souls are meta-currency: they carry across runs started in this session.
 ## Pass any non-negative [param run_seed] for a deterministic replay; the default
 ## rolls a new seed so each run sees different L6+ draws and seeded events.
-func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}) -> void:
+func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}, reset_souls: bool = false) -> void:
 	var seed_value: int = run_seed
 	if seed_value == AUTO_SEED:
 		seed_value = _generate_run_seed()
-	var carried_souls: int = 0 if run == null else run.souls
+	var carried_souls: int = STARTING_SOULS if (run == null or reset_souls) else run.souls
 	resumed_from_save = false
 	run = DungeonRun.new(seed_value, _start_gold())
 	run.souls = carried_souls
@@ -357,7 +358,7 @@ func clear_profile() -> bool:
 			return false
 	lifetime_stats = _empty_lifetime_stats()
 	if run != null:
-		run.souls = 0
+		run.souls = STARTING_SOULS
 	if soul_vault != null:
 		soul_vault.restore_purchased([])
 	return true

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "start_gold": 130,
   "costs": {
-	"corridor": 15,
+	"corridor": 10,
 	"lock_and_key": 60,
 	"trap_spike_pit": 30,
 	"trap_choke_vent": 60,
