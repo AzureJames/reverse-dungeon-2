@@ -1719,8 +1719,9 @@ func _build_tutorial() -> void:
 	var blocker := Control.new()
 	blocker.name = "TutorialBlocker"
 	blocker.set_anchors_preset(Control.PRESET_FULL_RECT)
-	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
-	blocker.gui_input.connect(_on_tutorial_blocker_input)
+	# Ignore mouse so the controller's unhandled click can dismiss the hint and
+	# still land on the board/ULT room (the blocker used to eat the click).
+	blocker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(blocker)
 	tutorial_blocker = blocker
 
@@ -3615,31 +3616,47 @@ func _make_stock_card(
 		price_label.offset_right = -(STOCK_ICON_INSET + ICON_SIZE + STOCK_ICON_TEXT_GAP)
 	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	card.add_child(price_label)
+	# Gold cost is shown when the card is Souls-locked (same layout contract as
+	# locked monster/trap cards): purple Souls price on top, gold cost below.
+	var gold_cost := _small_label_at(
+		price_text, "GoldCost", price_x, 22.0, price_width, 16.0, MIN_TEXT_SIZE, GOLD
+	)
+	if has_icon:
+		gold_cost.anchor_left = 1.0
+		gold_cost.anchor_right = 1.0
+		gold_cost.offset_left = -(
+			STOCK_ICON_INSET + ICON_SIZE + STOCK_ICON_TEXT_GAP + price_width
+		)
+		gold_cost.offset_right = -(STOCK_ICON_INSET + ICON_SIZE + STOCK_ICON_TEXT_GAP)
+	gold_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gold_cost.visible = false
+	card.add_child(gold_cost)
 	var sub_width: float = STOCK_ICON_TEXT_WIDTH if has_icon else 206.0
+	var subtitle_top: float = 38.0
 	if has_icon:
 		# A bare Label expands its rect to the full unwrapped copy, which would
 		# run under the chip. A fixed-size clip parent keeps the visible column
 		# inside the icon-free width while the label keeps its full text/tooltip.
 		var clip := Control.new()
 		clip.name = "SubtitleClip"
-		clip.position = Vector2(10.0, 25.0)
-		clip.custom_minimum_size = Vector2(sub_width, 52.0)
-		clip.size = Vector2(sub_width, 52.0)
+		clip.position = Vector2(10.0, subtitle_top)
+		clip.custom_minimum_size = Vector2(sub_width, 40.0)
+		clip.size = Vector2(sub_width, 40.0)
 		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip.clip_children = Control.CLIP_CHILDREN_ONLY
 		card.add_child(clip)
 		var sub_label: Label = _small_label(subtitle, MIN_TEXT_SIZE, MUTED, _get_body_font())
 		sub_label.name = "Subtitle"
 		sub_label.position = Vector2.ZERO
-		sub_label.custom_minimum_size = Vector2(sub_width, 50.0)
-		sub_label.size = Vector2(sub_width, 50.0)
+		sub_label.custom_minimum_size = Vector2(sub_width, 38.0)
+		sub_label.size = Vector2(sub_width, 38.0)
 		sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub_label.clip_text = true
 		sub_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		clip.add_child(sub_label)
 	else:
 		var sub_label: Label = _small_label_at(
-			subtitle, "Subtitle", 10.0, 25.0, sub_width, 50.0, MIN_TEXT_SIZE, MUTED, _get_body_font()
+			subtitle, "Subtitle", 10.0, subtitle_top, sub_width, 38.0, MIN_TEXT_SIZE, MUTED, _get_body_font()
 		)
 		sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub_label.clip_text = true
