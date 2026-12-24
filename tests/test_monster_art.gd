@@ -176,11 +176,12 @@ func _test_seer_rename() -> void:
 	_check(db.get_monster_def("wraith") == null, "the old wraith monster id is gone")
 
 	var egg: EggDef = db.get_egg_def("seer_egg")
-	_check(egg != null, "the Seer egg row loads at seer_egg")
-	if egg != null:
-		_check(egg.monster_id == "seer", "the Seer egg hatches a Seer")
-		_check(egg.display_name == "Seer Egg", "the Seer egg name follows the rename")
+	_check(egg == null, "the trimmed egg pool no longer carries a Seer egg")
 	_check(db.get_egg_def("wraith_egg") == null, "the old wraith egg id is gone")
+	var bat_egg: EggDef = db.get_egg_def("bat_egg")
+	_check(bat_egg != null, "the four-row pool still loads surviving eggs")
+	if bat_egg != null:
+		_check(bat_egg.display_name == "Bat Egg", "the Bat egg display name is unchanged")
 
 	var unlock: SoulUnlockDef = db.get_soul_unlock("unlock_seer")
 	_check(unlock != null, "the Seer Souls unlock loads at unlock_seer")

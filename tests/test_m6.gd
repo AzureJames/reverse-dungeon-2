@@ -186,9 +186,11 @@ func _test_key_room_content_rules() -> void:
 	)
 
 
-## Corridors are sellable in BUILD. The one locked door can never be sold, and
-## a link that is the only route to the Hoard or the Key Room is refused. A
-## starting corridor can go once a purchased cycle replaces its route.
+## Corridors are sellable in BUILD. A corridor carrying the one locked door
+## cannot be sold as a link, but its lock + key pair sells back at 100% and
+## leaves the corridor built so a new lock can be placed. A link that is the only
+## route to the Hoard or the Key Room is refused. A starting corridor can go once
+## a purchased cycle replaces its route.
 func _test_corridor_sale_rules() -> void:
 	var graph = DungeonGraphScript.new()
 	var run = DungeonRunScript.new(0, 120)
@@ -218,19 +220,57 @@ func _test_corridor_sale_rules() -> void:
 		"the board stays legal after selling a starting corridor"
 	)
 
-	# The one locked door is never a sale target.
+	# The locked corridor link itself stays unsellable, but the lock + key pair
+	# sells back at 100%, clears the pair, and keeps the corridor built.
 	var lock_graph = DungeonGraphScript.new()
 	var lock_run = DungeonRunScript.new(0, 120)
 	var lock_build = _build(lock_graph, lock_run)
+	var lock_cost: int = int(_data.get_cost("lock_and_key"))
+	_check(not lock_build.sell_lock(), "a board with no lock has nothing to sell back")
+	_check(not lock_build.last_error.is_empty(), "the empty lock sale explains why")
 	_check(lock_build.buy_lock(11, 15), "place the lock on the last starting zigzag corridor")
 	_check(
 		not RoomValidatorScript.corridor_sale_error(lock_graph, 11, 15).is_empty(),
-		"the locked door is refused"
+		"the locked corridor link is refused"
 	)
-	_check(not lock_build.sell_corridor(11, 15), "BuildSystem refuses the locked door")
+	_check(lock_build.lock_sell_refund() == lock_cost, "the lock refunds 100% of its price")
+	_check(lock_build.can_sell_lock().is_empty(), "the placed lock can be sold back")
+	_check(not lock_build.sell_corridor(11, 15), "BuildSystem refuses the locked corridor link")
 	_check(
 		lock_graph.has_corridor(11, 15) and lock_graph.has_lock(),
 		"the locked corridor and door stay"
+	)
+	var gold_before_lock_sale: int = lock_run.gold
+	_check(lock_build.sell_lock(), "the lock + key pair sells back")
+	_check(
+		not lock_graph.has_lock() and lock_graph.key_room_id == -1,
+		"the lock and key marker clear"
+	)
+	_check(lock_graph.has_corridor(11, 15), "the corridor stays built after selling the lock")
+	_check(
+		lock_run.gold == gold_before_lock_sale + lock_cost,
+		"the lock sale pays a 100% refund"
+	)
+	_check(
+		RoomValidatorScript.board_errors(lock_graph).is_empty(),
+		"the board stays legal after selling the lock"
+	)
+	_check(not lock_build.sell_lock(), "a sold lock cannot be sold twice")
+	_check(
+		lock_run.gold == gold_before_lock_sale + lock_cost,
+		"the failed lock resale pays nothing"
+	)
+	_check(lock_build.buy_corridor(0, 4), "buy another corridor for the relocated lock")
+	var gold_before_relock: int = lock_run.gold
+	_check(lock_build.buy_lock(0, 4, 5), "the sold lock can be bought again on a new corridor")
+	_check(
+		lock_graph.lock_edge == Vector2i(0, 4) and lock_graph.key_room_id == 5,
+		"the relocated lock records its new corridor and key room"
+	)
+	_check(
+		lock_run.gold == gold_before_relock - lock_cost
+			and lock_graph.has_corridor(11, 15),
+		"the re-bought lock charges its price and leaves the old corridor built"
 	)
 
 	# A sale may not strand the Key Room on the far side of the door, even when

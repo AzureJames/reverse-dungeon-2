@@ -3,7 +3,8 @@
 ## Headless M6 scene check: the LOCK + KEY card in the Traps tab, the two-click
 ## built-corridor then player-chosen Key Room flow, the entrance-side key rule and
 ## its normal content rules, the raid status feed for blocked/keyed doors,
-## regeneration at RESULTS -> BUILD, and the card resetting on R.
+## regeneration at RESULTS -> BUILD, the 100% lock sale re-arming the card, and the
+## card resetting on R.
 ## Run: godot --headless --path . --script res://tests/test_m6_scene.gd
 
 const RoomValidatorScript = preload("res://scripts/systems/room_validator.gd")
@@ -48,6 +49,8 @@ func _run() -> void:
 		dungeon.queue_free()
 		_finish()
 		return
+	var unit_view = dungeon.get_node_or_null("UnitView")
+	_check(unit_view != null, "the UnitView exists")
 	var status_label: Label = hud.status_label
 	var lock_button: Button = hud.lock_button
 	_check(status_label != null, "the HUD status strip exists")
@@ -277,6 +280,66 @@ func _run() -> void:
 	_check(state.run.gold > 0, "the fresh hoard is funded")
 	_check(not state.graph.has_lock(), "the fresh run has no lock")
 	_check(not lock_button.disabled, "the fresh lock card is clickable again")
+
+	# Selling the placed lock refunds 100%, keeps its corridor, and re-arms
+	# LOCK + KEY so the player can place the pair somewhere else.
+	state.run.earn(500)
+	_check(state.build.buy_corridor(4, 5), "buy a corridor for the lock sale check")
+	_check(state.build.buy_lock(4, 5, 1), "place a lock on 4-5 with its key in room 1")
+	var gold_before_lock_sale: int = state.run.gold
+	var lock_gap: Vector2 = state.graph.edge_rect_px(4, 5).get_center()
+	controller._update_hover_at(lock_gap)
+	_check(
+		unit_view.corridor_sell_sells_lock(Vector2i(4, 5)),
+		"the locked corridor offers the lock sale"
+	)
+	_check(
+		unit_view.corridor_sell_refund(Vector2i(4, 5)) == lock_cost,
+		"the locked corridor quotes the 100% lock refund"
+	)
+	status_before = status_label.text
+	var lock_button_rect: Rect2 = unit_view.corridor_sell_button_rect(Vector2i(4, 5))
+	controller._update_hover_at(lock_button_rect.get_center())
+	controller._handle_click_at(lock_button_rect.get_center())
+	_check(
+		not state.graph.has_lock() and state.graph.key_room_id == -1,
+		"the lock sale clears the lock and key marker"
+	)
+	_check(state.graph.has_corridor(4, 5), "the lock sale keeps the corridor built")
+	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock sale auto-arms LOCK + KEY")
+	_check(not lock_button.disabled, "the re-armed lock card is enabled")
+	_check(_status_changed(status_label, status_before), "the lock sale updates the status feed")
+	_check(
+		state.run.gold == gold_before_lock_sale,
+		"the 100% refund is immediately reserved by the re-armed card"
+	)
+	controller._clear_stock_pick()
+	_check(
+		state.run.gold == gold_before_lock_sale + lock_cost,
+		"canceling the re-armed card returns the full lock refund"
+	)
+
+	# Re-buy the pair on a different corridor and key room.
+	_check(state.build.buy_corridor(0, 4), "buy the 0-4 corridor for the relocated lock")
+	_check(not state.graph.has_lock(), "no lock remains before the re-buy")
+	lock_button.pressed.emit()
+	_check(controller.selected_kind == hud.SELECT_LOCK, "the lock card arms again for a new placement")
+	controller.hovered_room = -1
+	controller.hovered_edge = Vector2i(0, 4)
+	controller._handle_click()
+	_check(controller.pending_lock_edge == Vector2i(0, 4), "the new corridor is staged")
+	controller.hovered_edge = DungeonGraph.INVALID_EDGE
+	controller.hovered_room = 5
+	controller._handle_click()
+	_check(
+		state.graph.lock_edge == Vector2i(0, 4) and state.graph.key_room_id == 5,
+		"the relocated lock and key land on the new corridor and room"
+	)
+	_check(
+		state.graph.has_corridor(4, 5)
+			and RoomValidatorScript.board_errors(state.graph).is_empty(),
+		"the old corridor stays and the relocated pair is board-legal"
+	)
 
 	dungeon.queue_free()
 	_finish()

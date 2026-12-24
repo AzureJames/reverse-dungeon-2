@@ -3,8 +3,9 @@
 ## Headless BUILD-sell check: hovering a placed monster, trap, or built corridor
 ## arms a forged SELL button, clicking the token/glyph/gap pins it, and clicking
 ## the button refunds half the base price through BuildSystem and emits the sale
-## signals. The only Hoard path and the locked door are disabled; equipped items
-## are lost, eggs are not sellable, and all affordances are BUILD-only.
+## signals. The only Hoard path is disabled; the locked door's button sells its
+## lock + key pair at 100% and re-arms LOCK + KEY; equipped items are lost, eggs
+## are not sellable, and all affordances are BUILD-only.
 ## Run: godot --headless --path . --script res://tests/test_sell_scene.gd
 
 var _failures: int = 0
@@ -93,7 +94,8 @@ func _run() -> void:
 	)
 
 	# Corridors use the same forged SELL affordance. A shortcut can be sold; a
-	# cut edge or the locked door is greyed because the Hoard/key has no route.
+	# cut edge is greyed because the Hoard/key has no route, while the locked
+	# corridor offers the 100% lock sale below.
 	var corridor_price: int = data.get_cost("corridor")
 	var corridor_refund: int = state.build.corridor_sell_refund()
 	_check(
@@ -175,20 +177,63 @@ func _run() -> void:
 	)
 	_check(not state.build.sell_corridor(0, 1), "BuildSystem refuses the cut corridor")
 
-	# The one locked door is unsellable too, even though its corridor is built.
+	# The locked door's forged button sells its lock + key pair back at 100%
+	# instead of removing the corridor, and immediately re-arms LOCK + KEY.
 	_check(state.build.buy_corridor(4, 5), "rebuild the shortcut for the lock test")
 	_check(state.build.buy_lock(4, 5), "the built corridor can hold the lock")
+	var lock_cost: int = data.get_cost("lock_and_key")
 	var lock_gap: Vector2 = state.graph.edge_rect_px(4, 5).get_center()
 	controller._update_hover_at(lock_gap)
 	_check(unit_view.active_sell_corridor_edge() == short_edge, "the locked corridor still shows its button")
-	_check(not unit_view.corridor_sell_enabled(short_edge), "the locked door is disabled")
-	var gold_before_lock_sale: int = state.run.gold
-	controller._handle_click_at(lock_gap)
+	_check(unit_view.corridor_sell_enabled(short_edge), "the locked door offers the lock sale")
+	_check(unit_view.corridor_sell_sells_lock(short_edge), "the locked corridor button is a lock sale")
 	_check(
-		state.graph.has_corridor(4, 5) and state.run.gold == gold_before_lock_sale,
-		"the locked door cannot be sold"
+		unit_view.corridor_sell_refund(short_edge) == lock_cost,
+		"the locked door quotes the full 100% lock refund"
 	)
-	_check(not state.build.sell_corridor(4, 5), "BuildSystem refuses the locked door")
+	var lock_button: Rect2 = unit_view.corridor_sell_button_rect(short_edge)
+	var gold_before_lock_sale: int = state.run.gold
+	var corridor_sales_before_lock: int = corridors_sold.size()
+	controller._handle_click_at(lock_gap)
+	_check(unit_view.pinned_corridor == short_edge, "clicking the locked gap pins its button")
+	_check(
+		state.graph.has_lock() and state.graph.has_corridor(4, 5)
+			and state.run.gold == gold_before_lock_sale,
+		"pinning the locked door does not sell it yet"
+	)
+	controller._update_hover_at(lock_button.get_center())
+	_check(
+		unit_view.sell_button_target_at_position(lock_button.get_center()).get("kind", "") == "corridor",
+		"the locked-door button routes through the corridor target"
+	)
+	controller._handle_click_at(lock_button.get_center())
+	_check(
+		not state.graph.has_lock() and state.graph.key_room_id == -1,
+		"clicking SELL LOCK removes the lock + key pair"
+	)
+	_check(state.graph.has_corridor(4, 5), "selling the lock keeps the corridor built")
+	_check(controller.selected_kind == hud.SELECT_LOCK, "selling the lock re-arms the LOCK + KEY card")
+	_check(not hud.lock_button.disabled, "the lock card is clickable again after the sale")
+	_check(state.build.reserved_lock_cost == lock_cost, "the re-armed card reserves the lock price again")
+	_check(refunded[-1] == ["lock", 4, lock_cost], "purchase_refunded reports the 100% lock refund")
+	_check(corridors_sold.size() == corridor_sales_before_lock, "selling the lock emits no corridor sale")
+	_check(
+		unit_view.corridor_sell_refund(short_edge) == corridor_refund
+			and not unit_view.corridor_sell_sells_lock(short_edge),
+		"the freed corridor now quotes the ordinary 50% corridor refund"
+	)
+	_check(
+		"re-armed" in hud.status_label.text.to_lower(),
+		"the status strip says the lock card is ready to place again"
+	)
+	# Cancel the pending re-arm reservation so the gold math is exact.
+	controller._clear_stock_pick()
+	_check(
+		state.run.gold == gold_before_lock_sale + lock_cost
+			and not state.build.has_reserved_lock_gold(),
+		"canceling the re-armed card returns the full lock refund"
+	)
+	_check(not state.build.sell_lock(), "the sold lock cannot be sold twice")
 
 	# Reset the board for the monster/trap sale checks below.
 	refunded.clear()
@@ -361,10 +406,10 @@ func _run() -> void:
 			unit_view.monster_position(egg_room.monsters[0].instance_id)
 			+ Vector2(unit_view.defender_center_spacing(), 0.0)
 		)
-	controller.select_stock("egg", "slime_egg")
+	controller.select_stock("egg", "bat_egg")
 	controller._update_hover_at(place_away_from_token)
 	controller._handle_click_at(place_away_from_token)
-	_check(egg_room.eggs.size() == 1, "a slime egg is placed in the same room")
+	_check(egg_room.eggs.size() == 1, "a bat egg is placed in the same room")
 	if egg_room.eggs.is_empty():
 		_finish()
 		return

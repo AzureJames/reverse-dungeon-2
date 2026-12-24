@@ -22,7 +22,7 @@ func _run() -> void:
 	_check_pick(dungeon, hud, "_select_monster", ["slime"], "monster", "selected_monster_id", "_selected_monster_id", "slime", overlay, "monster")
 	_check_pick(dungeon, hud, "_select_trap", ["spike_pit"], "trap", "selected_trap_id", "_selected_trap_id", "spike_pit", overlay, "trap")
 	_check_pick(dungeon, hud, "_select_item", ["whetstone"], "item", "selected_item_id", "_selected_item_id", "whetstone", overlay, "")
-	_check_pick(dungeon, hud, "_select_egg", ["slime_egg"], "egg", "selected_egg_id", "_selected_egg_id", "slime_egg", overlay, "egg")
+	_check_pick(dungeon, hud, "_select_egg", ["bat_egg"], "egg", "selected_egg_id", "_selected_egg_id", "bat_egg", overlay, "egg")
 	_check_pick(dungeon, hud, "_select_lock", [], "lock", "", "", "", overlay, "")
 	_check(
 		dungeon.pending_lock_edge == DungeonGraph.INVALID_EDGE,

@@ -1,10 +1,11 @@
 ﻿extends SceneTree
 
-## Headless M5 scene check: the EGGS tab carries the egg description, the egg
-## status, the reserve, and Buy Egg cards (no Buy Monster control); the Monsters
-## tab lists direct stock only. Eggs share the four monster slots, survive
-## RESULTS and hatch straight into BUILD; a living egg can be smashed by heroes
-## with no hatch or credit; a lost run keeps its eggs until R starts a fresh run.
+## Headless M5 scene check: the Monsters tab carries direct stock, then the egg
+## section (EGGS header, exact description, incubation line, reserve, and one
+## Buy Egg card per egg row with a yellow discount banner), then UNLOCKABLE
+## stock. Eggs share the four monster slots, survive RESULTS, and hatch straight
+## into BUILD; a living egg can be smashed by heroes with no hatch or credit; a
+## lost run keeps its eggs until R starts a fresh run.
 ## Run: godot --headless --path . --script res://tests/test_m5_scene.gd
 
 const HeroStateScript = preload("res://scripts/model/hero_state.gd")
@@ -54,13 +55,23 @@ func _run() -> void:
 	var unlock_button: Button = hud.unlock_layer_button
 	_check(hud.status_label != null, "the HUD status strip exists")
 	_check(hud.reserve_header != null and hud.monsters_header != null, "the hatched section widgets exist")
-	_check(egg_status_label != null, "the EGGS tab has an incubation line")
-	_check(reserve_list != null, "the EGGS tab has a reserve list")
-	_check(reserve_list != null and reserve_list.get_parent() == egg_list, "the reserve lives on the EGGS tab")
+	_check(egg_status_label != null, "the egg section has an incubation line")
+	_check(reserve_list != null, "the Monsters tab has a reserve list")
+	var reserve_section: VBoxContainer = hud.reserve_section
+	_check(reserve_section != null, "the Monsters tab has a reserve section")
+	_check(
+		reserve_section != null and reserve_section.get_parent() == monster_list
+		and reserve_list.get_parent() == reserve_section,
+		"the reserve lives in its own section at the top of the Monsters tab"
+	)
+	_check(
+		reserve_section != null and reserve_section.visible == false,
+		"an empty reserve hides the whole reserve section"
+	)
 	_check(
 		hud.egg_description_label != null
-			and hud.egg_description_label.text.contains("hatch"),
-		"the EGGS tab leads with a description of what eggs are"
+			and hud.egg_description_label.text == "Place in room and keep them safe till they hatch!",
+		"the egg section shows the exact keep-them-safe description"
 	)
 	_check(
 		not TestHelpers.has_property(hud, "egg_offer_card"),
@@ -73,45 +84,89 @@ func _run() -> void:
 		return
 
 	var tab_buttons: Dictionary = hud.tab_buttons
-	_check(tab_buttons.size() == 4, "the sidebar has exactly four stock tabs")
+	_check(tab_buttons.size() == 3, "the sidebar has exactly three stock tabs")
 	_check(tab_buttons.has(hud.TAB_MONSTERS), "the Monsters tab is registered")
 	_check(tab_buttons.has(hud.TAB_TRAPS), "the Traps tab is registered")
 	_check(tab_buttons.has(hud.TAB_ITEMS), "the Items tab is registered")
 	_check(not tab_buttons.has("souls"), "there is no Souls tab")
 	_check(unlock_button != null, "the UNLOCKS layer is a separate button")
-	_check(tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered")
+	_check(not tab_buttons.has("eggs"), "there is no separate EGGS tab")
 	_check(
-		hud.get_script().get_script_constant_map().has("TAB_EGGS"),
-		"the TAB_EGGS constant exists"
+		not hud.get_script().get_script_constant_map().has("TAB_EGGS"),
+		"the TAB_EGGS constant is gone"
 	)
 	var monsters_tab: Button = tab_buttons.get(hud.TAB_MONSTERS)
 	var traps_tab: Button = tab_buttons.get(hud.TAB_TRAPS)
 	var items_tab: Button = tab_buttons.get(hud.TAB_ITEMS)
-	var eggs_tab: Button = tab_buttons.get(hud.TAB_EGGS)
 	_check(not hud.is_soul_layer_open(), "the UNLOCKS layer starts closed")
 	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the layer starts hidden")
 	_check(monster_list.is_visible_in_tree(), "monsters are the default tab")
 	_check(not trap_list.is_visible_in_tree(), "traps start hidden")
 	_check(not items_list.is_visible_in_tree(), "items start hidden")
-	_check(not egg_list.is_visible_in_tree(), "eggs start hidden")
+	_check(egg_list.is_visible_in_tree(), "the egg section is visible inside the Monsters tab")
+	_check(egg_list.get_parent() == monster_list, "the egg section lives in the Monsters card list")
+	_check(
+		egg_list.get_child_count() > 0
+		and (egg_list.get_child(0) as Label).text == "EGGS",
+		"the egg section opens with an EGGS header"
+	)
+	_check(
+		egg_list.get_index() > hud.monster_rows["goblin"].get_index()
+		and egg_list.get_index() < hud.monster_rows["seer"].get_index(),
+		"the egg section sits between direct stock and UNLOCKABLE"
+	)
+	_check(
+		reserve_section != null and reserve_section.get_index() < hud.monster_rows["goblin"].get_index(),
+		"the reserve section sits above direct stock"
+	)
 
 	var egg_buttons: Dictionary = hud.monster_egg_buttons
-	var slime_egg_button: Button = egg_buttons["slime"]
-	_check(slime_egg_button != null, "each monster has a Buy Egg card")
-	_check(not slime_egg_button.disabled, "cheap eggs are buyable at level 1")
+	_check(
+		egg_buttons.size() == 4
+		and egg_buttons.has("bat") and egg_buttons.has("skeleton")
+		and egg_buttons.has("zombie") and egg_buttons.has("dragon_whelp"),
+		"the egg section has exactly four cards: Bat, Skeleton, Frank, Red Dragon"
+	)
+	var bat_egg_button: Button = egg_buttons["bat"]
+	_check(bat_egg_button != null, "each egg row has a Buy Egg card")
+	_check(not bat_egg_button.disabled, "cheap eggs are buyable at level 1")
 	_check(not hud.monster_buttons.has("dragon_whelp"), "Dragon Whelp has no direct Buy Monster")
 	_check(not egg_buttons["dragon_whelp"].disabled, "the red dragon egg is available at level 1")
-	var deep_monster_id: String = "golem"
-	_check(not egg_buttons[deep_monster_id].disabled, "deep eggs have no level gate")
-	_check(egg_status_label.text == status_empty, "the tab starts empty")
+	_check(not egg_buttons["zombie"].disabled, "Frank's egg is available at level 1")
+	_check(egg_status_label.text == status_empty, "the section starts empty")
+	# The Frank rename flows through direct stock and the egg card.
+	var zombie_name: Label = hud.monster_buttons["zombie"].get_node("Actions/Name")
+	_check(zombie_name.text == "Frank", "the zombie direct-stock row reads Frank")
+	var frank_egg_name: Label = egg_buttons["zombie"].get_node("Actions/Name")
+	_check(frank_egg_name.text == "Frank Egg", "the zombie egg card reads Frank Egg")
+	# Yellow discount banners derive the real percent off from the economy table.
+	var expected_off: int = 100 - int(data.get_egg_price_percent())
+	_check(expected_off > 0, "the configured egg share leaves a discount")
+	for monster_id in egg_buttons:
+		var banner: Label = (egg_buttons[monster_id] as Button).get_node_or_null("DiscountBanner")
+		_check(banner != null, "%s has a discount banner" % monster_id)
+		if banner == null:
+			continue
+		var monster_def: MonsterDef = data.get_monster_def(str(monster_id))
+		var full_price: int = 0 if monster_def == null else monster_def.cost
+		_check(
+			banner.text == "%d%% OFF · WAS %dg" % [expected_off, full_price],
+			"%s banner shows the real discount and original price" % monster_id
+		)
+		var style: StyleBoxFlat = banner.get_theme_stylebox("normal") as StyleBoxFlat
+		_check(
+			style != null and style.bg_color.r > 0.9 and style.bg_color.g > 0.7
+			and style.bg_color.b < 0.3,
+			"%s banner is bright yellow" % monster_id
+		)
 
 	# Souls gates direct stock only; eggs have no level gate.
 	var gold_before_gates: int = state.run.gold
 	state.run.level = 1
 	controller._refresh()
 	_check(not hud.monster_buttons["seer"].disabled, "the gated Seer row stays clickable")
-	_check(not egg_buttons["seer"].disabled, "Souls do not gate the Seer egg")
-	_check(not egg_buttons[deep_monster_id].disabled, "the deep egg stays available at level 1")
+	_check(not egg_buttons["zombie"].disabled, "Souls do not gate Frank's egg")
+	_check(not egg_buttons["dragon_whelp"].disabled, "deep eggs stay available at level 1")
 	_check(state.run.gold == gold_before_gates, "the gate checks spend no gold")
 	state.run.level = 1
 	controller._refresh()
@@ -120,14 +175,11 @@ func _run() -> void:
 		traps_tab.pressed.emit()
 		_check(trap_list.is_visible_in_tree(), "the traps tab opens")
 		_check(not monster_list.is_visible_in_tree(), "the monsters list hides")
+		_check(not egg_list.is_visible_in_tree(), "the egg section hides with the Monsters tab")
 	if items_tab != null:
 		items_tab.pressed.emit()
 		_check(items_list.is_visible_in_tree(), "the items tab opens")
 		_check(not trap_list.is_visible_in_tree(), "the traps list hides")
-	if eggs_tab != null:
-		eggs_tab.pressed.emit()
-		_check(egg_list.is_visible_in_tree(), "the EGGS tab opens")
-		_check(not items_list.is_visible_in_tree(), "the items list hides")
 		_check(not hud.is_soul_layer_open(), "a stock tab closes the layer")
 	if unlock_button != null:
 		unlock_button.pressed.emit()
@@ -138,24 +190,25 @@ func _run() -> void:
 		monsters_tab.pressed.emit()
 		_check(not hud.is_soul_layer_open(), "a stock tab closes the layer")
 		_check(monster_list.is_visible_in_tree(), "the monsters tab returns")
+		_check(egg_list.is_visible_in_tree(), "the egg section returns with the Monsters tab")
 
-	# Buy the slime egg four times; eggs and guards share the same four slots.
+	# Buy the bat egg four times; eggs and guards share the same four slots.
 	var room: RoomState = state.graph.get_room(1)
 	var start_gold: int = state.run.gold
-	var egg_price: int = data.get_egg_def("slime_egg").price
+	var egg_price: int = data.get_egg_def("bat_egg").price
 	controller.hovered_room = 1
 	controller.hovered_edge = DungeonGraph.INVALID_EDGE
-	slime_egg_button.pressed.emit()
+	bat_egg_button.pressed.emit()
 	_check(controller.selected_kind == hud.SELECT_EGG, "the Buy Egg button selects the egg")
-	_check(controller.selected_egg_id == "slime_egg", "the selected egg id is kept")
+	_check(controller.selected_egg_id == "bat_egg", "the selected egg id is kept")
 	controller._handle_click()
 	_check(room.eggs.size() == 1, "a click places the egg")
-	_check(state.run.gold == start_gold - egg_price, "the egg charges half the monster")
+	_check(state.run.gold == start_gold - egg_price, "the egg charges the configured share")
 	_check(egg_status_label.text != status_empty, "the incubation line reflects the egg")
 	_check(room.content_slot_count() == 1, "the egg uses a monster slot")
 	for index in 3:
 		controller.hovered_room = 1
-		slime_egg_button.pressed.emit()
+		bat_egg_button.pressed.emit()
 		controller._handle_click()
 	_check(room.eggs.size() == 4, "repeat purchases fill all four slots")
 	_check(state.run.gold == start_gold - egg_price * 4, "four eggs charge four prices")
@@ -166,7 +219,7 @@ func _run() -> void:
 		_check(egg.hp == egg.max_hp and egg.is_alive(), "a fresh egg starts untouched at full HP")
 
 	controller.hovered_room = 1
-	slime_egg_button.pressed.emit()
+	bat_egg_button.pressed.emit()
 	controller._handle_click()
 	_check(room.eggs.size() == 4, "a fifth egg is rejected")
 	_check(egg_status_label.text == status_four_eggs, "a rejected egg does not change the line")
@@ -177,7 +230,7 @@ func _run() -> void:
 	_check(room.monsters.is_empty(), "a guard cannot join a full egg room")
 
 	controller.hovered_room = 0
-	slime_egg_button.pressed.emit()
+	bat_egg_button.pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(0).eggs.is_empty(), "the entrance cannot hold an egg")
 
@@ -220,19 +273,38 @@ func _run() -> void:
 	var status_hatched: String = egg_status_label.text
 	_check(status_hatched != status_four_eggs, "the incubation line reflects the reserve")
 	_check(hud.reserve_buttons.size() == 4, "the reserve lists four deployable cards")
-	_check(egg_list.is_visible_in_tree(), "a hatch returns on the EGGS tab")
-	_check(not monster_list.is_visible_in_tree(), "the monster roster stays behind the EGGS tab")
+	_check(monster_list.is_visible_in_tree(), "a hatch returns on the Monsters tab")
+	_check(egg_list.is_visible_in_tree(), "the egg section stays visible inside the Monsters tab")
+	_check(hud.reserve_section.visible, "a hatch shows the reserve section at the top of the Monsters tab")
+	_check(
+		hud.reserve_section.get_index() < hud.monster_rows["slime"].get_index(),
+		"the reserve section sits above direct stock after a hatch"
+	)
+	# The header's resting local y is 0 inside ReserveSection; it must never be
+	# dragged onto the EGGS heading below direct stock.
+	hud._finish_hatched_header_drop()
+	await process_frame
+	var reserve_header_rect: Rect2 = hud.reserve_header.get_global_rect()
+	var egg_header_rect: Rect2 = (egg_list.get_child(0) as Control).get_global_rect()
+	_check(
+		reserve_header_rect.end.y <= egg_header_rect.position.y,
+		"the HATCHED MONSTERS! header does not overlap the EGGS heading"
+	)
+	_check(
+		int(hud._card_scroll.scroll_vertical) == 0,
+		"a hatch returns the Monsters tab to the top reserve"
+	)
 	_check(not TestHelpers.has_property(state.build, "egg_offer"), "no offer card is refreshed")
-	# A hatch announces where the reserve lives: the EGGS tab is already open and
-	# a one-shot tutorial card points at its top section.
+	# A hatch announces where the reserve lives: the Monsters tab stays open and
+	# the one-shot tutorial card points at the top reserve.
 	_check(hud.is_tutorial_visible(), "a hatch shows the find-your-monster tutorial")
 	_check(
 		hud.tutorial_title.text == "HATCHED MONSTERS!",
 		"the hatch tutorial is titled HATCHED MONSTERS!"
 	)
 	_check(
-		hud.tutorial_body.text.contains("top of the EGGS tab"),
-		"the hatch tutorial points at the top of the EGGS tab"
+		hud.tutorial_body.text.contains("top of the Monsters tab"),
+		"the hatch tutorial points at the top reserve of the Monsters tab"
 	)
 	hud.dismiss_tutorial()
 	_check(not hud.is_tutorial_visible(), "the hatch tutorial can be dismissed")
@@ -259,7 +331,7 @@ func _run() -> void:
 	# Top up so the egg is under test rather than the Hoard running dry mid-raid.
 	state.run.gold = 9999
 	controller.hovered_room = 1
-	hud.monster_egg_buttons["slime"].pressed.emit()
+	hud.monster_egg_buttons["bat"].pressed.emit()
 	controller._handle_click()
 	_check(room.eggs.size() == 1, "the combat-test egg is placed")
 	var spawned_before: int = state.run.monsters_spawned
@@ -288,14 +360,14 @@ func _run() -> void:
 	_check(state.build.reserve.size() == reserve_before, "the destroyed egg stays destroyed")
 
 	# The wipe-test buys one more egg after two raids; budget from its data price.
-	state.run.gold = data.get_egg_def("slime_egg").price
+	state.run.gold = data.get_egg_def("bat_egg").price
 	# A lost run never reaches the fade: its egg stays put until R wipes the run.
 	var status_before_wipe_egg: String = egg_status_label.text
 	controller.hovered_room = 6
-	hud.monster_egg_buttons["slime"].pressed.emit()
+	hud.monster_egg_buttons["bat"].pressed.emit()
 	controller._handle_click()
 	_check(state.graph.get_room(6).eggs.size() == 1, "the wipe-test egg is placed")
-	_check(egg_status_label.text != status_before_wipe_egg, "the tab counts the wipe-test egg")
+	_check(egg_status_label.text != status_before_wipe_egg, "the section counts the wipe-test egg")
 	state.run.gold = 0
 	controller._handle_space()
 	_check(state.phase == state.Phase.RAID, "the broke run starts a raid")
@@ -314,8 +386,9 @@ func _run() -> void:
 	_check(state.graph.get_room(6).eggs.is_empty(), "the fresh run drops unhatched eggs")
 	_check(state.build.reserve.is_empty(), "the fresh run drops the reserve")
 	_check(state.build.incubating_count() == 0, "the fresh run has nothing incubating")
-	_check(egg_status_label.text == status_empty, "the tab resets")
+	_check(egg_status_label.text == status_empty, "the egg section resets")
 	_check(hud.reserve_buttons.is_empty(), "the reserve cards reset")
+	_check(not hud.reserve_section.visible, "the empty reserve section hides again")
 
 	dungeon.queue_free()
 	_finish()
@@ -329,7 +402,7 @@ func _down_heroes(raid) -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("M5 scene checks passed (four stock tabs, EGGS tab, slot sharing, hatch in BUILD, smashed eggs, loss keeps eggs).")
+		print("M5 scene checks passed (three stock tabs, Monsters-tab egg section, discount banners, slot sharing, hatch in BUILD, smashed eggs, loss keeps eggs).")
 		quit(0)
 	else:
 		push_error("M5 scene checks failed: %d" % _failures)

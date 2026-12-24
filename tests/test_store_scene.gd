@@ -2,8 +2,8 @@ extends SceneTree
 
 ## Headless no-store check: RESULTS holds for a click, fades, then the same board
 ## and sidebar return directly to BUILD (no STORE phase, no scene switch). The
-## sidebar has four stock tabs plus an UNLOCKS drawer; Buy Monster lives on the
-## Monsters tab and Buy Egg lives on its own EGGS tab. The action button starts
+## sidebar has three stock tabs plus an UNLOCKS drawer; Buy Monster and Buy Egg
+## cards both live on the Monsters tab. The action button starts
 ## the raid immediately.
 ## Run: godot --headless --path . --script res://tests/test_store_scene.gd
 
@@ -152,18 +152,18 @@ func _run() -> void:
 	var egg_list: VBoxContainer = hud.egg_list
 	var soul_list: VBoxContainer = hud.soul_list
 	var unlock_button: Button = hud.unlock_layer_button
-	_check(tab_buttons.size() == 4, "the sidebar has exactly four stock tabs")
+	_check(tab_buttons.size() == 3, "the sidebar has exactly three stock tabs")
 	_check(tab_buttons.has(hud.TAB_MONSTERS), "the monsters tab id is registered")
 	_check(tab_buttons.has(hud.TAB_TRAPS), "the traps tab id is registered")
 	_check(tab_buttons.has(hud.TAB_ITEMS), "the items tab id is registered")
 	_check(not tab_buttons.has("souls"), "there is no Souls tab")
+	_check(not tab_buttons.has("eggs"), "there is no separate EGGS tab")
 	_check(not hud.get_script().get_script_constant_map().has("TAB_SOULS"), "the old Souls tab constant is gone")
+	_check(not hud.get_script().get_script_constant_map().has("TAB_EGGS"), "the old EGGS tab constant is gone")
 	_check(unlock_button != null, "the UNLOCKS layer is a separate button")
-	_check(tab_buttons.has(hud.TAB_EGGS), "the eggs tab id is registered")
-	_check(hud.get_script().get_script_constant_map().has("TAB_EGGS"), "the TAB_EGGS constant exists")
 	_check(
 		TestHelpers.has_property(hud, "egg_list") and not TestHelpers.has_property(hud, "egg_offer_card"),
-		"the EGGS tab exists without a deterministic offer card"
+		"the egg section exists without a deterministic offer card"
 	)
 	_check(not hud.is_soul_layer_open(), "the UNLOCKS layer starts closed")
 	_check(soul_list != null and not soul_list.is_visible_in_tree(), "the layer list is hidden")
@@ -171,9 +171,9 @@ func _run() -> void:
 	for tab_id in tab_buttons:
 		if (tab_buttons[tab_id] as Button).is_visible_in_tree():
 			visible_tabs += 1
-	_check(visible_tabs == 4, "all four stock tabs are visible by default")
+	_check(visible_tabs == 3, "all three stock tabs are visible by default")
 
-	# Buy Monster lives on the Monsters tab; Buy Egg cards live on the EGGS tab.
+	# Buy Monster and Buy Egg cards share the Monsters tab.
 	var monster_rows: Dictionary = hud.monster_rows
 	var buy_buttons: Dictionary = hud.monster_buttons
 	var egg_buttons: Dictionary = hud.monster_egg_buttons
@@ -183,13 +183,27 @@ func _run() -> void:
 	)
 	_check(
 		not egg_buttons.is_empty() and egg_buttons.size() == data.get_egg_defs().size(),
-		"every egg row has a Buy Egg card on the EGGS tab"
+		"every egg row has a Buy Egg card in the Monsters tab"
 	)
 	_check(monster_list != null and monster_list.is_visible_in_tree(), "monsters are the default tab")
-	_check(hud.egg_status_label != null and hud.reserve_list != null, "the reserve lives on the EGGS tab")
-	_check(hud.reserve_list.get_parent() == egg_list, "the reserve list is inside the EGGS tab")
-	var reserve_header: Label = egg_list.get_node_or_null("ReserveHeader")
+	_check(
+		egg_list != null and egg_list.get_parent() == monster_list and egg_list.is_visible_in_tree(),
+		"the egg section sits inside the Monsters tab"
+	)
+	_check(hud.egg_status_label != null and hud.reserve_list != null, "the reserve widgets exist")
+	var reserve_section: VBoxContainer = hud.reserve_section
+	_check(
+		reserve_section != null and reserve_section.get_parent() == monster_list
+		and hud.reserve_list.get_parent() == reserve_section,
+		"the reserve section sits at the top of the Monsters tab"
+	)
+	_check(
+		reserve_section != null and reserve_section.get_index() < egg_list.get_index(),
+		"the reserve section is above direct stock and the egg section"
+	)
+	var reserve_header: Label = reserve_section.get_node_or_null("ReserveHeader") if reserve_section != null else null
 	_check(reserve_header != null and not reserve_header.is_visible_in_tree(), "an empty reserve hides the hatched section")
+	_check(reserve_section != null and not reserve_section.visible, "an empty reserve hides the whole reserve section")
 	_check(not buy_buttons.has("dragon_whelp"), "Dragon Whelp has no direct Buy Monster")
 	var whelp_egg: Button = egg_buttons["dragon_whelp"]
 	_check(
@@ -202,10 +216,10 @@ func _run() -> void:
 	var deep_monster_id: String = "zombie"
 	state.run.level = 1
 	controller._refresh()
-	_check(not egg_buttons["slime"].disabled, "cheap eggs are buyable at the opening level")
+	_check(not egg_buttons["bat"].disabled, "cheap eggs are buyable at the opening level")
 	_check(not egg_buttons[deep_monster_id].disabled, "deep eggs are available at the opening level")
 	_check(not buy_buttons["seer"].disabled, "the gated Seer row is clickable for its unlock")
-	_check(not egg_buttons["seer"].disabled, "Souls do not gate Buy Egg")
+	_check(not egg_buttons["zombie"].disabled, "Souls do not gate Buy Egg")
 	state.run.level = 2
 	controller._refresh()
 	_check(state.run.gold == gold_after_raid, "the gate checks spend no gold")
@@ -213,31 +227,28 @@ func _run() -> void:
 	var monsters_tab: Button = tab_buttons.get(hud.TAB_MONSTERS)
 	var traps_tab: Button = tab_buttons.get(hud.TAB_TRAPS)
 	var items_tab: Button = tab_buttons.get(hud.TAB_ITEMS)
-	var eggs_tab: Button = tab_buttons.get(hud.TAB_EGGS)
 	if traps_tab != null:
 		traps_tab.pressed.emit()
 		_check(trap_list.is_visible_in_tree(), "the traps tab shows traps")
 		_check(not monster_list.is_visible_in_tree(), "the monsters list hides")
+		_check(not egg_list.is_visible_in_tree(), "the egg section hides with the Monsters tab")
 		_check(hud.lock_button != null and hud.lock_button.get_parent() == trap_list, "the lock card is here")
 	if items_tab != null:
 		items_tab.pressed.emit()
 		_check(items_list.is_visible_in_tree(), "the items tab shows the stock")
 		_check(not trap_list.is_visible_in_tree(), "traps hide again")
-	if eggs_tab != null:
-		eggs_tab.pressed.emit()
-		_check(egg_list.is_visible_in_tree(), "the EGGS tab shows the egg stock")
-		_check(not items_list.is_visible_in_tree(), "items hide again")
-		_check(hud.egg_description_label != null, "the EGGS tab carries its description")
 	if unlock_button != null:
 		unlock_button.pressed.emit()
 		_check(hud.is_soul_layer_open(), "the UNLOCKS button opens the layer")
 		_check(soul_list.is_visible_in_tree(), "the layer shows the vault")
-		_check(not egg_list.is_visible_in_tree(), "eggs hide again")
+		_check(not items_list.is_visible_in_tree(), "items hide again")
 		_check(hud.seed_card_label != null, "the layer carries the seed card")
 	if monsters_tab != null:
 		monsters_tab.pressed.emit()
 		_check(not hud.is_soul_layer_open(), "picking a stock tab closes the layer")
 		_check(monster_list.is_visible_in_tree(), "the monsters tab returns")
+		_check(egg_list.is_visible_in_tree(), "the egg section returns with the Monsters tab")
+		_check(hud.egg_description_label != null, "the egg section carries its description")
 
 	# The sidebar still spends on the board, now in plain BUILD.
 	var gold_before_final_place: int = state.run.gold
@@ -259,7 +270,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("Store scene checks passed (no STORE phase, four stock tabs plus UNLOCKS drawer, Buy Monster/Buy Egg split, direct BUILD raid).")
+		print("Store scene checks passed (no STORE phase, three stock tabs plus UNLOCKS drawer, Buy Monster + egg section, direct BUILD raid).")
 		quit(0)
 	else:
 		push_error("Store scene checks failed: %d" % _failures)

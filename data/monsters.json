@@ -102,7 +102,7 @@
 	},
 	{
 	  "id": "zombie",
-	  "name": "Monster",
+	  "name": "Frank",
 	  "role": "tank",
 	  "hp": 130,
 	  "attack": 8,

@@ -54,7 +54,6 @@ const RUN_SAVE_SCHEMA_VERSION: int = 1
 ## older run save or debug profile keeps its board instead of failing closed.
 const LEGACY_CONTENT_IDS: Dictionary = {
 	"wraith": "seer",
-	"wraith_egg": "seer_egg",
 	"unlock_wraith": "unlock_seer",
 }
 ## The four RESULTS ticker rows are summed from each RaidSim summary; `raids`
@@ -127,6 +126,7 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}, reset_sou
 	facts.connect_run(run)
 	facts.connect_build(build)
 	build.monster_placed.connect(_on_monster_placed)
+	build.monster_moved.connect(_on_monster_moved)
 	build.reserve_placed.connect(_on_reserve_placed)
 	build.purchase_made.connect(_on_build_changed)
 	build.purchase_refunded.connect(_on_build_changed)
@@ -607,6 +607,7 @@ func load_run() -> bool:
 	facts.connect_run(run)
 	facts.connect_build(build)
 	build.monster_placed.connect(_on_monster_placed)
+	build.monster_moved.connect(_on_monster_moved)
 	build.reserve_placed.connect(_on_reserve_placed)
 	build.purchase_made.connect(_on_build_changed)
 	build.purchase_refunded.connect(_on_build_changed)
@@ -965,6 +966,11 @@ func _on_reserve_placed(_monster_id: int, _room_id: int) -> void:
 	if run != null:
 		run.monsters_spawned += 1
 	# Free deploy mutates the board but emits no purchase signal, so save here too.
+	_autosave_run()
+
+
+## A free BUILD move mutates the board without a purchase/refund event.
+func _on_monster_moved(_monster_id: int, _from_room_id: int, _to_room_id: int) -> void:
 	_autosave_run()
 
 

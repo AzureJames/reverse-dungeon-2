@@ -2,10 +2,6 @@
   "schema_version": 1,
   "pool": [
 	{
-	  "monster": "slime",
-	  "incubation_raids": 1
-	},
-	{
 	  "monster": "bat",
 	  "incubation_raids": 1
 	},
@@ -14,35 +10,7 @@
 	  "incubation_raids": 1
 	},
 	{
-	  "monster": "goblin",
-	  "incubation_raids": 1
-	},
-	{
-	  "monster": "spider",
-	  "incubation_raids": 1
-	},
-	{
 	  "monster": "zombie",
-	  "incubation_raids": 2
-	},
-	{
-	  "monster": "imp",
-	  "incubation_raids": 2
-	},
-	{
-	  "monster": "mimic",
-	  "incubation_raids": 2
-	},
-	{
-	  "monster": "seer",
-	  "incubation_raids": 2
-	},
-	{
-	  "monster": "shaman",
-	  "incubation_raids": 2
-	},
-	{
-	  "monster": "golem",
 	  "incubation_raids": 2
 	},
 	{

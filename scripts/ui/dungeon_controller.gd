@@ -49,7 +49,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"pick_first": [
 		"PICK A MONSTER FIRST",
-		"Buy Monster, or open the EGGS tab for a longer investment. Then click an open room to place it."
+		"Buy Monster, or check the EGGS section on the Monsters tab for a longer investment. Then click an open room to place it."
 	],
 	"corridor_gaps": [
 		"CONNECTING ROOMS",
@@ -69,7 +69,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"egg_hatched": [
 		"HATCHED MONSTERS!",
-		"Your new monster is waiting at the top of the EGGS tab. Click its card, then an open room to deploy."
+		"Your new monster is waiting at the top of the Monsters tab. Click its card, then an open room to deploy."
 	],
 	"lock_key": [
 		"LOCK + KEY NEEDS A BUILT CORRIDOR",
@@ -133,6 +133,9 @@ var selection: BuildSelection = BuildSelection.new()
 ## Instance id of a placed monster picked in BUILD. A second click on an item
 ## buys + equips it; an armed item makes the next monster click do the same.
 var selected_placed_monster: int = -1
+## Instance id of a placed monster whose MOVE button was clicked. The monster is
+## disabled visually and the next valid room click relocates it for free.
+var pending_move_monster_id: int = -1
 var _sim_accumulator: float = 0.0
 ## 1x or 3x raid playback, toggled by the always-visible fast-forward button.
 var raid_speed: float = RAID_SPEED_NORMAL
@@ -439,6 +442,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _handle_space() -> void:
 	hud.dismiss_tutorial()
 	if GameState.phase == GameState.Phase.BUILD:
+		clear_pending_move()
 		if GameState.start_raid():
 			_sim_accumulator = 0.0
 			raid_view.queue_redraw()
@@ -481,6 +485,27 @@ func _handle_click_at(mouse: Vector2) -> void:
 		return
 	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
+		return
+	# An armed MOVE owns the next click: only a valid room places the disabled
+	# monster; its own CANCEL button stops the mode.
+	if pending_move_monster_id > 0:
+		var cancel_move_id: int = unit_view.move_button_target_at_position(mouse)
+		if cancel_move_id == pending_move_monster_id:
+			_cancel_pending_move("Move cancelled.")
+			return
+		var target_move_room: int = _room_at_world_position(mouse)
+		if target_move_room < 0:
+			_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
+			_set_status("Click a valid room to move %s." % _monster_display_name(
+				pending_move_monster_id
+			))
+			return
+		_try_move_pending_monster(target_move_room)
+		return
+	# The MOVE forged button sits beside SELL and arms the room-pick move flow.
+	var move_target_id: int = unit_view.move_button_target_at_position(mouse)
+	if move_target_id > 0:
+		_begin_move_monster(move_target_id)
 		return
 	# The sell affordance wins over board placement so the button is reachable.
 	var sell_target: Dictionary = unit_view.sell_button_target_at_position(mouse)
@@ -550,6 +575,18 @@ func _handle_click_at(mouse: Vector2) -> void:
 			_stage_lock(hovered_edge, built)
 			return
 		if built:
+			if (
+				graph != null
+				and graph.is_lock_edge(hovered_edge.x, hovered_edge.y)
+				and GameState.build != null
+			):
+				unit_view.set_pinned_corridor(hovered_edge)
+				_set_status("Locked door %s–%s — SELL LOCK for %dg (100%%) to re-arm LOCK + KEY." % [
+					_room_name(hovered_edge.x),
+					_room_name(hovered_edge.y),
+					GameState.build.lock_sell_refund(),
+				])
+				return
 			var sale_error: String = RoomValidator.corridor_sale_error(
 				graph, hovered_edge.x, hovered_edge.y
 			)
@@ -661,6 +698,105 @@ func _place_selected_monster(room: RoomState) -> void:
 			vfx_layer.spawn_placement_stamp(unit_view.monster_position(placed.instance_id))
 
 
+## Arms the move flow from a placed monster's MOVE button. The monster is drawn
+## disabled (BuildSystem still owns the board state) and its next click on a
+## valid room relocates it for free; CANCEL or any stock pick stops the mode.
+func _begin_move_monster(monster_id: int) -> void:
+	if GameState.phase != GameState.Phase.BUILD:
+		return
+	var monster: MonsterState = _placed_monster_by_id(monster_id)
+	if monster == null:
+		_set_status("That monster is no longer on the board.")
+		return
+	if GameState.build == null or not GameState.build.can_move_monster_to_anywhere(monster_id):
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
+		_set_status("No valid room to move %s into." % monster.display_name)
+		return
+	if selected_kind != HUD.SELECT_NONE:
+		clear_stock_selection()
+	clear_placed_monster_selection()
+	pending_move_monster_id = monster_id
+	unit_view.set_moving_monster_id(monster_id)
+	unit_view.set_pinned_trap(-1)
+	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
+	unit_view.set_pinned_monster(monster_id)
+	unit_view.set_hovered_monster(-1)
+	unit_view.set_hovered_trap(-1)
+	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
+	if hud != null:
+		hud.set_hover_status("")
+	_set_status("%s disabled — click a valid room to move it, or CANCEL." % monster.display_name)
+	_refresh()
+
+
+## Second click of the move flow: hands the clicked room to BuildSystem. A
+## refused room shakes and keeps the move armed so another room can be picked.
+func _try_move_pending_monster(room_id: int) -> void:
+	var monster_id: int = pending_move_monster_id
+	var monster: MonsterState = _placed_monster_by_id(monster_id)
+	var room: RoomState = (
+		GameState.graph.get_room(room_id) if GameState.graph != null else null
+	)
+	if monster == null or room == null:
+		clear_pending_move()
+		_set_status("That move is no longer available.")
+		_refresh()
+		return
+	var monster_name: String = monster.display_name
+	if GameState.build == null or not GameState.build.move_monster(monster_id, room_id):
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
+		_set_status("" if GameState.build == null else GameState.build.last_error)
+		overlay.shake_room(room_id)
+		return
+	# Stop disabling/armed state before the refresh paints the new token row.
+	pending_move_monster_id = -1
+	unit_view.set_moving_monster_id(-1)
+	unit_view.set_pinned_monster(-1)
+	unit_view.set_hovered_monster(-1)
+	unit_view.set_pinned_trap(-1)
+	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
+	if hud != null:
+		hud.set_hover_status("")
+	_play_sfx("res://rpg_sound_pack/RPG Sound Pack/misc/random1.wav", -12.0)
+	_set_status("%s moved to %s." % [monster_name, room.display_name()])
+	_refresh()
+	# Reuse the placement landing stamp so the relocated token lands the same way.
+	unit_view.stamp_placement(monster_id)
+	if vfx_layer != null:
+		vfx_layer.spawn_placement_stamp(unit_view.monster_position(monster_id))
+
+
+## Stops the armed move without moving anything. Used by CANCEL and resets.
+func clear_pending_move() -> void:
+	pending_move_monster_id = -1
+	if unit_view != null:
+		unit_view.set_moving_monster_id(-1)
+
+
+func _cancel_pending_move(message: String) -> void:
+	var had_pending: bool = pending_move_monster_id > 0
+	clear_pending_move()
+	if not message.is_empty():
+		_set_status(message)
+	if had_pending:
+		_refresh()
+
+
+func _monster_display_name(monster_id: int) -> String:
+	var monster: MonsterState = _placed_monster_by_id(monster_id)
+	return "the monster" if monster == null else monster.display_name
+
+
+func _room_at_world_position(mouse: Vector2) -> int:
+	if GameState.graph == null:
+		return -1
+	var tile := Vector2i(
+		floori(mouse.x / DungeonGraph.TILE_SIZE),
+		floori(mouse.y / DungeonGraph.TILE_SIZE)
+	)
+	return GameState.graph.room_at_tile(tile)
+
+
 ## Unequips a monster's item through BuildSystem. The affordance stays on the
 ## monster so the next click can sell the monster itself.
 func _unequip_monster_item(monster_id: int) -> void:
@@ -728,9 +864,13 @@ func _sell_trap(room_id: int) -> void:
 
 
 ## Sells a built corridor through BuildSystem. The forged button is disabled
-## when the link is the only path to the Hoard (or the locked door itself), so
-## the controller also guards before clearing the pin.
+## when the link is the only path to the Hoard, so the controller also guards
+## before clearing the pin. A locked corridor's button sells the lock + key pair
+## instead and keeps the link.
 func _sell_corridor(edge: Vector2i) -> void:
+	if GameState.graph != null and GameState.graph.is_lock_edge(edge.x, edge.y):
+		_sell_lock(edge)
+		return
 	var link: String = "%s–%s" % [_room_name(edge.x), _room_name(edge.y)]
 	var refund: int = unit_view.corridor_sell_refund(edge)
 	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
@@ -743,6 +883,36 @@ func _sell_corridor(edge: Vector2i) -> void:
 	_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/coin2.wav", -10.0)
 	_set_status("Corridor %s sold — +%dg refunded (50%%)." % [link, refund])
 	_refresh()
+
+
+## Sells the locked door's lock + key pair at 100% refund, leaves its corridor
+## built, and immediately re-arms the LOCK + KEY card so the player can place a
+## new lock elsewhere. Re-arming reserves the lock price again, so the sale and
+## re-arm together leave the Hoard where it was until the card is canceled or
+## placed.
+func _sell_lock(edge: Vector2i) -> void:
+	var link: String = "%s–%s" % [_room_name(edge.x), _room_name(edge.y)]
+	var refund: int = unit_view.corridor_sell_refund(edge)
+	unit_view.set_pinned_corridor(DungeonGraph.INVALID_EDGE)
+	unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
+	if not GameState.build.sell_lock():
+		_play_sfx("res://rpg_sound_pack/RPG Sound Pack/interface/interface1.wav", -12.0)
+		_set_status(GameState.build.last_error)
+		_refresh()
+		return
+	_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/coin2.wav", -10.0)
+	_select_lock()
+	if selected_kind == HUD.SELECT_LOCK:
+		_set_status(
+			"Locked door %s sold — +%dg refunded (100%%). LOCK + KEY re-armed — click a built corridor, then a room for the key."
+			% [link, refund]
+		)
+	else:
+		_set_status(
+			"Locked door %s sold — +%dg refunded (100%%). Select LOCK + KEY to place a new one."
+			% [link, refund]
+		)
+		_refresh()
 
 
 ## Buys the selected monster's egg into a monster slot (§7). It is a fragile
@@ -1026,8 +1196,8 @@ func _reset_results_exit() -> void:
 
 
 ## RESULTS -> BUILD in place: cleanup runs behind the black fade, the map stays
-## loaded, and the sidebar returns with Buy Monster cards and the EGGS tab for the
-## next wave (it opens on EGGS when the raid hatched something).
+## loaded, and the sidebar returns on the Monsters tab for the next wave (it
+## scrolls to the top reserve when the raid hatched something).
 func _finish_results() -> void:
 	if not GameState.finish_results():
 		_reset_results_exit()
@@ -1045,12 +1215,9 @@ func _finish_results() -> void:
 			if room_id >= 0:
 				vfx_layer.spawn_egg_hatch(GameState.graph.room_center_px(room_id))
 	clear_stock_selection()
-	# A raid that hatched eggs opens the EGGS tab so the HATCHED MONSTERS! reserve
-	# is the first thing the player sees; otherwise the build board returns to
-	# the monster roster as before.
-	hud.select_tab(
-		HUD.TAB_EGGS if not GameState.last_hatched.is_empty() else HUD.TAB_MONSTERS
-	)
+	# The reserve sits at the top of the Monsters tab. A raid that hatched eggs
+	# scrolls back to it so the gold-bordered card is the first thing seen.
+	hud.select_tab(HUD.TAB_MONSTERS)
 	_set_status("Wave %d — place guards or eggs, then START NEXT WAVE." % GameState.run.level)
 	# Turtle Knights enter the draw at L12, so teach the armor counter as soon as
 	# the next BUILD board is armed. The HUD keys this one-shot by "armor".
@@ -1063,8 +1230,9 @@ func _finish_results() -> void:
 	# Presentation only: pulse the incubation line when this raid hatched eggs.
 	if not GameState.last_hatched.is_empty():
 		hud.pulse_egg_status()
-		# The hatched reserve sits at the top of the EGGS tab, which just opened.
-		# Teach that once per run so a first hatch never looks lost.
+		# Scroll the Monsters tab to the HATCHED MONSTERS! reserve at the top,
+		# and teach where it lives once per run so a first hatch never looks lost.
+		hud.scroll_monster_tab_to_reserve()
 		_show_tutorial("egg_hatched")
 
 
@@ -1087,6 +1255,7 @@ func _clear_stock_pick() -> void:
 func _apply_selection(
 	kind: String, stock_id: String = "", reserve_id: int = -1
 ) -> void:
+	clear_pending_move()
 	var refunded_lock_gold: bool = false
 	if kind != HUD.SELECT_LOCK:
 		pending_lock_edge = DungeonGraph.INVALID_EDGE
@@ -1428,9 +1597,9 @@ func _select_item(item_id: String) -> void:
 	])
 
 
-## Arms one monster's Buy Egg card on the EGGS tab. The selection is repeatable,
-## so a player can buy several eggs of the same kind while the price and level
-## allow it.
+## Arms one monster's Buy Egg card in the Monsters tab's egg section. The
+## selection is repeatable, so a player can buy several eggs of the same kind
+## while the price allows it.
 func _select_egg(egg_id: String) -> void:
 	if GameState.phase != GameState.Phase.BUILD:
 		_set_status("Build phase only.")
@@ -1704,15 +1873,26 @@ func _update_hover_at(mouse: Vector2) -> void:
 		)
 		overlay.queue_redraw()
 		hud.set_help(_help_text())
-	# Keep the sell button alive while the pointer moves from the token to it,
-	# then let the pinned id take over after a click. Only one of the two
-	# affordances is hovered at a time; the forged button owns the pointer first.
+	# Keep the sell/move button alive while the pointer moves from the token to
+	# it, then let the pinned id take over after a click. While a move is armed,
+	# every other hover affordance stays hidden; only the CANCEL button is live.
+	if pending_move_monster_id > 0:
+		unit_view.set_hovered_monster(-1)
+		unit_view.set_hovered_trap(-1)
+		unit_view.set_hovered_corridor(DungeonGraph.INVALID_EDGE)
+		if hud != null:
+			hud.set_hover_status("")
+		_update_build_ghost()
+		return
 	var sell_target: Dictionary = unit_view.sell_button_target_at_position(mouse)
 	var sell_kind: String = str(sell_target.get("kind", ""))
 	var hovered_monster: int = -1
 	var hovered_trap: int = -1
 	var corridor_edge: Vector2i = DungeonGraph.INVALID_EDGE
-	if sell_kind == "monster":
+	var move_hover_id: int = unit_view.move_button_target_at_position(mouse)
+	if move_hover_id > 0:
+		hovered_monster = move_hover_id
+	elif sell_kind == "monster":
 		hovered_monster = int(sell_target["id"])
 	elif sell_kind == "trap":
 		hovered_trap = int(sell_target["id"])
@@ -1796,6 +1976,10 @@ func _help_text() -> String: #usually unnecc.
 	if GameState.phase == GameState.Phase.RESULTS:
 		return " "
 	if GameState.phase == GameState.Phase.BUILD:
+		if pending_move_monster_id > 0:
+			return "MOVE %s — click a valid room; CANCEL stops" % _monster_display_name(
+				pending_move_monster_id
+			)
 		if (
 			hovered_edge != DungeonGraph.INVALID_EDGE
 			and GameState.graph != null
@@ -1806,6 +1990,10 @@ func _help_text() -> String: #usually unnecc.
 					return "PLACE LOCK — click this corridor, then choose the key room"
 				return "PLACE KEY — click a room for the key"
 			if GameState.graph.is_lock_edge(hovered_edge.x, hovered_edge.y):
+				if GameState.build != null:
+					return "Locked door — wizards may pick · others fetch the key · SELL LOCK +%dg (100%%) re-arms LOCK + KEY" % (
+						GameState.build.lock_sell_refund()
+					)
 				return "Locked door"
 			var sale_error: String = RoomValidator.corridor_sale_error(
 				GameState.graph, hovered_edge.x, hovered_edge.y
@@ -2131,10 +2319,13 @@ func _play_attack_sfx_for(def_id: String) -> void:
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/slime/slime10.wav",
 			], -17.0, 0.92, 1.08)
 		"dragon_whelp":
+			# Whelp-sized roar layered under the bite so the egg-only dragon
+			# reads clearly over the battle music.
 			_play_sfx_variant([
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/beetle/bite-small3.wav",
 				"res://rpg_sound_pack/RPG Sound Pack/NPC/gutteral beast/mnstr3.wav",
-			], -17.0, 1.08, 1.22)
+				"res://rpg_sound_pack/RPG Sound Pack/misc/burp.wav",
+			], -15.0, 1.3, 1.55)
 		"zombie":
 			_play_sfx_variant([
 				"res://sound/kenyOGG/dropLeather.ogg"
@@ -2401,6 +2592,7 @@ func _on_phase_changed(from_phase: int, to_phase: int) -> void:
 		_reset_results_exit()
 		_clear_ult_presentation()
 	if to_phase != GameState.Phase.BUILD:
+		clear_pending_move()
 		clear_placed_monster_selection()
 		unit_view.clear_sell_target()
 	# The hover console only speaks for BUILD and RAID bodies; leaving either

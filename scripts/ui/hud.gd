@@ -53,7 +53,6 @@ const MIN_TEXT_SIZE: int = UI_TEXT.MIN_SIZE
 const TAB_MONSTERS: String = "monsters"
 const TAB_TRAPS: String = "traps"
 const TAB_ITEMS: String = "items"
-const TAB_EGGS: String = "eggs"
 const SELECT_NONE: String = ""
 const SELECT_MONSTER: String = "monster"
 const SELECT_TRAP: String = "trap"
@@ -80,17 +79,18 @@ const TAB_ICON_FILES: Dictionary = {
 	TAB_MONSTERS: "Ac_Medal04.png",
 	TAB_TRAPS: "I_Crystal03.png",
 	TAB_ITEMS: "S_Buff12.png",
-	# The bundled egg sprite is the one tab icon outside the CC0 pack.
-	TAB_EGGS: "res://egg.png",
 }
-## Top-of-tab copy: eggs are a gamble with a delayed, free payoff, not normal
-## stock. Kept short enough to sit above the incubation line without scrolling
-## the first egg row off-screen on a 720px window.
-const EGG_TAB_DESCRIPTION: String = (
-	"Better value monsters! Fragile items that hatch into a monster after 1–2 raids. "
-	+ "An egg takes a monster slot, never attacks, and is lost forever if "
-	+ "destroyed. "
+## Monsters-tab egg section copy. Eggs sit between direct stock and UNLOCKABLE,
+## so the description stays short and reads as a section subtitle.
+const EGG_SECTION_DESCRIPTION: String = (
+	"Place in room and keep them safe till they hatch!"
 )
+## Highlighted per-card discount banner on egg rows: bright yellow fill, dark ink
+## text, showing the real percent off from economy.egg_price_percent and the
+## original monster price. Presentation only.
+const EGG_DISCOUNT_FILL: Color = Color(1.0, 0.84, 0.16, 1.0)
+const EGG_DISCOUNT_EDGE: Color = Color(0.74, 0.50, 0.05, 1.0)
+const EGG_DISCOUNT_INK: Color = Color(0.16, 0.09, 0.01, 1.0)
 const STOCK_ICON_INSET: float = 6.0
 const STOCK_ICON_NAME_WIDTH: float = 100.0
 const STOCK_ICON_PRICE_WIDTH: float = 60.0
@@ -199,6 +199,12 @@ const MONSTER_TAG_HEIGHT: float = 18.0
 ## The description box keeps two 13px lines plus slack; the roster copy is short.
 const MONSTER_DESCRIPTION_HEIGHT: float = 39.0
 const MONSTER_CARD_BOTTOM_PAD: float = 4.0
+## Egg rows keep a bright discount banner under the title row, then one stat
+## line and the description. Reserved heights keep the banner off the stats.
+const EGG_DISCOUNT_TOP: float = CARD_HEIGHT + 4.0
+const EGG_DISCOUNT_HEIGHT: float = 20.0
+const EGG_STAT_TOP: float = EGG_DISCOUNT_TOP + EGG_DISCOUNT_HEIGHT + 4.0
+const EGG_DESCRIPTION_HEIGHT: float = 39.0
 ## The hover-expanded Buy Egg warning is three short lines; it is a list child,
 ## so showing it pushes the next egg card down instead of covering it.
 const EGG_DETAIL_HEIGHT: float = 44.0
@@ -385,21 +391,23 @@ var lock_button: Button
 ## free-marker/wizard-pick consequences, mirroring the Buy Egg warning.
 var lock_detail_label: Label
 
-## The EGGS tab: a top-of-tab explanation, the incubation line, the hatched
-## reserve, and one Buy Egg card per monster. Eggs never appear on the Monsters
-## tab. Cards are keyed by MonsterState.instance_id and deploy for free; the
-## status line counts eggs still incubating in rooms.
+## Egg section inside the Monsters tab: a short explanation, the incubation
+## line, a BUY EGGS divider, and one Buy Egg card per egg row. It sits between
+## direct stock and UNLOCKABLE. The incubation/reserve status line counts eggs
+## still incubating in rooms and hatched monsters waiting at the top of the tab.
 var egg_description_label: Label
 var egg_status_label: Label
-## The HATCHED MONSTERS! section only appears once something has actually
-## hatched; the BUY EGGS divider separates it from the egg stock when it does.
+## Hatched reserve at the top of the Monsters tab: only appears once something
+## has actually hatched. Cards are keyed by MonsterState.instance_id and deploy
+## for free. The section is hidden (with no layout gap) while empty.
+var reserve_section: VBoxContainer
 var reserve_header: Label
 var reserve_list: VBoxContainer
 var monsters_header: Label
 var reserve_buttons: Dictionary = {}
 
-## The four merged store tabs, keyed by TAB_* id. [member _tab] is visible.
-## EGGS shares a row with the UNLOCKS drawer button below the three stock tabs.
+## The three merged store tabs, keyed by TAB_* id. [member _tab] is visible.
+## UNLOCKS sits on its own row below the three stock tabs.
 var tab_buttons: Dictionary = {}
 var trap_list: VBoxContainer
 var items_list: VBoxContainer
@@ -426,7 +434,6 @@ var _sidebar: Panel
 var _card_scroll: ScrollContainer
 var _trap_scroll: ScrollContainer
 var _items_scroll: ScrollContainer
-var _eggs_scroll: ScrollContainer
 var _soul_scroll: ScrollContainer
 var _tab: String = TAB_MONSTERS
 ## The UNLOCKS drawer starts closed. It is presentation-only: the top-left Souls
@@ -1246,8 +1253,8 @@ func set_selected_egg(egg_id: String) -> void:
 	_selected_item_id = ""
 	_refresh_selection_styles()
 	var card: Control = monster_egg_buttons.get(egg_id.trim_suffix("_egg"), null)
-	if card != null and _eggs_scroll != null:
-		_eggs_scroll.ensure_control_visible(card)
+	if card != null and _card_scroll != null:
+		_card_scroll.ensure_control_visible(card)
 
 
 func set_selected_reserve(monster_id: int) -> void:
@@ -1259,8 +1266,8 @@ func set_selected_reserve(monster_id: int) -> void:
 	_selected_item_id = ""
 	_refresh_selection_styles()
 	var card: Button = reserve_buttons.get(monster_id, null)
-	if card != null and _eggs_scroll != null:
-		_eggs_scroll.ensure_control_visible(card)
+	if card != null and _card_scroll != null:
+		_card_scroll.ensure_control_visible(card)
 
 
 ## Arms the lock card; the next click stages a built corridor for the key.
@@ -1481,7 +1488,7 @@ func _clear_button_squashes() -> void:
 
 
 ## Switches the merged store sidebar to one of TAB_MONSTERS / TAB_TRAPS /
-## TAB_ITEMS / TAB_EGGS. Opening a stock tab closes the UNLOCKS drawer; the
+## TAB_ITEMS. Opening a stock tab closes the UNLOCKS drawer; the
 ## controller resets the tab to Monsters on phase changes.
 func select_tab(tab_id: String) -> void:
 	_select_tab(tab_id)
@@ -1976,17 +1983,13 @@ func _build_sidebar() -> void:
 	_add_tab(tabs, TAB_TRAPS, "TRAPS")
 	_add_tab(tabs, TAB_ITEMS, "ITEMS")
 
-	# EGGS gets its own stock tab beside the UNLOCKS drawer instead of a fourth
-	# chip in the row above, so the three primary tabs keep full-width labels.
-	var egg_unlock_row := HBoxContainer.new()
-	egg_unlock_row.name = "EggUnlockRow"
-	egg_unlock_row.add_theme_constant_override("separation", 4)
-	egg_unlock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(egg_unlock_row)
-	_add_tab(egg_unlock_row, TAB_EGGS, "EGGS")
-
 	# The Souls layer is a drawer, not a stock tab. It keeps the shareable seed
 	# and session unlock cards reachable without competing with the stock tabs.
+	var unlock_row := HBoxContainer.new()
+	unlock_row.name = "UnlockRow"
+	unlock_row.add_theme_constant_override("separation", 4)
+	unlock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(unlock_row)
 	unlock_layer_button = _make_button("UNLOCKS", false)
 	unlock_layer_button.name = "UnlockLayerButton"
 	unlock_layer_button.custom_minimum_size = Vector2(0.0, TAB_HEIGHT)
@@ -1997,7 +2000,7 @@ func _build_sidebar() -> void:
 	)
 	unlock_layer_button.pressed.connect(toggle_soul_layer)
 	unlock_layer_button.visible = false
-	egg_unlock_row.add_child(unlock_layer_button)
+	unlock_row.add_child(unlock_layer_button)
 
 	store_level_label = _section_label("NEXT RAID · LEVEL 1")
 	store_level_label.name = "StoreLevelLabel"
@@ -2015,10 +2018,6 @@ func _build_sidebar() -> void:
 	_items_scroll = _make_list_scroll(column, "ItemsScroll")
 	items_list = _make_list(_items_scroll, "ItemsList", 4)
 	_build_item_rows()
-
-	_eggs_scroll = _make_list_scroll(column, "EggsScroll")
-	egg_list = _make_list(_eggs_scroll, "EggList", 4)
-	_build_egg_rows()
 
 	_soul_scroll = _make_list_scroll(column, "SoulScroll")
 	soul_list = _make_list(_soul_scroll, "SoulList", 6)
@@ -2076,6 +2075,18 @@ func scroll_monster_tab_to_top() -> void:
 		return
 	_card_scroll.scroll_vertical = 0
 	_card_scroll.set_deferred("scroll_vertical", 0)
+
+
+## Scrolls the Monsters tab to the top after a hatch, where the HATCHED
+## MONSTERS! reserve sits above direct stock. Deferred so the freshly shown
+## sidebar settles its layout first.
+func scroll_monster_tab_to_reserve() -> void:
+	if _card_scroll == null:
+		return
+	_card_scroll.scroll_vertical = 0
+	_card_scroll.set_deferred("scroll_vertical", 0)
+	if reserve_section != null and reserve_section.visible:
+		_card_scroll.call_deferred("ensure_control_visible", reserve_section)
 
 
 func _make_list_scroll(parent: VBoxContainer, scroll_name: String) -> ScrollContainer:
@@ -2146,8 +2157,6 @@ func _select_tab(tab_id: String) -> void:
 		_trap_scroll.visible = tab_id == TAB_TRAPS
 	if _items_scroll != null:
 		_items_scroll.visible = tab_id == TAB_ITEMS
-	if _eggs_scroll != null:
-		_eggs_scroll.visible = tab_id == TAB_EGGS
 	if _soul_scroll != null:
 		_soul_scroll.visible = false
 	_apply_soul_layer_state()
@@ -2165,8 +2174,6 @@ func _active_tab_scroll() -> Control:
 			return _trap_scroll
 		TAB_ITEMS:
 			return _items_scroll
-		TAB_EGGS:
-			return _eggs_scroll
 		_:
 			return null
 
@@ -2215,7 +2222,7 @@ func _finish_tab_wipe() -> void:
 
 
 func _reset_tab_scrolls() -> void:
-	for scroll in [_card_scroll, _trap_scroll, _items_scroll, _eggs_scroll, _soul_scroll]:
+	for scroll in [_card_scroll, _trap_scroll, _items_scroll, _soul_scroll]:
 		if scroll != null:
 			scroll.modulate.a = 1.0
 
@@ -2259,8 +2266,6 @@ func _apply_soul_layer_state() -> void:
 		_trap_scroll.visible = not open and _tab == TAB_TRAPS
 	if _items_scroll != null:
 		_items_scroll.visible = not open and _tab == TAB_ITEMS
-	if _eggs_scroll != null:
-		_eggs_scroll.visible = not open and _tab == TAB_EGGS
 
 
 ## Trap stock: the four cheap traps plus the two always-for-sale masterworks,
@@ -2625,10 +2630,11 @@ func _apply_gate_to_card(
 		]
 
 
-## Monsters tab: only direct stock. Egg-only monsters (Dragon Whelp) live in the
-## EGGS tab, so this list is the cheapest-first roster of Buy Monster cards. Each
-## card leads with its 32px CC0 icon, name, and gold price, then the roster
-## description alone at one size larger than the sidebar floor.
+## Monsters tab: the hatched reserve (top, while non-empty), direct stock, then
+## the egg section, then Souls-locked stock. Egg-only monsters (Dragon Whelp)
+## live in the egg section, so direct stock is the cheapest-first roster of Buy
+## Monster cards. Each card leads with its 32px CC0 icon, name, and gold price,
+## then the roster description alone at one size larger than the sidebar floor.
 func _has_soul_gate(kind: String, ref_id: String) -> bool:
 	var defs: Dictionary = DataDB.get_soul_unlocks()
 	for unlock_id in defs:
@@ -2652,23 +2658,47 @@ func _build_monster_rows(card_list: VBoxContainer) -> void:
 			unlockable.append(sid)
 		else:
 			normal.append(sid)
+	_build_reserve_section(card_list)
 	for id in normal:
 		card_list.add_child(_make_monster_row(id))
+	_build_egg_rows(card_list)
 	if not unlockable.is_empty():
 		card_list.add_child(_section_label("UNLOCKABLE"))
 		for id in unlockable:
 			card_list.add_child(_make_monster_row(id))
 
 
-## EGGS tab: what an egg is, how many are incubating, any hatched reserve, then
-## one Buy Egg card per monster. The card is the purchase button; there is no
-## Buy Monster control here, and the tab never sells the hatched monster.
-func _build_egg_rows() -> void:
+## Hatched reserve pinned to the top of the Monsters tab, above direct stock.
+## The whole section hides while empty so the tab has no dead space, and its
+## header is the first child of its own VBox so its local y is always 0 (the
+## header drop never captures a stale layout position from the egg section).
+func _build_reserve_section(card_list: VBoxContainer) -> void:
+	reserve_section = _make_list(card_list, "ReserveSection", 4)
+	reserve_section.visible = false
+	reserve_header = _section_label("HATCHED MONSTERS!")
+	reserve_header.name = "ReserveHeader"
+	reserve_section.add_child(reserve_header)
+	reserve_list = _make_list(reserve_section, "ReserveList", 4)
+	var empty_label := _small_label("No monsters waiting.", MIN_TEXT_SIZE, MUTED, _get_body_font())
+	empty_label.name = "EmptyReserve"
+	reserve_list.add_child(empty_label)
+
+
+## Egg section inside the Monsters tab: what an egg is, how many are incubating,
+## then the BUY EGGS divider and one Buy Egg card per egg row. The card is the
+## purchase button; there is no Buy Monster control here, and the section never
+## sells the hatched monster. Lives between direct stock and UNLOCKABLE.
+func _build_egg_rows(card_list: VBoxContainer) -> void:
+	egg_list = _make_list(card_list, "EggList", 4)
+	var section_header := _section_label("EGGS")
+	section_header.name = "EggSectionHeader"
+	egg_list.add_child(section_header)
+
 	egg_description_label = _small_label(
-		EGG_TAB_DESCRIPTION, MIN_TEXT_SIZE, MUTED, _get_body_font()
+		EGG_SECTION_DESCRIPTION, MIN_TEXT_SIZE, MUTED, _get_body_font()
 	)
 	egg_description_label.name = "EggDescription"
-	egg_description_label.custom_minimum_size = Vector2(0.0, 108.0)
+	egg_description_label.custom_minimum_size = Vector2(0.0, 40.0)
 	egg_description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	egg_description_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	egg_list.add_child(egg_description_label)
@@ -2676,17 +2706,6 @@ func _build_egg_rows() -> void:
 	egg_status_label = _section_label("0 incubating · 0 reserve")
 	egg_status_label.name = "EggStatusLabel"
 	egg_list.add_child(egg_status_label)
-
-	reserve_header = _section_label("HATCHED MONSTERS!")
-	reserve_header.name = "ReserveHeader"
-	reserve_header.visible = false
-	egg_list.add_child(reserve_header)
-
-	reserve_list = _make_list(egg_list, "ReserveList", 4)
-	reserve_list.visible = false
-	var empty_label := _small_label("No monsters waiting.", MIN_TEXT_SIZE, MUTED, _get_body_font())
-	empty_label.name = "EmptyReserve"
-	reserve_list.add_child(empty_label)
 
 	monsters_header = _section_label("BUY EGGS")
 	monsters_header.name = "MonstersHeader"
@@ -2929,6 +2948,12 @@ func _monster_description_top(has_tags: bool) -> float:
 	if has_tags:
 		top += MONSTER_TAG_HEIGHT + 2.0
 	return top
+
+
+## Absolute y of an egg row's description box: under the discount banner and its
+## single stat line. Reserved heights keep the three blocks from overlapping.
+func _egg_description_top() -> float:
+	return EGG_STAT_TOP + MONSTER_STAT_LINE_HEIGHT + 4.0
 
 
 ## "1.2" / "1" — one decimal with the trailing ".0" trimmed so whole seconds
@@ -3252,9 +3277,10 @@ func _trap_stat_line_two(def: TrapDef) -> Array:
 	]
 
 
-## One Buy Egg stock card on the EGGS tab. The card itself is the purchase
-## button, styled like monster cards: icon/name/price title row, stats, and a
-## short description. Hovering expands the fragile/incubation warning beneath it.
+## One Buy Egg stock card in the Monsters-tab egg section. The card itself is
+## the purchase button, styled like monster cards: icon/name/price title row, a
+## bright yellow discount banner, one stat line, and a short description.
+## Hovering expands the fragile/incubation warning beneath it.
 func _make_egg_row(egg_id: String) -> void:
 	var egg_def: EggDef = DataDB.get_egg_def(egg_id)
 	if egg_def == null:
@@ -3263,12 +3289,12 @@ func _make_egg_row(egg_id: String) -> void:
 	var display_name: String = egg_def.display_name
 	var cost: int = egg_def.price
 	var description: String = "Fragile incubating egg. Hatches into %s." % egg_def.monster_name
-	var description_top: float = _monster_description_top(false)
+	var description_top: float = _egg_description_top()
 
 	var card := Button.new()
 	card.name = "BuyEgg_%s" % monster_id
 	card.custom_minimum_size = Vector2(
-		0.0, description_top + MONSTER_DESCRIPTION_HEIGHT + MONSTER_CARD_BOTTOM_PAD
+		0.0, description_top + EGG_DESCRIPTION_HEIGHT + MONSTER_CARD_BOTTOM_PAD
 	)
 	card.focus_mode = Control.FOCUS_NONE
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -3321,13 +3347,40 @@ func _make_egg_row(egg_id: String) -> void:
 	title_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	price_box.add_child(title_price)
 
+	# Bright yellow discount strip: derives the real percent off from the
+	# economy table and pairs it with the hatch monster's full price, so the
+	# banner never drifts if egg_price_percent is retuned.
+	var monster_def: MonsterDef = DataDB.get_monster_def(monster_id)
+	var full_price: int = egg_def.price if monster_def == null else monster_def.cost
+	var percent_off: int = maxi(0, 100 - DataDB.get_egg_price_percent())
+	var discount_banner := _small_label(
+		"%d%% OFF · WAS %dg" % [percent_off, full_price],
+		MIN_TEXT_SIZE,
+		EGG_DISCOUNT_INK
+	)
+	discount_banner.name = "DiscountBanner"
+	discount_banner.anchor_right = 1.0
+	discount_banner.offset_left = 4.0
+	discount_banner.offset_right = -4.0
+	discount_banner.offset_top = EGG_DISCOUNT_TOP
+	discount_banner.offset_bottom = EGG_DISCOUNT_TOP + EGG_DISCOUNT_HEIGHT
+	discount_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	discount_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var banner_style := _style(EGG_DISCOUNT_FILL, EGG_DISCOUNT_EDGE, 1, 6)
+	banner_style.content_margin_left = 4.0
+	banner_style.content_margin_right = 4.0
+	banner_style.content_margin_top = 0.0
+	banner_style.content_margin_bottom = 0.0
+	discount_banner.add_theme_stylebox_override("normal", banner_style)
+	card.add_child(discount_banner)
+
 	var stats := VBoxContainer.new()
 	stats.name = "Stats"
 	stats.anchor_right = 1.0
 	stats.offset_left = 4.0
 	stats.offset_right = -4.0
-	stats.offset_top = MONSTER_STAT_TOP
-	stats.offset_bottom = MONSTER_STAT_TOP + MONSTER_STAT_LINE_HEIGHT
+	stats.offset_top = EGG_STAT_TOP
+	stats.offset_bottom = EGG_STAT_TOP + MONSTER_STAT_LINE_HEIGHT
 	stats.add_theme_constant_override("separation", 0)
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(stats)
@@ -3344,7 +3397,7 @@ func _make_egg_row(egg_id: String) -> void:
 	description_label.offset_left = 6.0
 	description_label.offset_right = -4.0
 	description_label.offset_top = description_top
-	description_label.offset_bottom = description_top + MONSTER_DESCRIPTION_HEIGHT
+	description_label.offset_bottom = description_top + EGG_DESCRIPTION_HEIGHT
 	description_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(description_label)
@@ -3377,10 +3430,13 @@ func set_egg_status(incubating: int, reserve_count: int) -> void:
 func set_reserve(monsters: Array[MonsterState]) -> void:
 	if reserve_list == null:
 		return
-	# No hatched monsters means no HATCHED MONSTERS! section. Incubation and the
-	# BUY EGGS divider stay visible via set_egg_status() / the built list.
+	# No hatched monsters means no HATCHED MONSTERS! section. The whole top
+	# section hides so the tab has no dead space; incubation and the egg stock
+	# stay visible via set_egg_status() / the egg section below direct stock.
 	var has_reserve: bool = not monsters.is_empty()
-	var was_visible: bool = reserve_header != null and reserve_header.visible
+	var was_visible: bool = reserve_section != null and reserve_section.visible
+	if reserve_section != null:
+		reserve_section.visible = has_reserve
 	if reserve_header != null:
 		reserve_header.visible = has_reserve
 	reserve_list.visible = has_reserve
@@ -3512,7 +3568,10 @@ func _play_hatched_header_drop() -> void:
 		if _hatched_header_has_base:
 			reserve_header.position.y = _hatched_header_base_y
 	_hatched_header_tween = null
-	_hatched_header_base_y = reserve_header.position.y
+	# The header is the first child of ReserveSection, so its resting local y is
+	# always 0. Never capture a pre-layout position here (that was the stale y
+	# that dragged the header over the EGGS heading).
+	_hatched_header_base_y = 0.0
 	_hatched_header_has_base = true
 	# Set the start transform before the tweens are built so Godot captures it as
 	# their from-value; the delay then holds the header off-stage while the
@@ -3549,8 +3608,7 @@ func _reset_hatched_header() -> void:
 	_hatched_header_tween = null
 	if reserve_header != null and is_instance_valid(reserve_header):
 		reserve_header.modulate.a = 1.0
-		if _hatched_header_has_base:
-			reserve_header.position.y = _hatched_header_base_y
+		reserve_header.position.y = _hatched_header_base_y if _hatched_header_has_base else 0.0
 
 
 ## Presentation-only pulse for the incubation line when a raid hatches eggs.
@@ -3839,8 +3897,8 @@ func _monster_ids_by_cost(defs: Dictionary) -> Array[String]:
 	return ids
 
 
-## EGGS tab order: cheapest egg first, then id. Price follows the hatch monster,
-## so this is also a rough depth ladder.
+## EGGS section order: cheapest egg first, then id. Price follows the hatch
+## monster, so this is also a rough depth ladder.
 func _egg_ids_by_price(defs: Dictionary) -> Array[String]:
 	var ids: Array[String] = []
 	for egg_id in defs:

@@ -58,7 +58,7 @@ Die, keep meta-progression, go deeper.
   then the same BUILD board and sidebar return with the next wave armed â€” there
   is no store phase, Continue button, or Back step.
 - **Between raids:** BUILD is the shop: spend gold on corridors, **Buy Monster**
-  cards on the Monsters tab, **Buy Egg** cards on the EGGS tab, traps, and items
+  cards on the Monsters tab, **Buy Egg** cards in the egg section of the Monsters tab, traps, and items
   from the sidebar; Souls-gated stock stays in its normal Monsters/Traps row and
   takes Souls on the first click for a permanent session unlock. Vault cards and
   the seed/outcome readout live in an **UNLOCKS** drawer, never a stock tab.
@@ -152,14 +152,18 @@ This table is the **monster/trap cap** and nothing else. Items (Â§8) are
   pre-connected for free; only further gaps cost gold. Layout order is
   therefore a spend order: pay for the route, then pay for the monsters or trap
   that hold it.
-- **Corridors can be sold in BUILD:** a built link refunds **50% of its 15g
-  price (7g)** through the same forged **SELL** hover/pin affordance as monsters
-  and traps. The sale is disabled for the one locked door and for any corridor
-  whose removal would leave the Entrance without a board path to the Hoard or the
-  Key Room (the locked door still counts as a link once the key is fetched).
-  Rooms stay open; only the link disappears. An isolated room keeps whatever it
-  already holds but **refuses new monsters, eggs, traps, and items** until
-  another corridor reconnects it.
+- **Corridors and the lock can be sold in BUILD:** a built link refunds **50%
+  of its 15g price (7g)** through the same forged **SELL** hover/pin affordance
+  as monsters and traps. A corridor carrying the one locked door cannot be sold
+  as a link while locked; its forged button instead reads **SELL LOCK 60g** and
+  sells the lock + key pair at a **100% refund**, leaves the corridor built,
+  clears the Key Room marker, and immediately **re-arms the LOCK + KEY card** so
+  the pair can be placed elsewhere. Corridor sales are disabled for any non-locked
+  link whose removal would leave the Entrance without a board path to the Hoard
+  or the Key Room (the locked door still counts as a link once the key is
+  fetched). Rooms stay open; only the link disappears. An isolated room keeps
+  whatever it already holds but **refuses new monsters, eggs, traps, and items**
+  until another corridor reconnects it.
 - **Board cap is 12 rooms, fixed** (no depth growth): the 4Ã—3 board is the whole
   board for all 20 levels. The cap is **not** the constraint â€” gold is. With
   monster/trap/upgrade prices doing the limiting, 12 rooms is comfortably more
@@ -185,28 +189,28 @@ one healer (same rule for heroes, Â§10).
 | ID | Name        | Role        | HP  | ATK | Speed | Atk Spd (s) | Regen/s | Trait                                   | Cost |
 |----|-------------|-------------|-----|-----|-------|-------------|---------|-----------------------------------------|------|
 | m1 | Slime       | growth      | 25  |  4  | slow  | 1.2 | 1.0 | If it survives a level (day) alone in its room, splits into 2 | 25 |
-| m2 | Bat         | harasser    | 20  |  5  | fast  | 0.7 | 1.0 | Flies a random path through unlocked rooms | 35 |
-| m3 | Skeleton    | fighter     | 50  |  8  | med   | 0.7 | 1.0 | Revives once if room not cleared        | 90 |
+| m2 | Bat         | harasser    | 30  |  5  | fast  | 0.7 | 1.0 | Flies a random path through unlocked rooms | 40 |
+| m3 | Skeleton    | fighter     | 65  |  8  | med   | 0.7 | 1.0 | Revives once if room not cleared        | 100 |
 | m4 | Goblin      | harasser    | 15  |  3  | fast  | 0.7 | 0   | Fast, low-ATK harasser                  | 10 |
 | m5 | Hyenafolk   | harasser    | 110 | 22  | fast  | 0.7 | 1.5 | Powerful, fast fighter                  | 400 |
 | m6 | Spider      | controller  | 30  |  6  | med   | 1.0 | 1.5 | Webs hero: slow in this room            | 67 |
-| m7 | Zombie      | tank        | 80  |  5  | slow  | 1.2 | 4.5 | Grapples: hero can't retreat            | 165 |
+| m7 | Frank       | tank        | 130 |  8  | slow  | 1.2 | 4.5 | Grapples: hero can't retreat            | 170 |
 | m8 | Seer        | glass cannon| 105 | 13  | fast  | 0.7 | 1.0 | Phases: 50% dodge; ranged (evasive, high damage)| 380 |
 | m9 | Golem       | tank        | 255 | 14  | slow  | 1.2 | 2.5 | Blocks the room's exit until killed     | 600 |
 | m10| Mimic       | trap        | 85  |  9  | med   | 1.0 | 1.5 | Disguises as a **trap chest**; innate hero **lure** (Â§8, Â§10) | 190 |
-| m11| Dragon whelp| artillery   | 580 | 47  | med   | 1.5 | 5.0 | Room-scale burn, unlocks via egg only   | 2000* |
+| m11| Dragon whelp| artillery   | 580 | 47  | med   | 1.5 | 5.0 | Room-scale burn, unlocks via egg only   | 1818* |
 | m12| Shaman      | healer      | 100 |  5  | med   | 1.2 | 1.5 | With a non-shaman monster in its room, heals every such ally for its ATK instead of attacking; alone/with only shamans it attacks | 265 |
 | m13| Satan       | glass cannon| 60  | 16  | fast  | 1.0 | 1.5 | Ranged; hits from the back row          | 300 |
 | m14| Magician    | wizard       | 45  |  7  | med   | 0.9 | 0.5 | Ranged; hits from the back row          | 120 |
 | m15| Ghost       | harasser    | 60  |  7  | med   | 1.0 | 3.5 | Grapples: hero can't retreat; roams     | 200 |
 | m16| Blue Dragon | artillery   | 1500| 201 | med   | 2.0 | 9.0 | Room-scale burn; Souls-gated direct stock | 2500 |
 
-\* Dragon whelp is **egg-only**: its 2000g is the value used for egg pricing
-(Â§7), never a direct store purchase.
+\* Dragon whelp is **egg-only**: its 1818g is the value used for egg pricing
+(Â§7; 55% â†’ **1000g**), never a direct store purchase.
 
 Table names are the **display names**; the data ids stay stable so art and
 saves keep pointing at the same rows (**m13 `imp` reads Satan**, **m5
-`goblin_chief` reads Hyenafolk**).
+`goblin_chief` reads Hyenafolk**, **m7 `zombie` reads Frank**).
 
 \*\* Blue Dragon is **direct stock** (not egg-only) but starts **Souls-locked**:
 its `unlock_blue_dragon` row costs **21 Souls** (Â§11), after which it is bought
@@ -218,7 +222,7 @@ Every monster row also stores **base `armor` and `pierce` fields** in
 Dragon Whelp, Blue Dragon, and Ghost** carry base `pierce: true` (the other
 eleven are `false`). The M9 armor tuning gave the 11 non-piercing rows
 **+1 ATK**; later playtest tuning sets the current values in the table above
-(Skeleton 8, Spider 6, Zombie 5), while the five piercing rows keep their ATK. `armor` is an integer
+(Skeleton 8, Spider 6, Frank 5), while the five piercing rows keep their ATK. `armor` is an integer
 **percent** reduction (0â€“100, Turtle Knight uses 65 on the hero side) and
 `pierce` ignores armor; both always apply through the one `damage_calc` hook. The
 `armor_pierce` module is **on by default** and may override them on raid
@@ -310,20 +314,28 @@ bar** (Â§10).
   and the between-raid shop. The right-hand **store sidebar** stays on the board
   in BUILD (including right after RESULTS) and is where you spend gold on
   corridors (bought on board gaps), monsters, eggs, traps, items, and Souls unlocks.
-  The sidebar registers four stock tabs â€” **Monsters / Traps / Items / Eggs** â€”
-  plus an **UNLOCKS** drawer that starts closed; there is no Souls tab. The three
-  primary tabs share the top row and **EGGS** sits beside the **UNLOCKS** button
-  on the row below. Each tab carries a small nearest-filtered chip above its
-  label â€” `Ac_Medal04` for Monsters, `I_Crystal03` for Traps, `S_Buff12` for
-  Items, and the bundled egg sprite for Eggs (presentation-only).
+  The sidebar registers three stock tabs â€” **Monsters / Traps / Items** â€” plus
+  an **UNLOCKS** button on the row below that opens a drawer starting closed;
+  there is no Souls tab and no separate EGGS tab. Each tab carries a small
+  nearest-filtered chip above its label â€” `Ac_Medal04` for Monsters,
+  `I_Crystal03` for Traps, and `S_Buff12` for Items (presentation-only).
   Gated stock stays clickable in its normal tab, and the combined Hoard/Souls plate and
   run-end award are unaffected. The Monsters tab makes each direct-stock roster
   row itself the **Buy Monster** control â€” a title row of icon, name, and gold
-  price over stat lines and the roster description â€” with no visible 1/2/3 badges;
-  the **EGGS** tab is the only place **Buy Egg** lives, led by a short explanation
-  of what an egg is and carrying the incubation line plus the **HATCHED MONSTERS!**
-  reserve (Dragon Whelp is egg-only and appears there). There is **no separate
-  store scene or phase**. Heroes never shop in your dungeon.
+  price over stat lines and the roster description â€” with no visible 1/2/3 badges.
+  The Monsters tab opens with a conditional **HATCHED MONSTERS!** reserve
+  section at the very top (hidden while empty), followed by the direct-stock
+  rows. Between the direct-stock rows and the **UNLOCKABLE** section sits the
+  **EGGS** section: the exact line **â€œPlace in room and keep them safe till they hatch!â€**,
+  the incubation/reserve status, a **BUY EGGS** divider, and four fixed
+  **Buy Egg** cards (Bat, Skeleton, Frank,
+  and Red Dragon / Dragon Whelp). Each egg card carries a bright yellow discount
+  banner showing the real configured discount (currently `egg_price_percent` 55
+  â†’ **45% OFF · WAS Ng** for its original monster price). Every egg is open from
+  level 1 (no `min_level` gate), repeatable, never Souls-gated, and has no
+  deterministic offer; Dragon Whelp is egg-only and appears only in this egg
+  section. There is **no separate store scene or phase**. Heroes never shop in
+  your dungeon.
 - **No mid-raid hero leveling.** Heroes do **not** level up during a raid â€”
   there is no in-raid gold sink and no "stop them before they level" clock.
   A hero's level is fixed when the wave spawns, and that level is what its
@@ -368,13 +380,28 @@ bar** (Â§10).
   clicking it refunds **50% of the base purchase price, rounded down to whole
   gold with a 1g floor** (monster 25g â†’ 12g, 90g â†’ 45g; trap 25g â†’ 12g, 90g â†’ 45g;
   75g â†’ 37g; corridor 15g â†’ 7g). Clicking the token, glyph, or gap itself
-  **pins** the button so it stays reachable. Corridor sales are disabled when the
-  link is the one locked door or the only board path to the Hoard or Key Room.
+  **pins** the button so it stays reachable. On the one locked corridor the
+  button reads **SELL LOCK 60g** and sells the lock + key pair at **100%** of the
+  60g cost, keeps the corridor built, clears the key marker, and auto-arms the
+  **LOCK + KEY** card so a new pair can be placed. Non-locked corridor sales are
+  disabled when the link is the only board path to the Hoard or Key Room.
   Equipped items are lost with the body, eggs are not sellable, and a trap sale
   refunds only its base price â€” every trap is permanent, so there are no fees or spent uses to lose. Corridor
   sales leave every room open and remove only the link. Monster sales let a
   20-level run pivot when a strategy's counter arrives (Â§11.2); trap sales let a
   room change roles; corridor sales undo a route that no longer earns its keep.
+- **Free monster move:** during BUILD, a placed monster's forged **MOVE**
+  button sits beside **SELL** (same forged style). Clicking MOVE disarms any
+  stock/placed pick, draws that monster disabled/dim, greys out its SELL, and
+  flips the button to **CANCEL**; clicking any valid room then relocates the
+  monster there for **free**. Target legality matches placement (unlocked,
+  connected, non-fixed, no trap, up to 4 monster slots) and the source room is
+  refused; invalid clicks keep the move armed and shake the room. The move
+  keeps the monster's instance id, stats, and equipped item, retargets its
+  room/home (roamers included) and clears transient roam state, emits
+  `BuildSystem.monster_moved`, and autosaves. MOVE is greyed when no legal
+  destination exists; CANCEL, any stock pick, leaving BUILD, or starting a
+  raid clears an armed move.
 
 ### 6.1 Cost table (`data/economy.json`)
 
@@ -386,7 +413,7 @@ Single source of truth for prices. Numbers are targets, not final.
 | Corridor link | 15g | fixed price, no length scaling (Â§4.3); one specific gap between adjacent rooms; **the only board purchase â€” room slots already exist** |
 | Lock + key (pair) | 60g | the one allowed lock + its Key Room |
 | Monster | **10â€“2500g** | per-monster column in Â§5; the wide ladder is the late-game sink (Â§6.3) |
-| Egg | **50% of the monster it hatches into** (rounded, 1g floor) | bought from its **Buy Egg** card on the EGGS tab (`min_level` gates it); occupies a **monster slot** and is a fragile, destructible defender for 1â€“2 raids (Â§7) |
+| Egg | **`egg_price_percent` of the hatch monster's roster cost** (55% now â†’ 45% off; rounded, 1g floor) | bought from its **Buy Egg** card in the Monsters-tab egg section between direct stock and UNLOCKABLE (no level gate, repeatable, never Souls-gated); occupies a **monster slot** and is a fragile, destructible defender for 1â€“2 raids (Â§7); yellow banner shows the actual percent off and original price |
 | Item | **20â€“200g per copy** | 1 per monster, no purchase cap; master stat copies at 3Ã— swing and a 25% price bump over their old 2Ã— tier (Â§8) |
 | Trap: Spike pit (t1) | 25g | permanent, single-hero |
 | Trap: Choke vent (t2) | 35g | permanent, whole-room â€” the **cheap gas** |
@@ -399,10 +426,12 @@ Single source of truth for prices. Numbers are targets, not final.
 returns 50% of its base price, and a built corridor returns 50% of its 15g price,
 each rounded down with a 1g floor (Slime 25g â†’ 12g, Skeleton 90g â†’ 45g; Spike pit
 25g â†’ 12g, Choke vent 35g â†’ 17g, Boulder 90g â†’ 45g, Gas vent 75g â†’ 37g; corridor
-15g â†’ 7g). This is a
+15g â†’ 7g). The lock + key pair sells back at **100%** of its 60g price through
+the locked corridor's **SELL LOCK 60g** button, leaving the corridor built and
+re-arming the LOCK + KEY card. This is a
 BUILD-only hover/click affordance; items are lost, eggs cannot be sold, and a
-corridor sale is refused for the locked door
-or when it would strand the Hoard or Key Room. Rooms stay open after a corridor
+non-locked corridor sale is refused when it would strand the Hoard or Key Room.
+Rooms stay open after a corridor
 sale, but an isolated room refuses new content and item purchases until it is
 reconnected.
 
@@ -485,7 +514,7 @@ instead. Three levers do that:
 
 1. **A widened monster ladder.** Prices run **10g â†’ 2500g** (250Ã—, Â§5), so late
    bounties buy a *bigger body*, not another slime. Elite bodies (Blue Dragon
-   2500g Souls-gated, Dragon Whelp 2000g via egg, Golem 600g, Hyenafolk 400g,
+   2500g Souls-gated, Dragon Whelp 1818g via egg, Golem 600g, Hyenafolk 400g,
    Seer 380g, Satan 300g, Shaman 265g, Mimic 190g) are the second half of the
    run's shopping. The cheapest row stays 10g, the middle is retuned, and the
    ceiling is the 2500g Souls-gated Blue Dragon.
@@ -508,8 +537,9 @@ buying**, which is what a capped board otherwise takes away.
 
 ## 7. Eggs
 
-- **Cheap eggs, fragile incubation:** an egg costs **50% of the gold of the monster
-  it hatches into** (rounded, 1g floor), but it is a gamble with a real cost:
+- **Cheap eggs, fragile incubation:** an egg costs **`economy.egg_price_percent`
+  of the gold of the monster it hatches into** (55% now, i.e. **45% off**;
+  rounded to the nearest gold, 1g floor), but it is a gamble with a real cost:
   - it **occupies a monster slot** in a room (respecting the â‰¤4 cap) while it
 	incubates â€” a slot you could fill with a working monster now;
   - it is **targetable and damageable**: an egg has
@@ -524,29 +554,45 @@ buying**, which is what a capped board otherwise takes away.
 - Incubation progresses **per completed raid**, so buying eggs is a bet on
   surviving long enough to collect. An egg bought on level 1 hatches around
   level 2â€“3; an egg bought on level 10 hatches by 11â€“12.
-- Eggs come from a **single depth-gated per-monster pool**; `min_level` gates
-  each egg card, and deeper waves unlock better monsters. Rare eggs are just
-  the deep end of that one pool â€” there is no separate biome, rare-egg table, or
-  weighted draw to track.
-  - **Buy Egg on the EGGS tab:** every monster with an egg row gets a **Buy Egg**
-	card on the **EGGS** tab, under a short description of what eggs are. The
-	Monsters tab never carries a Buy Egg control. When `run.level >= min_level`, that
-	egg can be bought repeatedly while the price and a free monster slot allow
-	it. There is **no deterministic per-level offer**. Hovering **Buy Egg**
-	expands **FRAGILE. INCUBATES FOR 1â€“2 RAIDS.** followed by its HP/no-attacks
-	line and **NO REFUND Â· DESTROYED = NO HATCH**; the card tooltip repeats
-	the warning, so the gamble is visible before the purchase.
+- Eggs come from a **four-row fixed egg pool** (`data/eggs.json`): **Bat**
+  (1 raid), **Skeleton** (1 raid), **Frank** (`zombie` id, 2 raids), and
+  **Red Dragon** (`dragon_whelp` id, 2 raids). Every row is open from level 1 â€”
+  there is no `min_level` gate, separate biome, rare-egg table, or weighted draw.
+  Display names are `Bat Egg`, `Skeleton Egg`, `Frank Egg`, and `Red Dragon Egg`.
+  - **Buy Egg in the Monsters tab's egg section:** the Monsters tab opens with
+    the conditional **HATCHED MONSTERS!** reserve at the very top (hidden while
+    empty), then the normal direct-stock rows, then an **EGGS** section before
+    **UNLOCKABLE**. The egg section leads with the exact description **â€œPlace in
+    room and keep them safe till they hatch!â€**, then the incubation line, a
+    **BUY EGGS** divider, and one **Buy Egg** card per egg row (Bat,
+    Skeleton, Frank, Red Dragon). Each egg can be bought repeatedly while the
+    price and a free monster slot allow it. There is **no deterministic per-level
+    offer**, and Souls never gate Buy Egg. Every egg card carries a bright yellow
+    **discount banner** that states the actual discount from
+    `economy.egg_price_percent` and the original monster price (currently
+    **`45% OFF · WAS 40g`**, and so on) so the saving is obvious before purchase.
+    There is no separate EGGS tab; Dragon Whelp is egg-only and appears solely as
+    the Red Dragon Buy Egg card in this section.
+  - **Egg warning hover:** hovering **Buy Egg** expands **FRAGILE. INCUBATES FOR
+    1â€“2 RAIDS.** followed by its HP/no-attacks line and **NO REFUND Â· DESTROYED =
+    NO HATCH**; the card tooltip repeats the warning, so the gamble is visible
+    before the purchase.
   - **Room tooltip:** in BUILD, hovering a room that holds incubating eggs also
-	draws the same warning on the board and echoes it in the help strip, so the
-	slot you are filling reads as a fragile egg, not a refundable monster.
-  - **Price = 50% of the hatch monster's roster cost**, rounded to the nearest
-	gold with a **1g floor** (`economy.egg_price_percent`): a 25g Slime egg is 13g,
-	a 2000g Dragon Whelp egg is 1000g. Souls never gate Buy Egg.
-- Hatched monsters are auto-stocked into a **reserve**. Click a reserve card, then
-  an open room, to deploy one **for free** (same â‰¤4 cap and trap XOR as a bought
-  monster). Unhatched eggs **die on dungeon wipe** â€” they never hatch on a lost
-  run (hoard empty or breach); only RESULTSâ†’BUILD advances incubation for eggs
-  that survived the raid.
+    draws the same warning on the board and echoes it in the help strip, so the
+    slot you are filling reads as a fragile egg, not a refundable monster.
+  - **Price = `egg_price_percent` of the hatch monster's roster cost**, rounded
+	to the nearest gold with a **1g floor** (`economy.egg_price_percent` is 55
+	now, so the banner says **45% OFF**): Bat 40g â†’ 22g, Skeleton 100g â†’ 55g,
+	Frank 170g â†’ 94g, Red Dragon 1818g â†’ 1000g. Souls never gate Buy Egg, and
+	eggs have no level gate.
+- Hatched monsters are auto-stocked into a **reserve** section at the top of
+  the Monsters tab, above direct stock. Click a reserve card, then an open room,
+  to deploy one **for free**
+  (same â‰¤4 cap and trap XOR as a bought monster). Unhatched eggs **die on
+  dungeon wipe** â€” they never hatch on a lost run (hoard empty or breach); only
+  RESULTSâ†’BUILD advances incubation for eggs that survived the raid. A raid that
+  hatches eggs returns BUILD on the Monsters tab and scrolls the sidebar to the
+  top reserve so the gold-bordered card is visible.
 
 ## 8. Items (monster equipment)
 
@@ -772,7 +818,7 @@ changes a route.
 
 **Mandatory role coverage:** tank = **Dwarf** and **Turtle Knight**, glass
 cannon = **Wizard**, healer = **Cleric**. The monster roster mirrors this in Â§5
-(Zombie/Golem = tank, Skeleton = fighter, Seer/Satan = glass cannon, Shaman =
+(Frank/Golem = tank, Skeleton = fighter, Seer/Satan = glass cannon, Shaman =
 healer).
 
 **Base and module-ready combat fields:** `armor` is an integer **percent**
@@ -1093,7 +1139,7 @@ above. The table's values are the normal windows every later ULT uses.
   the following room/monster click completes it through `BuildSystem` *(flagged
   interpretation of "clicking again buys them with gold")*. The separate
   **UNLOCKS** drawer holds the vault cards and keeps the unlock loop visible
-  without adding a fourth stock tab. **The five rows and their costs are flagged
+  without adding a Souls stock tab. **The five rows and their costs are flagged
   for confirmation** â€” they were chosen to ship the options-only loop, not
   derived from a balance pass.
 - Run seed visible + shareable (the graph layout is the replay hook). The
@@ -1163,7 +1209,7 @@ Three compounding build identities. Numbers are targets, not final.
 | Loop | Core buys | Compounding | Counter |
 |------|-----------|-------------|---------|
 | **The Kill Floor** | Silent Maw / Skullsplitter + cheap permanent traps | Masterworks on the inbound key path charge twice per raid | Dwarf reveals `Skullsplitter`; `stealth+` can only be tanked or routed around; swarms spread single-target hits |
-| **The Roach Motel** | one lock + Key Room, zombie grapple, golem block, webs | Slowdown pays twice â€” the key run re-walks every room | No boss opens doors; wizard's 25% pick; must pivot to raw monsters by L4 |
+| **The Roach Motel** | one lock + Key Room, Frank's grapple, golem block, webs | Slowdown pays twice â€” the key run re-walks every room | No boss opens doors; wizard's 25% pick; must pivot to raw monsters by L4 |
 | **The Hatchery** | cheap eggs + mimics, golems | `detect` is irrelevant against monsters; strongest late roster | Wizard AoE, boss waves, and the L3 breach rule while the board is soft |
 
 **Counter clock.** Each loop's counter is telegraphed by level, so pivoting is a
@@ -1289,39 +1335,45 @@ identity in the game is the dungeon.
   required even with no baked art; the sim never reads the sprite.
 - **Contained HUD:** `scripts/ui/hud.gd` owns the overlay â€” a combined
   Hoard + Souls plate (Souls right-justified), phase
-  chip, the **store sidebar** (four stock tabs â€”
-  **Monsters / Traps / Items / Eggs** â€” plus an **UNLOCKS** drawer that starts
-  closed; the three primary tabs share the top row and **EGGS** sits beside
-  UNLOCKS on the row below), action buttons, and one short status strip. The
+  chip, the **store sidebar** (three stock tabs â€”
+  **Monsters / Traps / Items** â€” plus an **UNLOCKS** button on the row below that
+  opens a drawer starting closed; there is no separate EGGS tab), action buttons,
+  and one short status strip. The
   sidebar is the one store UI and shows in **BUILD**; RAID and RESULTS hide it.
   Its Monsters tab scrolls every direct-stock monster cheapest-first as
   per-monster cards that are themselves the **Buy Monster** control. Every roster
   card puts a **32px CC0 icon, name, and gold price** in its title row, then two
   stat lines (`ATK` / `HP` / `SPD`, then `ATK SPD` / `REGEN`), optional
   **PIERCE** / **RANGED** keyword pills, and the roster description at one size
-  above the floor. The **EGGS** tab leads with a short description of what eggs
-  are, then the incubation count, the **HATCHED MONSTERS!** free reserve, and one
-  **Buy Egg** card per egg row cheapest-first (no Buy Monster control). Traps
+  above the floor. The Monsters tab opens with the conditional **HATCHED
+  MONSTERS!** reserve section above direct stock (hidden while empty); between
+  the direct-stock rows and **UNLOCKABLE** sits the
+  **EGGS** section (inside the same Monsters scroll): the `EGGS` header, exact
+  description **â€œPlace in room and keep them safe till they hatch!â€**, the
+  incubation count, a **BUY EGGS** divider, and four **Buy Egg** cards (Bat,
+  Skeleton, Frank, Red Dragon) with bright yellow **45% OFF Â· WAS Ng**
+  discount banners computed from `economy.egg_price_percent`. Traps
   lists the six Â§6.1 trap cards; Items lists the fourteen Â§8 items, and each
   trap/item card carries a **32px CC0 icon right-justified** beside its price
-  and subtitle (the LOCK + KEY card gets one too). The four tab labels carry
+  and subtitle (the LOCK + KEY card gets one too). The three tab labels carry
   **14px nearest-filtered chips**: `Ac_Medal04` / `I_Crystal03` / `S_Buff12` for
-  Monsters/Traps/Items and the bundled `egg.png` sprite for Eggs. Stock icons
-  come from `496_RPG_icons_cc0/`; all sidebar icons are presentation-only.
+  Monsters/Traps/Items. Stock icons come from `496_RPG_icons_cc0/`; all sidebar
+  icons are presentation-only.
   Click a placed monster to select it (gold ring + pinned SELL), then click an
   item card to buy + equip; item card then monster works the same way (Â§8).
   The **UNLOCKS** drawer holds the session vault cards and the seed card. No numeric hotkey chip
   is drawn in the store; the starter **1/2/3** shortcuts stay active but
-  unlabelled. The egg-only Dragon Whelp has no Monsters-tab row and appears only
-  on the EGGS tab, whose Buy Egg card is open from level 1; Souls-gated
-  direct-stock rows show their Souls unlock price in purple (`8 SOULS` /
-  `10 SOULS` / `20 SOULS` / `18 SOULS`) until the first click unlocks them
-  permanently, and the second click arms the normal gold purchase (Buy Egg is
-  never Souls-gated). Hovering a Buy Egg card expands the
-  fragile/incubation/no-refund warning beneath it; a hovered egg room draws the
-  same warning on the board. The **LOCK + KEY** card expands a matching hover
-  detail with **PLACE LOCK** / **PLACE KEY** steps; the key is a free marker and
-  only wizards may pick. With the card armed, hovering a built corridor draws
+  unlabelled. The egg-only Dragon Whelp has no Monsters-tab direct-stock row and
+  appears only as the Red Dragon **Buy Egg** card in the egg section, open from
+  level 1; Souls-gated direct-stock rows sit under **UNLOCKABLE** and show their
+  Souls unlock price in purple (`8 SOULS` / `10 SOULS` / `18 SOULS` / `20 SOULS` /
+  `21 SOULS`) until the first click unlocks them permanently, and the second
+  click arms the normal gold purchase (Buy Egg is never Souls-gated). Hovering a
+  Buy Egg card expands the fragile/incubation/no-refund warning beneath it; a
+  hovered egg room draws the same warning on the board. The **LOCK + KEY** card
+  expands a matching hover detail with **PLACE LOCK** / **PLACE KEY** steps; the
+  key is a free marker and only wizards may pick. With the card armed, hovering a
+  built corridor draws
   **PLACE LOCK HERE Â· CLICK TO STAGE THE KEY**; while the corridor is staged, an
   eligible room draws **PLACE KEY IN ROOM**. Once placed,
   hovering the lock or Key Room echoes the pick/backtrack rule in the help strip
@@ -1347,17 +1399,27 @@ identity in the game is the dungeon.
    cue. Hovering arms it; clicking the token, glyph, or gap pins it; clicking the
    button calls `BuildSystem.sell_monster()` / `sell_trap()` / `sell_corridor()`
    for a 50% refund (1g floor). A corridor whose sale would cut the only path to
-   the Hoard or Key Room (or the one locked door) draws a grey disabled button
-   and never sells. Eggs never draw the button, items are lost, and the whole
-   affordance clears during RAID/RESULTS.
+   the Hoard or Key Room draws a grey disabled button and never sells. On the
+   locked corridor the button is live and reads **SELL LOCK 60g**: it calls
+   `BuildSystem.sell_lock()` for a **100%** refund, keeps the corridor built,
+   clears the lock + key marker, and re-arms the **LOCK + KEY** card. Eggs never
+   draw the button, items are lost, and the whole affordance clears during
+   RAID/RESULTS.
+- **Move affordance:** `scripts/ui/unit_view.gd` draws a matching forged
+  **MOVE** button immediately right of **SELL** on a hovered or pinned monster.
+  While a move is armed that monster draws dim/disabled, SELL is greyed, and
+  the button reads **CANCEL**. Clicking a valid room calls
+  `BuildSystem.move_monster()` for free, keeping the monster's id, stats, and
+  item; invalid rooms keep the move armed. It is BUILD-only and greys the MOVE
+  button when no legal destination exists.
 - **Results â†’ BUILD:** RESULTS waits for a click/Space with a **CLICK TO CONTINUE**
   prompt, then a full-screen overlay fades in over **2 s** and the same board and sidebar return with the next wave
   armed (no scene switch, store phase, or Back button). `GameState` runs the
   between-raid cleanup behind the fade (roamer return, slime split, surviving-egg
   hatch, full-HP monster restore, level advance); the sidebar shows the live
   Hoard and the next level. Placements spend gold immediately (a reserve deploy
-  is free), Buy Egg cards on the EGGS tab use `min_level` and hide the old offer,
-  and corridor purchases stay available on board gaps.
+  is free), every Buy Egg card in the Monsters-tab egg section is open from
+  level 1, and corridor purchases stay available on board gaps.
 - **Raid camera:** presentation-only `scripts/ui/camera_rig.gd` on `Camera2D`.
   BUILD/RESULTS frame the whole board at **1.2Ã—**; during a raid it zooms to
   **2.0Ã—** (about half the board) and smoothly follows the **centroid of living
@@ -1402,7 +1464,8 @@ in flight, lair return at RESULTSâ†’BUILD), the rhythm ultimate (4 s ready 
 seeded 20â€“30 tick circle (x1â€“x2.5) â†’ 0.6 s parked preview â†’ 1 s sweep â†’ 175/115/100 bar), slime splits between raids (before
 the full-HP monster restore), monster placement (a scrollable cheapest-first
 roster of **Buy Monster** rows with no visible 1/2/3 badges; the starter
-shortcuts stay active, Buy Egg lives on its own EGGS tab, and Dragon Whelp is
+shortcuts stay active, Buy Egg cards live in the Monsters-tab egg section
+between direct stock and UNLOCKABLE, and Dragon Whelp is
 egg-only), and `UnitView`. The wave slice adds all six hero archetypes with the
 HP/ATK scalar and boss multipliers (plus the flagged late tier multipliers),
 scripts L1â€“L5, and advances `run.level` at RESULTSâ†’BUILD (the phase chip shows
@@ -1410,7 +1473,7 @@ the level). M7 adds the seeded L6â€“20 rarity
 draws and L16â€“19 elite variants. RESULTS
 is read-only: it stays visible until a click/Space, fades for **2 s**, then the
 same BUILD board and sidebar return with the next wave armed â€” no Continue button, store phase,
-or scene switch. The sidebar registers the **Monsters / Traps / Items / Eggs**
+or scene switch. The sidebar registers the **Monsters / Traps / Items**
 tabs plus an **UNLOCKS** drawer, the live Hoard, the next level, and a
 **START NEXT WAVE** button;
 placements spend gold immediately. The HUD is contained in
@@ -1420,7 +1483,7 @@ strip; the sidebar shows in BUILD only. Acceptance is headless
 five-wave parties and boss statlines, slime + skeleton down a peasant, a lone
 slime splits at RESULTSâ†’BUILD, a bat roams a seeded path and returns to its
 lair, a perfect skeleton ultimate lands for 41, and results wait/fade directly
-into a level-2 build with the same four-stock-tab sidebar plus UNLOCKS drawer
+into a level-2 build with the same three-stock-tab sidebar plus UNLOCKS drawer
 (closed by default). M3 adds the Hoard
 economy: a downed hero pays the tapered bounty (`10g Ã— level` through L7, then
 +`5g Ã— level` from L8, flagged) into the same pile as theft (`6g Ã— hero level`),
@@ -1432,9 +1495,12 @@ first; RUN_END hides the sidebar and offers a **NEW RUN** button (or **R**) for
 a fresh run. M4 adds the
 four traps + two masterworks, the
 item shop (hero bait, attack/interval/max-HP gear), local trap avoidance, and
-the baited-monster route override. M5 adds **eggs**: `data/eggs.json` is one
-depth-gated per-monster pool whose rows are bought from the **Buy Egg** cards on
-the **EGGS** tab once `min_level` allows it, eggs share the room's four monster slots as
+the baited-monster route override. M5 adds **eggs**: `data/eggs.json` is a
+four-row fixed pool (Bat, Skeleton, Frank, Red Dragon) whose rows are bought from
+the **Buy Egg** cards in an **EGGS** section inside the Monsters tab (between
+direct stock and UNLOCKABLE, with the description â€œPlace in room and keep them
+safe till they hatch!â€ and yellow **N% OFF Â· WAS Ng** discount banners from
+`egg_price_percent`); eggs share the room's four monster slots as
 fragile destructible defenders, incubation counts only surviving completed raids
 at RESULTSâ†’BUILD, and hatched monsters deploy free from a reserve. Destroyed or
 unhatched eggs never hatch; R starts clean. M6 adds **the one key/lock pair**: the 60g pair takes two clicks from the LOCK +
@@ -1607,20 +1673,27 @@ return teaches the counter with the one-shot `ARMOR` card.
   The BUILD-only affordance appears on hover/click of a placed monster; clicking
   the token pins the forged **SELL** button so it stays reachable. Traps use the
   same affordance and refund 50% of their base price. Items are lost and eggs
-  are not sellable.
-- **Egg risk is explicit UI:** hovering a **Buy Egg** card expands
+  are not sellable. A placed monster can also be relocated for free in BUILD
+  from the matching **MOVE** button beside SELL, keeping its id, stats, and
+  equipped item.
+- **Egg risk and discount are explicit UI:** hovering a **Buy Egg** card expands
   **FRAGILE. INCUBATES FOR 1â€“2 RAIDS.**, the egg's HP and no-attacks line, and
   **NO REFUND Â· DESTROYED = NO HATCH** under the card; the tooltip repeats the
   warning after every refresh, and a BUILD hover over a room holding eggs draws
-  the same warning plus help-strip copy. This is copy only â€” it does not change
-  egg rules, pricing, or slots.
-- **Hatched reserve is conditional:** the **EGGS** tab leads with a short
-  description of what eggs are, then the incubation line and the **Buy Egg**
-  stock; a **HATCHED MONSTERS!** header and reserve list appear only once at
-  least one monster has hatched, and a **BUY EGGS** divider then separates them
-  from the egg stock. With no hatched monsters the whole reserve section stays
-  hidden. Clicking a reserve card then an open room still deploys free.
-  Layout/copy only â€” egg rules are unchanged.
+  the same warning plus help-strip copy. Each card also carries a bright yellow
+  discount banner showing the real saving derived from
+  `economy.egg_price_percent` (currently 55 â†’ **45% OFF Â· WAS Ng**). This is copy
+  only â€” it does not change egg rules, pricing, or slots.
+- **Hatched reserve is conditional and pinned to the top:** the Monsters tab
+  leads with its own **HATCHED MONSTERS!** reserve section above direct stock;
+  the whole section stays hidden while no monster has hatched. The **EGGS**
+  section sits between the direct-stock rows and **UNLOCKABLE** and carries the
+  exact description **â€œPlace in room and keep them safe till they hatch!â€**,
+  the incubation line, a **BUY EGGS** divider, and the **Buy Egg** stock. Clicking
+  a reserve card then an open room still deploys free. A raid that hatches eggs
+  returns BUILD on the Monsters tab scrolled to the top reserve. The header
+  animates inside its own section (resting local y 0) so it never overlaps the
+  **EGGS** heading. Layout/copy only â€” egg rules are unchanged.
 - **Buyable depth:** monster prices span **10â€“2500g**; items cost **20â€“200g per
   copy with no purchase cap** (max 1 per monster, so up to 40 copies). Late
   income always has a home â€” a bigger body, another item copy, a premium trap,
@@ -1644,15 +1717,19 @@ return teaches the counter with the one-shot `ARMOR` card.
   (t1 spike, t3 boulder, both masterworks) and **whole-room, less-per-hero**
   (t2 choke vent = cheap gas, t4 gas vent). Arrow wall is cut â€” it is now the
   choke vent. No disarming.
-- **Eggs:** cost **50% of the monster** they hatch into (rounded, 1g floor),
-  hatch in **1â€“2 completed raids**, and occupy a **monster slot** while
+- **Eggs:** cost **`economy.egg_price_percent` of the monster** they hatch into
+  (55% now â†’ **45% off**, rounded, 1g floor), hatch in **1â€“2 completed raids**,
+  and occupy a **monster slot** while
   incubating. Each egg is a **fragile, targetable defender** with
   `max(5, roundi(0.5 Ã— base monster HP))` HP; heroes target it like a monster. A
   destroyed egg is erased from the room immediately with no refund, hatch,
   bounty, hero `kills`, or `monsters_fielded` credit. No separate nest room.
-  Eggs come from one depth-gated per-monster pool gated by `min_level`, bought
-  from the **Buy Egg** cards on the **EGGS** tab rather than a deterministic
-  offer; purchases are
+  Eggs come from one **four-row fixed pool** in `data/eggs.json` — **Bat**
+  (1 raid), **Skeleton** (1 raid), **Frank** (`zombie`, 2 raids), and **Red
+  Dragon** (`dragon_whelp`, 2 raids) â€” with **no `min_level` gate**; their
+  **Buy Egg** cards live in the **EGGS** section inside the Monsters tab between
+  direct stock and **UNLOCKABLE**, each with a yellow banner stating the actual
+  discount (`N% OFF Â· WAS Ng`) rather than a deterministic offer; purchases are
   repeatable, and Souls never gate them. Hatched monsters wait in a **reserve**
   and deploy **free** by click. Incubation only advances for surviving eggs at
   RESULTSâ†’BUILD, so a destroyed or unhatched egg never hatches on a lost run.
@@ -1670,7 +1747,7 @@ return teaches the counter with the one-shot `ARMOR` card.
   both are base fields on monster/hero rows and always apply through one
   `damage_calc` hook. Turtle Knight's **65** is a base rule. The only shipped
   module, `armor_pierce`, is **on by default** (per-run flags can still override)
-  and only layers confirmed overrides (**Golem 4 / Mimic 3 / Zombie 0** monster
+  and only layers confirmed overrides (**Golem 4 / Mimic 3 / Frank (`zombie`) 0** monster
   armor, **Fighter 25 / Cleric 2 / Dwarf 25** hero armor, pierce on **Wizard,
   Golem, Spike Pit, and Skullsplitter**) onto raid instances; Spike Pit and
   Skullsplitter also carry base trap pierce. The 11 non-piercing monster rows
@@ -1694,17 +1771,22 @@ return teaches the counter with the one-shot `ARMOR` card.
   at **1x** so its bands and taps keep their timing. The button is independent
   of the **F1** dev rows and no build, economy, or combat rule reads it.
 - **One real scene, one build board:** the Dungeon scene is the only scene; the
-  right-hand sidebar registers exactly **Monsters / Traps / Items / Eggs** stock
-  tabs (the three primary tabs on the top row, EGGS beside the UNLOCKS button
-  below) and stays on the BUILD board across the RESULTS fade; the separate
+  right-hand sidebar registers exactly **Monsters / Traps / Items** stock
+  tabs on the top row plus an **UNLOCKS** button on the row below and stays on
+  the BUILD board across the RESULTS fade; the separate
   **UNLOCKS** drawer starts closed (the top-left Souls plate and run-end award
   stay visible). Each direct-stock monster card is itself the **Buy Monster**
   control, its title row carrying icon/name/gold price with no visible 1/2/3
   badges (the starter shortcuts remain active
-  but unlabelled); the **EGGS** tab is the only home for **Buy Egg** and is led
-  by a short description, the incubation line, and the **HATCHED MONSTERS!**
-  reserve (Dragon Whelp is egg-only and appears there). A **BUY EGGS** divider
-  appears only when hatched monsters exist. Souls-gated
+  but unlabelled). The Monsters tab runs **HATCHED MONSTERS! reserve (when
+  non-empty) â†’ direct stock â†’ EGGS section â†’ UNLOCKABLE stock**: the reserve
+  section sits above direct stock and hides while empty; the egg section is
+  headed **EGGS**, carries the exact
+  description **â€œPlace in room and keep them safe till they hatch!â€**, the
+  incubation line, a **BUY EGGS** divider, and the four
+  **Buy Egg** cards (Bat, Skeleton, Frank, Red Dragon) with yellow discount
+  banners computed from `egg_price_percent`; Dragon Whelp is egg-only and appears
+  there. There is no separate EGGS tab. Souls-gated
   stock stays in its normal tab: first click spends Souls permanently, second
   click arms the ordinary gold buy. Souls is a drawer only â€” never a stock tab
   or a header card. There is no separate store scene, store phase, or BACK step
@@ -1739,9 +1821,10 @@ return teaches the counter with the one-shot `ARMOR` card.
   titled `ARMOR` with the copy â€œTurtle Knights are heavily armored, make sure
   you have something with armor penetration...â€ (trailing ellipsis kept), and
   the **first egg hatch** of a run adds a one-shot card titled
-  `HATCHED MONSTERS!` pointing at the reserve at the top of the EGGS tab
-  (â€œYour new monster is waiting at the top of the EGGS tab. Click its card,
-  then an open room, to deploy it free.â€). Cards
+  `HATCHED MONSTERS!` pointing at the reserve at the top of the Monsters tab
+  (â€œYour new monster is waiting at the top of the Monsters tab. Click
+  its card, then an open room to deploy.â€), and that return opens on the
+  Monsters tab scrolled to the top reserve. Cards
   hold for **7 s**; a hint triggered while
   one is live **queues behind it** (0.35 s gap) instead of replacing the copy
   mid-read, and a board click or Space **advances** the current card early
@@ -1864,7 +1947,7 @@ stun are all payloads; no bespoke code per effect.
 - **`armor_pierce`** â€” base `armor` is a **percent** (0â€“100, min 1 damage after
   rounding) and `pierce` is a **keyword** that ignores armor entirely. The
   shipped, default-on module layers optional overrides on raid instances:
-  **Golem 4 / Mimic 3 / Zombie 0** monster armor, **Fighter 25 / Cleric 2 /
+  **Golem 4 / Mimic 3 / Frank (`zombie`) 0** monster armor, **Fighter 25 / Cleric 2 /
   Dwarf 25** hero armor, and pierce on **Wizard, Golem, Spike Pit, and
   Skullsplitter**. Spike Pit and Skullsplitter also carry base trap pierce, so
   they ignore armor even when the module is explicitly disabled. These rows are
@@ -1975,6 +2058,7 @@ core_invariants:
   - "eggs incubate per completed raid; only surviving eggs hatch at RESULTS->BUILD; destroyed/unhatched/lost-run eggs never hatch"
   - "eggs are targetable fragile incubating defenders: max(5, roundi(0.5 * base monster HP)); no refund/hatch/bounty/kills/monsters_fielded credit when destroyed"
   - "egg risk is explicit UI: Buy Egg hover expands FRAGILE. INCUBATES FOR 1-2 RAIDS. / HP + no attacks / NO REFUND / DESTROYED = NO HATCH; BUILD room hover repeats it"
+  - "egg section UI: four Buy Egg cards live in an EGGS section inside the Monsters tab between direct stock and UNLOCKABLE (no separate EGGS tab, no min_level gate); exact description 'Place in room and keep them safe till they hatch!'; the hatched reserve is its own conditional section pinned above direct stock (hidden while empty); each card carries a yellow discount banner showing the real saving from egg_price_percent (currently 55% -> 45% OFF . WAS Ng); a hatched raid returns on the Monsters tab scrolled to the top reserve"
   - "trap avoidance is local (step around, same room); never graph rerouting"
   - "lose: hoard emptied; L3+ majority breach is currently disabled in the build (50% is not a majority when re-enabled)"
 
@@ -1988,13 +2072,13 @@ economy:
   kill_bounty: "10g * hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft stays 6g * hero level"
   loss_check: "at raid end; any completed regular L20 raid wins first (boss downed or escaped, outranks empty Hoard); otherwise hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 only when re-enabled (50% is not a majority)"
   loot_recovery: none
-  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, all rounded down with a 1g floor (monster 25g->12g, 90g->45g; trap 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g); BUILD-only hover/click SELL button; items lost; eggs not sellable; corridor sales refused for the locked door or a sale that strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
+  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, lock+key sell -> 100% of its 60g price, all rounded down with a 1g floor (monster 25g->12g, 90g->45g; trap 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; lock+key 60g->60g); BUILD-only hover/click SELL button; items lost; eggs not sellable; non-locked corridor sales refused when they strand the Hoard or Key Room; selling the lock keeps its corridor built, clears the key marker, and re-arms LOCK + KEY; rooms stay open but an isolated room refuses new content and items until reconnected"
   diegetic_store: false
   costs:
   start_gold: 120
   corridor: 15          # fixed; bought per specific adjacent-room gap; opens a sealed endpoint or adds a shortcut
   lock_and_key: 60
-  egg: "50% of the hatch monster's roster cost, rounded, 1g floor"
+  egg: "economy.egg_price_percent of the hatch monster's roster cost (55 now -> 45% off; bat 40->22, skeleton 100->55, zombie/Frank 170->94, dragon_whelp 1818->1000), rounded, 1g floor"
   monsters: "10-2500 (see monsters.prices)"
   items: "20-200 per copy; no purchase cap; master stat copies 3x base swing, price 25% above the old 2x tier; seven added sustain/cursed rows"
   traps: {spike_pit: 25, choke_vent: 35, boulder: 90, gas_vent: 75, silent_maw: 320, skullsplitter: 250}
@@ -2019,7 +2103,7 @@ souls:
   carry: session
   display: "right-justified inside the combined top-left Hoard + Souls plate"
   spends_on: "unlocks/options only (monster types, trap varieties, egg slot, layouts)"
-  spend_ui: "in; four stock tabs (Monsters/Traps/Items/Eggs, with Eggs beside the UNLOCKS button on the second row) plus a closed UNLOCKS drawer with a session-wide SoulVault and gated direct stock"
+  spend_ui: "in; three stock tabs (Monsters/Traps/Items) plus a closed UNLOCKS drawer with a session-wide SoulVault and gated direct stock (no Souls tab, no separate EGGS tab)"
   gated_display: "locked direct-stock cards stay clickable and show their Souls unlock price in purple (e.g. 20 SOULS) instead of a gold price; first click permanently unlocks for the session, second click arms the normal gold buy (flagged interpretation)"
   seed_card: "UNLOCKS drawer with an UNLOCKS header, SEED + COPY button, and last-run outcome/award"
   unlocks: {unlock_boulder: 8, unlock_gas_vent: 10, unlock_seer: 20, unlock_mimic: 18, unlock_blue_dragon: 21}  # rows/costs flagged
@@ -2031,7 +2115,8 @@ doors:
   locked_door_max: 1
   placement: "60g pair in two clicks: built corridor gap for the door, then a player-chosen entrance-side room for the key"
   key_room: "player-chosen open non-fixed room reachable from the Entrance without crossing the lock; refused room keeps the corridor staged and costs nothing; the key is a free marker and uses no slot, so normal room content rules still apply"
-  hover_ui: "LOCK + KEY card expands PLACE LOCK / PLACE KEY steps and wizard-pick copy; armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged room draws PLACE KEY IN ROOM; the placed lock echoes the consequence on the board and in the help strip, the Key Room in the help strip only"
+  hover_ui: "LOCK + KEY card expands PLACE LOCK / PLACE KEY steps and wizard-pick copy; armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged room draws PLACE KEY IN ROOM; the placed lock echoes the consequence on the board and in the help strip, the Key Room in the help strip only; hovering the locked corridor shows SELL LOCK +60g and explains the 100% refund/re-arm"
+  sell: "the locked corridor's forged SELL LOCK 60g button sells the lock+key pair at 100% (60g), clears the lock and key marker, keeps the corridor built, and auto-arms the LOCK + KEY card; BuildSystem.sell_corridor still refuses the locked link until the lock is sold"
   opener: wizard_only
   pick_chance_pct: 25
   pick_rng: run_seed
@@ -2065,7 +2150,8 @@ monsters:
   regen: "passive HP/s during raids; fractional carries; capped at max HP; downed monsters do not regen"
   room_cap: 4          # monsters per room; traps still take the room's only trap slot
   price_range: [10, 2500]   # 250x ladder; top is the Souls-gated Blue Dragon
-  prices: {slime: 25, bat: 35, skeleton: 90, goblin: 10, goblin_chief: 400, spider: 67, zombie: 165, seer: 380, golem: 600, mimic: 190, dragon_whelp: 2000, blue_dragon: 2500, shaman: 265, imp: 300, magician: 120, ghost: 200}
+  prices: {slime: 25, bat: 40, skeleton: 100, goblin: 10, goblin_chief: 400, spider: 67, zombie: 170, seer: 380, golem: 600, mimic: 190, dragon_whelp: 1818, blue_dragon: 2500, shaman: 265, imp: 300, magician: 120, ghost: 200}
+  display_names: {zombie: Frank, dragon_whelp: "Dragon Whelp", blue_dragon: "Blue Dragon"}
   roster: [slime, bat, skeleton, goblin, goblin_chief, spider, zombie, seer, golem, mimic, dragon_whelp, blue_dragon, shaman, imp, magician, ghost]
   roles: {tank: [golem, zombie], fighter: [skeleton], harasser: [bat, goblin, goblin_chief, ghost], glass_cannon: [seer, imp], healer: [shaman], wizard: [magician], artillery: [dragon_whelp, blue_dragon]}
   base_combat_fields: "armor is an integer percent 0-100 (all current monsters 0); pierce is a bool keyword (true on goblin_chief/seer/dragon_whelp/blue_dragon/ghost, false on the other 11); both always apply through damage_calc, with a 1-damage floor after rounding"
@@ -2076,17 +2162,18 @@ monsters:
   shaman_rule: "with a living non-shaman monster in its room, the shaman spends its attack tick healing every such ally for its ATK (capped at max HP) instead of attacking; excludes itself and other shamans; alone it attacks normally; mirrors the cleric"
   upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
   sell_refund: "max(1, floor(base_cost * 0.5)); monsters 25g->12g, 90g->45g; traps 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; equipped items lost; eggs refused"
-  sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; corridor button greys out when the sale would cut the only Hoard or Key Room route or the locked door; clears in RAID/RESULTS"
+  sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; corridor button greys out when the sale would cut the only Hoard or Key Room route; the locked corridor's button stays live, reads SELL LOCK 60g, and sells the lock+key pair at 100% while keeping the corridor and re-arming LOCK + KEY; clears in RAID/RESULTS"
+  move_ui: "BUILD-only forged MOVE button beside SELL on a hovered/pinned monster; arming dims/disables the monster, greys SELL, flips the button to CANCEL; the next click on a legal room relocates it free using placement room rules (same room refused), preserving instance id/stats/item and retargeting room/home (roamers clear roam state); invalid clicks keep it armed; CANCEL, a stock pick, or leaving BUILD clears it"
 
 eggs:
-  pool: data/eggs.json   # depth-gated per-monster list; min_level + incubation_raids per row
-  price: "50% of hatch monster roster cost, rounded, 1g floor"
-  purchase: "Buy Egg card per monster on the EGGS tab; min_level gates availability; repeatable; never Souls-gated; no deterministic offer"
+  pool: data/eggs.json   # four fixed rows: bat (1 raid), skeleton (1 raid), zombie/Frank (2 raids), dragon_whelp/Red Dragon (2 raids); incubation_raids only, no min_level gate
+  price: "economy.egg_price_percent (55 now -> 45% off) of hatch monster roster cost, rounded, 1g floor"
+  purchase: "Buy Egg cards live in an EGGS section inside the Monsters tab between direct stock and UNLOCKABLE; no separate EGGS tab, no level gate; repeatable; never Souls-gated; no deterministic offer; each card shows a yellow N% OFF . WAS Ng discount banner computed from 100 - egg_price_percent and the original monster cost"
   hp: "max(5, roundi(0.5 * base monster HP)); heroes target eggs like monsters; HP bar shown in RAID/RESULTS"
   destruction: "destroyed egg erased from room.eggs immediately; no refund/hatch/bounty/kills/monsters_fielded credit"
   slots: "uses the room's four monster slots; trap XOR applies; <=4 eggs fills a room"
-  incubation: "completed raids (1 cheap / 2 deep); only surviving eggs advance at RESULTS->BUILD"
-  reserve: "EGGS tab leads with an egg description, then the incubation line and the Buy Egg stock; a HATCHED MONSTERS! section + BUY EGGS divider appear only with >=1 hatched monster; deploy free by click into an open slot"
+  incubation: "completed raids (bat 1 / skeleton 1 / Frank 2 / Red Dragon 2); only surviving eggs advance at RESULTS->BUILD"
+  reserve: "the Monsters tab opens with a conditional HATCHED MONSTERS! reserve section above direct stock (hidden while empty); deploy free by click into an open slot; a hatching raid returns on the Monsters tab scrolled to the top reserve; below direct stock, the EGGS section carries the exact description 'Place in room and keep them safe till they hatch!', the incubation line, a BUY EGGS divider, and the four Buy Egg cards; the header animates inside its own section (resting local y 0) so it never overlaps the EGGS heading"
   lost_run: "destroyed/unhatched eggs never hatch; a fresh run drops eggs and reserve"
   ux: "Buy Egg card hover expands fragile/no-refund/destroyed-no-hatch under the card; tooltip repeats it; BUILD room hover draws the same warning and echoes it in help"
   flagged: "eggs do not change A* priority and do not charge the ultimate; only living monsters do"
@@ -2170,20 +2257,21 @@ board:
   room_cap: 12
   rooms_exist: true      # slots are already on the map; only corridors are bought
   corridor_purchase: "specific gap between adjacent rooms; >=1 endpoint open; sealed endpoint unlocks, open-to-open = routing shortcut"
-  corridor_sale: "BUILD-only; 50% refund (15g->7g); refused for the one locked door or when the sale strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected"
+  corridor_sale: "BUILD-only; 50% refund (15g->7g); refused when the sale strands the Hoard or Key Room; rooms stay open but an isolated room refuses new content and items until reconnected; a locked corridor's forged button sells the lock+key pair at 100% (60g), keeps the corridor built, clears the lock/key, and re-arms LOCK + KEY instead of removing the link"
   starting_layout: "zigzag stair-step open/connected (0-1-5-6-10-11-15), starting one room right then down/right, 4x4 board"
   target_filled: "6-9"
   limiter: gold
 
 architecture:
   scenes: [dungeon]
-  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs on the top row plus a fourth EGGS tab beside the UNLOCKS button on the row below (14px chips Ac_Medal04/I_Crystal03/S_Buff12 for Monsters/Traps/Items, the bundled egg.png sprite for Eggs) plus a closed UNLOCKS drawer (no Souls tab; no stock card selected on init, Monsters tab is the cheapest-first direct-stock roster where each card is itself the Buy Monster control, the EGGS tab leads with an egg description then the incubation line, HATCHED MONSTERS! header + reserve list + BUY EGGS divider appear only with hatched monsters, then Buy Egg cards cheapest-first with no Buy Monster control, each monster card stacks a 32px nearest-filtered CC0 icon + name + gold coin price title row over ATK/HP/SPD then ATK SPD/REGEN stat lines, optional PIERCE/RANGED keyword pills, and the roster description at +1 text size, no visible 1/2/3 badges, Dragon Whelp egg-only so it appears only on the EGGS tab, Blue Dragon direct-stock Souls-locked, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, an always-visible 1x/3x fast-forward button under the phase chip (independent of F1; playback pacing only, the ULT minigame stays 1x), two tiny dev buttons under the phase chip, hidden until F1 reveals the dev rows (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls; a second row adds LOAD/CLEAR for the debug profile), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
+  hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs on the top row (14px chips Ac_Medal04/I_Crystal03/S_Buff12 for Monsters/Traps/Items) plus a closed UNLOCKS button on the row below that opens the drawer (no Souls tab; no separate EGGS tab; no stock card selected on init); the Monsters tab is the cheapest-first direct-stock roster where each card is itself the Buy Monster control, led by a conditional HATCHED MONSTERS! reserve section (ReserveSection, hidden while empty) above direct stock, then an egg section headed EGGS with the exact description 'Place in room and keep them safe till they hatch!', the incubation line, a BUY EGGS divider, and four Buy Egg cards (bat/skeleton/zombie/dragon_whelp) each with a yellow discount banner (N% OFF . WAS Ng computed from 100 - egg_price_percent), then UNLOCKABLE direct-stock rows; each monster card stacks a 32px nearest-filtered CC0 icon + name + gold coin price title row over ATK/HP/SPD then ATK SPD/REGEN stat lines, optional PIERCE/RANGED keyword pills, and the roster description at +1 text size, no visible 1/2/3 badges, Dragon Whelp egg-only so it appears only as the Red Dragon Buy Egg card in the egg section, Blue Dragon direct-stock Souls-locked, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, an always-visible 1x/3x fast-forward button under the phase chip (independent of F1; playback pacing only, the ULT minigame stays 1x), two tiny dev buttons under the phase chip, hidden until F1 reveals the dev rows (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls; a second row adds LOAD/CLEAR for the debug profile), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
-  sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route or the locked door"
+  sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route; the locked corridor's live button reads SELL LOCK 60g and calls BuildSystem.sell_lock for a 100% refund, keeping the corridor and re-arming LOCK + KEY"
+  move_affordance: "UnitView draws a matching forged MOVE button beside SELL on a hovered/pinned monster; arming disables the monster visually and flips the button to CANCEL; a valid room click calls BuildSystem.move_monster for free while refusals keep the move armed; BUILD-only and clears on CANCEL, stock pick, or phase change"
   place_here_popup: "BUILD-only forged PLACE HERE button above the current ghost while a Buy Monster or Buy Egg card is armed; monster uses the token slot and egg uses the room-centre shell; illegal rooms use the grey disabled style; presentation-only and not a separate click target, so the room click and BuildSystem remain authoritative; traps/items/lock never arm it"
   equip_hint: "BUILD-only forged EQUIP button beside a hovered placed monster while an item card is armed; exact-token target, greyed when BuildSystem.can_buy_item refuses; click runs the normal buy + equip path; no item card or other stock pick leaves it live"
-  egg_ux: "Buy Egg card hover expands the fragile/incubation/no-refund warning under the card; tooltips and BUILD room hover repeat it"
+  egg_ux: "Buy Egg card hover expands the fragile/incubation/no-refund warning under the card; tooltips and BUILD room hover repeat it; the Monsters-tab egg section sits between direct stock and UNLOCKABLE with the exact description 'Place in room and keep them safe till they hatch!' and a yellow N% OFF . WAS Ng discount banner on every card derived from economy.egg_price_percent"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
   balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|half|items|expensive_items|bait_and_key|all -> per-level win/breach/theft/gold/ULT rows + JSON; corridor buys reserve 65g for defenders (150g for bait_and_key), half alternates trap/monster rooms, items equips cheapest affordable item per monster, expensive_items tries priciest affordable first, bait_and_key mixes monster types + Hero Bait + lock on 8-11 with traps in rooms 2/5; breach reported only; --ult=good is a flagged harness-only GOOD circle+bar estimate, default no ULT taps"
   persistence: "real run save at user://run_save.json auto-resumes seed/level/endless/gold/Souls/lifetime stats/vault/module flags/corridors/unlocked rooms/lock/monsters/eggs/traps/reserve/instance counters/spent practice-ULT flag on boot; written on BUILD entry, after BUILD purchases and Souls spends, and on RESULTS/RUN_END; a RESULTS save finishes between-raid cleanup + level advance on load, a RUN_END save restores the end screen; headless tools skip auto save/load; separate debug-only user://souls_debug.json still saves Souls/vault plus lifetime RESULTS stat sums for the HUD LOAD/CLEAR buttons; no start screen"
@@ -2211,19 +2299,21 @@ decisions:
   - "no general doors; corridors only; bought per specific gap between adjacent rooms (>=1 open endpoint); board cap 12 fixed"
   - "rooms already exist on the 16-room (4x4) board; corridors are the only board purchase; sealed endpoint unlocks, open-to-open gap = routing shortcut"
   - "starting layout: zigzag stair-step (0-1-5-6-10-11-15) open/connected, starting one room right then down/right; other rooms via corridors"
-  - "locks: max 1 lock+key; 60g pair takes two clicks from the LOCK + KEY card â€” a built corridor for the door, then a player-chosen open non-fixed room on the entrance side reachable without crossing the door (a refused room leaves the corridor staged and costs nothing); the key is a free marker using no slot, so normal room content rules apply; wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick"
-  - "lock/key hover UI: the card expands PLACE LOCK / PLACE KEY steps and wizard copy, an armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged key room draws PLACE KEY IN ROOM on the board; hovering the placed lock echoes the consequence on the board and in the help strip, hovering the Key Room echoes it in the help strip only (no brown hover rect over a keyed room); copy only, no rule change"
+  - "locks: max 1 lock+key; 60g pair takes two clicks from the LOCK + KEY card â€” a built corridor for the door, then a player-chosen open non-fixed room on the entrance side reachable without crossing the door (a refused room leaves the corridor staged and costs nothing); the key is a free marker using no slot, so normal room content rules apply; wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick; selling the lock via its locked corridor's SELL LOCK button refunds 100% (60g), clears lock+key, keeps the corridor built, and auto-arms LOCK + KEY for relocation"
+  - "lock/key hover UI: the card expands PLACE LOCK / PLACE KEY steps and wizard copy, an armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged key room draws PLACE KEY IN ROOM on the board; hovering the placed lock echoes the consequence on the board and in the help strip, hovering the Key Room echoes it in the help strip only (no brown hover rect over a keyed room); the locked corridor shows SELL LOCK +60g / RE-ARM CARD; copy only, no rule change"
   - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"
   - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open but an isolated room refuses new placements and items until reconnected"
+  - "BUILD monster move: a forged MOVE button sits beside SELL on a hovered/pinned monster; arming disables it visually and flips the button to CANCEL; the next click on a legal room relocates it for free using placement room rules (source refused), preserving instance id/stats/item and retargeting room/home; invalid clicks keep it armed; CANCEL, a stock pick, or leaving BUILD clears it"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
   - "buyable depth: monster prices 10-2500g + repeatable items (20-200g, no cap; master stat copies 3x base swing, price 25% above the old 2x tier) + premium permanent traps absorb late income"
   - "trap families: single-hero t1/t3 vs whole-room t2/t4; arrow wall -> choke vent"
   - "all traps permanent: cheap 25/35/90/75g + masterworks 320/250g; cooldown-gated only, no uses/raid or re-arm fees; sell refunds 50% of those base prices"
   - "items: hero bait + ATK/attack-speed/HP plus master copies of the three stat items (3x base swing; prices 75/113/88g, 25% above the old 2x tier; flagged retune); added Tankmaster (+50% HP/+2 regen/combat bait), Spellbook (one extra ULT per raid), Brimstone Flames (room-wide basic attacks), Vampire Pentagram (+1 regen), and cursed Glass Cannon/Thirsting Collar/Stonify; 20-200g per copy"
-  - "eggs: 50% price, share the 4 monster slots, bought per monster via Buy Egg cards on the EGGS tab (min_level gated, Souls never gates, no offer), fragile destructible defenders at max(5, roundi(0.5 * base HP)), surviving eggs hatch at RESULTS->BUILD into a free-deploy reserve; destroyed/unhatched/lost-run eggs never hatch"
+  - "eggs: economy.egg_price_percent of hatch monster price (55 now -> 45% off; four fixed rows bat 1 raid, skeleton 1, zombie/Frank 2, dragon_whelp/Red Dragon 2; no min_level gate), share the 4 monster slots, bought per row via Buy Egg cards in the Monsters tab's EGGS section between direct stock and UNLOCKABLE with the exact description 'Place in room and keep them safe till they hatch!' and a yellow N% OFF . WAS Ng banner showing the real percent off (Souls never gates, no offer), fragile destructible defenders at max(5, roundi(0.5 * base HP)), surviving eggs hatch at RESULTS->BUILD into a free-deploy reserve; destroyed/unhatched/lost-run eggs never hatch"
   - "egg targeting (flagged): heroes target eggs like monsters; eggs do not change A* priority or charge the ultimate"
   - "egg risk UI: Buy Egg card hover expands FRAGILE. INCUBATES FOR 1-2 RAIDS. / HP + no attacks / NO REFUND / DESTROYED = NO HATCH; the tooltip and BUILD room hover warn the same way; copy only, no rule change"
-  - "EGGS tab: the sidebar carries a fourth stock tab beside the UNLOCKS button on the row below Monsters/Traps/Items; it leads with a short description of what eggs are, then the incubation line, the HATCHED MONSTERS! reserve (hidden until one hatches, with a BUY EGGS divider before the stock), and one Buy Egg card per monster; the Monsters tab keeps Buy Monster only, and egg-only Dragon Whelp appears solely on the EGGS tab"
+  - "Monsters-tab egg section: the sidebar keeps three stock tabs (Monsters/Traps/Items) with UNLOCKS on the row below; there is no separate EGGS tab. The Monsters tab orders a conditional HATCHED MONSTERS! reserve section above direct stock (hidden while empty), then direct-stock Buy Monster rows, then an EGGS section (header EGGS, exact description 'Place in room and keep them safe till they hatch!', incubation line, BUY EGGS divider, and the four Buy Egg cards Bat/Skeleton/Frank/Red Dragon, each showing a yellow discount banner derived from egg_price_percent), then the UNLOCKABLE direct-stock rows; Dragon Whelp is egg-only and appears only as the Red Dragon Buy Egg card; the zombie monster's display name is Frank"
+  - "monster display name: the zombie roster row (id zombie) reads Frank; its egg card reads Frank Egg"
   - "hero path priorities: monster 0.0, avoid-monster -0.4, nothing -0.1, trap -0.1, baited monster +0.2, seek monster +1.0; guards are mildly attractive for baseline heroes so plain monster builds engage; living bait overrides the guard; ties lowest room id"
   - "roamer corridor collisions: a settled Bat or Ghost holds its hop while a hero walks an incident corridor, and an in-flight roamer aborts back to its room if a hero enters that corridor; the fight resolves in the room, and any mid-corridor hero counts as a risk (flagged) so the roamer does not chase"
   - "mimic lure (strength flagged): the Mimic draws heroes to its room innately â€” no item slot â€” using the same +0.2 A* weight as hero bait, and stops luring when downed"
@@ -2245,11 +2335,11 @@ decisions:
   - "boss room-breaking shelved: bosses keep archetype abilities + stat multipliers only; no room destruction, lock-picking, or door unlocking"
   - "results exit: stay visible until click/Space with CLICK TO CONTINUE prompt -> 2s fade -> same BUILD board/sidebar returns and fades in with the next wave armed; no store phase, continue, or back button on RESULTS; ENDLESS MODE appears only on the RUN_END VICTORY screen and returns to BUILD at L21"
   - "between-raid cleanup on RESULTS->BUILD: roamer return, slime split, surviving-egg hatch, full-HP monster restore, level advance; endless continuation reuses the same cleanup before jumping to L21"
-  - "merged store: one real scene (dungeon); the shop is the same four-stock-tab Monsters/Traps/Items/Eggs sidebar used in BUILD plus a closed UNLOCKS drawer, with Buy Monster on the Monsters tab, Buy Egg on the EGGS tab, and corridors bought on board gaps; store.tscn removed"
+  - "merged store: one real scene (dungeon); the shop is the same three-stock-tab Monsters/Traps/Items sidebar used in BUILD plus a closed UNLOCKS drawer, with Buy Monster rows on the Monsters tab, a four-card Buy Egg section between direct stock and UNLOCKABLE on that same tab, and corridors bought on board gaps; store.tscn removed"
   - "souls UI has no Souls tab: gated stock rows stay in their normal Monsters/Traps tab, show purple N SOULS, and take Souls on the first click for a permanent session unlock; the flagged interpretation is that the second click arms the normal gold purchase and the following room/monster click spends gold through BuildSystem; the UNLOCKS drawer holds vault cards, an UNLOCKS header, and the seed/outcome card without touching run state"
-  - "store row layout: each direct-stock monster card is itself the Buy Monster control (icon/name/gold-price title row over two stat lines, optional PIERCE/RANGED pills, then the description at +1 text size); the EGGS tab carries the Buy Egg cards with no Buy Monster sibling; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
+  - "store row layout: each direct-stock monster card is itself the Buy Monster control (icon/name/gold-price title row over two stat lines, optional PIERCE/RANGED pills, then the description at +1 text size); the Monsters tab's egg section carries the four Buy Egg cards (Bat/Skeleton/Frank/Red Dragon) with no Buy Monster sibling and a yellow N% OFF . WAS Ng discount banner; no visible 1/2/3 hotkey badges (starter shortcuts stay active but unlabelled)"
   - "no initial stock selection: sidebar and controller start with no selected stock card; room clicks stay inert until an explicit Buy button, hotkey, or stock pick, and resets clear both sides"
-  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard), with the Hoard-is-health card firing on the first paid BUILD purchase and again on the first danger-band drop (â‰¤20g); plus an L12 BUILD ARMOR card teaching armor penetration with copy 'Turtle Knights are heavily armored, make sure you have something with armor penetration...' and a first-hatch HATCHED MONSTERS! card pointing at the reserve at the top of the EGGS tab; 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; the HUD owns copy/fade and reports visibility, and a visible card freezes the raid sim"
+  - "centre-screen tutorials: one-shot click-through banner for the easy-to-miss rules (dungeon/Hoard, stock picking, corridors, eggs, lock/key, routing, traps, ULT, low Hoard), with the Hoard-is-health card firing on the first paid BUILD purchase and again on the first danger-band drop (â‰¤20g); plus an L12 BUILD ARMOR card teaching armor penetration with copy 'Turtle Knights are heavily armored, make sure you have something with armor penetration...' and a first-hatch HATCHED MONSTERS! card pointing at the reserve at the top of the Monsters tab (copy: 'Your new monster is waiting at the top of the Monsters tab. Click its card, then an open room to deploy.'); 7s hold, overlapping hints queue, click/Space advances early; paused while the ULT ring/bar is live and resumed after the verdict; re-armed by a fresh run; the HUD owns copy/fade and reports visibility, and a visible card freezes the raid sim"
   - "top-left readouts: Hoard and Souls share one plate; Souls is right-justified inside it and stays a live readout"
   - "full-HP restore: every placed monster returns to 100% HP at RESULTS->BUILD, downed or wounded; eggs are unaffected"
   - "rhythm ultimate: activation first holds the colour-coded ring still for 0.5 s (taps ignored), then a seeded 20-30 tick randf circle (x1-x2.5; red/yellow/lime/bright-green through 100% then a view-only maroon cap, TAP / SPACE cue at halfway, 100% is too late x1 but the bar still runs); the bar bands are 175/115/100 and multiply the circle, with the chaff perfect sweet spot halved to 200 ms; the hardcoded preview drops from 1 s to 0.6 s and the marker parks at the start for that hold before its one sweep; the 4 s ready window and 1 s sweep stay unchanged"

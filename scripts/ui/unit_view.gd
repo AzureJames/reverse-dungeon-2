@@ -57,6 +57,13 @@ const SELL_RING: Color = Color(1.0, 0.84, 0.34, 0.95)
 const SELL_DISABLED_GLOW: Color = Color(0.62, 0.64, 0.68, 0.9)
 const SELL_DISABLED_FACE: Color = Color(0.14, 0.14, 0.15, 0.97)
 const SELL_DISABLED_EDGE: Color = Color(0.28, 0.29, 0.31, 0.95)
+const FORGED_BUTTON_GAP: float = 4.0
+const MOVE_LABEL: String = "MOVE"
+const CANCEL_MOVE_LABEL: String = "CANCEL"
+## Armed-move monster visual: dim and desaturate the token so it reads as
+## disabled while the player picks a destination room.
+const MONSTER_DISABLED_COLOR: Color = Color(0.42, 0.44, 0.48, 0.55)
+const MONSTER_DISABLED_TINT: Color = Color(0.45, 0.47, 0.52, 0.55)
 ## Popup anchor matches BuildOverlay's monster ghost slot; kept local so this
 ## view does not depend on another view class at compile time.
 const PLACE_GHOST_OFFSET: Vector2 = Vector2(0.0, 8.0)
@@ -85,6 +92,10 @@ const SELL_GLEAM_WIDTH: float = 14.0
 
 var hovered_monster_id: int = -1
 var pinned_monster_id: int = -1
+## BUILD-only armed move: the token is drawn disabled and its MOVE button flips
+## to CANCEL until a valid room places it. Presentation only; BuildSystem owns
+## the actual move.
+var moving_monster_id: int = -1
 ## BUILD-only pick for the item flow: monster -> item or item -> monster.
 var selected_monster_id: int = -1
 ## One trap per room, so the room id is its sell identity.
@@ -522,11 +533,28 @@ func hero_target_position(hero: HeroState, fallback_room: int = -1) -> Vector2:
 func clear_sell_target() -> void:
 	hovered_monster_id = -1
 	pinned_monster_id = -1
+	moving_monster_id = -1
 	hovered_trap_room = -1
 	pinned_trap_room = -1
 	hovered_corridor = DungeonGraph.INVALID_EDGE
 	pinned_corridor = DungeonGraph.INVALID_EDGE
 	queue_redraw()
+
+
+func set_moving_monster_id(monster_id: int) -> void:
+	if monster_id == moving_monster_id:
+		return
+	moving_monster_id = monster_id
+	queue_redraw()
+
+
+## True while this monster is drawn disabled for the armed BUILD move.
+func is_monster_disabled_for_move(monster_id: int) -> bool:
+	return (
+		GameState.phase == GameState.Phase.BUILD
+		and monster_id > 0
+		and monster_id == moving_monster_id
+	)
 
 
 func set_hovered_monster(monster_id: int) -> void:
@@ -607,6 +635,10 @@ func set_pinned_corridor(edge: Vector2i) -> void:
 func _active_sell_target() -> Dictionary:
 	if GameState.phase != GameState.Phase.BUILD:
 		return {}
+	# An armed move keeps its disabled monster's CANCEL button live regardless
+	# of what the pointer drifts over until the move resolves or cancels.
+	if moving_monster_id > 0 and not _find_monster_info(moving_monster_id).is_empty():
+		return {"kind": "monster", "id": moving_monster_id}
 	if hovered_monster_id > 0 and not _find_monster_info(hovered_monster_id).is_empty():
 		return {"kind": "monster", "id": hovered_monster_id}
 	if hovered_trap_room >= 0 and not _find_trap_info(hovered_trap_room).is_empty():
@@ -731,16 +763,32 @@ func corridor_at_position(position: Vector2) -> Vector2i:
 	return edge
 
 
+## True when the forged SELL button on [param edge] sells the locked door's
+## lock + key pair (100% refund) instead of removing the corridor link.
+func corridor_sell_sells_lock(edge: Vector2i) -> bool:
+	return (
+		GameState.graph != null
+		and not _find_corridor_info(edge).is_empty()
+		and GameState.graph.is_lock_edge(edge.x, edge.y)
+	)
+
+
 func corridor_sell_refund(edge: Vector2i) -> int:
 	if _find_corridor_info(edge).is_empty() or GameState.build == null:
 		return 0
+	if corridor_sell_sells_lock(edge):
+		return GameState.build.lock_sell_refund()
 	return GameState.build.corridor_sell_refund()
 
 
-## The player-facing reason the corridor cannot be sold, or "" when it can.
+## The player-facing reason the corridor or its lock cannot be sold, or "".
 func corridor_sell_error(edge: Vector2i) -> String:
 	if _find_corridor_info(edge).is_empty():
 		return "There is no corridor to sell."
+	if corridor_sell_sells_lock(edge):
+		if GameState.build == null:
+			return "The lock is not ready to sell."
+		return GameState.build.can_sell_lock()
 	return RoomValidator.corridor_sale_error(GameState.graph, edge.x, edge.y)
 
 
@@ -751,12 +799,18 @@ func corridor_sell_enabled(edge: Vector2i) -> bool:
 	)
 
 
+func corridor_sell_label(edge: Vector2i) -> String:
+	if corridor_sell_sells_lock(edge):
+		return "SELL LOCK %dg" % corridor_sell_refund(edge)
+	return _sell_text(corridor_sell_refund(edge))
+
+
 func corridor_sell_button_rect(edge: Vector2i) -> Rect2:
 	var info: Dictionary = _find_corridor_info(edge)
 	if info.is_empty():
 		return Rect2()
 	return _sell_button_rect(
-		_sell_text(corridor_sell_refund(edge)), info["position"], 0.0
+		corridor_sell_label(edge), info["position"], 0.0
 	)
 
 
@@ -768,10 +822,83 @@ func sell_button_rect(monster_id: int) -> Rect2:
 	return _sell_button_rect(_monster_sell_label(monster), info["position"], TOKEN_RADIUS)
 
 
+func move_button_rect(monster_id: int) -> Rect2:
+	var sell_rect: Rect2 = sell_button_rect(monster_id)
+	if sell_rect.size.is_zero_approx():
+		return Rect2()
+	var size: Vector2 = _forged_button_size(_monster_move_label(monster_id))
+	return Rect2(
+		Vector2(sell_rect.end.x + FORGED_BUTTON_GAP, sell_rect.position.y), size
+	)
+
+
+func _monster_move_label(monster_id: int) -> String:
+	return CANCEL_MOVE_LABEL if monster_id == moving_monster_id else MOVE_LABEL
+
+
+## True when the monster's MOVE button is live. The CANCEL state is always
+## clickable; otherwise BuildSystem says whether any legal destination exists.
+func monster_move_enabled(monster_id: int) -> bool:
+	if monster_id <= 0:
+		return false
+	if monster_id == moving_monster_id:
+		return true
+	if GameState.build == null:
+		return false
+	return GameState.build.can_move_monster_to_anywhere(monster_id)
+
+
+## Returns the monster id when the pointer is on that monster's live MOVE/CANCEL
+## forged button, else -1. Mirrors the SELL target lookup and pinned fallback.
+func move_button_target_at_position(position: Vector2) -> int:
+	if GameState.phase != GameState.Phase.BUILD:
+		return -1
+	if moving_monster_id > 0:
+		var moving_rect: Rect2 = move_button_rect(moving_monster_id)
+		return (
+			moving_monster_id
+			if not moving_rect.size.is_zero_approx() and moving_rect.has_point(position)
+			else -1
+		)
+	var target: Dictionary = _active_sell_target()
+	if str(target.get("kind", "")) == "monster":
+		var active_id: int = int(target.get("id", -1))
+		var active_rect: Rect2 = move_button_rect(active_id)
+		if (
+			monster_move_enabled(active_id)
+			and not active_rect.size.is_zero_approx()
+			and active_rect.has_point(position)
+		):
+			return active_id
+	# Fallback: a pinned/selected monster's MOVE button stays clickable even
+	# when a hovered corridor/trap steals active-target priority.
+	var monster_ids: Array[int] = []
+	if pinned_monster_id > 0:
+		monster_ids.append(pinned_monster_id)
+	if selected_monster_id > 0 and selected_monster_id != pinned_monster_id:
+		monster_ids.append(selected_monster_id)
+	for monster_id in monster_ids:
+		if _find_monster_info(monster_id).is_empty():
+			continue
+		var button: Rect2 = move_button_rect(monster_id)
+		if (
+			monster_move_enabled(monster_id)
+			and not button.size.is_zero_approx()
+			and button.has_point(position)
+		):
+			return monster_id
+	return -1
+
+
 ## Returns {"kind": "monster"/"trap"/"corridor", ...} when the pointer is on the
 ## live forged button, else {}. A corridor whose sale would break the Hoard path
-## (or the locked door) still draws a grey button but never returns a target.
+## still draws a grey button but never returns a target; a locked corridor's
+## button is live and sells the lock (100% refund) while keeping the link.
 func sell_button_target_at_position(position: Vector2) -> Dictionary:
+	# While a monster is armed to move its SELL/UNEQUIP button is greyed out;
+	# only the CANCEL side of the pair stays active.
+	if moving_monster_id > 0 and not _find_monster_info(moving_monster_id).is_empty():
+		return {}
 	var target: Dictionary = _active_sell_target()
 	if not target.is_empty():
 		var kind: String = str(target["kind"])
@@ -840,15 +967,17 @@ func _sell_button_rect(label: String, anchor: Vector2, radius: float) -> Rect2:
 
 ## Shared geometry so every forged hint has the same height, padding, and font
 ## measurement; callers only decide where its centre sits.
-func _forged_button_rect(label: String, center: Vector2) -> Rect2:
+func _forged_button_size(label: String) -> Vector2:
 	var text_size: Vector2 = SELL_FONT.get_string_size(
 		label, HORIZONTAL_ALIGNMENT_LEFT, -1, SELL_FONT_SIZE
 	)
 	var width: float = maxf(SELL_BUTTON_MIN_WIDTH, text_size.x + SELL_BUTTON_PAD_X)
-	return Rect2(
-		center - Vector2(width * 0.5, SELL_BUTTON_HEIGHT * 0.5),
-		Vector2(width, SELL_BUTTON_HEIGHT)
-	)
+	return Vector2(width, SELL_BUTTON_HEIGHT)
+
+
+func _forged_button_rect(label: String, center: Vector2) -> Rect2:
+	var size: Vector2 = _forged_button_size(label)
+	return Rect2(center - size * 0.5, size)
 
 
 func trap_at_position(position: Vector2) -> TrapState:
@@ -961,10 +1090,21 @@ func _draw_sell_affordance() -> void:
 		var info: Dictionary = _find_monster_info(int(target["id"]))
 		if info.is_empty():
 			return
+		var monster_id: int = int(target["id"])
 		var position: Vector2 = info["position"]
-		draw_arc(position, TOKEN_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
+		var moving: bool = monster_id == moving_monster_id
+		draw_arc(
+			position, TOKEN_RADIUS + 3.0, 0.0, TAU, 18,
+			SELL_DISABLED_GLOW if moving else SELL_RING, 1.5, true
+		)
 		var monster: MonsterState = info["slot"]
-		_draw_sell_button(sell_button_rect(int(target["id"])), _monster_sell_label(monster))
+		_draw_sell_button(
+			sell_button_rect(monster_id), _monster_sell_label(monster), not moving
+		)
+		_draw_sell_button(
+			move_button_rect(monster_id), _monster_move_label(monster_id),
+			monster_move_enabled(monster_id)
+		)
 		return
 	if kind == "corridor":
 		var edge: Vector2i = target["edge"]
@@ -975,7 +1115,7 @@ func _draw_sell_affordance() -> void:
 		draw_rect(gap, SELL_RING, false, 1.5)
 		var enabled: bool = corridor_sell_enabled(edge)
 		_draw_sell_button(
-			corridor_sell_button_rect(edge), _sell_text(corridor_sell_refund(edge)), enabled
+			corridor_sell_button_rect(edge), corridor_sell_label(edge), enabled
 		)
 		return
 	var trap_info: Dictionary = _find_trap_info(int(target["id"]))
@@ -1232,8 +1372,10 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 	var clip: String = _monster_clip(monster)
 	if MonsterArt.has_clip(monster.def_id, clip):
 		sprite_texture = MonsterArt.clip_texture_for(monster.def_id, clip)
+	var disabled: bool = is_monster_disabled_for_move(monster.instance_id)
 	var is_selected: bool = (
 		GameState.phase == GameState.Phase.BUILD
+		and not disabled
 		and monster.instance_id == selected_monster_id
 	)
 	# Geometric tokens keep the old ring-under-token layering; a sprite is wider
@@ -1242,7 +1384,7 @@ func _draw_monster(position: Vector2, monster: MonsterState, hit: Dictionary = {
 		_draw_selection_ring(position, scale)
 	if monster.roams_between_rooms and monster.is_alive():
 		_draw_bat_cues(position, monster)
-	_draw_token(position, monster, scale, flash, squash, sprite_texture, clip)
+	_draw_token(position, monster, scale, flash, squash, sprite_texture, clip, disabled)
 	if is_selected and sprite_texture != null:
 		_draw_selection_ring(position, scale)
 	if not monster.item_id.is_empty():
@@ -1432,12 +1574,17 @@ func _draw_trap_sprite(
 
 func _draw_token(
 	position: Vector2, monster: MonsterState, scale: float = 1.0, flash: float = 0.0,
-	squash_y: float = 1.0, sprite_texture: Texture2D = null, clip: String = "idle"
+	squash_y: float = 1.0, sprite_texture: Texture2D = null, clip: String = "idle",
+	disabled: bool = false
 ) -> void:
 	if sprite_texture != null:
-		_draw_sprite_token(position, monster, sprite_texture, scale, flash, squash_y, clip)
+		_draw_sprite_token(
+			position, monster, sprite_texture, scale, flash, squash_y, clip, disabled
+		)
 		return
 	var color: Color = DOWNED_COLOR if not monster.is_alive() else _monster_color(monster.def_id)
+	if disabled:
+		color = MONSTER_DISABLED_COLOR
 	color = color.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	var r: float = TOKEN_RADIUS * scale
 	if is_equal_approx(squash_y, 1.0):
@@ -1460,7 +1607,8 @@ func _draw_sprite_token(
 	scale: float,
 	flash: float,
 	squash_y: float,
-	clip: String = "idle"
+	clip: String = "idle",
+	disabled: bool = false
 ) -> void:
 	var time: float = _monster_clip_time(monster, clip)
 	var phase: int = 0
@@ -1479,6 +1627,8 @@ func _draw_sprite_token(
 	var tint: Color = Color.WHITE
 	if not monster.is_alive() and clip != "death":
 		tint = DOWNED_COLOR
+	if disabled:
+		tint = MONSTER_DISABLED_TINT
 	tint = tint.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	draw_texture_rect_region(texture, rect, region, tint)
 

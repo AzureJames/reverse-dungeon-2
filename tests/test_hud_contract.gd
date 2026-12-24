@@ -39,6 +39,7 @@ const NODE_FIELDS: Array[String] = [
 	"gold_label", "souls_label", "status_label", "help_label", "phase_label",
 	"monster_rows", "monster_buttons", "monster_egg_buttons", "monster_egg_details",
 	"trap_buttons", "item_buttons", "lock_button", "lock_detail_label", "reserve_buttons",
+	"reserve_section", "reserve_header", "reserve_list",
 	"egg_list", "egg_description_label",
 	"tab_buttons", "unlock_layer_button", "soul_list", "seed_card_label",
 	"seed_copy_button", "action_button", "egg_status_label", "speed_button",
@@ -70,8 +71,12 @@ func _run() -> void:
 		"RESULTS reads earnings, breaches, gold lost, then heroes downed"
 	)
 
-	_check(hud.tab_buttons.size() == 4, "the sidebar registers four stock tabs")
-	_check(hud.tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered beside UNLOCKS")
+	_check(hud.tab_buttons.size() == 3, "the sidebar registers three stock tabs")
+	_check(not hud.tab_buttons.has("eggs"), "there is no separate EGGS tab")
+	_check(
+		not hud.get_script().get_script_constant_map().has("TAB_EGGS"),
+		"the retired EGGS tab constant is gone"
+	)
 	_check(
 		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
 		"the retired Souls tab constant is gone"
@@ -103,7 +108,7 @@ func _run() -> void:
 	_check_selection(hud, "set_selected_monster", ["slime"], "monster", "_selected_monster_id", "slime")
 	_check_selection(hud, "set_selected_trap", ["spike_pit"], "trap", "_selected_trap_id", "spike_pit")
 	_check_selection(hud, "set_selected_item", ["whetstone"], "item", "_selected_item_id", "whetstone")
-	_check_selection(hud, "set_selected_egg", ["slime_egg"], "egg", "_selected_egg_id", "slime_egg")
+	_check_selection(hud, "set_selected_egg", ["bat_egg"], "egg", "_selected_egg_id", "bat_egg")
 	_check_selection(hud, "set_selected_reserve", [99], "reserve", "_selected_reserve_id", 99)
 	_check_selection(hud, "set_selected_lock", [], "lock", "", "")
 	hud.call("clear_stock_selection")

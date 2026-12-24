@@ -29,7 +29,7 @@ func _run() -> void:
 	_check(state.build.buy_corridor(0, 4), "test buys a corridor")
 	_check(state.build.place_monster(1, "slime"), "test places a slime")
 	_check(state.build.buy_item(1, "hero_bait"), "test equips a bait item")
-	_check(state.build.place_egg(5, "slime_egg"), "test places an egg")
+	_check(state.build.place_egg(5, "bat_egg"), "test places an egg")
 	_check(state.build.place_trap(6, "spike_pit"), "test places a trap")
 
 	var saved_seed: int = state.run.run_seed

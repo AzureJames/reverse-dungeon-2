@@ -499,10 +499,10 @@ func _item_effect_value_ok(effect: String, value: float) -> bool:
 			return value > 0.0
 
 
-## Builds typed [EggDef]s from the depth-gated per-monster pool (§7). Prices are
+## Builds typed [EggDef]s from the four-row per-monster pool (§7). Prices are
 ## `economy.egg_price_percent` of the hatch monster's roster cost, rounded to
-## the nearest gold with a 1g floor. Cheap rows open early and hatch after one
-## raid; deep rows gate on `min_level` and take two.
+## the nearest gold with a 1g floor. Every row is available from level 1; one-
+## raid rows hatch after a single raid and two-raid rows take two.
 func _validate_eggs(table: Dictionary) -> void:
 	var entries: Variant = table.get("pool", null)
 	if entries is not Array:

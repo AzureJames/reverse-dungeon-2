@@ -22,6 +22,7 @@ signal purchase_made(kind: String, room_id: int, cost: int)
 signal purchase_refunded(kind: String, room_id: int, amount: int)
 signal monster_placed(room_id: int, def_id: String)
 signal monster_sold(monster_id: int, room_id: int, refund: int)
+signal monster_moved(monster_id: int, from_room_id: int, to_room_id: int)
 signal trap_sold(room_id: int, refund: int)
 signal reserve_placed(monster_id: int, room_id: int)
 
@@ -356,8 +357,9 @@ func _corridor_sell_refund(report_data_errors: bool) -> int:
 
 
 ## Sells a built corridor during BUILD and refunds half its price. The sale is
-## refused for the locked door, for the only remaining path to the Hoard, and
-## for the only remaining entrance-side path to the Key Room. Rooms stay open.
+## refused while the link carries the locked door (sell the lock first), for the
+## only remaining path to the Hoard, and for the only remaining entrance-side
+## path to the Key Room. Rooms stay open.
 func sell_corridor(room_a: int, room_b: int) -> bool:
 	last_error = can_sell_corridor(room_a, room_b)
 	if not last_error.is_empty():
@@ -371,6 +373,44 @@ func sell_corridor(room_a: int, room_b: int) -> bool:
 	run.earn(refund)
 	purchase_refunded.emit(KIND_CORRIDOR, room_a, refund)
 	corridor_sold.emit(room_a, room_b, refund)
+	return true
+
+
+## Full BUILD refund for the lock + key pair. Selling the lock relocates it:
+## the corridor stays built, the key marker clears, and the player re-arms the
+## LOCK + KEY card for a fresh placement.
+func lock_sell_refund(report_data_errors: bool = false) -> int:
+	var cost: int = _cost("lock_and_key", report_data_errors)
+	if cost <= 0:
+		return 0
+	return cost
+
+
+func can_sell_lock(report_data_errors: bool = false) -> String:
+	if graph == null:
+		return "The board is not ready."
+	if not graph.has_lock():
+		return "There is no locked door to sell."
+	if run == null:
+		return "The hoard is not ready."
+	if lock_sell_refund(report_data_errors) <= 0:
+		return "The lock has no sell value."
+	return ""
+
+
+## Sells the one lock + key pair at 100% of its price while leaving its corridor
+## and every room untouched. Emits the same refund fact as other BUILD sales.
+func sell_lock() -> bool:
+	last_error = can_sell_lock()
+	if not last_error.is_empty():
+		if last_error == "The lock has no sell value.":
+			lock_sell_refund(true)  # keep the legacy missing-price push_error
+		return false
+	var lock_edge: Vector2i = graph.lock_edge
+	var refund: int = lock_sell_refund()
+	graph.clear_lock()
+	run.earn(refund)
+	purchase_refunded.emit(KIND_LOCK, lock_edge.x, refund)
 	return true
 
 
@@ -443,6 +483,58 @@ func sell_monster(monster_id: int) -> bool:
 	run.earn(refund)
 	purchase_refunded.emit(KIND_MONSTER, room.id, refund)
 	monster_sold.emit(monster_id, room.id, refund)
+	return true
+
+
+## Empty string when [param monster_id] can be moved into [param room_id]
+## during BUILD for free. The target room follows the same unlocked, connected,
+## non-fixed, no-trap, free-slot rules as placement; the source room cannot be
+## the target.
+func can_move_monster(monster_id: int, room_id: int) -> String:
+	var found: Dictionary = _find_monster(monster_id)
+	if found.is_empty():
+		return "That monster is no longer on the board."
+	var monster: MonsterState = found["monster"]
+	var room: RoomState = null if graph == null else graph.get_room(room_id)
+	if room == null:
+		return "There is no room there."
+	var source: RoomState = found["room"]
+	if source.id == room_id:
+		return "%s is already in %s." % [monster.display_name, room.display_name()]
+	return RoomValidator.content_error(graph, room_id, RoomValidator.CONTENT_MONSTER)
+
+
+## True when the monster has at least one legal destination on the board.
+func can_move_monster_to_anywhere(monster_id: int) -> bool:
+	if graph == null:
+		return false
+	for room_id in graph.room_ids():
+		if can_move_monster(monster_id, room_id).is_empty():
+			return true
+	return false
+
+
+## Moves a placed monster to another legal room for free during BUILD. The
+## monster keeps its instance id, item, and statline; only its room/home and
+## transient roam position are retargeted.
+func move_monster(monster_id: int, room_id: int) -> bool:
+	last_error = can_move_monster(monster_id, room_id)
+	if not last_error.is_empty():
+		return false
+	var found: Dictionary = _find_monster(monster_id)
+	var monster: MonsterState = found["monster"]
+	var source: RoomState = found["room"]
+	var target: RoomState = graph.get_room(room_id)
+	source.monsters.erase(monster)
+	monster.room_id = target.id
+	monster.home_room_id = target.id
+	monster.position_px = graph.room_center_px(target.id)
+	monster.attack_cooldown_ticks = 0
+	monster.roam_target_room = -1
+	monster.roam_last_room = -1
+	monster.roam_pause_ticks = 0
+	target.monsters.append(monster)
+	monster_moved.emit(monster_id, source.id, target.id)
 	return true
 
 

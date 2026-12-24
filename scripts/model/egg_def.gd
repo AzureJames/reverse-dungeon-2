@@ -1,13 +1,12 @@
 class_name EggDef
 extends RefCounted
 
-## One row of the depth-gated per-monster egg pool (§7 PLAN.md), parsed once by
-## [DataDB].
+## One row of the per-monster egg pool (§7 PLAN.md), parsed once by [DataDB].
 ##
-## The row names the monster the egg hatches into, the level at which the Buy Egg
-## row opens, and how many completed raids the egg needs. Prices are derived from
-## the monster roster at load time (economy.egg_price_percent of the monster's
-## cost), so the data file never duplicates roster prices.
+## The row names the monster the egg hatches into and how many completed raids
+## the egg needs. Prices are derived from the monster roster at load time
+## (economy.egg_price_percent of the monster's cost), so the data file never
+## duplicates roster prices.
 
 var id: String = ""
 var display_name: String = ""

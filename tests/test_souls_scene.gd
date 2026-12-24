@@ -54,8 +54,8 @@ func _run() -> void:
 	var trap_list: VBoxContainer = hud.trap_list
 	var soul_list: VBoxContainer = hud.soul_list
 	var unlock_button: Button = hud.unlock_layer_button
-	_check(tab_buttons.size() == 4, "the sidebar has exactly four stock tabs")
-	_check(tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered")
+	_check(tab_buttons.size() == 3, "the sidebar has exactly three stock tabs")
+	_check(not tab_buttons.has("eggs"), "there is no separate EGGS tab")
 	_check(not tab_buttons.has("souls"), "there is no Souls tab")
 	_check(
 		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
@@ -97,8 +97,8 @@ func _run() -> void:
 	_check(not seer_card.disabled, "a Souls-locked monster row is clickable")
 	_check(not boulder_card.disabled, "a Souls-locked trap row is clickable")
 	_check(not slime_card.disabled, "ungated stock stays buyable")
-	var slime_egg_card: Button = hud.monster_egg_buttons["slime"]
-	_check(slime_egg_card != null, "the EGGS tab carries Buy Egg cards")
+	var slime_egg_card: Button = hud.monster_egg_buttons["bat"]
+	_check(slime_egg_card != null, "the Monsters tab's egg section carries Buy Egg cards")
 	_check(not slime_egg_card.disabled, "Buy Egg cards are never Souls-locked")
 
 	# First click: the gated row spends Souls, never gold, and never arms stock.

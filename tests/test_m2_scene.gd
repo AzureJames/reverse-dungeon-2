@@ -130,13 +130,12 @@ func _run() -> void:
 	# Generous fixture funding keeps placement checks independent of price tuning.
 	var placement_budget: int = 9999
 	state.run.gold = placement_budget
-	_check(hud.tab_buttons.size() == 4, "the sidebar has four stock tabs")
+	_check(hud.tab_buttons.size() == 3, "the sidebar has three stock tabs")
 	_check(
 		not hud.get_script().get_script_constant_map().has("TAB_SOULS"),
 		"there is no Souls tab"
 	)
-	_check(hud.tab_buttons.has(hud.TAB_EGGS), "the EGGS tab is registered")
-	_check(hud.tab_buttons.has("eggs"), "the EGGS tab id is eggs")
+	_check(not hud.tab_buttons.has("eggs"), "there is no separate EGGS tab")
 	var direct_stock: int = 0
 	for def_id in defs:
 		if not defs[def_id].egg_only:
@@ -161,7 +160,7 @@ func _run() -> void:
 	_check(
 		hud.monster_egg_buttons.has("dragon_whelp")
 			and hud.monster_egg_buttons["dragon_whelp"] != null,
-		"the egg-only dragon whelp keeps a Buy Egg card on the EGGS tab"
+		"the egg-only dragon whelp keeps a Buy Egg card in the Monsters tab's egg section"
 	)
 	controller._select_monster("slime")
 	controller._select_monster("dragon_whelp")

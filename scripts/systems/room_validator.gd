@@ -53,9 +53,10 @@ static func corridor_error(graph: DungeonGraph, room_a: int, room_b: int) -> Str
 
 
 ## Empty string when the corridor between [param room_a] and [param room_b] can
-## be sold during BUILD. The one locked door can never be sold. Removing the link
-## must leave the Entrance on a path to the Hoard; when a lock exists, the Key
-## Room must also stay reachable without crossing the door.
+## be sold during BUILD. A corridor carrying the one locked door cannot be sold
+## until its lock is sold first. Removing the link must leave the Entrance on a
+## path to the Hoard; when a lock exists, the Key Room must also stay reachable
+## without crossing the door.
 static func corridor_sale_error(graph: DungeonGraph, room_a: int, room_b: int) -> String:
 	if graph == null:
 		return MESSAGE_NO_BOARD
@@ -72,7 +73,7 @@ static func corridor_sale_error(graph: DungeonGraph, room_a: int, room_b: int) -
 	if not graph.has_corridor(room_a, room_b):
 		return "No corridor links %s and %s." % [a.display_name(), b.display_name()]
 	if graph.is_lock_edge(room_a, room_b):
-		return "The locked door cannot be sold."
+		return "Sell the locked door's lock before selling its corridor."
 	var edge := Vector2i(mini(room_a, room_b), maxi(room_a, room_b))
 	var blocked: Array[Vector2i] = [edge]
 	if not _reachable_without_edges(

@@ -625,7 +625,10 @@ func lock_edge_tooltip() -> String:
 		if armed_lock_edge == DungeonGraph.INVALID_EDGE:
 			return "PLACE LOCK HERE"
 	if GameState.graph.is_lock_edge(hovered_edge.x, hovered_edge.y):
-		return "LOCKED DOOR\nWIZARDS MAY PICK · OTHERS USE KEY"
+		var refund: int = DataDB.get_cost("lock_and_key")
+		if GameState.build != null:
+			refund = GameState.build.lock_sell_refund()
+		return "LOCKED DOOR\nWIZARDS MAY PICK · OTHERS USE KEY\nSELL LOCK +%dg · RE-ARM CARD" % refund
 	return ""
 
 
@@ -693,7 +696,14 @@ func lock_edge_tooltip_rect() -> Rect2:
 	var gap: Rect2 = GameState.graph.edge_rect_px(hovered_edge.x, hovered_edge.y)
 	if gap.size == Vector2.ZERO:
 		return Rect2()
-	var size := Vector2(maxf(gap.size.x, 150.0), EGG_TOOLTIP_HEIGHT)
+	var width: float = maxf(gap.size.x, 150.0)
+	if (
+		hovered_edge != DungeonGraph.INVALID_EDGE
+		and GameState.graph != null
+		and GameState.graph.is_lock_edge(hovered_edge.x, hovered_edge.y)
+	):
+		width = maxf(width, 230.0)
+	var size := Vector2(width, EGG_TOOLTIP_HEIGHT)
 	return Rect2(gap.get_center() - size * 0.5, size)
 
 
