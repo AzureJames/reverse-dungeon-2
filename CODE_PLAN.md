@@ -168,8 +168,8 @@ Dungeon (Node2D)              â† dungeon_controller.gd
 â”œâ”€â”€ TileMapLayer (TileMapLayer)    â† floors (existing art; never hand-edited)
 â”œâ”€â”€ Sprite2D                   â† Hoard sprite at (575, 496)
 â”œâ”€â”€ LootPile (Node2D, z_index=2)       â† loot_pile.gd (view-only three-stack coin pile in the Hoard room; 10g per coin through 100g, then one coin per 100g past that, 30-sprite cap; follows `run.gold` each frame with a short pop on gains)
-â”œâ”€â”€ BuildOverlay (Node2D, z_index=3)  â† build_overlay.gd (room name/status labels hidden during RAID; Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
-â”œâ”€â”€ UnitView (Node2D, z_index=3)      â† monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite â€” Dragon Whelp uses the red flying-dragon flap and the `art/` sheets loop idle rows for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin Chief, and Goblin; Golem/Imp register `walk`/`attack`/`death` clip sheets, and the view swaps idleâ†’walk while a raid body steps, one-shots attack from `unit_attacked`, and holds the death clip on a downed body; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
+â”œâ”€â”€ BuildOverlay (Node2D, z_index=3; RoomLabels child absolute z 4)  â† build_overlay.gd (room name/status labels hidden during RAID; Key Room glyph bobs in a pulsing gold halo; closed lock gate breathes red and the padlock glints; hovered room gets a breathing warm/cool rim; refused placements wobble red; view-only Hoard/Key corridor-guard routes hidden behind a default-off toggle)
+â”œâ”€â”€ UnitView (Node2D, z_index=3; ForgedPopups child absolute z 5)      â† monster_art.gd registry + unit_view.gd (placed monsters + HP; add one registry row to swap a geometric token for an animated atlas sprite â€” Dragon Whelp uses the red flying-dragon flap and the `art/` sheets loop idle rows for Slime, Bat, Skeleton, Ghost, Seer, Golem, Imp, Spider, Shaman, Mimic, Zombie, Goblin Chief, and Goblin; Golem/Imp register `walk`/`attack`/`death` clip sheets, and the view swaps idleâ†’walk while a raid body steps, one-shots attack from `unit_attacked`, and holds the death clip on a downed body; sprite axes cap at 64px or double a larger geometric baseline; new tokens land with a squash; live SELL button has a looping forge gleam, armed Buy Monster/Buy Egg hovers pop a matching forged PLACE HERE button, and an armed item hover pops a forged EQUIP button beside the exact token; all forged BUILD popups draw on its absolute-z ForgedPopups child above BuildOverlay's room labels (absolute z 4) and RaidView; eggs shimmer/crack and wear an about-to-hatch ring from EggFx math; roaming Bats and Ghosts leave a faint streak and a landing flutter; defender_position() anchors the raid reticle)
 â”œâ”€â”€ RaidView (Node2D, z_index=4)      â† hero_art.gd registry + raid_view.gd (heroes, optional animated hero sprites from the parallel capped registry â€” all six heroes use front-facing idle strips plus `walk`/`attack`/`death` clips (13-column LPC atlases for peasant/wizard, 18-column expanded atlases for fighter/Turtle Knight, baldric combat sheets for cleric/dwarf) selected from hero state/attack facts/downed state; non-boss hero names hidden by default behind a view-only toggle, hero HP bars riding just over the sprite head, hero routes hidden by default behind a view-only toggle, ULT circle ring/band marks/2-3 cue/parked preview hold/button/meter, living route glow with gold baited-segment shimmer when shown, red target brackets on the hero's current defender, warm-yellow ULT target brackets on the hero an active or charged ultimate would damage, boss nameplate slam + pulsing red aura and elite gold rim + slow ember from RaidFx envelopes)
 â”œâ”€â”€ VfxLayer (Node2D, z_index=5) â† vfx_layer.gd (runtime-created above RaidView; damage/coin labels, ULT verdicts + style-driven sweep arc + screen vignette, egg bursts + red NO HATCH flash, archetype/boss attack arcs, ranged projectile trails, hero spawn portals, loot teleport afterimages, monster regen +N pulses, full-HP restore sweeps, hero death puffs + decorative coin spray, monster dust puffs, trap activation bursts, BUILD placement dust, room-unlock wipe, reserve-deploy arc, VICTORY gold burst, staggered board-reveal row shutters; fade motes use a child CanvasLayer at 101 above the black FadeLayer)
 â”œâ”€â”€ Camera2D                   â† camera_rig.gd: 1.2x full board in BUILD/RESULTS; 2.0x party-follow in RAID, easing to a just-fits full-board zoom when two heroes are ~400px apart; tiny event-driven offset shake
@@ -687,8 +687,10 @@ M0 shapes (later fields join with their systems):
   `GameState` forwards `egg_destroyed` to `EventBus`.
 
 Monster refunds use the roster price, not upgraded stats: `sell_refund()` is
-`max(1, floor(cost * 0.5))` (25g â†’ 12g, 90g â†’ 45g). Equipped items are lost and
-eggs are refused. Trap refunds mirror it from `TrapDef.cost`, filled by
+`max(1, floor(cost * 0.5))` (25g â†’ 12g, 90g â†’ 45g), and an equipped monster
+adds `max(1, floor(item_price * 0.5))` from `BuildSystem.monster_sell_refund()`
+(or refunds just that item half via `unequip_item()`). Eggs are refused. Trap
+refunds mirror it from `TrapDef.cost`, filled by
 `DataDB` (`max(1, floor(base_cost * 0.5))`; 25g â†’ 12g, 35g â†’ 17g, 90g â†’ 45g,
 75g â†’ 37g).
 Every trap is permanent and cooldown-gated, so no uses or re-arm fees exist.
@@ -743,7 +745,7 @@ place_reserve(monster_id, room_id) -> bool  # free; slot cap / trap XOR only
 advance_eggs() -> Array[Dictionary] # RESULTS->BUILD; surviving hatches (name, room_id, monster ids)
 incubating_count() -> int
 find_reserve(monster_id) -> MonsterState
-sell_monster(monster_id) -> bool   # BUILD-only; 50% roster price, 1g floor; items lost; eggs refused
+sell_monster(monster_id) -> bool   # BUILD-only; 50% roster price + 50% equipped item price, 1g floor; eggs refused
 sell_trap(room_id) -> bool         # BUILD-only; 50% base trap price; room id is identity
 return_roamers() -> void           # roaming Bats and Ghosts go home at RESULTS->BUILD
 start_raid() -> bool               # GameState: validate board, build raid, flip phase
@@ -1157,11 +1159,17 @@ Souls unlocks start empty for each run, and invariant failures exit non-zero.
   RAID/RESULTS clear the affordance.
 - The two-click item flow lives in `dungeon_controller`: a BUILD token click
   selects that monster (`UnitView.selected_monster_id` draws a gold ring) and
-  pins its SELL button; the next item-card click buys + equips on it. With an
-  item card armed first, the token click equips that exact monster. A room click
-  still equips the first empty holder. The pick clears on equip, phase change,
-  sale, new run, or another stock pick; the item card stays armed for repeat
-  copies. `BuildSystem.buy_item()` remains the only price/gold/one-item check.
+  pins its forged popups (UNEQUIP + SELL + MOVE, UNEQUIP only when equipped); the pin outranks hovering
+  elsewhere until one of those buttons is clicked, another token is clicked, or
+  a stock card is selected. The next item-card click buys + equips on it. With
+  an item card armed first, `UnitView.item_armed` suppresses SELL/MOVE so
+  hovering shows only the forged EQUIP button (which keeps its target when the
+  pointer moves onto that button); clicking EQUIP or the token body equips that
+  exact monster. A room click still equips the first empty holder. The pick
+  clears on equip, phase change, sale, new run, or another stock pick; a
+  successful buy also disarms the item card (via `clear_stock_selection()`) so
+  the next board click cannot buy a stray copy. `BuildSystem.buy_item()`
+  remains the only price/gold/one-item check.
 - `HUD` keeps one hover-only `EggDetail` label per roster row and one shared
   tooltip builder, so the fragile/incubation/no-refund copy cannot drift between
   creation and `set_phase()` refreshes. The LOCK + KEY card uses the same pattern
@@ -1205,11 +1213,13 @@ validation, and manual inspection rather than frozen in tests.
 | Shaman heal (shipped) | `tests/test_shaman_heal.gd` (shaman heals living non-shamans for ATK on its attack tick, capped and reported; no shaman-to-shaman/cross-room heal; cooldown still spent; lone shaman attacks; `MonsterState.apply_heal` guards) |
 | Store flow (shipped) | `tests/test_store_scene.gd` (RESULTS click hold â†’ same BUILD board/sidebar, no scene switch or store phase, three stock tabs + closed UNLOCKS drawer and no separate EGGS tab, Buy Monster on Monsters and Buy Egg in the Monsters-tab egg section between direct stock and UNLOCKABLE, placement spending, direct START NEXT WAVE) |
 | Souls UI (shipped) | `tests/test_hud_contract.gd` (drawer API, three tabs, nested egg-section/list nodes and discount banners), `tests/test_souls_scene.gd` and `tests/test_store_scene.gd` (gated rows stay in their normal tab, first click spends Souls, second click arms gold), `tests/test_m5_scene.gd` (Buy Egg never Souls-gated) |
-| Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only SELL affordance on monster/trap/corridor hover, pinning, 50%-base refunds via `BuildSystem` with signal identity, disabled cut-edge, active locked-door `SELL LOCK 60g` at 100% refund + auto-arm LOCK + KEY, item loss, eggs refused, RAID no-mutation) |
-| EQUIP hint (shipped) | `tests/test_equip_hint_scene.gd` (armed item + hovered monster shows a hint that buys/equips the exact token; held item refuses; phase/other-stock scoped; hint itself reads no rules) |
+| Sell flow (shipped) | `tests/test_sell_scene.gd` (BUILD-only SELL affordance on monster/trap/corridor hover, pinning that survives hovering elsewhere, UNEQUIP for 50% item refund and combined SELL for 50% monster + 50% item refund via `BuildSystem` with signal identity, disabled cut-edge, active locked-door `SELL LOCK 60g` at 100% refund + auto-arm LOCK + KEY, eggs refused, RAID no-mutation) |
+| EQUIP hint (shipped) | `tests/test_equip_hint_scene.gd` (armed item suppresses SELL/MOVE and shows only EQUIP on the hovered monster, hint survives hovering its own button, clicking buys/equips the exact token; pinned popups survive hovering elsewhere and clear on a stock pick; held item refuses; phase/other-stock scoped; hint itself reads no rules) |
+| Forged popup layer (shipped) | `tests/test_forged_popup_layer.gd` (UnitView owns an absolute-z ForgedPopups child above BuildOverlay's absolute-z RoomLabels layer and RaidView, so PLACE HERE never hides behind room name/open labels) |
+| Trap detection cue (shipped) | `tests/test_trap_detect_fx_scene.gd` (hero-detected trap draws a blue pulsing room border in BuildOverlay, a cyan eye badge + ring in UnitView, and a transient cyan SPOTTED callout in VfxLayer; pulse math and anchors are pure and raid-only, `end_raid()` clears the reveal, no gold/corridor/sim mutation) |
 | Move monster (shipped) | `tests/test_move_monster_scene.gd` (forged MOVE button beside SELL, armed monster drawn disabled, CANCEL flips, invalid rooms stay armed, free move preserves id/item/stats and emits `monster_moved`, roamer home/roam reset, stock pick and leaving BUILD clear it, no-destination greyed state) |
 | Trap permanence / Silent Maw (shipped) | `tests/test_m2.gd` (no uses counters, cooldown/re-arm), `tests/test_sell_scene.gd` (refund authority), `tests/test_store_scene.gd` (permanent cards), `tests/test_silent_maw.gd` (two-per-dungeon cap, undetectable, max-HP burst, cooldown/re-arm), `tests/test_souls.gd` / `tests/test_souls_scene.gd` (vault-gated trap) |
-| Item equip flow (shipped) | `tests/test_item_equip_scene.gd` (both click orders buy + equip on the exact monster, one-item limit, armed repeat, room-click fallback, selection cleared by phase/new run) |
+| Item equip flow (shipped) | `tests/test_item_equip_scene.gd` (both click orders buy + equip on the exact monster, one-item limit, card disarms on successful buy, room-click fallback, selection cleared by phase/new run) |
 | Sim holds (shipped) | `tests/test_sim_hold.gd` (visible tutorial freezes the whole raid; ULT hold advances only its own clock; `RaidSim.step()` unchanged) |
 | Boss intro hold (shipped) | `tests/test_boss_spawn_delay.gd` (L5/10/15/20 hold 180 ticks in `SPAWN`, only the fixed tick advances, release then movement; regular and endless waves never hold; `WaveSpawner.is_boss_level()` list) + `tests/test_m7_scene.gd` (the L20 raid starts held with boss music selected, and one 3x frame still advances a single tick) |
 | Ranged/melee (shipped) | `tests/test_ranged_melee.gd` (Imp/Magician/Seer/Wizard hit across the room, including doorway shots fired while walking to the room centre before the room entry/FIGHT; melee attackers outside `MELEE_RANGE_PX` step toward the target and spend no pre-FIGHT attack; shared `CombatLayout` positions; ranged emits `ranged_attacked` with style id, melee emits none) + `tests/test_signal_contract.gd` (`ranged_attacked` arity/relay) + updated cleric/shaman/m9 fixtures that pin actors into melee range |
@@ -1345,7 +1355,7 @@ enough â€” no command list to update. One-offs still call Godot directly:
 	except Turtle Knight's other statline numbers and draw weight.
 11. **Monster sell refund** â€” the directive set "50%" without a rounding rule.
 	The build uses **50% of roster price rounded down with a 1g floor** (25g â†’
-	12g, 90g â†’ 45g), loses equipped items, refuses eggs, and exposes the action as
+	12g, 90g â†’ 45g), adds half the equipped item's base price on SELL (or refunds just that item half via UNEQUIP), refuses eggs, and exposes the action as
 	a BUILD-only hover/click SELL button like the raid ULT cue. Traps use the
 	same affordance for **50% of their base price** (25g â†’ 12g, 35g â†’ 17g,
 	90g â†’ 45g, 75g â†’ 37g), and the key is a free marker that never consumes room

@@ -2727,9 +2727,9 @@ func _lock_tooltip() -> String:
 
 func _lock_detail_text() -> String:
 	return (
-		"PLACE LOCK · CLICK A BUILT CORRIDOR\n"
-		+ "PLACE KEY · CLICK AN OPEN ROOM\n"
-		+ "WIZARDS MAY PICK · BOSSES NEVER"
+		"PLACE LOCK: CLICK BUILT CORRIDOR\n"
+		+ "PLACE KEY: CLICK OPEN ROOM\n"
+		+ "Wizards may open lock."
 	)
 
 
@@ -3288,7 +3288,7 @@ func _make_egg_row(egg_id: String) -> void:
 	var monster_id: String = egg_def.monster_id
 	var display_name: String = egg_def.display_name
 	var cost: int = egg_def.price
-	var description: String = "Fragile incubating egg. Hatches into %s." % egg_def.monster_name
+	var description: String = "Fragile egg. Hatches a %s." % egg_def.monster_name
 	var description_top: float = _egg_description_top()
 
 	var card := Button.new()

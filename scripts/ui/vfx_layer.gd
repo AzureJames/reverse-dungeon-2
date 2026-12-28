@@ -71,6 +71,11 @@ const REGEN_SIZE: int = UI_TEXT.MIN_SIZE
 const HERO_AFTERIMAGE_RADIUS: float = 5.0
 const REGEN_RISE: float = 14.0
 const REGEN_LIFETIME: float = 0.6
+## Hero spots a trap: a cyan ring plus a rising SPOTTED label at the glyph.
+const TRAP_REVEALED_COLOR: Color = Color(0.48, 0.92, 1.0, 1.0)
+const TRAP_REVEALED_SIZE: int = UI_TEXT.MIN_SIZE
+const TRAP_REVEALED_RISE: float = 14.0
+const TRAP_REVEALED_LIFETIME: float = 0.7
 ## RESULTS -> BUILD full-HP restore: a green band sweeps each occupied token row.
 const RESTORE_SWEEP_LIFETIME: float = 0.5
 const RESTORE_SWEEP_HALF_WIDTH: float = 26.0
@@ -564,6 +569,26 @@ func spawn_regen(world_position: Vector2, amount: int) -> void:
 		label, "position:y", label.position.y - REGEN_RISE, REGEN_LIFETIME
 	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, REGEN_LIFETIME).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(label.queue_free)
+
+
+## Cyan ring + SPOTTED callout the moment a hero detects a trap. Presentation
+## only; TrapSystem already set `trap.revealed` and steered the hero around it.
+func spawn_trap_revealed(world_position: Vector2) -> void:
+	var fx := PlacementRingFx.new()
+	fx.color = TRAP_REVEALED_COLOR
+	fx.position = world_position
+	_add_effect(fx)
+	_advance_with_lifetime(fx, TRAP_REVEALED_LIFETIME)
+	var label: Label = _make_label("SPOTTED", TRAP_REVEALED_COLOR, TRAP_REVEALED_SIZE)
+	label.position = world_position + Vector2(0.0, -14.0)
+	_add_label(label)
+	var tween: Tween = create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(
+		label, "position:y", label.position.y - TRAP_REVEALED_RISE, TRAP_REVEALED_LIFETIME
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, TRAP_REVEALED_LIFETIME).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(label.queue_free)
 
 
@@ -1295,13 +1320,14 @@ class TrapFx extends Node2D:
 ## parent VfxLayer advances `progress`; the shape is pure time math.
 class PlacementRingFx extends Node2D:
 	var progress: float = 0.0
+	var color: Color = Color(0.86, 0.78, 0.62, 1.0)
 
 	func _draw() -> void:
 		var radius: float = VfxLayer.placement_ring_radius(progress)
 		var alpha: float = VfxLayer.placement_ring_alpha(progress)
 		if alpha <= 0.0:
 			return
-		var tint := Color(0.86, 0.78, 0.62, alpha)
+		var tint := Color(color.r, color.g, color.b, alpha)
 		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 24, tint, 2.0, true)
 		draw_arc(
 			Vector2.ZERO, radius * 0.7, 0.0, TAU, 20,

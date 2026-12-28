@@ -37,8 +37,8 @@ const MONSTER_HOTKEYS: Dictionary = {
 ## the first drop into the danger band. Both point at the one gold-is-health pool.
 const HOARD_LESSON_TITLE: String = "THE HOARD IS YOUR HEALTH"
 const HOARD_LESSON_BODY: String = (
-	"Your gold is your health. Spend it to build monsters, traps, and rooms — "
-	+ "heroes steal what's left, and an empty hoard ends the run."
+	"Your gold is your health. Spend it to build monsters, traps, and rooms. "
+	+ "Heroes steal if they reach it, and an empty hoard ends the run."
 )
 ## One-shot centre-screen hints for the rules that are easy to miss. The HUD
 ## owns the widget/fade; this table only pairs a stable key with short copy.
@@ -517,7 +517,7 @@ func _handle_click_at(mouse: Vector2) -> void:
 			_sell_corridor(sell_target["edge"])
 		else:
 			var monster_id: int = int(sell_target["id"])
-			if unit_view.monster_sell_action(monster_id) == "unequip":
+			if str(sell_target.get("action", "sell")) == "unequip":
 				_unequip_monster_item(monster_id)
 			else:
 				_sell_monster(monster_id)
@@ -537,13 +537,8 @@ func _handle_click_at(mouse: Vector2) -> void:
 		if selected_kind == HUD.SELECT_ITEM:
 			_equip_item_on_monster(placed, selected_item_id)
 			return
-		# Clicking an equipped monster with no item armed unequips it directly.
-		# This keeps the whole monster token clickable, not just the small button.
-		if not placed.item_id.is_empty():
-			_select_placed_monster(placed)
-			_unequip_monster_item(placed.instance_id)
-			return
-		# Monster first: select it so the next item click can equip it.
+		# Monster click pins its forged popups (UNEQUIP/SELL + MOVE) until one
+		# of them is clicked, another token is clicked, or a stock card is picked.
 		_select_placed_monster(placed)
 		return
 	var placed_trap: TrapState = unit_view.trap_at_position(mouse)
@@ -822,7 +817,9 @@ func _unequip_monster_item(monster_id: int) -> void:
 ## Sells a placed monster through BuildSystem. The UI pin clears whether the
 ## refund succeeds or fails so a stale button never follows a removed token.
 func _sell_monster(monster_id: int) -> void:
+	var monster: MonsterState = _placed_monster_by_id(monster_id)
 	var refund: int = unit_view.sell_refund(monster_id)
+	var had_item: bool = monster != null and not monster.item_id.is_empty()
 	if selected_placed_monster == monster_id:
 		clear_placed_monster_selection()
 	unit_view.set_pinned_monster(-1)
@@ -837,7 +834,10 @@ func _sell_monster(monster_id: int) -> void:
 		_refresh()
 		return
 	_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/coin2.wav", -10.0)
-	_set_status("Monster sold — +%dg refunded (50%%)." % refund)
+	if had_item:
+		_set_status("Monster + item sold — +%dg refunded (50%% each)." % refund)
+	else:
+		_set_status("Monster sold — +%dg refunded (50%%)." % refund)
 	_refresh()
 
 
@@ -1050,6 +1050,7 @@ func clear_placed_monster_selection() -> void:
 	selected_placed_monster = -1
 	if unit_view != null:
 		unit_view.set_selected_monster_id(-1)
+		unit_view.set_pinned_monster(-1)
 
 
 ## Finds a placed monster by instance id; null once it has been sold.
@@ -1078,9 +1079,9 @@ func _equip_item_on_monster(monster: MonsterState, item_id: String) -> bool:
 	var cost: int = 0 if def == null else def.price
 	_play_sfx("res://rpg_sound_pack/RPG Sound Pack/inventory/metal-small2.wav", -10.0)
 	_set_status("%s equipped on %s (%dg)." % [item_name, monster.display_name, cost])
-	clear_placed_monster_selection()
-	unit_view.set_pinned_monster(-1)
-	_update_build_ghost()
+	# Disarm the item card and any monster pin on a successful buy so the next
+	# board click can never buy a stray second copy.
+	clear_stock_selection()
 	overlay.queue_redraw()
 	unit_view.queue_redraw()
 	return true
@@ -1391,6 +1392,11 @@ func _update_build_ghost() -> void:
 		place_room = hovered_room
 		place_is_egg = kind == HUD.SELECT_EGG
 	unit_view.set_place_here(place_room, valid, place_is_egg)
+	# While an item card is armed the hovered monster shows only EQUIP; SELL/MOVE
+	# popups step aside until another selection clears the item pick.
+	unit_view.set_item_armed(
+		selected_kind == HUD.SELECT_ITEM and GameState.phase == GameState.Phase.BUILD
+	)
 	# The EQUIP hint follows the hovered monster while an item card is armed.
 	# BuildSystem owns the legality check, so a held item / low Hoard greys it.
 	var equip_id: int = -1
@@ -1889,8 +1895,13 @@ func _update_hover_at(mouse: Vector2) -> void:
 	var hovered_monster: int = -1
 	var hovered_trap: int = -1
 	var corridor_edge: Vector2i = DungeonGraph.INVALID_EDGE
+	# The EQUIP hint itself is part of its monster's hover target, so moving onto
+	# the forged button must not drop the hint or its live stat line.
+	var equip_hover_id: int = unit_view.equip_button_monster_at_position(mouse)
 	var move_hover_id: int = unit_view.move_button_target_at_position(mouse)
-	if move_hover_id > 0:
+	if equip_hover_id > 0:
+		hovered_monster = equip_hover_id
+	elif move_hover_id > 0:
 		hovered_monster = move_hover_id
 	elif sell_kind == "monster":
 		hovered_monster = int(sell_target["id"])
@@ -2912,6 +2923,10 @@ func _on_trap_revealed(room_id: int, trap_id: String, hero_id: int) -> void:
 		_hero_name(hero_id), _trap_name(trap_id), _room_name(room_id)
 	])
 	_show_tutorial("trap_detect")
+	if vfx_layer != null:
+		vfx_layer.spawn_trap_revealed(unit_view.trap_world_position(room_id))
+	overlay.queue_redraw()
+	unit_view.queue_redraw()
 	raid_view.queue_redraw()
 
 

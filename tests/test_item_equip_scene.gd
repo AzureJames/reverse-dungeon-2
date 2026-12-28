@@ -4,9 +4,9 @@ extends TestBase
 ##   1. click a placed monster, then an item card â€” that item is bought and
 ##      equipped on that exact monster;
 ##   2. click an item card first, then the placed monster â€” same purchase.
-## A room click still equips the first empty holder, the pick clears on phase
-## changes/new runs, and the item card stays armed for repeat buys. All price
-## and one-item checks stay in BuildSystem.
+## A room click still equips the first empty holder, and a successful buy
+## disarms the item card (so the next board click cannot buy a stray copy).
+## All price and one-item checks stay in BuildSystem.
 ## Run: godot --headless --path . --script res://tests/test_item_equip_scene.gd
 
 
@@ -65,8 +65,11 @@ func _run() -> void:
 		"a successful equip clears the placed-monster pick"
 	)
 	_check(
-		hud._selected_item_id == "whetstone",
-		"the item card stays armed for repeat purchases"
+		controller.selected_kind == hud.SELECT_NONE
+		and hud._selected_item_id == ""
+		and not unit_view.item_armed
+		and unit_view.equip_hint_monster_id == -1,
+		"a successful buy disarms the item card and its EQUIP hint"
 	)
 
 	# An armed item on a monster that already holds one refuses cleanly.
@@ -116,20 +119,27 @@ func _run() -> void:
 	_check(slime.item_id == "hero_bait", "item -> monster buys and equips")
 	_check(state.run.gold < bait_gold, "item -> monster spends gold once")
 	_check(
-		controller.selected_placed_monster == -1,
-		"the item -> monster flow leaves no stale pick"
+		controller.selected_placed_monster == -1
+		and controller.selected_kind == hud.SELECT_NONE
+		and not unit_view.item_armed,
+		"the item -> monster flow leaves no stale pick or armed card"
 	)
 
-	# The armed card can equip another monster in one more click. Top up so the
-	# extra placement and purchase have funds.
+	# A second purchase re-arms the card explicitly. Top up so the extra
+	# placement and purchase have funds.
 	state.run.earn(30)
 	_check(state.build.place_monster(6, "bat"), "a bat is placed in room 2")
 	var bat_room: RoomState = state.graph.get_room(2)
 	if not bat_room.monsters.is_empty():
 		var bat: MonsterState = bat_room.monsters[0]
+		bait.pressed.emit()
 		controller._update_hover_at(unit_view.monster_position(bat.instance_id))
 		controller._handle_click_at(unit_view.monster_position(bat.instance_id))
-		_check(bat.item_id == "hero_bait", "the armed card equips a second monster")
+		_check(bat.item_id == "hero_bait", "re-arming the card equips a second monster")
+		_check(
+			controller.selected_kind == hud.SELECT_NONE and not unit_view.item_armed,
+			"the second purchase disarms the item card too"
+		)
 
 	# --- Room-click fallback still works ------------------------------------
 	state.new_run(41)

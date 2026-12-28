@@ -4,8 +4,9 @@
 ## arms a forged SELL button, clicking the token/glyph/gap pins it, and clicking
 ## the button refunds half the base price through BuildSystem and emits the sale
 ## signals. The only Hoard path is disabled; the locked door's button sells its
-## lock + key pair at 100% and re-arms LOCK + KEY; equipped items are lost, eggs
-## are not sellable, and all affordances are BUILD-only.
+## lock + key pair at 100% and re-arms LOCK + KEY; an equipped monster can either
+## UNEQUIP its item for half the item price or SELL with the item for half of
+## both, eggs are not sellable, and all affordances are BUILD-only.
 ## Run: godot --headless --path . --script res://tests/test_sell_scene.gd
 
 var _failures: int = 0
@@ -325,7 +326,7 @@ func _run() -> void:
 	_check(not state.build.sell_monster(monster_id), "a sold monster cannot be sold twice")
 	_check(state.run.gold == gold_before_monster - skeleton_price + monster_refund, "the failed resale pays nothing")
 
-	# An equipped monster shows UNEQUIP first (50% item refund), then SELL.
+	# An equipped monster offers UNEQUIP + SELL (monster + half item) + MOVE.
 	state.run.earn(500)
 	var item_price: int = data.get_item_def("whetstone").price
 	controller.select_stock("monster", "skeleton")
@@ -344,8 +345,9 @@ func _run() -> void:
 	_check(equipped.item_id == "whetstone", "the item is equipped")
 	var gold_after_item: int = state.run.gold
 	_check(gold_after_item == gold_before_item - item_price, "equipping spends the item price")
-	var equipped_refund: int = unit_view.sell_refund(equipped_id)
+	var base_refund: int = equipped.sell_refund()
 	var item_refund_amount: int = unit_view.item_sell_refund(equipped_id)
+	var combined_refund: int = base_refund + item_refund_amount
 	var equipped_reload: String = String.num(equipped.attack_interval_s, 1).trim_suffix(".0")
 	var item_def = data.get_item_def(equipped.item_id)
 	var boosted_stats: String = "%s: ATK %d HP %d Reload %ss Value %dg Item: %s" % [
@@ -357,10 +359,42 @@ func _run() -> void:
 		hud.status_label.text == boosted_stats,
 		"the hover line reports item-boosted stats and the equipped item"
 	)
-	_check(unit_view.monster_sell_action(equipped_id) == "unequip", "equipped monster shows unequip action")
-	# Clicking the equipped monster body should unequip directly (no tiny button required).
+	_check(unit_view.sell_refund(equipped_id) == combined_refund, "equipped SELL quotes monster + half item")
+	_check(
+		state.build.monster_sell_refund(equipped_id) == combined_refund,
+		"BuildSystem agrees with the combined refund"
+	)
+	_check(
+		unit_view._monster_sell_label(equipped) == "SELL %dg" % combined_refund,
+		"the equipped monster's SELL button shows the combined refund"
+	)
+	# Clicking the monster body pins its popups; hovering elsewhere never steals
+	# them, and UNEQUIP / SELL / MOVE each keep their own hit target.
+	var unequip_button: Vector2 = unit_view.unequip_button_rect(equipped_id).get_center()
+	var equipped_button: Vector2 = unit_view.sell_button_rect(equipped_id).get_center()
+	var move_button: Vector2 = unit_view.move_button_rect(equipped_id).get_center()
+	_check(
+		not unit_view.unequip_button_rect(equipped_id).size.is_zero_approx()
+		and not unequip_button.is_equal_approx(equipped_button)
+		and not equipped_button.is_equal_approx(move_button),
+		"UNEQUIP, SELL, and MOVE are separate forged buttons"
+	)
 	controller._update_hover_at(unit_view.monster_position(equipped_id))
 	controller._handle_click_at(unit_view.monster_position(equipped_id))
+	controller._update_hover_at(equipped_center)
+	_check(unit_view.pinned_monster_id == equipped_id, "clicking a monster keeps its popups pinned")
+	_check(
+		unit_view.sell_button_target_at_position(unequip_button).get("action", "") == "unequip"
+		and unit_view.sell_button_target_at_position(unequip_button).get("id", -1) == equipped_id,
+		"the pinned UNEQUIP button stays clickable while hovering elsewhere"
+	)
+	_check(
+		unit_view.sell_button_target_at_position(equipped_button).get("action", "") == "sell"
+		and unit_view.sell_button_target_at_position(equipped_button).get("id", -1) == equipped_id,
+		"the pinned combined SELL button stays clickable while hovering elsewhere"
+	)
+	controller._update_hover_at(unequip_button)
+	controller._handle_click_at(unequip_button)
 	_check(equipped_room.monsters.size() == 1, "unequip keeps the monster placed")
 	_check(equipped.item_id == "", "unequip removes the item")
 	_check(
@@ -371,25 +405,62 @@ func _run() -> void:
 		refunded.size() == 2 and refunded[1] == ["item", equipped_room.id, item_refund_amount],
 		"unequip fires an item refund signal"
 	)
-	# After unequip the same affordance should sell the monster.
-	controller._update_hover_at(unit_view.monster_position(equipped_id))
-	_check(unit_view.monster_sell_action(equipped_id) == "sell", "unequipped monster shows sell action")
-	controller._handle_click_at(unit_view.monster_position(equipped_id))
-	var equipped_button: Vector2 = unit_view.sell_button_rect(equipped_id).get_center()
-	controller._update_hover_at(equipped_button)
-	controller._handle_click_at(equipped_button)
+	_check(unit_view.unequip_button_rect(equipped_id).size.is_zero_approx(), "UNEQUIP clears once the item is gone")
+	# After unequip the same affordance should sell the monster for its base half.
+	_check(
+		unit_view.sell_refund(equipped_id) == base_refund,
+		"an unequipped monster quotes only its base refund"
+	)
+	var unequipped_button: Vector2 = unit_view.sell_button_rect(equipped_id).get_center()
+	controller._update_hover_at(unequipped_button)
+	controller._handle_click_at(unequipped_button)
 	_check(equipped_room.monsters.is_empty(), "the unequipped skeleton is sold")
 	_check(
-		state.run.gold == gold_after_item + item_refund_amount + equipped_refund,
+		state.run.gold == gold_after_item + item_refund_amount + base_refund,
 		"monster sale refunds base price after unequip"
 	)
 	_check(
-		sold.size() == 2 and sold[1] == [equipped_id, equipped_room.id, equipped_refund],
+		sold.size() == 2 and sold[1] == [equipped_id, equipped_room.id, base_refund],
 		"the monster sale fires one refund signal for that monster"
 	)
 	_check(
-		refunded.size() == 3 and refunded[2] == ["monster", equipped_room.id, equipped_refund],
+		refunded.size() == 3 and refunded[2] == ["monster", equipped_room.id, base_refund],
 		"the monster sale reports the generic refund too"
+	)
+
+	# Selling an equipped monster directly refunds half its price plus half the item.
+	state.run.earn(500)
+	controller.select_stock("monster", "skeleton")
+	controller._update_hover_at(equipped_center)
+	controller._handle_click_at(equipped_center)
+	_check(equipped_room.monsters.size() == 1, "a third skeleton is placed")
+	if equipped_room.monsters.is_empty():
+		_finish()
+		return
+	var direct: MonsterState = equipped_room.monsters[0]
+	var direct_id: int = direct.instance_id
+	var gold_before_direct_item: int = state.run.gold
+	_check(state.build.buy_item(direct_id, "whetstone"), "the third skeleton buys a whetstone")
+	var direct_combined: int = direct.sell_refund() + unit_view.item_sell_refund(direct_id)
+	var direct_button: Vector2 = unit_view.sell_button_rect(direct_id).get_center()
+	controller._update_hover_at(unit_view.monster_position(direct_id))
+	controller._handle_click_at(direct_button)
+	_check(equipped_room.monsters.is_empty(), "the equipped skeleton is sold directly")
+	_check(
+		state.run.gold == gold_before_direct_item - item_price + direct_combined,
+		"direct sale refunds half the monster plus half the item"
+	)
+	_check(
+		sold.size() == 3 and sold[2] == [direct_id, equipped_room.id, direct_combined],
+		"the combined sale fires one monster_sold signal"
+	)
+	_check(
+		refunded.size() == 4 and refunded[3] == ["monster", equipped_room.id, direct_combined],
+		"the combined sale reports the generic refund once"
+	)
+	_check(
+		"Monster + item sold" in hud.status_label.text,
+		"the status strip reports the combined monster + item sale"
 	)
 
 	# Eggs use monster slots but are not monsters and have no sell affordance.
@@ -523,7 +594,7 @@ func _run() -> void:
 
 func _finish() -> void:
 	if _failures == 0:
-		print("Sell scene checks passed (monster + trap + corridor hover, pin, refund authority, disabled paths, item loss, eggs, RAID).")
+		print("Sell scene checks passed (monster + trap + corridor hover, pin, refund authority, disabled paths, UNEQUIP, combined equipped sale, eggs, RAID).")
 		quit(0)
 	else:
 		push_error("Sell scene checks failed: %d" % _failures)

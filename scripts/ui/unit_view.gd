@@ -1,6 +1,14 @@
 class_name UnitView
 extends Node2D
 
+
+class _ForgedPopupNode extends Node2D:
+	var view: Node2D = null
+
+	func _draw() -> void:
+		if view != null and view.has_method("_draw_forged_popups"):
+			view.call("_draw_forged_popups", self)
+
 ## Draws placed monsters above the build overlay in every phase. The view reads
 ## GameState directly; the controller owns redraws. Downed monsters stay visible
 ## (grey) until the next build phase restores them.
@@ -27,6 +35,15 @@ const HP_OFFSET_Y: float = 8.0
 const TRAP_RADIUS: float = 7.0
 const TRAP_ARMED: Color = Color(0.92, 0.34, 0.22, 1.0)
 const TRAP_REVEALED: Color = Color(0.35, 0.92, 0.95, 1.0)
+## Detected-trap eye badge and ring: cyan so it stays legible over both the
+## geometric glyph and art-backed trap sprites. Driven by a view clock only.
+const TRAP_EYE_COLOR: Color = Color(0.48, 0.92, 1.0, 1.0)
+const TRAP_EYE_BACK: Color = Color(0.02, 0.05, 0.09, 0.92)
+const TRAP_EYE_OFFSET: Vector2 = Vector2(13.0, -13.0)
+const TRAP_EYE_RADIUS: float = 6.0
+const TRAP_REVEALED_RING_MIN: float = 9.0
+const TRAP_REVEALED_RING_MAX: float = 12.0
+const TRAP_REVEALED_PULSE_PERIOD: float = 1.2
 const ITEM_GOLD: Color = Color(1.0, 0.84, 0.32, 1.0)
 const EGG_SHELL: Color = Color(0.94, 0.89, 0.74, 1.0)
 const EGG_PIP: Color = Color(0.2, 0.16, 0.12, 0.95)
@@ -58,6 +75,7 @@ const SELL_DISABLED_GLOW: Color = Color(0.62, 0.64, 0.68, 0.9)
 const SELL_DISABLED_FACE: Color = Color(0.14, 0.14, 0.15, 0.97)
 const SELL_DISABLED_EDGE: Color = Color(0.28, 0.29, 0.31, 0.95)
 const FORGED_BUTTON_GAP: float = 4.0
+const FORGED_ROW_STEP: float = SELL_BUTTON_HEIGHT + FORGED_BUTTON_GAP
 const MOVE_LABEL: String = "MOVE"
 const CANCEL_MOVE_LABEL: String = "CANCEL"
 ## Armed-move monster visual: dim and desaturate the token so it reads as
@@ -115,6 +133,9 @@ var place_here_is_egg: bool = false
 ## It reuses the same forged button style and routes clicks to that exact token.
 var equip_hint_monster_id: int = -1
 var equip_hint_valid: bool = false
+## BUILD-only armed item card: SELL/MOVE popups step aside so the hovered
+## monster shows only the forged EQUIP button.
+var item_armed: bool = false
 var _monster_hits: Dictionary = {}
 var _egg_hits: Dictionary = {}
 var _placement_stamps: Dictionary = {}
@@ -139,10 +160,23 @@ var _monster_moving: Dictionary = {}
 ## room holds at most one trap). Activate plays once, then the trap returns idle.
 var _trap_art_time: float = 0.0
 var _trap_activate_start: Dictionary = {}
+## Revealed-trap eye/ring pulse clock. Only advances while a revealed trap exists.
+var _trap_reveal_time: float = 0.0
+## Forged BUILD buttons draw in their own absolute-z child so they sit above
+## the BuildOverlay room labels (absolute z 4) and RaidView. Tokens stay at the
+## scene's UnitView z so room labels keep priority over bodies.
+var _forged_popup_node: _ForgedPopupNode = null
 
 
 func _ready() -> void:
 	set_process(true)
+	# Forged buttons (SELL/MOVE/PLACE HERE/EQUIP) get their own high-z layer.
+	_forged_popup_node = _ForgedPopupNode.new()
+	_forged_popup_node.view = self
+	_forged_popup_node.name = "ForgedPopups"
+	_forged_popup_node.z_as_relative = false
+	_forged_popup_node.z_index = 5
+	add_child(_forged_popup_node)
 	# Registered monster sheets are atlas art drawn down onto the token row.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var bus = get_node_or_null("/root/EventBus")
@@ -175,6 +209,10 @@ func _process(delta: float) -> void:
 	if _has_animated_trap():
 		_trap_art_time += maxf(delta, 0.0)
 		active = true
+	# Revealed-trap eye/ring pulses only while the party knows a trap.
+	if has_revealed_trap():
+		_trap_reveal_time += maxf(delta, 0.0)
+		active = true
 	# The forge gleam only animates while a sell button is actually live (BUILD
 	# only, via _active_sell_target), so no clock runs during raids or idle build.
 	if has_sell_button():
@@ -189,7 +227,7 @@ func _process(delta: float) -> void:
 		_equip_time += maxf(delta, 0.0)
 		active = true
 	if active or not _monster_hits.is_empty() or not _egg_hits.is_empty():
-		queue_redraw()
+		_redraw_view()
 
 
 func _egg_count() -> int:
@@ -252,6 +290,33 @@ func _has_animated_trap() -> bool:
 	return false
 
 
+## True while any room holds a trap the party has detected this raid. Drives only
+## the eye/ring animation clock; detection itself lives in TrapSystem.
+func has_revealed_trap() -> bool:
+	return BuildOverlay.has_revealed_trap(GameState.graph)
+
+
+## Pure cyan ring expansion for a revealed trap, shared with the draw pass so a
+## headless check can verify the pulse without inspecting Canvas calls.
+static func trap_revealed_pulse(time: float) -> float:
+	return 0.5 + 0.5 * sin(time * TAU / TRAP_REVEALED_PULSE_PERIOD)
+
+
+static func trap_revealed_ring_radius(time: float) -> float:
+	return lerpf(TRAP_REVEALED_RING_MIN, TRAP_REVEALED_RING_MAX, trap_revealed_pulse(time))
+
+
+## World anchor for a room's trap glyph; shared with VFX so the SPOTTED cue sits
+## right over the detected trap.
+func trap_world_position(room_id: int) -> Vector2:
+	if GameState.graph == null:
+		return Vector2.ZERO
+	var room: RoomState = GameState.graph.get_room(room_id)
+	if room == null:
+		return Vector2.ZERO
+	return _trap_position(GameState.graph, room)
+
+
 ## Pure time -> sweep phase for the forge gleam, looping over its period.
 func sell_gleam_progress(time: float) -> float:
 	return FxMath.loop_progress(time, SELL_GLEAM_PERIOD_SECONDS)
@@ -278,7 +343,7 @@ func _decay_stamps(delta: float) -> bool:
 ## a successful placement; the build/gold path has already run by then.
 func stamp_placement(monster_id: int) -> void:
 	_placement_stamps[monster_id] = PLACEMENT_STAMP_SECONDS
-	queue_redraw()
+	_redraw_view()
 
 
 ## Pure remaining-time -> vertical squash, flat on landing, tall overshoot, then
@@ -297,20 +362,20 @@ func _on_unit_damaged(unit_id: int, _room_id: int, _damage: int, _source: String
 		_egg_hits[unit_id] = HitFx.new_hit()
 	else:
 		_monster_hits[unit_id] = HitFx.new_hit()
-	queue_redraw()
+	_redraw_view()
 
 
 ## A monster's landed attack starts its one-shot attack clip at the view clock.
 func _on_unit_attacked(unit_id: int, _room_id: int, _def_id: String) -> void:
 	_monster_attack_start[unit_id] = _monster_art_time
-	queue_redraw()
+	_redraw_view()
 
 
 ## Downed monsters keep their body on the board until BUILD restores them, so
 ## the view marks when the death clip should start.
 func _on_unit_downed(unit_id: int, _room_id: int) -> void:
 	_monster_death_start[unit_id] = _monster_art_time
-	queue_redraw()
+	_redraw_view()
 
 
 ## Trap activation starts a one-shot activate clip at the view clock.
@@ -318,7 +383,7 @@ func _on_trap_activated(room_id: int, trap_id: String) -> void:
 	if not _TrapArt.has_clip(trap_id, "activate"):
 		return
 	_trap_activate_start[room_id] = _trap_art_time
-	queue_redraw()
+	_redraw_view()
 
 
 ## A fresh raid reuses ids, so every clip/motion sample starts clean.
@@ -328,7 +393,7 @@ func _on_wave_spawned(_count: int) -> void:
 	_monster_last_pos.clear()
 	_monster_moving.clear()
 	_trap_activate_start.clear()
-	queue_redraw()
+	_redraw_view()
 
 
 ## Samples settled monsters' sim positions once per frame so a guard that steps
@@ -422,9 +487,22 @@ func _draw() -> void:
 		else:
 			var egg: EggState = item["slot"]
 			_draw_egg_hp_bar(item["position"], egg, _egg_hits.get(egg.instance_id, {}))
-	_draw_sell_affordance()
-	_draw_place_here_affordance()
-	_draw_equip_hint_affordance()
+	if _forged_popup_node != null:
+		_forged_popup_node.queue_redraw()
+
+
+## The forged BUILD popup pass draws on its own absolute-z child canvas so
+## PLACE HERE / SELL / MOVE / EQUIP stay above the room name/open labels.
+func _draw_forged_popups(canvas: CanvasItem) -> void:
+	_draw_sell_affordance(canvas)
+	_draw_place_here_affordance(canvas)
+	_draw_equip_hint_affordance(canvas)
+
+
+func _redraw_view() -> void:
+	queue_redraw()
+	if _forged_popup_node != null:
+		_forged_popup_node.queue_redraw()
 
 
 ## Centre-to-centre spacing for settled monsters and eggs. One helper keeps the
@@ -538,14 +616,14 @@ func clear_sell_target() -> void:
 	pinned_trap_room = -1
 	hovered_corridor = DungeonGraph.INVALID_EDGE
 	pinned_corridor = DungeonGraph.INVALID_EDGE
-	queue_redraw()
+	_redraw_view()
 
 
 func set_moving_monster_id(monster_id: int) -> void:
 	if monster_id == moving_monster_id:
 		return
 	moving_monster_id = monster_id
-	queue_redraw()
+	_redraw_view()
 
 
 ## True while this monster is drawn disabled for the armed BUILD move.
@@ -561,14 +639,14 @@ func set_hovered_monster(monster_id: int) -> void:
 	if monster_id == hovered_monster_id:
 		return
 	hovered_monster_id = monster_id
-	queue_redraw()
+	_redraw_view()
 
 
 func set_pinned_monster(monster_id: int) -> void:
 	if monster_id == pinned_monster_id:
 		return
 	pinned_monster_id = monster_id
-	queue_redraw()
+	_redraw_view()
 
 
 ## Mirrors the controller's selected Buy Monster/Buy Egg + hovered room. A new
@@ -580,7 +658,16 @@ func set_place_here(room_id: int, valid: bool, is_egg: bool = false) -> void:
 	place_here_room = room_id
 	place_here_valid = valid
 	place_here_is_egg = is_egg
-	queue_redraw()
+	_redraw_view()
+
+
+## Mirrors the controller's armed item card. While armed, only the EQUIP hint
+## draws on a hovered monster; SELL/MOVE stay hidden and inert until cleared.
+func set_item_armed(armed: bool) -> void:
+	if armed == item_armed:
+		return
+	item_armed = armed
+	_redraw_view()
 
 
 ## Mirrors the controller's armed item card + hovered placed monster. A new
@@ -590,7 +677,7 @@ func set_equip_hint(monster_id: int, valid: bool) -> void:
 		equip_hint_monster_id = monster_id
 		_equip_time = 0.0
 	equip_hint_valid = valid
-	queue_redraw()
+	_redraw_view()
 
 
 ## Marks one placed monster as picked. Only presentation: the controller owns
@@ -599,46 +686,51 @@ func set_selected_monster_id(monster_id: int) -> void:
 	if monster_id == selected_monster_id:
 		return
 	selected_monster_id = monster_id
-	queue_redraw()
+	_redraw_view()
 
 
 func set_hovered_trap(room_id: int) -> void:
 	if room_id == hovered_trap_room:
 		return
 	hovered_trap_room = room_id
-	queue_redraw()
+	_redraw_view()
 
 
 func set_pinned_trap(room_id: int) -> void:
 	if room_id == pinned_trap_room:
 		return
 	pinned_trap_room = room_id
-	queue_redraw()
+	_redraw_view()
 
 
 func set_hovered_corridor(edge: Vector2i) -> void:
 	if edge == hovered_corridor:
 		return
 	hovered_corridor = edge
-	queue_redraw()
+	_redraw_view()
 
 
 func set_pinned_corridor(edge: Vector2i) -> void:
 	if edge == pinned_corridor:
 		return
 	pinned_corridor = edge
-	queue_redraw()
+	_redraw_view()
 
 
-## Hover wins over pin, and a hovered monster/trap displaces a pinned one so
-## only one forged button is ever live.
+## A clicked monster's pin holds its forged popups until one is clicked or a
+## new selection clears it; hovering another body never steals the popups.
+## An armed item card suppresses SELL/MOVE entirely so only EQUIP draws.
 func _active_sell_target() -> Dictionary:
-	if GameState.phase != GameState.Phase.BUILD:
+	if GameState.phase != GameState.Phase.BUILD or item_armed:
 		return {}
 	# An armed move keeps its disabled monster's CANCEL button live regardless
 	# of what the pointer drifts over until the move resolves or cancels.
 	if moving_monster_id > 0 and not _find_monster_info(moving_monster_id).is_empty():
 		return {"kind": "monster", "id": moving_monster_id}
+	if pinned_monster_id > 0 and not _find_monster_info(pinned_monster_id).is_empty():
+		return {"kind": "monster", "id": pinned_monster_id}
+	if selected_monster_id > 0 and not _find_monster_info(selected_monster_id).is_empty():
+		return {"kind": "monster", "id": selected_monster_id}
 	if hovered_monster_id > 0 and not _find_monster_info(hovered_monster_id).is_empty():
 		return {"kind": "monster", "id": hovered_monster_id}
 	if hovered_trap_room >= 0 and not _find_trap_info(hovered_trap_room).is_empty():
@@ -648,10 +740,6 @@ func _active_sell_target() -> Dictionary:
 		and not _find_corridor_info(hovered_corridor).is_empty()
 	):
 		return {"kind": "corridor", "edge": hovered_corridor}
-	if pinned_monster_id > 0 and not _find_monster_info(pinned_monster_id).is_empty():
-		return {"kind": "monster", "id": pinned_monster_id}
-	if selected_monster_id > 0 and not _find_monster_info(selected_monster_id).is_empty():
-		return {"kind": "monster", "id": selected_monster_id}
 	if pinned_trap_room >= 0 and not _find_trap_info(pinned_trap_room).is_empty():
 		return {"kind": "trap", "id": pinned_trap_room}
 	if (
@@ -692,25 +780,21 @@ func monster_position(monster_id: int) -> Vector2:
 	return Vector2.ZERO if info.is_empty() else info["position"]
 
 
+## Combined refund shown by an equipped monster's SELL button: half its roster
+## price plus half its item's base price. BuildSystem owns the authoritative sum.
 func sell_refund(monster_id: int) -> int:
+	if GameState.build != null:
+		return GameState.build.monster_sell_refund(monster_id)
 	var info: Dictionary = _find_monster_info(monster_id)
 	if info.is_empty():
 		return 0
-	var monster: MonsterState = info["slot"]
-	return monster.sell_refund()
+	return (info["slot"] as MonsterState).sell_refund() + item_sell_refund(monster_id)
 
 
 func item_sell_refund(monster_id: int) -> int:
 	if GameState.build == null:
 		return 0
 	return GameState.build.item_refund(monster_id)
-
-
-func monster_sell_action(monster_id: int) -> String:
-	var monster: MonsterState = monster_by_id(monster_id)
-	if monster != null and not monster.item_id.is_empty():
-		return "unequip"
-	return "sell"
 
 
 ## Read-only token hit test. It resolves live RAID bodies too, so the bottom-left
@@ -814,22 +898,61 @@ func corridor_sell_button_rect(edge: Vector2i) -> Rect2:
 	)
 
 
+## Equipped monsters stack UNEQUIP above SELL + MOVE so all three forged
+## buttons stay compact above the token instead of spanning neighbouring rooms.
+## Unequipped monsters keep the original single SELL + MOVE row.
+func _monster_forged_buttons(monster: MonsterState, anchor: Vector2) -> Dictionary:
+	var row_y: float = (
+		anchor.y - TOKEN_RADIUS - SELL_BUTTON_GAP - SELL_BUTTON_HEIGHT * 0.5
+	)
+	var sell_size: Vector2 = _forged_button_size(_monster_sell_label(monster))
+	var move_size: Vector2 = _forged_button_size(_monster_move_label(monster.instance_id))
+	var sell_center_x: float = anchor.x
+	var equipped: bool = not monster.item_id.is_empty()
+	if equipped:
+		sell_center_x = anchor.x - (
+			sell_size.x + FORGED_BUTTON_GAP + move_size.x
+		) * 0.5
+	var sell_rect: Rect2 = Rect2(
+		Vector2(sell_center_x - sell_size.x * 0.5, row_y - sell_size.y * 0.5),
+		sell_size
+	)
+	var move_rect: Rect2 = Rect2(
+		Vector2(sell_rect.end.x + FORGED_BUTTON_GAP, row_y - move_size.y * 0.5),
+		move_size
+	)
+	var unequip_rect: Rect2 = Rect2()
+	if equipped:
+		var label: String = _unequip_button_label(monster.instance_id)
+		var size: Vector2 = _forged_button_size(label)
+		var center: Vector2 = Vector2(anchor.x, row_y - FORGED_ROW_STEP)
+		unequip_rect = Rect2(center - size * 0.5, size)
+	return {
+		"sell": sell_rect,
+		"move": move_rect,
+		"unequip": unequip_rect,
+	}
+
+
 func sell_button_rect(monster_id: int) -> Rect2:
 	var info: Dictionary = _find_monster_info(monster_id)
 	if info.is_empty():
 		return Rect2()
-	var monster: MonsterState = info["slot"]
-	return _sell_button_rect(_monster_sell_label(monster), info["position"], TOKEN_RADIUS)
+	return _monster_forged_buttons(info["slot"], info["position"])["sell"]
+
+
+func unequip_button_rect(monster_id: int) -> Rect2:
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
+		return Rect2()
+	return _monster_forged_buttons(info["slot"], info["position"])["unequip"]
 
 
 func move_button_rect(monster_id: int) -> Rect2:
-	var sell_rect: Rect2 = sell_button_rect(monster_id)
-	if sell_rect.size.is_zero_approx():
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
 		return Rect2()
-	var size: Vector2 = _forged_button_size(_monster_move_label(monster_id))
-	return Rect2(
-		Vector2(sell_rect.end.x + FORGED_BUTTON_GAP, sell_rect.position.y), size
-	)
+	return _monster_forged_buttons(info["slot"], info["position"])["move"]
 
 
 func _monster_move_label(monster_id: int) -> String:
@@ -851,7 +974,7 @@ func monster_move_enabled(monster_id: int) -> bool:
 ## Returns the monster id when the pointer is on that monster's live MOVE/CANCEL
 ## forged button, else -1. Mirrors the SELL target lookup and pinned fallback.
 func move_button_target_at_position(position: Vector2) -> int:
-	if GameState.phase != GameState.Phase.BUILD:
+	if GameState.phase != GameState.Phase.BUILD or item_armed:
 		return -1
 	if moving_monster_id > 0:
 		var moving_rect: Rect2 = move_button_rect(moving_monster_id)
@@ -890,29 +1013,55 @@ func move_button_target_at_position(position: Vector2) -> int:
 	return -1
 
 
+## Returns the live forged button's action ("unequip" or "sell") for a monster,
+## or "" when the pointer is on neither button.
+func _monster_button_action_at_position(monster_id: int, position: Vector2) -> String:
+	var info: Dictionary = _find_monster_info(monster_id)
+	if info.is_empty():
+		return ""
+	if not (info["slot"] as MonsterState).item_id.is_empty():
+		var unequip_rect: Rect2 = unequip_button_rect(monster_id)
+		if (
+			not unequip_rect.size.is_zero_approx()
+			and unequip_rect.has_point(position)
+		):
+			return "unequip"
+	var sell_rect: Rect2 = sell_button_rect(monster_id)
+	if not sell_rect.size.is_zero_approx() and sell_rect.has_point(position):
+		return "sell"
+	return ""
+
+
 ## Returns {"kind": "monster"/"trap"/"corridor", ...} when the pointer is on the
-## live forged button, else {}. A corridor whose sale would break the Hoard path
-## still draws a grey button but never returns a target; a locked corridor's
-## button is live and sells the lock (100% refund) while keeping the link.
+## live forged button, else {}. Monster targets carry "action": "sell" or
+## "unequip". A corridor whose sale would break the Hoard path still draws a grey
+## button but never returns a target; a locked corridor's button is live and
+## sells the lock (100% refund) while keeping the link.
 func sell_button_target_at_position(position: Vector2) -> Dictionary:
-	# While a monster is armed to move its SELL/UNEQUIP button is greyed out;
+	# While a monster is armed to move its SELL/UNEQUIP buttons are greyed out;
 	# only the CANCEL side of the pair stays active.
 	if moving_monster_id > 0 and not _find_monster_info(moving_monster_id).is_empty():
 		return {}
 	var target: Dictionary = _active_sell_target()
 	if not target.is_empty():
 		var kind: String = str(target["kind"])
-		var button: Rect2 = Rect2()
 		if kind == "monster":
-			button = sell_button_rect(int(target["id"]))
-		elif kind == "trap":
-			button = trap_sell_button_rect(int(target["id"]))
+			var action: String = _monster_button_action_at_position(
+				int(target["id"]), position
+			)
+			if not action.is_empty():
+				target["action"] = action
+				return target
 		else:
-			var edge: Vector2i = target["edge"]
-			if corridor_sell_enabled(edge):
-				button = corridor_sell_button_rect(edge)
-		if not button.size.is_zero_approx() and button.has_point(position):
-			return target
+			var button: Rect2 = Rect2()
+			if kind == "trap":
+				button = trap_sell_button_rect(int(target["id"]))
+			else:
+				var edge: Vector2i = target["edge"]
+				if corridor_sell_enabled(edge):
+					button = corridor_sell_button_rect(edge)
+			if not button.size.is_zero_approx() and button.has_point(position):
+				return target
 	# Fallback: pinned/selected monster button must stay clickable even when a
 	# hovered corridor/trap steals active-target priority.
 	var pinned: Dictionary = _pinned_sell_target_at_position(position)
@@ -930,7 +1079,7 @@ func sell_button_at_position(position: Vector2) -> int:
 ## target (e.g. a nearby corridor hover steals priority). Keeps unequip/sell
 ## buttons clickable.
 func _pinned_sell_target_at_position(position: Vector2) -> Dictionary:
-	if GameState.phase != GameState.Phase.BUILD:
+	if GameState.phase != GameState.Phase.BUILD or item_armed:
 		return {}
 	var monster_ids: Array[int] = []
 	if pinned_monster_id > 0:
@@ -938,11 +1087,9 @@ func _pinned_sell_target_at_position(position: Vector2) -> Dictionary:
 	if selected_monster_id > 0 and selected_monster_id != pinned_monster_id:
 		monster_ids.append(selected_monster_id)
 	for monster_id in monster_ids:
-		if _find_monster_info(monster_id).is_empty():
-			continue
-		var button: Rect2 = sell_button_rect(monster_id)
-		if button.has_point(position):
-			return {"kind": "monster", "id": monster_id}
+		var action: String = _monster_button_action_at_position(monster_id, position)
+		if not action.is_empty():
+			return {"kind": "monster", "id": monster_id, "action": action}
 	if pinned_trap_room >= 0 and not _find_trap_info(pinned_trap_room).is_empty():
 		var trap_button: Rect2 = trap_sell_button_rect(pinned_trap_room)
 		if trap_button.has_point(position):
@@ -1076,12 +1223,14 @@ func _sell_text(refund: int) -> String:
 func _monster_sell_label(monster: MonsterState) -> String:
 	if monster == null:
 		return "SELL"
-	if not monster.item_id.is_empty():
-		return "UNEQUIP +%dg" % item_sell_refund(monster.instance_id)
-	return _sell_text(monster.sell_refund())
+	return _sell_text(sell_refund(monster.instance_id))
 
 
-func _draw_sell_affordance() -> void:
+func _unequip_button_label(monster_id: int) -> String:
+	return "UNEQUIP +%dg" % item_sell_refund(monster_id)
+
+
+func _draw_sell_affordance(canvas: CanvasItem) -> void:
 	var target: Dictionary = _active_sell_target()
 	if target.is_empty():
 		return
@@ -1093,16 +1242,21 @@ func _draw_sell_affordance() -> void:
 		var monster_id: int = int(target["id"])
 		var position: Vector2 = info["position"]
 		var moving: bool = monster_id == moving_monster_id
-		draw_arc(
+		canvas.draw_arc(
 			position, TOKEN_RADIUS + 3.0, 0.0, TAU, 18,
 			SELL_DISABLED_GLOW if moving else SELL_RING, 1.5, true
 		)
 		var monster: MonsterState = info["slot"]
+		var rects: Dictionary = _monster_forged_buttons(monster, position)
+		if not monster.item_id.is_empty():
+			_draw_sell_button(
+				canvas, rects["unequip"], _unequip_button_label(monster_id), not moving
+			)
 		_draw_sell_button(
-			sell_button_rect(monster_id), _monster_sell_label(monster), not moving
+			canvas, rects["sell"], _monster_sell_label(monster), not moving
 		)
 		_draw_sell_button(
-			move_button_rect(monster_id), _monster_move_label(monster_id),
+			canvas, rects["move"], _monster_move_label(monster_id),
 			monster_move_enabled(monster_id)
 		)
 		return
@@ -1112,55 +1266,61 @@ func _draw_sell_affordance() -> void:
 		if corridor_info.is_empty():
 			return
 		var gap: Rect2 = GameState.graph.edge_rect_px(edge.x, edge.y)
-		draw_rect(gap, SELL_RING, false, 1.5)
+		canvas.draw_rect(gap, SELL_RING, false, 1.5)
 		var enabled: bool = corridor_sell_enabled(edge)
 		_draw_sell_button(
-			corridor_sell_button_rect(edge), corridor_sell_label(edge), enabled
+			canvas, corridor_sell_button_rect(edge), corridor_sell_label(edge), enabled
 		)
 		return
 	var trap_info: Dictionary = _find_trap_info(int(target["id"]))
 	if trap_info.is_empty():
 		return
 	var trap_position_px: Vector2 = trap_info["position"]
-	draw_arc(trap_position_px, TRAP_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
+	canvas.draw_arc(trap_position_px, TRAP_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
 	var trap: TrapState = trap_info["slot"]
-	_draw_sell_button(trap_sell_button_rect(int(target["id"])), _sell_text(trap.sell_refund()))
+	_draw_sell_button(
+		canvas, trap_sell_button_rect(int(target["id"])), _sell_text(trap.sell_refund())
+	)
 
 
 func _draw_sell_button(
-	button: Rect2, label: String, enabled: bool = true, gleam_time: float = -1.0
+	canvas: CanvasItem,
+	button: Rect2,
+	label: String,
+	enabled: bool = true,
+	gleam_time: float = -1.0
 ) -> void:
 	if button.size == Vector2.ZERO:
 		return
 	var glow: Color = SELL_GLOW if enabled else SELL_DISABLED_GLOW
 	var face: Color = SELL_FACE if enabled else SELL_DISABLED_FACE
 	var edge_color: Color = SELL_EDGE if enabled else SELL_DISABLED_EDGE
-	draw_rect(button.grow(2.0), Color(glow.r, glow.g, glow.b, 0.22), false, 1.0)
-	draw_rect(
+	canvas.draw_rect(button.grow(2.0), Color(glow.r, glow.g, glow.b, 0.22), false, 1.0)
+	canvas.draw_rect(
 		Rect2(button.position + Vector2(2.0, 2.0), button.size),
 		Color(0.0, 0.0, 0.0, 0.6),
 		true
 	)
-	draw_rect(button, SELL_FACE_DARK, true)
-	draw_rect(
+	canvas.draw_rect(button, SELL_FACE_DARK, true)
+	canvas.draw_rect(
 		Rect2(button.position + Vector2(2.0, 2.0), Vector2(button.size.x - 4.0, button.size.y * 0.5 - 2.0)),
 		face,
 		true
 	)
-	draw_rect(
+	canvas.draw_rect(
 		Rect2(button.position + Vector2(2.0, 2.0), button.size - Vector2(4.0, 4.0)),
 		Color(glow.r, glow.g, glow.b, 0.18),
 		true
 	)
-	draw_rect(button, edge_color, false, 1.0)
+	canvas.draw_rect(button, edge_color, false, 1.0)
 	var top_left: Vector2 = button.position + Vector2(1.0, 1.0)
 	var top_right: Vector2 = Vector2(button.end.x - 1.0, button.position.y + 1.0)
 	var bottom_left: Vector2 = Vector2(button.position.x + 1.0, button.end.y - 1.0)
 	var bottom_right: Vector2 = button.end - Vector2(1.0, 1.0)
-	draw_line(top_left, top_right, glow, 1.0)
-	draw_line(top_left, bottom_left, glow, 1.0)
-	draw_line(bottom_left, bottom_right, edge_color, 1.0)
-	draw_line(top_right, bottom_right, edge_color, 1.0)
+	canvas.draw_line(top_left, top_right, glow, 1.0)
+	canvas.draw_line(top_left, bottom_left, glow, 1.0)
+	canvas.draw_line(bottom_left, bottom_right, edge_color, 1.0)
+	canvas.draw_line(top_right, bottom_right, edge_color, 1.0)
 	# Forge gleam: a thin bright slash sweeps the face while the button is live.
 	# Drawing only reads the caller's gleam clock; the sale/buy path is untouched.
 	if enabled:
@@ -1173,7 +1333,7 @@ func _draw_sell_button(
 				+ progress * (button.size.x + SELL_GLEAM_WIDTH * 2.0)
 			)
 			var slant: float = button.size.y * 0.45
-			draw_line(
+			canvas.draw_line(
 				Vector2(gleam_x, button.end.y - 2.0),
 				Vector2(gleam_x + slant, button.position.y + 2.0),
 				Color(SELL_GLOW.r, SELL_GLOW.g, SELL_GLOW.b, alpha),
@@ -1186,11 +1346,11 @@ func _draw_sell_button(
 		SELL_FONT.get_ascent(SELL_FONT_SIZE) - SELL_FONT.get_descent(SELL_FONT_SIZE)
 	) * 0.5
 	var text_position := Vector2(button.get_center().x - label_size.x * 0.5, baseline)
-	draw_string_outline(
+	canvas.draw_string_outline(
 		SELL_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		SELL_FONT_SIZE, 3, Color(0.02, 0.01, 0.0, 0.95)
 	)
-	draw_string(
+	canvas.draw_string(
 		SELL_FONT, text_position, label, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		SELL_FONT_SIZE, glow
 	)
@@ -1221,7 +1381,7 @@ func _place_ghost_anchor(room: RoomState) -> Vector2:
 	return anchor
 
 
-func _draw_place_here_affordance() -> void:
+func _draw_place_here_affordance(canvas: CanvasItem) -> void:
 	if (
 		GameState.phase != GameState.Phase.BUILD
 		or place_here_room < 0
@@ -1244,8 +1404,8 @@ func _draw_place_here_affordance() -> void:
 		return
 	var ghost: Vector2 = _place_ghost_anchor(room)
 	var radius: float = PLACE_EGG_RADIUS if place_here_is_egg else PLACE_GHOST_RADIUS
-	draw_arc(ghost, radius + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
-	_draw_sell_button(button, "PLACE HERE", place_here_valid, _place_time)
+	canvas.draw_arc(ghost, radius + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true)
+	_draw_sell_button(canvas, button, "PLACE HERE", place_here_valid, _place_time)
 
 
 ## BUILD-only EQUIP hint for an armed item card. It uses the same forged-button
@@ -1265,13 +1425,28 @@ func equip_button_target_at_position(position: Vector2) -> int:
 		GameState.phase != GameState.Phase.BUILD
 		or equip_hint_monster_id <= 0
 		or not equip_hint_valid
+		or not item_armed
 	):
 		return -1
 	var button: Rect2 = equip_button_rect(equip_hint_monster_id)
 	return equip_hint_monster_id if button.has_point(position) else -1
 
 
-func _draw_equip_hint_affordance() -> void:
+## Hover-retention helper: the EQUIP hint itself is part of the hovered monster,
+## so moving the pointer onto the forged button must not drop the hint (and with
+## it the room's hover status). Valid or greyed, the button keeps that target.
+func equip_button_monster_at_position(position: Vector2) -> int:
+	if (
+		GameState.phase != GameState.Phase.BUILD
+		or not item_armed
+		or equip_hint_monster_id <= 0
+	):
+		return -1
+	var button: Rect2 = equip_button_rect(equip_hint_monster_id)
+	return equip_hint_monster_id if button.has_point(position) else -1
+
+
+func _draw_equip_hint_affordance(canvas: CanvasItem) -> void:
 	if (
 		GameState.phase != GameState.Phase.BUILD
 		or equip_hint_monster_id <= 0
@@ -1285,10 +1460,10 @@ func _draw_equip_hint_affordance() -> void:
 		return
 	# The SELL ring above the token already marks it when a sale is live.
 	if _active_sell_target().is_empty():
-		draw_arc(
+		canvas.draw_arc(
 			info["position"], TOKEN_RADIUS + 3.0, 0.0, TAU, 18, SELL_RING, 1.5, true
 		)
-	_draw_sell_button(button, "EQUIP", equip_hint_valid, _equip_time)
+	_draw_sell_button(canvas, button, "EQUIP", equip_hint_valid, _equip_time)
 
 
 ## One fragile egg: a cream oval speckled in the hatch monster's colour, with
@@ -1534,6 +1709,28 @@ func _draw_trap(graph: DungeonGraph, room: RoomState) -> void:
 	])
 	draw_colored_polygon(points, color)
 	draw_polyline(points, OUTLINE, 1.5, true)
+	if trap.revealed:
+		_draw_trap_revealed_cue(center, _trap_reveal_time)
+
+
+## A cyan pulsing ring plus an eye badge over a detected trap. The badge sits
+## above the glyph/sprite so art-backed traps are just as legible as geometry.
+func _draw_trap_revealed_cue(center: Vector2, time: float) -> void:
+	var pulse: float = trap_revealed_pulse(time)
+	var ring_color: Color = Color(
+		TRAP_EYE_COLOR.r, TRAP_EYE_COLOR.g, TRAP_EYE_COLOR.b, 0.42 + 0.48 * pulse
+	)
+	draw_arc(
+		center, trap_revealed_ring_radius(time), 0.0, TAU, 24, ring_color, 1.6, true
+	)
+	var eye: Vector2 = center + TRAP_EYE_OFFSET
+	var r: float = TRAP_EYE_RADIUS
+	draw_circle(eye, r + 1.2, TRAP_EYE_BACK)
+	draw_arc(eye, r, PI * 0.15, PI * 0.85, 12, TRAP_EYE_COLOR, 1.4, true)
+	draw_arc(eye, r, PI * 1.15, PI * 1.85, 12, TRAP_EYE_COLOR, 1.4, true)
+	draw_circle(eye, 2.6, TRAP_EYE_COLOR)
+	draw_circle(eye, 1.2, TRAP_EYE_BACK)
+	draw_circle(eye + Vector2(-0.8, -0.8), 0.6, Color.WHITE)
 
 
 func _trap_clip(trap: TrapState, room_id: int) -> String:

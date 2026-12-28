@@ -40,12 +40,22 @@ func _run() -> void:
 	# Arming an item and hovering that monster targets that exact monster.
 	controller.select_stock(hud.SELECT_ITEM, "whetstone")
 	controller._update_hover_at(token)
+	_check(unit_view.item_armed, "an armed item card suppresses SELL/MOVE popups")
+	_check(unit_view._active_sell_target().is_empty(), "no SELL affordance draws while an item is armed")
+	_check(unit_view.sell_button_target_at_position(token).is_empty(), "the SELL button is inert while an item is armed")
+	_check(unit_view.move_button_target_at_position(token) == -1, "the MOVE button is inert while an item is armed")
 	_check(unit_view.equip_hint_monster_id == skeleton_id, "the hovered monster owns the hint")
 	_check(unit_view.equip_hint_valid, "BuildSystem reports a legal equip")
 	var button: Rect2 = unit_view.equip_button_rect(skeleton_id)
 	_check(
 		unit_view.equip_button_target_at_position(button.get_center()) == skeleton_id,
 		"the hint targets that exact monster"
+	)
+	controller._update_hover_at(button.get_center())
+	_check(
+		unit_view.hovered_monster_id == skeleton_id
+		and unit_view.equip_hint_monster_id == skeleton_id,
+		"hovering the EQUIP button keeps the monster and its hint live"
 	)
 	_check(
 		state.run.gold == gold_before and skeleton.item_id.is_empty(),
@@ -67,7 +77,25 @@ func _run() -> void:
 	controller.select_stock(hud.SELECT_MONSTER, "slime")
 	controller._update_hover_at(token)
 	_check(unit_view.equip_hint_monster_id == -1, "a monster pick shows no EQUIP hint")
+	# Clicking a monster without an armed item pins its popups until a button is
+	# clicked or another selection clears the pin.
+	controller.clear_stock_selection()
+	_check(unit_view.pinned_monster_id == -1, "selecting a stock card clears the monster pin")
+	controller._update_hover_at(token)
+	controller._handle_click_at(token)
+	_check(unit_view.pinned_monster_id == skeleton_id, "clicking a monster pins its popups")
+	controller._update_hover_at(state.graph.room_center_px(1))
+	_check(
+		unit_view.sell_button_target_at_position(
+			unit_view.sell_button_rect(skeleton_id).get_center()
+		).get("id", -1) == skeleton_id
+		and unit_view.move_button_target_at_position(
+			unit_view.move_button_rect(skeleton_id).get_center()
+		) == skeleton_id,
+		"pinned SELL/UNEQUIP and MOVE stay clickable while hovering elsewhere"
+	)
 	controller.select_stock(hud.SELECT_ITEM, "whetstone")
+	_check(unit_view.pinned_monster_id == -1, "picking a stock card clears the pin")
 	controller._update_hover_at(token)
 	_check(unit_view.equip_hint_monster_id == skeleton_id, "the hint is live again in BUILD")
 	# Phase ints come from the live state: naming GameState.Phase in a headless

@@ -81,6 +81,14 @@ const VALIDATION_HOARD_COLOR: Color = Color(1.0, 0.78, 0.24, 0.72)
 const VALIDATION_KEY_COLOR: Color = Color(1.0, 0.94, 0.62, 0.55)
 const VALIDATION_ROUTE_WIDTH: float = 4.0
 const VALIDATION_ROUTE_NODE_RADIUS: float = 3.0
+## Hero-detected trap cue: a cool blue border breathes around the room so a
+## revealed trap reads at a glance against the raw raid tilemap. Driven by
+## _time and read-only `room.trap.revealed`; no pathing or sim rule reads it.
+const REVEALED_TRAP_BORDER_COLOR: Color = Color(0.34, 0.78, 1.0, 1.0)
+const REVEALED_TRAP_BORDER_WIDTH: float = 2.5
+const REVEALED_TRAP_BORDER_MIN_ALPHA: float = 0.45
+const REVEALED_TRAP_BORDER_MAX_ALPHA: float = 0.95
+const REVEALED_TRAP_PULSE_PERIOD_SECONDS: float = 1.2
 
 ## View-only Hoard/Key route guard overlay. Hidden by default; enabling it only
 ## draws the validated paths and never changes gold, corridors, or board rules.
@@ -121,8 +129,9 @@ func _process(delta: float) -> void:
 		_shake_start = -1.0
 	if GameState == null:
 		return
-	# Animate purchasable-gap shimmer and ghost feedback in BUILD.
-	if GameState.phase == GameState.Phase.BUILD:
+	# Animate purchasable-gap shimmer and ghost feedback in BUILD, plus the blue
+	# revealed-trap border for as long as a party knows about a trap in RAID.
+	if GameState.phase == GameState.Phase.BUILD or has_revealed_trap(GameState.graph):
 		queue_redraw()
 
 
@@ -154,6 +163,8 @@ func _draw() -> void:
 				if show_room_fills:
 					draw_rect(rect, Color(KEY_COLOR, 0.55), false, 1.5)
 				_draw_key_marker(rect, _time)
+		if room.trap != null and room.trap.revealed:
+			_draw_revealed_trap_border(rect, _time)
 		if room_id == hovered_room:
 			_draw_room_hover_rim(rect, room, _time)
 		# Room content/name labels are drawn by _label_node (higher z) so units
@@ -255,6 +266,32 @@ func room_hover_rim(room: RoomState) -> Color:
 func room_hover_glow_alpha(time: float) -> float:
 	var wave: float = 0.5 + 0.5 * sin(time * TAU / ROOM_HOVER_PULSE_PERIOD_SECONDS)
 	return ROOM_HOVER_GLOW_ALPHA * (0.6 + 0.4 * wave)
+
+
+## Pure raid-only blue border pulse for a room whose trap a hero has spotted.
+static func revealed_trap_border_alpha(time: float) -> float:
+	var wave: float = 0.5 + 0.5 * sin(time * TAU / REVEALED_TRAP_PULSE_PERIOD_SECONDS)
+	return lerpf(REVEALED_TRAP_BORDER_MIN_ALPHA, REVEALED_TRAP_BORDER_MAX_ALPHA, wave)
+
+
+static func has_revealed_trap(graph: DungeonGraph) -> bool:
+	if graph == null:
+		return false
+	for room_id in graph.room_ids():
+		var room: RoomState = graph.get_room(room_id)
+		if room != null and room.trap != null and room.trap.revealed:
+			return true
+	return false
+
+
+func _draw_revealed_trap_border(rect: Rect2, time: float) -> void:
+	var alpha: float = revealed_trap_border_alpha(time)
+	var rim: Color = Color(
+		REVEALED_TRAP_BORDER_COLOR.r, REVEALED_TRAP_BORDER_COLOR.g,
+		REVEALED_TRAP_BORDER_COLOR.b, alpha
+	)
+	draw_rect(rect, Color(rim.r, rim.g, rim.b, alpha * 0.12), true)
+	draw_rect(rect, rim, false, REVEALED_TRAP_BORDER_WIDTH)
 
 
 func _draw_room_hover_rim(rect: Rect2, room: RoomState, time: float) -> void:

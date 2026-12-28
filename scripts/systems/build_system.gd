@@ -468,9 +468,19 @@ func place_monster(room_id: int, def_id: String) -> bool:
 	return true
 
 
-## Sells one placed monster during BUILD and refunds half its roster price.
-## Free upgrades (items) are lost with the monster; eggs cannot be sold. The
-## run's `monsters_spawned` harness total is not rewound by a refund.
+## Half the monster's roster price, plus half of its equipped item's base price
+## when one is attached. Both halves use EconomyRules' 1g floor.
+func monster_sell_refund(monster_id: int) -> int:
+	var found: Dictionary = _find_monster(monster_id)
+	if found.is_empty():
+		return 0
+	var monster: MonsterState = found["monster"]
+	return monster.sell_refund() + item_refund(monster_id)
+
+
+## Sells one placed monster during BUILD and refunds half its roster price plus
+## half of any equipped item's base price. Eggs cannot be sold. The run's
+## `monsters_spawned` harness total is not rewound by a refund.
 func sell_monster(monster_id: int) -> bool:
 	last_error = can_sell_monster(monster_id)
 	if not last_error.is_empty():
@@ -478,7 +488,7 @@ func sell_monster(monster_id: int) -> bool:
 	var found: Dictionary = _find_monster(monster_id)
 	var monster: MonsterState = found["monster"]
 	var room: RoomState = found["room"]
-	var refund: int = monster.sell_refund()
+	var refund: int = monster_sell_refund(monster_id)
 	room.monsters.erase(monster)
 	run.earn(refund)
 	purchase_refunded.emit(KIND_MONSTER, room.id, refund)

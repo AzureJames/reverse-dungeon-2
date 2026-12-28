@@ -380,12 +380,19 @@ bar** (Â§10).
   clicking it refunds **50% of the base purchase price, rounded down to whole
   gold with a 1g floor** (monster 25g â†’ 12g, 90g â†’ 45g; trap 25g â†’ 12g, 90g â†’ 45g;
   75g â†’ 37g; corridor 15g â†’ 7g). Clicking the token, glyph, or gap itself
-  **pins** the button so it stays reachable. On the one locked corridor the
+  **pins** the button so it stays reachable. On a placed monster the pin keeps
+  its forged popups (UNEQUIP/SELL + MOVE) live until one of those buttons is
+  clicked, another token is clicked, or a stock card is selected; hovering
+  elsewhere never steals them. An equipped monster stacks a forged **UNEQUIP
+  +Ng** button (50% of the item's base price) above **SELL** + **MOVE**:
+  UNEQUIP refunds half the item and keeps the monster, while **SELL** refunds
+  **half the monster's roster price plus half its equipped item's base price**
+  (both rounded down with a 1g floor) and removes both. On the one locked corridor the
   button reads **SELL LOCK 60g** and sells the lock + key pair at **100%** of the
   60g cost, keeps the corridor built, clears the key marker, and auto-arms the
   **LOCK + KEY** card so a new pair can be placed. Non-locked corridor sales are
   disabled when the link is the only board path to the Hoard or Key Room.
-  Equipped items are lost with the body, eggs are not sellable, and a trap sale
+  Eggs are not sellable, and a trap sale
   refunds only its base price â€” every trap is permanent, so there are no fees or spent uses to lose. Corridor
   sales leave every room open and remove only the link. Monster sales let a
   20-level run pivot when a strategy's counter arrives (Â§11.2); trap sales let a
@@ -560,26 +567,26 @@ buying**, which is what a capped board otherwise takes away.
   there is no `min_level` gate, separate biome, rare-egg table, or weighted draw.
   Display names are `Bat Egg`, `Skeleton Egg`, `Frank Egg`, and `Red Dragon Egg`.
   - **Buy Egg in the Monsters tab's egg section:** the Monsters tab opens with
-    the conditional **HATCHED MONSTERS!** reserve at the very top (hidden while
-    empty), then the normal direct-stock rows, then an **EGGS** section before
-    **UNLOCKABLE**. The egg section leads with the exact description **â€œPlace in
-    room and keep them safe till they hatch!â€**, then the incubation line, a
-    **BUY EGGS** divider, and one **Buy Egg** card per egg row (Bat,
-    Skeleton, Frank, Red Dragon). Each egg can be bought repeatedly while the
-    price and a free monster slot allow it. There is **no deterministic per-level
-    offer**, and Souls never gate Buy Egg. Every egg card carries a bright yellow
-    **discount banner** that states the actual discount from
-    `economy.egg_price_percent` and the original monster price (currently
-    **`45% OFF · WAS 40g`**, and so on) so the saving is obvious before purchase.
-    There is no separate EGGS tab; Dragon Whelp is egg-only and appears solely as
-    the Red Dragon Buy Egg card in this section.
+	the conditional **HATCHED MONSTERS!** reserve at the very top (hidden while
+	empty), then the normal direct-stock rows, then an **EGGS** section before
+	**UNLOCKABLE**. The egg section leads with the exact description **â€œPlace in
+	room and keep them safe till they hatch!â€**, then the incubation line, a
+	**BUY EGGS** divider, and one **Buy Egg** card per egg row (Bat,
+	Skeleton, Frank, Red Dragon). Each egg can be bought repeatedly while the
+	price and a free monster slot allow it. There is **no deterministic per-level
+	offer**, and Souls never gate Buy Egg. Every egg card carries a bright yellow
+	**discount banner** that states the actual discount from
+	`economy.egg_price_percent` and the original monster price (currently
+	**`45% OFF · WAS 40g`**, and so on) so the saving is obvious before purchase.
+	There is no separate EGGS tab; Dragon Whelp is egg-only and appears solely as
+	the Red Dragon Buy Egg card in this section.
   - **Egg warning hover:** hovering **Buy Egg** expands **FRAGILE. INCUBATES FOR
-    1â€“2 RAIDS.** followed by its HP/no-attacks line and **NO REFUND Â· DESTROYED =
-    NO HATCH**; the card tooltip repeats the warning, so the gamble is visible
-    before the purchase.
+	1â€“2 RAIDS.** followed by its HP/no-attacks line and **NO REFUND Â· DESTROYED =
+	NO HATCH**; the card tooltip repeats the warning, so the gamble is visible
+	before the purchase.
   - **Room tooltip:** in BUILD, hovering a room that holds incubating eggs also
-    draws the same warning on the board and echoes it in the help strip, so the
-    slot you are filling reads as a fragile egg, not a refundable monster.
+	draws the same warning on the board and echoes it in the help strip, so the
+	slot you are filling reads as a fragile egg, not a refundable monster.
   - **Price = `egg_price_percent` of the hatch monster's roster cost**, rounded
 	to the nearest gold with a **1g floor** (`economy.egg_price_percent` is 55
 	now, so the banner says **45% OFF**): Bat 40g â†’ 22g, Skeleton 100g â†’ 55g,
@@ -619,11 +626,12 @@ up, and killing the holder drops nothing.
 
 - Items never count against the monster/trap cap â€” they ride on a monster.
 - **Two-click equip in BUILD:** click a placed monster to select it (gold
-  selection ring; its SELL button stays pinned), then click an item card to
+  selection ring; its forged popups stay pinned), then click an item card to
   **buy + equip** that exact monster; the reverse order â€” item card first, then
   the monster â€” does the same. A room click still equips the first empty holder.
-  Equipping clears the monster pick, while the item card stays armed for repeat
-  copies. Prices, gold checks, and the one-item limit stay in
+  A successful buy disarms the item card and clears the monster pick, so the
+  next board click cannot buy a stray second copy. Prices, gold checks, and the
+  one-item limit stay in
   `BuildSystem.buy_item()`.
 - **No purchase cap: copies stack across the roster.** The same item can be
   bought repeatedly and equipped on different monsters (still max **1 per
@@ -722,7 +730,10 @@ trap-room trap.
   rooms are chosen. `stealth+` masterworks (Â§9 premium tier) cannot be shared
   or revealed at all. Shared detection is **discarded when the raid ends**, so
   every trap reads undetected again in RESULTS/BUILD; cooldown and vent windows
-  still reset at the next raid start.
+  still reset at the next raid start. **Presentation (shipped):** a shared reveal
+  lights a **breathing blue room border**, a **cyan eye badge + ring** on the trap
+  glyph, and a transient cyan `SPOTTED` callout so detection is obvious at a
+  glance; all three are view-only and clear with the raid-end reveal.
 
 ## 10. Hero AI (the tower-defense side)
 
@@ -1359,7 +1370,7 @@ identity in the game is the dungeon.
   **14px nearest-filtered chips**: `Ac_Medal04` / `I_Crystal03` / `S_Buff12` for
   Monsters/Traps/Items. Stock icons come from `496_RPG_icons_cc0/`; all sidebar
   icons are presentation-only.
-  Click a placed monster to select it (gold ring + pinned SELL), then click an
+  Click a placed monster to select it (gold ring + pinned popups), then click an
   item card to buy + equip; item card then monster works the same way (Â§8).
   The **UNLOCKS** drawer holds the session vault cards and the seed card. No numeric hotkey chip
   is drawn in the store; the starter **1/2/3** shortcuts stay active but
@@ -1396,7 +1407,9 @@ identity in the game is the dungeon.
 - **Sell affordance:** `scripts/ui/unit_view.gd` draws a forged gold/white
    **SELL <refund>g** button above a hovered placed monster, trap glyph, **or
    built corridor gap** in BUILD, using the same button language as the raid ULT
-   cue. Hovering arms it; clicking the token, glyph, or gap pins it; clicking the
+   cue. Hovering arms it; clicking the token, glyph, or gap pins it (on a monster
+   the pin outranks hovering elsewhere until one of its buttons is clicked,
+   another token is clicked, or a stock card is selected); clicking the
    button calls `BuildSystem.sell_monster()` / `sell_trap()` / `sell_corridor()`
    for a 50% refund (1g floor). A corridor whose sale would cut the only path to
    the Hoard or Key Room draws a grey disabled button and never sells. On the
@@ -1799,15 +1812,18 @@ return teaches the counter with the one-shot `ARMOR` card.
   hovering a room shows a forged **PLACE HERE** button above that stock's ghost
   (monster token slot or egg room-centre shell), copying the monster **SELL**
   button style; an illegal room uses the same grey disabled style as a blocked
-  corridor sale. It is presentation-only â€” the popup is not a separate click
+  corridor sale. Forged BUILD popups draw on `UnitView`'s absolute-z
+  `ForgedPopups` child (z 5), above `BuildOverlay`'s room name/open label layer
+  (absolute z 4), so the popup is never hidden behind a room label. It is presentation-only â€” the popup is not a separate click
   target, the ordinary room click and `BuildSystem` stay authoritative, and no
   other stock pick arms it.
-- **EQUIP hover hint:** with an item card armed, hovering a placed monster shows
-  a forged **EQUIP** button beside that token, sharing the same SELL visual
-  language. It targets that exact monster, greys when `BuildSystem` refuses the
-  buy (held item, insufficient Hoard, disconnected room), and clicking it runs
-  the same buy + equip path as the two-click flow. No item card or other stock
-  pick arms it.
+- **EQUIP hover hint:** with an item card armed, SELL/MOVE popups step aside and
+  hovering a placed monster shows **only** a forged **EQUIP** button beside that
+  token, sharing the same SELL visual language. It targets that exact monster,
+  greys when `BuildSystem` refuses the buy (held item, insufficient Hoard,
+  disconnected room), and stays live when the pointer moves onto that button.
+  Clicking the hint or the monster body runs the same buy + equip path as the
+  two-click flow. No item card or other stock pick arms it.
 - **Centre-screen tutorial cards:** a small, translucent, click-through banner
   at screen centre teaches the easy-to-miss rules **once per scene** (re-armed
   on a fresh run): the player is the dungeon, stock must be picked before a room
@@ -2072,7 +2088,7 @@ economy:
   kill_bounty: "10g * hero level through L7, then 10g*7 + 5g*(L-7) from L8 (flagged); theft stays 6g * hero level"
   loss_check: "at raid end; any completed regular L20 raid wins first (boss downed or escaped, outranks empty Hoard); otherwise hoard empty loses at any level; strict majority of the spawned wave escaping loses from level 3 only when re-enabled (50% is not a majority)"
   loot_recovery: none
-  refunds: "monster sell -> 50% of roster price, trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, lock+key sell -> 100% of its 60g price, all rounded down with a 1g floor (monster 25g->12g, 90g->45g; trap 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; lock+key 60g->60g); BUILD-only hover/click SELL button; items lost; eggs not sellable; non-locked corridor sales refused when they strand the Hoard or Key Room; selling the lock keeps its corridor built, clears the key marker, and re-arms LOCK + KEY; rooms stay open but an isolated room refuses new content and items until reconnected"
+  refunds: "monster sell -> 50% of roster price plus 50% of any equipped item's base price (UNEQUIP refunds just the item's half and keeps the monster), trap sell -> 50% of base price, corridor sell -> 50% of its 15g price, lock+key sell -> 100% of its 60g price, all rounded down with a 1g floor (monster 25g->12g, 90g->45g; trap 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; lock+key 60g->60g); BUILD-only hover/click SELL button; eggs not sellable; non-locked corridor sales refused when they strand the Hoard or Key Room; selling the lock keeps its corridor built, clears the key marker, and re-arms LOCK + KEY; rooms stay open but an isolated room refuses new content and items until reconnected"
   diegetic_store: false
   costs:
   start_gold: 120
@@ -2141,7 +2157,7 @@ items:   # 1 per monster, monster-equipped, not room loot; repeatable copies
   thirsting_collar: {price: 100, effect: "cursed: 35% lifesteal on basic attacks, 0 regen"}
   stonify: {price: 100, effect: "cursed: 2x max HP, -20% ATK, -20% rate of fire"}
   purchase_cap: none   # max 1 per monster -> up to 40 copies on a stocked board
-  equip_ui: "BUILD: click placed monster then item card, or item card then monster, to buy + equip; room click equips first empty holder; pick clears on equip/phase change/sale/new run; card stays armed for repeat copies"
+  equip_ui: "BUILD: click placed monster (pins its forged popups) then item card, or item card (EQUIP-only hover) then monster body or EQUIP button, to buy + equip; room click equips first empty holder; successful buy disarms the item card and clears the monster pick; pick also clears on phase change/sale/new run/another stock pick"
 
 monsters:
   leveling: false
@@ -2161,8 +2177,8 @@ monsters:
   slime_rule: "survives a level alone in its room -> splits into 2 at RESULTS->BUILD, before every monster is restored to full HP; downed slimes never split"
   shaman_rule: "with a living non-shaman monster in its room, the shaman spends its attack tick healing every such ally for its ATK (capped at max HP) instead of attacking; excludes itself and other shamans; alone it attacks normally; mirrors the cleric"
   upgrade_path: "sell for 50% of roster price (rounded down, 1g floor) + buy a bigger body"
-  sell_refund: "max(1, floor(base_cost * 0.5)); monsters 25g->12g, 90g->45g; traps 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; equipped items lost; eggs refused"
-  sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; corridor button greys out when the sale would cut the only Hoard or Key Room route; the locked corridor's button stays live, reads SELL LOCK 60g, and sells the lock+key pair at 100% while keeping the corridor and re-arming LOCK + KEY; clears in RAID/RESULTS"
+  sell_refund: "max(1, floor(base_cost * 0.5)); monsters 25g->12g, 90g->45g; traps 25g->12g, 35g->17g, 90g->45g, 75g->37g; corridor 15g->7g; an equipped monster adds max(1, floor(item_price * 0.5)) to its SELL refund and can instead UNEQUIP for that item half alone; eggs refused"
+  sell_ui: "BUILD-only forged SELL button above a hovered monster, trap, or built corridor gap; token/glyph/gap click pins it; an equipped monster stacks a forged UNEQUIP +Ng button above SELL + MOVE; corridor button greys out when the sale would cut the only Hoard or Key Room route; the locked corridor's button stays live, reads SELL LOCK 60g, and sells the lock+key pair at 100% while keeping the corridor and re-arming LOCK + KEY; clears in RAID/RESULTS"
   move_ui: "BUILD-only forged MOVE button beside SELL on a hovered/pinned monster; arming dims/disables the monster, greys SELL, flips the button to CANCEL; the next click on a legal room relocates it free using placement room rules (same room refused), preserving instance id/stats/item and retargeting room/home (roamers clear roam state); invalid clicks keep it armed; CANCEL, a stock pick, or leaving BUILD clears it"
 
 eggs:
@@ -2267,10 +2283,10 @@ architecture:
   hud: "one contained script (scripts/ui/hud.gd): combined top-left Hoard + Souls plate with Souls right-justified, rectangle panels, three stock tabs on the top row (14px chips Ac_Medal04/I_Crystal03/S_Buff12 for Monsters/Traps/Items) plus a closed UNLOCKS button on the row below that opens the drawer (no Souls tab; no separate EGGS tab; no stock card selected on init); the Monsters tab is the cheapest-first direct-stock roster where each card is itself the Buy Monster control, led by a conditional HATCHED MONSTERS! reserve section (ReserveSection, hidden while empty) above direct stock, then an egg section headed EGGS with the exact description 'Place in room and keep them safe till they hatch!', the incubation line, a BUY EGGS divider, and four Buy Egg cards (bat/skeleton/zombie/dragon_whelp) each with a yellow discount banner (N% OFF . WAS Ng computed from 100 - egg_price_percent), then UNLOCKABLE direct-stock rows; each monster card stacks a 32px nearest-filtered CC0 icon + name + gold coin price title row over ATK/HP/SPD then ATK SPD/REGEN stat lines, optional PIERCE/RANGED keyword pills, and the roster description at +1 text size, no visible 1/2/3 badges, Dragon Whelp egg-only so it appears only as the Red Dragon Buy Egg card in the egg section, Blue Dragon direct-stock Souls-locked, hover-expanded egg warning, trap/item/lock cards carry a right-justified 32px nearest-filtered CC0 icon, Souls-gated stock stays in its normal tab with the locked price shown in purple as N SOULS; its first click permanently unlocks and its second click arms the normal gold buy (flagged interpretation); UNLOCKS drawer carries vault cards priced as N SOULS, an UNLOCKS header, and the seed/outcome card), centre-screen one-shot tutorial banner (click-through, re-armed on new run, hidden while a live ULT owns screen centre, visibility reported via is_tutorial_visible() for the sim hold), action START NEXT WAVE, an always-visible 1x/3x fast-forward button under the phase chip (independent of F1; playback pacing only, the ULT minigame stays 1x), two tiny dev buttons under the phase chip, hidden until F1 reveals the dev rows (DBG L20 jumps to L20 with 6000g and clears endless; DBG ENDLESS skips the boss to endless L21 with the same stipend; both preserve board/seed/Souls/vault, clear run-end/live-raid state, and pay no extra Souls; a second row adds LOAD/CLEAR for the debug profile), run-end buttons beside the Souls award card (NEW RUN on both outcomes, ENDLESS MODE only on VICTORY; R still restarts), centre-screen RESULTS stats panel with a CLICK TO CONTINUE prompt that clears on confirmation, short copy; sidebar shown in BUILD only, hidden during raids/results; fade returns to the same board after RESULTS"
   camera: "presentation-only; build/results 1.2x full board; raid 2.0x follows living-hero centroid, clamped to board"
   corridor_sprite: "CorridorSprites layer spawns one reusable square-tile sprite per graph corridor, including the five free starting links (no baked tilemap art remains); side-by-side uses 3 rows, stacked adds a top lintel row; purchased links add a brief gold streak; sales/new runs clear stale sprites; entrance-to-Hoard path still required; presentation-only, graph owns the link"
-  sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it; the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route; the locked corridor's live button reads SELL LOCK 60g and calls BuildSystem.sell_lock for a 100% refund, keeping the corridor and re-arming LOCK + KEY"
+  sell_affordance: "UnitView draws a BUILD-only forged SELL <refund>g button on hover; clicking the monster token, trap glyph, or built corridor gap pins it (a pinned monster's popups outrank hovering elsewhere until one of its buttons is clicked, another token is clicked, or a stock card is selected); the button calls BuildSystem.sell_monster/sell_trap/sell_corridor for a 50% refund; corridor sale is disabled when it is the only Hoard/Key Room route; the locked corridor's live button reads SELL LOCK 60g and calls BuildSystem.sell_lock for a 100% refund, keeping the corridor and re-arming LOCK + KEY"
   move_affordance: "UnitView draws a matching forged MOVE button beside SELL on a hovered/pinned monster; arming disables the monster visually and flips the button to CANCEL; a valid room click calls BuildSystem.move_monster for free while refusals keep the move armed; BUILD-only and clears on CANCEL, stock pick, or phase change"
   place_here_popup: "BUILD-only forged PLACE HERE button above the current ghost while a Buy Monster or Buy Egg card is armed; monster uses the token slot and egg uses the room-centre shell; illegal rooms use the grey disabled style; presentation-only and not a separate click target, so the room click and BuildSystem remain authoritative; traps/items/lock never arm it"
-  equip_hint: "BUILD-only forged EQUIP button beside a hovered placed monster while an item card is armed; exact-token target, greyed when BuildSystem.can_buy_item refuses; click runs the normal buy + equip path; no item card or other stock pick leaves it live"
+  equip_hint: "BUILD-only forged EQUIP button beside a hovered placed monster while an item card is armed; SELL/MOVE popups step aside so EQUIP is the only popup; exact-token target, greyed when BuildSystem.can_buy_item refuses, hint survives hovering its own button; click or monster-body click runs the normal buy + equip path; no item card or other stock pick leaves it live"
   egg_ux: "Buy Egg card hover expands the fragile/incubation/no-refund warning under the card; tooltips and BUILD room hover repeat it; the Monsters-tab egg section sits between direct stock and UNLOCKABLE with the exact description 'Place in room and keep them safe till they hatch!' and a yellow N% OFF . WAS Ng discount banner on every card derived from economy.egg_price_percent"
   rng_streams: [spawn, wave, detect, loot, crit, roam, lock]
   balance_harness: "headless CLI shipped: N seeds x balanced|monsters|traps|half|items|expensive_items|bait_and_key|all -> per-level win/breach/theft/gold/ULT rows + JSON; corridor buys reserve 65g for defenders (150g for bait_and_key), half alternates trap/monster rooms, items equips cheapest affordable item per monster, expensive_items tries priciest affordable first, bait_and_key mixes monster types + Hero Bait + lock on 8-11 with traps in rooms 2/5; breach reported only; --ult=good is a flagged harness-only GOOD circle+bar estimate, default no ULT taps"
@@ -2301,7 +2317,7 @@ decisions:
   - "starting layout: zigzag stair-step (0-1-5-6-10-11-15) open/connected, starting one room right then down/right; other rooms via corridors"
   - "locks: max 1 lock+key; 60g pair takes two clicks from the LOCK + KEY card â€” a built corridor for the door, then a player-chosen open non-fixed room on the entrance side reachable without crossing the door (a refused room leaves the corridor staged and costs nothing); the key is a free marker using no slot, so normal room content rules apply; wizard-only 25% seeded pick; picked/keyed opens party-wide for the raid; regenerate each raid; bosses never pick; selling the lock via its locked corridor's SELL LOCK button refunds 100% (60g), clears lock+key, keeps the corridor built, and auto-arms LOCK + KEY for relocation"
   - "lock/key hover UI: the card expands PLACE LOCK / PLACE KEY steps and wizard copy, an armed card over a built corridor draws PLACE LOCK HERE / CLICK TO STAGE THE KEY, a staged key room draws PLACE KEY IN ROOM on the board; hovering the placed lock echoes the consequence on the board and in the help strip, hovering the Key Room echoes it in the help strip only (no brown hover rect over a keyed room); the locked corridor shows SELL LOCK +60g / RE-ARM CARD; copy only, no rule change"
-  - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; items lost, eggs refused) + buy bigger; no perma-death"
+  - "monsters and traps do not level; sell either in BUILD for 50% of base price (rounded down, 1g floor; an equipped monster also refunds 50% of its item's base price, or can UNEQUIP for the item half alone; eggs refused) + buy bigger; no perma-death"
   - "corridors sell in BUILD for 50% (15g->7g) with the same hover/pin button; the one locked door and any sale that cuts the only Hoard or Key Room path are disabled; rooms stay open but an isolated room refuses new placements and items until reconnected"
   - "BUILD monster move: a forged MOVE button sits beside SELL on a hovered/pinned monster; arming disables it visually and flips the button to CANCEL; the next click on a legal room relocates it for free using placement room rules (source refused), preserving instance id/stats/item and retargeting room/home; invalid clicks keep it armed; CANCEL, a stock pick, or leaving BUILD clears it"
   - "room cap: <=4 monsters XOR 1 trap; four monster slots per room (raised from 2)"
