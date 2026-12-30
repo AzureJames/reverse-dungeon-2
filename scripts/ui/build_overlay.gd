@@ -114,6 +114,7 @@ var _label_node: _RoomLabelNode = null
 
 
 func _ready() -> void:
+	BoardFont.oversample_default_sans()
 	_label_node = _RoomLabelNode.new()
 	_label_node.overlay = self
 	_label_node.name = "RoomLabels"

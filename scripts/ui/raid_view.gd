@@ -164,6 +164,10 @@ const BOSS_AURA_COLOR: Color = Color(0.96, 0.2, 0.16, 1.0)
 const BOSS_AURA_RADIUS: float = 16.0
 const BOSS_NAME_COLOR: Color = Color(1.0, 0.86, 0.5, 1.0)
 const BOSS_NAME_SIZE: int = UI_TEXT.MIN_SIZE
+## Presentation-only boss framing: a subtle warm tint and a soft ground shadow.
+## The tint is applied before hit flash so damage flashes still read white.
+const BOSS_TINT: Color = Color(1.0, 0.86, 0.82)
+const BOSS_SHADOW_COLOR: Color = Color(0.05, 0.02, 0.02, 0.28)
 
 ## Hero routes are useful for debugging but noisy in play. Kept as a view-only
 ## toggle so the pathing sim and VFX anchors never depend on the overlay.
@@ -184,6 +188,7 @@ var _hero_death_start: Dictionary = {}
 
 
 func _ready() -> void:
+	BoardFont.oversample_default_sans()
 	set_process(true)
 	# Registered hero sheets are atlas art drawn down onto the hero row.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -600,7 +605,19 @@ func _room_has_baited_defender(room_id: int) -> bool:
 
 
 func _hero_display_scale(hero: HeroState) -> float:
-	return 1.1 if hero != null and hero.is_boss else 1.0
+	return 1.18 if hero != null and hero.is_boss else 1.0
+
+
+## Soft ground shadow under bosses so they read heavier without new sprites.
+func _draw_boss_shadow(position: Vector2, half: Vector2) -> void:
+	var shadow_w: float = maxf(7.0, half.x * 0.95)
+	var shadow_h: float = maxf(3.0, half.y * 0.32)
+	var center: Vector2 = position + Vector2(0.0, half.y * 0.72)
+	var points: PackedVector2Array = PackedVector2Array()
+	for i in 12:
+		var angle: float = TAU * float(i) / 12.0
+		points.append(center + Vector2(cos(angle) * shadow_w, sin(angle) * shadow_h))
+	draw_colored_polygon(points, BOSS_SHADOW_COLOR)
 
 
 func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}, draw_hp_bar: bool = true) -> void:
@@ -609,11 +626,15 @@ func _draw_hero(hero: HeroState, position: Vector2, hit: Dictionary = {}, draw_h
 	var r: float = HERO_RADIUS * scale
 	var half: Vector2 = _hero_half_extents(hero, scale)
 	var clip: String = _hero_clip(hero)
+	var is_boss: bool = hero != null and hero.is_boss
+	if is_boss:
+		_draw_boss_shadow(position, half)
 	var sprite_texture: Texture2D = HeroArt.clip_texture_for(hero.def_id, clip)
 	if sprite_texture != null:
 		_draw_hero_sprite(position, hero, sprite_texture, scale, flash, clip)
 	else:
-		var color: Color = HERO_COLOR.lerp(Color.WHITE, flash)
+		var base: Color = BOSS_TINT if is_boss else HERO_COLOR
+		var color: Color = base.lerp(Color.WHITE, flash)
 		draw_circle(position, r + 1.5, HERO_OUTLINE)
 		draw_circle(position, r, color)
 	# Elites (L16–19) wear a thin gold rim with one slow ember. Both are drawn
@@ -685,7 +706,8 @@ func _draw_hero_sprite(
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
 	var center: Vector2 = position + HeroArt.clip_draw_offset_for(hero.def_id, clip)
-	var tint: Color = HERO_COLOR.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
+	var base: Color = BOSS_TINT if hero != null and hero.is_boss else HERO_COLOR
+	var tint: Color = base.lerp(Color.WHITE, clampf(flash, 0.0, 1.0))
 	draw_texture_rect_region(texture, Rect2(center - size * 0.5, size), region, tint)
 
 

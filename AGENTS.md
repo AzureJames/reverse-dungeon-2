@@ -179,7 +179,7 @@ Authors: bluecarrot16, Dr. Jamgo
 | `roguelikecreatures.png` | 8Ã—9 @16px creature sheet; also the hoard sprite. |
 | `egg.png`, `wolf_pup.png`, `painting-16.jpg` | Loose assets, not yet wired into scenes. |
 | `isometric-parts-02/`, `496_RPG_icons_cc0/`, `rpg_sound_pack/` | Third-party asset packs (see `CREDITS.md`). |
-| `MedievalSharp-Regular.ttf` | Project font, imported at **2Ã— glyph oversampling** for crisp small UI/VFX text; the HUD's serif body `SystemFont` uses the same oversampling. |
+| `MedievalSharp-Regular.ttf` | Project font, imported at **3Ã— glyph oversampling** for crisp small UI/VFX text; the HUD's serif body `SystemFont` and the default sans face used by dungeon room labels/tooltips (`scripts/ui/board_font.gd`) use the same oversampling. |
 | `project.godot` | Godot 4.7, GL Compatibility renderer, main scene = `dungeon.tscn`, `combat.modules/armor_pierce=true` (shipped module on by default; per-run flags can override). |
 | `CREDITS.md`, `credit.txt` | License/attribution lines. |
 

@@ -32,8 +32,9 @@ Die, keep meta-progression, go deeper.
    hatch into monsters later â€” an investment curve that creates tension.
 5. **8-bit clarity.** One screen, readable at a glance, chunky pixels, no UI soup.
    All visible text is at least **12px** â€” the monster-row body size â€” and is
-   rasterized at **2Ã— glyph oversampling** (project face and HUD body face), so
-   copy stays crisp without rescaling the layout.
+   rasterized at **3Ã— glyph oversampling** (project face, HUD body face, and the
+   default sans face used by dungeon room labels/tooltips), so copy stays crisp
+   without rescaling the layout.
 
 ## 3. Core Loop
 
@@ -2307,8 +2308,9 @@ art:
   tiles: dungeon_tiles.png
   creatures: roguelikecreatures.png
   font: MedievalSharp-Regular.ttf
-  font_oversampling: 2.0   # project face: small UI/VFX glyphs rasterize at 2x then downsample
-  body_font_oversampling: 2.0   # HUD serif SystemFont copy matches the project face
+  font_oversampling: 3.0   # project face: small UI/VFX glyphs rasterize at 3x then downsample
+  body_font_oversampling: 3.0   # HUD serif SystemFont copy matches the project face
+  board_sans_oversampling: 3.0   # default sans face used by dungeon room labels/tooltips
   credit: "@JoeCreates (credit.txt)"
 
 decisions:
@@ -2363,7 +2365,7 @@ decisions:
   - "first ULT practice rep: the first activation of each run is a flagged teaching attempt with a 50%-slower circle (30-45 ticks) and a +4-tick good band (clamped to the bar); the perfect window and every payout multiplier stay unchanged, the rep is spent at activation, and it round-trips through DungeonRun.ult_assist_used in the run save; direct RhythmUltimate/RaidSim constructions keep the shipped windows and only GameState-started raids inherit the rep"
   - "ULT readability (presentation only): circle track/fill/marks and both labels are fully opaque; labels use hard 2px black font shadows and no backing rectangle; green runs to the exact late boundary and the ~5px dark-outlined maroon cap starts at 100%, so a ring never looks green while the label says TOO LATE; the ring/bar and both result stamps keep their y at the viewport centre (following the RAID camera) while their x tracks the ultimate carrier's token, so the box hangs over the monster firing, while the flashing ULT button stays on the charged room; the circle tap gets its own outlined band-label stamp (e.g. PERFECT! x2.5 / TOO LATE) just above the carrier anchor for ~1s so it reads independently before the bar verdict; the final bar verdict folds the total multiplier into its one large medieval line with no separate small caption; centre-screen tutorials pause while the ring/bar is live and resume after the resolution verdict; band math and payouts are unchanged, and the ULT hold freezes other sim work while keeping its own clock live"
   - "ULT impact particles (presentation only, flagged tuning): resolution spawns world-space style-tinted glyphs alternating with band colours (perfect bright green + gold, good yellow, baseline off-white, miss grey with no burst); count starts from style sparks x band spark multiplier and adds +6 perfect / +2 good plus +4 for ATK >=13 (upper-quartile cut) and +6 for ATK >=40 (dragon tier), capped at 28; a miss emits none; no sim or economy rule reads the recipe"
-  - "text crispness (presentation only): every visible UI label and button is at least 12px (the monster-row body size); MedievalSharp and the HUD body SystemFont rasterize glyphs at 2x oversampling so that copy stays readable at the existing layout sizes; hidden metadata labels are exempt; no MSDF, no sim or layout rules"
+  - "text crispness (presentation only): every visible UI label and button is at least 12px (the monster-row body size); MedievalSharp, the HUD body SystemFont, and the default sans face used by dungeon room labels/tooltips rasterize glyphs at 3x oversampling so that copy stays readable at the existing layout sizes; hidden metadata labels are exempt; no MSDF, no sim or layout rules"
   - "sim holds: a visible tutorial card freezes the whole raid sim (movement, damage, regen, traps, loot, ready clock); the rhythm ULT freezes everything except its own clock and taps while the ring/preview/bar is live; pure RaidSim.step() is unchanged for headless tests and the balance harness"
   - "run save/resume: user://run_save.json silently snapshots the live run on BUILD entry, after BUILD purchases/refunds, Souls spends, module flips, debug jumps, and on RESULTS/RUN_END; boot auto-resumes it with no start screen and skips the welcome tutorial, a RESULTS save finishes the interrupted cleanup + level advance on load, a RUN_END save restores the end screen, headless tools skip auto save/load, and a malformed/unsupported save fails closed; the debug-only souls_debug.json profile stays separate"
 

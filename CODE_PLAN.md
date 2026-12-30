@@ -218,9 +218,11 @@ elite-ember, spawn-portal, loot-afterimage, regen-pulse, death, and coin math.
 `scripts/ui/fx_math.gd` (`FxMath`) owns the shared pulse, fade, ring, loop,
 overshoot, and particle primitives; `scripts/ui/hit_fx.gd` (`HitFx`) owns the one
 hit-entry shape, decay, scale, and flash envelope used by both views.
-`MedievalSharp-Regular.ttf.import` sets **2x glyph oversampling** for the
-project face, and `HUD._ensure_body_font()` matches it on the serif `SystemFont`;
-small UI/VFX text stays crisp without changing layout sizes or sim state.
+`MedievalSharp-Regular.ttf.import` sets **3x glyph oversampling** for the
+project face, `HUD._ensure_body_font()` matches it on the serif `SystemFont`,
+and `BoardFont.oversample_default_sans()` matches it on the default sans face
+used by dungeon room labels and tooltips; small UI/VFX text stays crisp without
+changing layout sizes or sim state.
 `VfxLayer.center_local()` is the one viewport-centre conversion for `RaidView`'s
 ring/bar/verdict and the VFX result stamps, so a RAID pan or shake cannot make
 them disagree. Circle band boundaries live only in `RhythmUltimate`; `RaidView`

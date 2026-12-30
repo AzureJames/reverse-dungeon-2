@@ -42,8 +42,8 @@ signal menu_new_game_pressed()
 signal menu_quit_pressed()
 
 const UI_FONT = preload("res://MedievalSharp-Regular.ttf")
-## The imported MedievalSharp face already renders at 2x oversampling; the HUD's
-## serif body face matches it so 12px+ copy stays crisp without rescaling UI.
+## The imported MedievalSharp face renders at 2x oversampling; the HUD's
+## serif body face matches it so 12px+ copy stays crisp without rescaling UI. sans 3x oversampled
 const BODY_FONT_OVERSAMPLING: float = 2.0
 ## Every visible UI label and button uses the monster-row body text size as its
 ## floor. The helper is dependency-free so early-loaded views share one number;
@@ -154,8 +154,10 @@ const MONSTER_ICON_FILES: Dictionary = {
 
 const INK: Color = Color(0.10, 0.07, 0.03, 1.0)
 const INK_MUTED: Color = Color(0.30, 0.22, 0.12, 0.95)
-const TEXT: Color = Color(0.96, 0.93, 0.85, 1.0)
-const MUTED: Color = Color(0.68, 0.65, 0.58, 1.0)
+## Store body and body-highlight font tones, lifted two brightness steps
+## (+0.10 per step, clamped) for contrast against the dark card fill.
+const TEXT: Color = Color(1.0, 1.0, 1.0, 1.0)
+const MUTED: Color = Color(0.88, 0.85, 0.78, 1.0)
 const GOLD: Color = Color(1.0, 0.82, 0.30, 1.0)
 const GOLD_HOVER: Color = Color(1.0, 0.90, 0.52, 1.0)
 const PANEL_FILL: Color = Color(0.07, 0.055, 0.045, 0.94)

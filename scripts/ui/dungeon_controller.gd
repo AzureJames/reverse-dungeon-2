@@ -89,7 +89,7 @@ const TUTORIALS: Dictionary = {
 	],
 	"ultimate_window": [
 		"ULTIMATES",
-		"-Arrows to select target, space/click to start attack
+		"-A/D or arrows to select target, space/click to start attack
 		-Strong monsters have a double ult 
 		-Click or space when the circle is almost full, then tap the middle of the bar."
 	],
@@ -432,8 +432,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_handle_space()
 		elif key_event.keycode == NEW_RUN_KEY:
 			_start_new_run()
-		elif key_event.keycode == KEY_LEFT or key_event.keycode == KEY_RIGHT:
-			var dir: int = -1 if key_event.keycode == KEY_LEFT else 1
+		elif (
+			key_event.keycode == KEY_LEFT
+			or key_event.keycode == KEY_RIGHT
+			or key_event.keycode == KEY_A
+			or key_event.keycode == KEY_D
+		):
+			var dir: int = -1
+			if key_event.keycode == KEY_RIGHT or key_event.keycode == KEY_D:
+				dir = 1
 			_cycle_ult_target(dir)
 
 
@@ -1412,7 +1419,8 @@ func _update_build_ghost() -> void:
 	unit_view.set_equip_hint(equip_id, equip_valid)
 
 
-## Left/right during RAID cycles which living hero the active/ready ULT targets.
+## A/D or Left/Right during RAID cycles which living hero the active/ready ULT
+## targets.
 func _cycle_ult_target(direction: int) -> bool:
 	if GameState.phase != GameState.Phase.RAID:
 		return false
