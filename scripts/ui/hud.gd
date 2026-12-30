@@ -800,7 +800,11 @@ func set_phase(phase: int, level: int = 1, won: bool = false) -> void:
 	if new_run_button != null:
 		new_run_button.visible = phase == GameState.Phase.RUN_END
 	if endless_button != null:
-		endless_button.visible = phase == GameState.Phase.RUN_END and won
+		endless_button.visible = (
+			phase == GameState.Phase.RUN_END
+			and won
+			and not GameState.is_demo_mode()
+		)
 	if not sidebar_visible:
 		_hide_egg_details()
 		_set_lock_detail_visible(false)

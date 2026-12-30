@@ -26,6 +26,10 @@ Sound="*res://scripts/autoload/sound.gd"
 
 modules/armor_pierce=true
 
+[demo]
+
+enabled=false
+
 [display]
 
 window/stretch/mode="viewport"

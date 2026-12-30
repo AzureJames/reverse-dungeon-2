@@ -1203,6 +1203,11 @@ above. The table's values are the normal windows every later ULT uses.
   no re-locking of content. Endless is a voluntary continuation of the same run,
   not a prestige reset; a finished run is a score plus Souls, not a harder copy
   of the game bought with power.
+- **Demo flag (opt-in config, not a rule change):** `[demo] enabled` / `demo.enabled`
+  in `project.godot` (default false) ends any regular run in **VICTORY after the
+  level-5 raid** (win checked before the empty-Hoard loss) and pays **0 Souls** on
+  either outcome, with ENDLESS MODE hidden and refused. Normal 20-level and Souls
+  rules stay untouched when off. *(Flagged: short build/demo switch only.)*
 - Souls are spent from gated stock rows or the sidebar's **UNLOCKS** drawer
   (Â§6, Â§13), never flat stats. The drawer's seed card shows the run seed, a COPY
   button, and whether the last run was won or lost â€” the share hook is the
@@ -2303,6 +2308,12 @@ future_modules:   # M8+ framework; armor_pierce ships on, the rest stay off
   default_on: [armor_pierce]
   modules: [status_engine, armor_pierce, slow, elements, paralysis]
   armor_pierce: "M9; damage_calc; base armor percent 0-100 with pierce bypass and a 1-damage floor always active; shipped on by project config but per-run flags can override; module only layers confirmed overrides onto raid instances from data/combat/armor_pierce.json"
+
+demo:
+  flag: "project.godot [demo] enabled (or demo.enabled); default false"
+  win_level: 5
+  souls_award: 0
+  endless_mode: false
 
 art:
   tiles: dungeon_tiles.png

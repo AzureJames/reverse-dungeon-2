@@ -180,7 +180,7 @@ Authors: bluecarrot16, Dr. Jamgo
 | `egg.png`, `wolf_pup.png`, `painting-16.jpg` | Loose assets, not yet wired into scenes. |
 | `isometric-parts-02/`, `496_RPG_icons_cc0/`, `rpg_sound_pack/` | Third-party asset packs (see `CREDITS.md`). |
 | `MedievalSharp-Regular.ttf` | Project font, imported at **3Ã— glyph oversampling** for crisp small UI/VFX text; the HUD's serif body `SystemFont` and the default sans face used by dungeon room labels/tooltips (`scripts/ui/board_font.gd`) use the same oversampling. |
-| `project.godot` | Godot 4.7, GL Compatibility renderer, main scene = `dungeon.tscn`, `combat.modules/armor_pierce=true` (shipped module on by default; per-run flags can override). |
+| `project.godot` | Godot 4.7, GL Compatibility renderer, main scene = `dungeon.tscn`, `combat.modules/armor_pierce=true` (shipped module on by default; per-run flags can override), `[demo] enabled=false` (opt-in demo flag: wins after L5, 0 Souls at run end, no endless mode). |
 | `CREDITS.md`, `credit.txt` | License/attribution lines. |
 
 `.gitignore` and `.gitattributes` exist, and this **is** a git repo. Commit
@@ -899,7 +899,10 @@ wins** (`end_reason == "win"`, `VICTORY` chip, no store fade) â€” final bos
 downed **or** escaped â€” and the win is checked **before** the empty-Hoard loss,
 so **NEW RUN** and **ENDLESS MODE** stay reachable; an escaped boss no longer
 leaves level 20 retryable. Endless waves have no fixed boss and end only on an
-empty Hoard. Both outcomes award **Souls**
+empty Hoard. The opt-in **`[demo] enabled`** flag (`demo.enabled` in
+`project.godot`, default false) moves the regular win to **after the L5 raid**
+(checked before the empty-Hoard loss), pays **0 Souls** on either outcome, and
+hides/refuses ENDLESS MODE. Both outcomes normally award **Souls**
 flat: **21** on a win, **level âˆ’ 1** on a loss (floored at 0, L20-capped in
 endless), and `new_run()` carries the total forward. On VICTORY, **ENDLESS MODE**
 keeps the same run/seed/Hoard/Souls and starts L21 instead of resetting: six

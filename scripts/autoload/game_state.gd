@@ -72,6 +72,10 @@ const DEBUG_JUMP_LEVEL: int = DungeonRun.MAX_LEVEL
 ## Second dev shortcut: skip the L20 boss and jump straight into endless waves.
 const DEBUG_ENDLESS_LEVEL: int = DungeonRun.ENDLESS_START_LEVEL
 const DEBUG_JUMP_GOLD: int = 6000
+## Demo flag in project.godot (`[demo] enabled` or `demo.enabled`). When on, the
+## run wins after DEMO_WIN_LEVEL and run end pays 0 Souls; normal play is untouched.
+const DEMO_CONFIG_KEYS: PackedStringArray = ["demo.enabled", "demo/enabled"]
+const DEMO_WIN_LEVEL: int = 5
 
 var _run_counter: int = 0
 var _last_generated_seed: int = -1
@@ -141,6 +145,9 @@ func new_run(run_seed: int = AUTO_SEED, module_flags: Dictionary = {}, reset_sou
 ## the L20 win already awarded them (§11).
 func continue_endless() -> bool:
 	last_error = ""
+	if is_demo_mode():
+		last_error = "Endless mode is disabled in demo mode."
+		return false
 	if phase != Phase.RUN_END or end_reason != "win" or run == null:
 		last_error = "Endless mode can only continue from the level-20 victory."
 		return false
@@ -998,10 +1005,21 @@ func _on_raid_finished(summary: Dictionary) -> void:
 	EventBus.raid_ended.emit(last_raid_summary)
 
 
+## Reads the demo flag from ProjectSettings so it can be toggled without a code
+## change. The first configured spelling wins, matching CombatModules.configured_flags().
+static func is_demo_mode() -> bool:
+	for key in DEMO_CONFIG_KEYS:
+		var value: Variant = ProjectSettings.get_setting(key, null)
+		if value != null:
+			return bool(value)
+	return false
+
+
 ## Any completed regular level-20 raid wins, whether the final boss was downed
 ## or escaped. Taking the win before the empty-Hoard check keeps ENDLESS MODE and
 ## NEW RUN reachable even when the last raid drains the pile. Endless waves have
-## no fixed boss and still end only on an empty Hoard.
+## no fixed boss and still end only on an empty Hoard. In demo mode the win moves
+## to DEMO_WIN_LEVEL (L5) and endless mode is disabled.
 ##
 ## Breach loss is temporarily disabled by directive: heroes may loot and leave
 ## even in majority from level 3+, making the Hoard the only loss condition.
@@ -1010,6 +1028,8 @@ func _on_raid_finished(summary: Dictionary) -> void:
 func _run_end_reason(_summary: Dictionary) -> String:
 	if run == null:
 		return ""
+	if is_demo_mode() and not run.endless and run.level >= DEMO_WIN_LEVEL:
+		return "win"
 	# Endless waves have no fixed bosses; only the one L20 final raid wins.
 	if not run.endless and run.level >= DungeonRun.MAX_LEVEL:
 		return "win"
@@ -1026,9 +1046,10 @@ func _run_end_reason(_summary: Dictionary) -> String:
 
 
 ## Awards the flat Souls payout owned by [RunScoring] (§11). Endless levels use
-## the L20 cap, so a later loss cannot pay more than a regular L20 loss.
+## the L20 cap, so a later loss cannot pay more than a regular L20 loss. Demo
+## mode pays no Souls on any outcome.
 func _award_souls(reason: String) -> int:
-	if run == null:
+	if run == null or is_demo_mode():
 		return 0
 	var award: int = RunScoring.souls_award(_reward_level(), reason)
 	run.souls += award
